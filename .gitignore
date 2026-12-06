@@ -1,0 +1,5 @@
+# Build artifacts
+/console/pong/pong
+*.o
+*.a
+.andlang-cache/
