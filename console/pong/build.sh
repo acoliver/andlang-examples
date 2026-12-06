@@ -5,9 +5,5 @@
 set -e
 cd "$(dirname "$0")"
 ANDLANG="${ANDLANG:-andlang}"
-TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
-cc -std=c11 -O2 -c term.c -o "$TMP/term.o"
-ar rcs "$TMP/libpong_term.a" "$TMP/term.o"
-LIBRARY_PATH="$TMP" "$ANDLANG" build main.and -o pong
+"$ANDLANG" build . -o pong
 echo "built: $(pwd)/pong"

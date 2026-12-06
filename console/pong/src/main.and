@@ -1,23 +1,13 @@
 // Console Pong in Andlang: you (left, up/down arrows) vs the computer
 // (right). First to 2 points wins. The terminal layer (raw mode, keys,
-// size, sleep) is a small C shim linked with @link; everything else is
-// Andlang.
+// size, sleep) lives in `term.and`, written in Andlang and talking to
+// libc through FFI. Everything else is Andlang too.
 //
-// Build and run from the repository root:
-//   cc -std=c11 -O2 -c games/pong/term.c -o /tmp/term.o
-//   ar rcs /tmp/libpong_term.a /tmp/term.o
-//   andlang run games/pong/main.and
+// Build and run from this directory:
+//   ./build.sh        (or: andlang build . -o pong)
+//   ./pong
 
-@link("pong_term")
-extern "C" {
-    fn term_init() -> i32
-    fn term_restore()
-    fn term_key() -> i32
-    fn term_size(cols: *mut i32, rows: *mut i32) -> i32
-    fn term_resized() -> i32
-    fn term_sleep(ms: i32)
-    fn term_write(ptr: *u8, len: i32)
-}
+import self.term.{init, restore, key as read_key, size, resized, sleep, write}
 
 // ---------------------------------------------------------------- layout
 
@@ -68,9 +58,8 @@ struct Game {
 // ---------------------------------------------------------------- terminal
 
 fn term_cols_rows() -> (i32, i32) {
-    var cols: i32 = 0
-    var rows: i32 = 0
-    if unsafe { term_size(std.ptr.addr_of_mut(mut cols), std.ptr.addr_of_mut(mut rows)) } != 0 {
+    const (cols, rows) = size()
+    if cols == 0 || rows == 0 {
         // Not a terminal we can measure: fall back to a sane size.
         return (80, 24)
     }
@@ -78,7 +67,7 @@ fn term_cols_rows() -> (i32, i32) {
 }
 
 fn write_frame(text: str) {
-    unsafe { term_write(text.as_ptr(), text.len() as! i32) }
+    write(text)
 }
 
 // ---------------------------------------------------------------- random
@@ -434,11 +423,12 @@ fn resize_game(take game: Game, cols: i32, rows: i32) -> Game {
 // ---------------------------------------------------------------- main
 
 fn main() {
-    if unsafe { term_init() } != 0 {
+    var term = init()
+    if !term.raw {
         eprintln("pong: stdin is not a terminal")
         std.process.exit(1)
     }
-    defer { unsafe { term_restore() } }
+    defer { restore(mut term) }
 
     // Hide the cursor, clear the screen, use the alternate buffer.
     write_frame("\u{1b}[?25l\u{1b}[2J\u{1b}[H")
@@ -458,7 +448,7 @@ fn main() {
         // Drain pending keys so held arrows move continuously.
         var key: i32 = 0
         loop {
-            const k = unsafe { term_key() }
+            const k = read_key()
             if k == -1 { break }
             key = k
         }
@@ -467,7 +457,7 @@ fn main() {
 
         // A resize rebuilds the board at the new size, rescaling the
         // ball and paddles proportionally so the game continues.
-        if unsafe { term_resized() } != 0 {
+        if resized(mut term) {
             var (new_cols, new_rows) = term_cols_rows()
             if new_cols >= MIN_COLS + 2 && new_rows >= MIN_ROWS + 3 {
                 game = resize_game(game, new_cols, new_rows)
@@ -496,9 +486,9 @@ fn main() {
 
         if won {
             // Freeze on the final frame; q quits via the loop above.
-            unsafe { term_sleep(100) }
+            sleep(100)
         } else {
-            unsafe { term_sleep(16) } // ~60 ticks/s
+            sleep(16) // ~60 ticks/s
         }
     }
 
