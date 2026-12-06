@@ -7,15 +7,17 @@ the AI is beatable but hard.
 ## Provenance
 
 This game was built with an AI assistant (Qwen, via the LLxprt Code CLI)
-in five prompts: one to create it, then one prompt per bug report. The
-bugs were not syntax errors. Andlang's type checker caught those at once.
-Every bug was a gameplay or rendering bug: a near-vertical ball that
-looked like several balls, an AI that whiffed the opening serve, a
-frame that scrolled its own top row, a sluggish paddle, and a computer
-paddle that vibrated in place. The assistant made the same class of
-mistakes here that it makes in Rust: integer fixed-point math that
-silently changed units, and control flow that never called the function
-you thought it called. The compiler will not catch that for you.
+in about five prompts: one to create it, then one prompt per bug report.
+The bugs were not syntax errors. Andlang's type checker caught those at
+once. Every bug was a gameplay or rendering bug: a screen full of
+mangled diagonal garbage, a near-vertical ball that looked like several
+balls, an AI that whiffed the opening serve, a frame that scrolled its
+own top row, a sluggish paddle, and a computer paddle that vibrated in
+place. The assistant made the same class of mistakes here that it makes
+in Rust: integer fixed-point math that silently changed units, terminal
+output flags that changed how every newline behaved, and control flow
+that never called the function you thought it called. The compiler will
+not catch that for you.
 
 ## Andlang version
 
