@@ -38,10 +38,10 @@ exactly, and on floats except for last-digit rounding.
 ANDLANG=/path/to/andlang/target/debug/andlang ./build.sh
 
 # Run a program
-./gwbasic program.bas --run
+./gwbasic corpus/hello.bas --run
 
 # LIST a program (no --run flag)
-./gwbasic program.bas
+./gwbasic corpus/hello.bas
 
 # Run the golden corpus
 ./tools/run-golden
@@ -60,7 +60,7 @@ ANDLANG=/path/to/andlang/target/debug/andlang ./build.sh
   functions, error trapping, file I/O, user-defined functions (DEF FN).
 - `golden/*.golden` — expected output, captured from PC-BASIC. Raw byte
   streams: CRLF endings, GW-BASIC's exact PRINT formatting.
-- `*.keys` — keystrokes to inject for programs that use INPUT.
+- `corpus/*.keys` — keystrokes to inject for programs that use INPUT.
 - `tools/golden-capture.py` — re-captures the golden files (needs `pcbasic`).
 - `tools/run-golden` — runs the corpus and diffs against golden (bash).
 - `gw-basic-feasibility.md` — the feasibility spike: command inventory,

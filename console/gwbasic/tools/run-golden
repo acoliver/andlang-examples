@@ -7,8 +7,8 @@ cd "$(dirname "$0")/.."
 GW="${1:-./gwbasic}"
 PASS=0
 FAIL=0
-for bas in *.bas; do
-    name="${bas%.bas}"
+for bas in corpus/*.bas; do
+    name="$(basename "${bas%.bas}")"
     golden="golden/${name}.golden"
     if [ ! -f "$golden" ]; then
         echo "SKIP $name (no golden)"
