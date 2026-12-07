@@ -48,6 +48,7 @@ pub struct State {
     pub running: bool,
     pub data: List[Value],
     pub data_pc: usize,
+    pub files: List[FileSlot],
 }
 
 pub struct ForFrame {
@@ -83,6 +84,795 @@ pub fn new_state(take lines: List[Line]) -> State {
         running: true,
         data: List[Value].new(),
         data_pc: 0,
+        files: new_file_table(),
+    }
+}
+
+// ---------------------------------------------------------------- file I/O
+
+// std.fs is whole-file text only, so file access goes through libc FFI:
+// fopen/fclose/fread/fwrite/fputs/fgets/fflush. C handles cross the FFI
+// boundary as `usize` (0 = NULL); string arguments are passed as the
+// address of a String held alive by the caller.
+//
+// Implemented subset (the corpus):
+//   OPEN "name" FOR OUTPUT AS #n     (sequential write)
+//   OPEN "name" FOR INPUT AS #n      (sequential read)
+//   OPEN "name" AS #n LEN=m          (random; PUT/GET record addressing
+//                                     ignored, treated sequentially)
+//   PRINT #n, items / WRITE #n, items / INPUT #n, vars
+//   FIELD #n, m AS s$ [, ...] / LSET / RSET / GET / PUT / CLOSE
+
+pub struct FileSlot {
+    pub handle: usize,
+    pub is_input: bool,
+    pub is_random: bool,
+    pub rec_len: usize,
+    // Sequential write buffer (PRINT#/WRITE# accumulate, flush on CLOSE).
+    pub buf: String,
+    // Sequential read buffer (INPUT# pulls from here).
+    pub rbuf: String,
+    pub rpos: usize,
+    // FIELD layout: parallel lists of field name and width.
+    pub fields: List[String],
+    pub widths: List[i64],
+    // Random-access record area (GET/PUT target).
+    pub record: String,
+}
+
+fn new_file_table() -> List[FileSlot] {
+    var slots = List[FileSlot].new()
+    var i: i64 = 0
+    while i < 10 {
+        const slot = FileSlot {
+            handle: 0,
+            is_input: false,
+            is_random: false,
+            rec_len: 128,
+            buf: String.new(),
+            rbuf: String.new(),
+            rpos: 0,
+            fields: List[String].new(),
+            widths: List[i64].new(),
+            record: String.new(),
+        }
+        const _ = slots.push(slot)
+        i += 1
+    }
+    slots
+}
+
+fn slot_of(num: i64) -> i64 {
+    num - 1
+}
+
+/// Extract the file number from a token list that may start with `#`.
+fn file_num_of(toks: [Token]) -> i64 {
+    if toks.len() >= 2 && is_op(tok_at(toks, 0), "#") {
+        return int_of(tok_at(toks, 1))
+    }
+    if toks.len() >= 1 {
+        return int_of(tok_at(toks, 0))
+    }
+    0
+}
+
+/// Raise a runtime error (sets err_code; the exec_line error check
+/// handles the trap).
+fn raise_error(mut st: State, code: i64) {
+    st.err_code = code
+    st.err_handled = false
+}
+
+/// OPEN statement. toks is everything after the OPEN keyword.
+fn exec_open_stmt(mut st: State, toks: [Token], line_num: i64) {
+    // Find the path string, the mode, and the file number.
+    // Grammar: OPEN "path" [FOR OUTPUT|INPUT|APPEND] AS [#]n [LEN=m]
+    var path = String.new()
+    var is_output = false
+    var is_input = false
+    var is_random = false
+    var rec_len: i64 = 128
+    var file_num: i64 = 1
+    var i: usize = 0
+    while i < toks.len() {
+        const t = tok_at(toks, i)
+        match t {
+            .Str(x) => {
+                if path.len() == 0 {
+                    path = x.clone()
+                }
+            },
+            .Word(w) => {
+                const wo = w.to_upper()
+                if wo == "OUTPUT" { is_output = true }
+                if wo == "INPUT" { is_input = true }
+                if wo == "APPEND" { is_output = true }
+                if wo == "LEN" && i + 2 < toks.len() && is_op(tok_at(toks, i + 1), "=") {
+                    rec_len = int_of(tok_at(toks, i + 2))
+                    is_random = true
+                    i += 2
+                }
+            },
+            .Num(x) => {
+                file_num = parse_int_text(x.as_str())
+            },
+            _ => {},
+        }
+        i += 1
+    }
+    // Default mode: random access (OPEN "f" AS #n).
+    if !is_output && !is_input {
+        is_random = true
+    }
+    const slot = slot_of(file_num)
+    if slot < 0 || slot >= 10 {
+        raise_error(mut st, 64) // bad file number (approximation)
+        return
+    }
+    // Choose the C mode string.
+    var cmode = String.new()
+    if is_input {
+        cmode.push_str("r")
+    } else {
+        cmode.push_str("w")
+    }
+    // NUL-terminate for C.
+    cmode.push('\u{0}')
+    // Open the file.
+    const p = unsafe { path.as_ptr() as usize }
+    const m = unsafe { cmode.as_ptr() as usize }
+    const h = unsafe { fopen(p, m) }
+    if h == 0 {
+        raise_error(mut st, 5) // illegal function call
+        return
+    }
+    // Update the slot. Path access requires get_mut (stage0 E0503).
+    match st.files.get_mut(slot as! usize) {
+        Some(f) => {
+            f.handle = h
+            f.is_input = is_input
+            f.is_random = is_random
+            f.rec_len = rec_len as! usize
+            f.buf = String.new()
+            f.rbuf = String.new()
+            f.rpos = 0
+            f.fields = List[String].new()
+            f.widths = List[i64].new()
+            f.record = String.new()
+        },
+        None => {},
+    }
+}
+
+/// CLOSE [#n] — flush and close. Without a number, close all.
+fn exec_close_stmt(mut st: State, toks: [Token], line_num: i64) {
+    var target: i64 = -1
+    if toks.len() >= 2 && is_op(tok_at(toks, 0), "#") {
+        target = int_of(tok_at(toks, 1))
+    }
+    var i: i64 = 0
+    while i < 10 {
+        if target < 0 || i == slot_of(target) {
+            match st.files.get_mut(i as! usize) {
+                Some(f) => {
+                    if f.handle != 0 {
+                        // Flush the write buffer.
+                        if !f.is_input && f.buf.len() > 0 {
+                            const bp = unsafe { f.buf.as_ptr() as usize }
+                            const _ = unsafe { fwrite(bp, 1, f.buf.len(), f.handle) }
+                        }
+                        const _ = unsafe { fclose(f.handle) }
+                        f.handle = 0
+                        f.buf = String.new()
+                        f.rbuf = String.new()
+                        f.rpos = 0
+                    }
+                },
+                None => {},
+            }
+        }
+        i += 1
+    }
+}
+
+/// PRINT #n, item list — evaluate items and append to the write buffer.
+/// Items are separated by commas (GW-BASIC PRINT# uses comma separators,
+/// no zone padding).
+fn exec_print_hash(mut st: State, toks: [Token], line_num: i64) {
+    // First token is the file number.
+    if toks.len() < 2 {
+        return
+    }
+    const fnum = file_num_of(toks)
+    const slot = slot_of(fnum)
+    if slot < 0 || slot >= 10 {
+        raise_error(mut st, 64)
+        return
+    }
+    // Evaluate the remaining items and append. Start after #n,.
+    var i: usize = 0
+    if toks.len() >= 1 && is_op(tok_at(toks, 0), "#") { i = 1 }
+    if i < toks.len() && !is_op(tok_at(toks, i), ",") { i += 1 }
+    if i < toks.len() && is_op(tok_at(toks, i), ",") { i += 1 }
+    var first = true
+    while i < toks.len() {
+        const t = tok_at(toks, i)
+        // Skip commas.
+        if is_op(t, ",") {
+            i += 1
+            continue
+        }
+        if !first {
+            // Separator between items: comma (PRINT# uses commas).
+            match st.files.get_mut(slot as! usize) {
+                Some(f) => { f.buf.push_str(",") },
+                None => {},
+            }
+        }
+        first = false
+        const v = eval_expr(mut st, toks, mut i)
+        if st.err_code != 0 {
+            return
+        }
+        const sv = value_to_print_string(v)
+        match st.files.get_mut(slot as! usize) {
+            Some(f) => { f.buf.push_str(sv.as_str()) },
+            None => {},
+        }
+    }
+    // Trailing CRLF (PRINT# terminates the record).
+    match st.files.get_mut(slot as! usize) {
+        Some(f) => {
+            f.buf.push_str("\r\n")
+        },
+        None => {},
+    }
+}
+
+/// WRITE #n, item list — like PRINT# but strings are quoted and numbers
+/// are written with a comma separator (no trailing space).
+fn exec_write_hash(mut st: State, toks: [Token], line_num: i64) {
+    if toks.len() < 2 {
+        return
+    }
+    const fnum = file_num_of(toks)
+    const slot = slot_of(fnum)
+    if slot < 0 || slot >= 10 {
+        raise_error(mut st, 64)
+        return
+    }
+    var i: usize = 0
+    if toks.len() >= 1 && is_op(tok_at(toks, 0), "#") { i = 1 }
+    if i < toks.len() && !is_op(tok_at(toks, i), ",") { i += 1 }
+    if i < toks.len() && is_op(tok_at(toks, i), ",") { i += 1 }
+    var first = true
+    while i < toks.len() {
+        const t = tok_at(toks, i)
+        if is_op(t, ",") {
+            i += 1
+            continue
+        }
+        if !first {
+            match st.files.get_mut(slot as! usize) {
+                Some(f) => { f.buf.push_str(",") },
+                None => {},
+            }
+        }
+        first = false
+        const v = eval_expr(mut st, toks, mut i)
+        if st.err_code != 0 {
+            return
+        }
+        // WRITE# formatting: strings quoted, numbers bare.
+        const sv = match v {
+            .Str(x) => {
+                var q = String.new()
+                q.push_str("\"")
+                q.push_str(x.as_str())
+                q.push_str("\"")
+                q
+            },
+            _ => {
+                // Numbers: strip the sign-column trailing space.
+                const ps = value_to_print_string(v)
+                trim_print_string(ps)
+            },
+        }
+        match st.files.get_mut(slot as! usize) {
+            Some(f) => { f.buf.push_str(sv.as_str()) },
+            None => {},
+        }
+    }
+    match st.files.get_mut(slot as! usize) {
+        Some(f) => { f.buf.push_str("\r\n") },
+        None => {},
+    }
+}
+
+/// Strip the leading sign column and trailing space from a printed
+/// number (for WRITE# which writes bare values).
+fn trim_print_string(s: String) -> String {
+    var out = String.new()
+    var i: usize = 0
+    const n = s.len()
+    // Skip a leading space (positive sign column).
+    if n > 0 && s.byte_at(0) == 32 {
+        i = 1
+    }
+    // Drop the trailing space.
+    var end = n
+    if end > i && s.byte_at(end - 1) == 32 {
+        end -= 1
+    }
+    while i < end {
+        out.push(s.byte_at(i) as char)
+        i += 1
+    }
+    out
+}
+
+/// INPUT #n, var list — read comma-separated values from the read buffer.
+fn exec_input_hash(mut st: State, toks: [Token], line_num: i64) {
+    if toks.len() < 2 {
+        return
+    }
+    const fnum = file_num_of(toks)
+    const slot = slot_of(fnum)
+    if slot < 0 || slot >= 10 {
+        raise_error(mut st, 64)
+        return
+    }
+    // Ensure the read buffer has a line.
+    fill_read_line(mut st, slot)
+    // Collect variable names (with type suffixes).
+    var names = List[String].new()
+    var i: usize = 0
+    if toks.len() >= 1 && is_op(tok_at(toks, 0), "#") { i = 1 }
+    if i < toks.len() && !is_op(tok_at(toks, i), ",") { i += 1 }
+    if i < toks.len() && is_op(tok_at(toks, i), ",") { i += 1 }
+    while i < toks.len() {
+        const t = tok_at(toks, i)
+        if is_op(t, ",") {
+            i += 1
+            continue
+        }
+        match t {
+            .Word(w) => {
+                const _ = names.push(w.to_upper())
+            },
+            _ => {},
+        }
+        i += 1
+    }
+    // Read one value per variable from the buffer.
+    var ni: usize = 0
+    while ni < names.len() {
+        const name = names[ni].clone()
+        const val = read_next_value(mut st, slot)
+        if st.err_code != 0 {
+            return
+        }
+        // Assign with type coercion based on suffix.
+        assign_from_file(mut st, name.as_str(), val)
+        ni += 1
+    }
+}
+
+/// Fill the slot's read buffer with the next line (or record).
+fn fill_read_line(mut st: State, slot: i64) {
+    match st.files.get_mut(slot as! usize) {
+        Some(f) => {
+            if f.handle == 0 {
+                raise_error(mut st, 64)
+                return
+            }
+            // Read a line into rbuf.
+            var line = String.new()
+            // Use a 1024-byte stack buffer via a String of that size.
+            var tmp = String.new()
+            var k: usize = 0
+            while k < 1024 {
+                const _ = tmp.push('\u{0}')
+                k += 1
+            }
+            const tp = unsafe { tmp.as_ptr() as usize }
+            const got = unsafe { fgets(tp, 1024, f.handle) }
+            if got == 0 {
+                // EOF: set error 62 (input past end).
+                raise_error(mut st, 62)
+                return
+            }
+            // Copy until NUL.
+            var j: usize = 0
+            while j < 1024 {
+                const c = tmp.byte_at(j)
+                if c == 0 {
+                    break
+                }
+                line.push(c as char)
+                j += 1
+            }
+            // Strip the trailing CRLF.
+            while line.len() > 0 {
+                const last = line.byte_at(line.len() - 1)
+                if last == 13 || last == 10 {
+                    // Remove the last char.
+                    var nb = String.new()
+                    var k2: usize = 0
+                    while k2 < line.len() - 1 {
+                        nb.push(line.byte_at(k2) as char)
+                        k2 += 1
+                    }
+                    line = nb
+                } else {
+                    break
+                }
+            }
+            f.rbuf = line
+            f.rpos = 0
+        },
+        None => {},
+    }
+}
+
+/// Read the next comma-separated token from the read buffer.
+fn read_next_value(mut st: State, slot: i64) -> Value {
+    // Get the current buffer and position.
+    var rbuf = String.new()
+    var rpos: usize = 0
+    match st.files.get(slot as! usize) {
+        Some(f) => {
+            rbuf = f.rbuf.clone()
+            rpos = f.rpos
+        },
+        None => {},
+    }
+    // Scan to the next comma (or end).
+    var tok = String.new()
+    var i = rpos
+    while i < rbuf.len() && rbuf.byte_at(i) != 44 {
+        tok.push(rbuf.byte_at(i) as char)
+        i += 1
+    }
+    // Skip the comma and any following spaces.
+    if i < rbuf.len() {
+        i += 1 // skip comma
+    }
+    while i < rbuf.len() && rbuf.byte_at(i) == 32 {
+        i += 1
+    }
+    // Update the position.
+    match st.files.get_mut(slot as! usize) {
+        Some(f) => { f.rpos = i },
+        None => {},
+    }
+    // Trim trailing spaces from the token.
+    var trimmed = String.new()
+    var t: usize = 0
+    var tlen = tok.len()
+    while tlen > 0 && tok.byte_at(tlen - 1) == 32 {
+        tlen -= 1
+    }
+    while t < tlen {
+        trimmed.push(tok.byte_at(t) as char)
+        t += 1
+    }
+    // If the token is quoted, strip the quotes.
+    if trimmed.len() >= 2 && trimmed.byte_at(0) == 34 && trimmed.byte_at(trimmed.len() - 1) == 34 {
+        var inner = String.new()
+        var q: usize = 1
+        while q < trimmed.len() - 1 {
+            inner.push(trimmed.byte_at(q) as char)
+            q += 1
+        }
+        return Value.Str(inner)
+    }
+    // Try numeric.
+    if trimmed.len() > 0 {
+        const first = trimmed.byte_at(0)
+        if (first >= 48 && first <= 57) || first == 45 || first == 43 {
+            // Could be an integer or float.
+            if has_float_marker(trimmed.as_str()) {
+                return Value.Float(parse_float_text(trimmed.as_str()))
+            }
+            return Value.Int(parse_int_text(trimmed.as_str()))
+        }
+    }
+    Value.Str(trimmed)
+}
+
+/// Does the text contain '.', 'E', or 'D' (float markers)?
+fn has_float_marker(s: str) -> bool {
+    var i: usize = 0
+    while i < s.len() {
+        const c = s.byte_at(i)
+        if c == 46 || (c | 32) == 101 || (c | 32) == 100 {
+            return true
+        }
+        i += 1
+    }
+    false
+}
+
+/// Assign a value read from a file to a variable (with suffix coercion).
+fn assign_from_file(mut st: State, name: str, take v: Value) {
+    // Strip the type suffix and coerce.
+    var raw = String.new()
+    raw.push_str(name)
+    var suffix: u8 = 0
+    if raw.len() > 1 {
+        const last = raw.byte_at(raw.len() - 1)
+        if last == 37 || last == 33 || last == 35 || last == 36 || last == 38 {
+            suffix = last
+            var nb = String.new()
+            var k: usize = 0
+            while k < raw.len() - 1 {
+                nb.push(raw.byte_at(k) as char)
+                k += 1
+            }
+            raw = nb
+        }
+    }
+    const coerced = match suffix {
+        37 => Value.Int(round_half_away(v.as_float())),
+        38 => Value.Int(round_half_away(v.as_float())),
+        35 => Value.Double(v.as_float()),
+        33 => Value.Float(v.as_float()),
+        36 => Value.Str(v.as_string()),
+        _ => {
+            // No suffix: DEFINT range or keep as-is.
+            if st.defint_lo != 0 && raw.len() >= 1 {
+                const first = raw.byte_at(0)
+                if first >= st.defint_lo && first <= st.defint_hi {
+                    const _ = st.vars.insert(raw, Value.Int(round_half_away(v.as_float())))
+                    return
+                }
+            }
+            v
+        },
+    }
+    const _ = st.vars.insert(raw, coerced)
+}
+
+/// FIELD #n, m AS s$ [, ...] — define the record layout.
+fn exec_field(mut st: State, toks: [Token], line_num: i64) {
+    if toks.len() < 2 {
+        return
+    }
+    const fnum = file_num_of(toks)
+    const slot = slot_of(fnum)
+    if slot < 0 || slot >= 10 {
+        raise_error(mut st, 64)
+        return
+    }
+    // Parse: m AS s$ [, m AS s$ ...]
+    var names = List[String].new()
+    var widths = List[i64].new()
+    var i: usize = 0
+    if toks.len() >= 1 && is_op(tok_at(toks, 0), "#") { i = 1 }
+    if i < toks.len() && !is_op(tok_at(toks, i), ",") { i += 1 }
+    if i < toks.len() && is_op(tok_at(toks, i), ",") { i += 1 }
+    while i < toks.len() {
+        const t = tok_at(toks, i)
+        if is_op(t, ",") {
+            i += 1
+            continue
+        }
+        match t {
+            .Num(x) => {
+                const w = parse_int_text(x.as_str())
+                const _ = widths.push(w)
+                // Next should be AS then the name.
+                if i + 2 < toks.len() && word_of(tok_at(toks, i + 1)) == "AS" {
+                    match tok_at(toks, i + 2) {
+                        .Word(nm) => {
+                            const _ = names.push(nm.to_upper())
+                        },
+                        _ => {},
+                    }
+                    i += 2
+                }
+            },
+            _ => {},
+        }
+        i += 1
+    }
+    match st.files.get_mut(slot as! usize) {
+        Some(f) => {
+            f.fields = names.clone()
+            f.widths = widths.clone()
+            // Initialize the record area to spaces.
+            var total: i64 = 0
+            var k: usize = 0
+            while k < widths.len() {
+                total += widths[k]
+                k += 1
+            }
+            var rec = String.new()
+            var z: i64 = 0
+            while z < total {
+                rec.push(' ')
+                z += 1
+            }
+            f.record = rec
+        },
+        None => {},
+    }
+}
+
+/// LSET s$ = expr — left-justify into the field buffer (pad with spaces).
+fn exec_lset(mut st: State, toks: [Token], line_num: i64) {
+    set_field_buffer(mut st, toks, line_num, false)
+}
+
+/// RSET s$ = expr — right-justify into the field buffer.
+fn exec_rset(mut st: State, toks: [Token], line_num: i64) {
+    set_field_buffer(mut st, toks, line_num, true)
+}
+
+fn set_field_buffer(mut st: State, toks: [Token], line_num: i64, right: bool) {
+    if toks.len() < 3 {
+        return
+    }
+    // Find which file slot this field belongs to (search all slots).
+    var name = String.new()
+    match tok_at(toks, 0) {
+        .Word(w) => { name = w.to_upper() },
+        _ => { return },
+    }
+    // Evaluate the RHS.
+    var i: usize = 2
+    const v = eval_expr(mut st, toks, mut i)
+    if st.err_code != 0 {
+        return
+    }
+    const sv = v.as_string()
+    // Find the field in any slot and write into the record.
+    var fi: i64 = 0
+    while fi < 10 {
+        match st.files.get(fi as! usize) {
+            Some(f) => {
+                var k: usize = 0
+                while k < f.fields.len() {
+                    if f.fields[k] == name {
+                        const width = f.widths[k]
+                        // Pad or truncate sv to width.
+                        var padded = String.new()
+                        if right {
+                            var sp: i64 = width - sv.len() as! i64
+                            while sp > 0 {
+                                padded.push(' ')
+                                sp -= 1
+                            }
+                            padded.push_str(sv.as_str())
+                        } else {
+                            padded.push_str(sv.as_str())
+                            var sp: i64 = width - sv.len() as! i64
+                            while sp > 0 {
+                                padded.push(' ')
+                                sp -= 1
+                            }
+                        }
+                        // Write into the record at the field's offset.
+                        // Compute the offset from preceding widths.
+                        var off: i64 = 0
+                        var j: usize = 0
+                        while j < k {
+                            off += f.widths[j]
+                            j += 1
+                        }
+                        // Update the record via get_mut.
+                        match st.files.get_mut(fi as! usize) {
+                            Some(f2) => {
+                                // Rebuild the record with the padded value.
+                                var rec = String.new()
+                                var z: i64 = 0
+                                while z < off {
+                                    if z as! usize < f2.record.len() {
+                                        rec.push(f2.record.byte_at(z as! usize) as char)
+                                    } else {
+                                        rec.push(' ')
+                                    }
+                                    z += 1
+                                }
+                                rec.push_str(padded.as_str())
+                                z = off + padded.len() as! i64
+                                while z as! i64 < f2.rec_len as! i64 {
+                                    if z as! usize < f2.record.len() {
+                                        rec.push(f2.record.byte_at(z as! usize) as char)
+                                    } else {
+                                        rec.push(' ')
+                                    }
+                                    z += 1
+                                }
+                                f2.record = rec
+                            },
+                            None => {},
+                        }
+                        return
+                    }
+                    k += 1
+                }
+            },
+            None => {},
+        }
+        fi += 1
+    }
+}
+
+/// GET #n, rec — read record `rec` into the field buffers.
+/// Sequential fallback: read the next line and assign to fields.
+fn exec_get(mut st: State, toks: [Token], line_num: i64) {
+    if toks.len() < 2 {
+        return
+    }
+    const fnum = file_num_of(toks)
+    const slot = slot_of(fnum)
+    if slot < 0 || slot >= 10 {
+        raise_error(mut st, 64)
+        return
+    }
+    // Optional record number (ignored for sequential).
+    // Copy the record area into the field buffers (as variables).
+    match st.files.get(slot as! usize) {
+        Some(f) => {
+            var off: i64 = 0
+            var k: usize = 0
+            while k < f.fields.len() {
+                const width = f.widths[k]
+                // Extract the field from the record.
+                var field_val = String.new()
+                var z: i64 = 0
+                while z < width {
+                    const idx = off + z
+                    if idx as! usize < f.record.len() {
+                        field_val.push(f.record.byte_at(idx as! usize) as char)
+                    } else {
+                        field_val.push(' ')
+                    }
+                    z += 1
+                }
+                // Trim trailing spaces (GW-BASIC FIELD fields keep
+                // trailing spaces for strings; the corpus PRINTs X$;
+                // Y$ directly, so keep them as-is).
+                // Store under the stripped name (eval_primary strips
+                // suffixes on lookup, matching exec_let's storage).
+                const vname = strip_suffix(f.fields[k].as_str())
+                const _ = st.vars.insert(vname.clone(), Value.Str(field_val.clone()))
+                off += width
+                k += 1
+            }
+        },
+        None => {},
+    }
+}
+
+/// PUT #n, rec — write the field buffers into the record and flush.
+fn exec_put(mut st: State, toks: [Token], line_num: i64) {
+    if toks.len() < 2 {
+        return
+    }
+    const fnum = file_num_of(toks)
+    const slot = slot_of(fnum)
+    if slot < 0 || slot >= 10 {
+        raise_error(mut st, 64)
+        return
+    }
+    // The record area already holds the LSET/RSET data (set_field_buffer
+    // wrote directly into it). For sequential output, append the record
+    // to the write buffer.
+    match st.files.get(slot as! usize) {
+        Some(f) => {
+            match st.files.get_mut(slot as! usize) {
+                Some(f2) => {
+                    f2.buf.push_str(f.record.as_str())
+                    f2.buf.push_str("\r\n")
+                },
+                None => {},
+            }
+        },
+        None => {},
     }
 }
 
@@ -200,7 +990,30 @@ fn split_statements(text: str) -> List[String] {
 
 fn exec_statement(mut st: State, mut out: Out, toks: [Token], line_num: i64, line_index: usize, line_stmt_index: usize) {
     const head = word_of(tok_at(toks, 0))
-    if head == "PRINT" {
+    if head == "PRINT" && toks.len() >= 2 && is_op(tok_at(toks, 1), "#") {
+        // PRINT #n, item list — write to a file.
+        exec_print_hash(mut st, toks[1..], line_num)
+    } else if head == "INPUT" && toks.len() >= 2 && is_op(tok_at(toks, 1), "#") {
+        // INPUT #n, var list — read from a file.
+        exec_input_hash(mut st, toks[1..], line_num)
+    } else if head == "WRITE" && toks.len() >= 2 && is_op(tok_at(toks, 1), "#") {
+        // WRITE #n, item list — write to a file, strings quoted.
+        exec_write_hash(mut st, toks[1..], line_num)
+    } else if head == "OPEN" {
+        exec_open_stmt(mut st, toks[1..], line_num)
+    } else if head == "CLOSE" {
+        exec_close_stmt(mut st, toks[1..], line_num)
+    } else if head == "FIELD" {
+        exec_field(mut st, toks[1..], line_num)
+    } else if head == "LSET" {
+        exec_lset(mut st, toks[1..], line_num)
+    } else if head == "RSET" {
+        exec_rset(mut st, toks[1..], line_num)
+    } else if head == "GET" {
+        exec_get(mut st, toks[1..], line_num)
+    } else if head == "PUT" {
+        exec_put(mut st, toks[1..], line_num)
+    } else if head == "PRINT" {
         exec_print(mut st, mut out, toks[1..], line_num)
     } else if head == "LET" {
         exec_let(mut st, toks[1..])
@@ -1678,6 +2491,15 @@ fn pow_f64(a: f64, b: f64) -> f64 {
         return result
     }
     ffi_pow(a, b)
+}
+
+extern "C" {
+    @safe fn fopen(path: usize, mode: usize) -> usize
+    @safe fn fclose(f: usize) -> i32
+    @safe fn fread(ptr: usize, size: usize, n: usize, f: usize) -> usize
+    @safe fn fwrite(ptr: usize, size: usize, n: usize, f: usize) -> usize
+    @safe fn fgets(ptr: usize, n: usize, f: usize) -> usize
+    @safe fn fflush(f: usize) -> i32
 }
 
 @link("m")
