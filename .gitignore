@@ -7,3 +7,5 @@
 /console/gwbasic/gwbasic
 /console/webserver/webserver
 /console/webserver/.andlang-cache/
+/console/codegen-probe/codegen-probe
+/console/codegen-probe/.andlang-cache/

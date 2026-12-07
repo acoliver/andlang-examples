@@ -1,0 +1,79 @@
+// Codegen quality probe: FAT12 cluster chain traversal
+// This tests tight loops, bit manipulation, and memory access patterns
+// that are critical for OS-level work.
+
+import std.io
+
+// Simulate a FAT12 chain: cluster 2 -> 4 -> 6 -> ... -> EOF
+// In real FAT12, entries are 12-bit packed (3 bytes per 2 entries).
+// Here we simulate with u16 array for clarity.
+fn traverse_fat_chain(fat: List[u16], start_cluster: u16) -> u16 {
+    var cluster = start_cluster
+    var count: u16 = 0
+    while cluster < 0xFF8 && cluster < fat.len() as! u16 {
+        count += 1
+        cluster = fat[cluster as usize]
+    }
+    count
+}
+
+// String parsing probe: extract filename from command line
+fn extract_filename(cmd: str) -> String {
+    var result = String.new()
+    var in_word = false
+    var i = 0
+    var n = cmd.len()
+    while i < n {
+        const c = cmd.byte_at(i)
+        if c == 32 || c == 9 {
+            // Space or tab
+            if in_word {
+                break
+            }
+        } else {
+            in_word = true
+            result.push(c as char)
+        }
+        i += 1
+    }
+    result
+}
+
+// Interrupt dispatch simulation: table of function pointers
+// (Andlang doesn't have function pointers yet, so we use match)
+fn dispatch_interrupt(irq: u8) -> u8 {
+    match irq {
+        0x13 => 0x00, // Disk reset
+        0x16 => 0x01, // Keyboard read
+        0x10 => 0x02, // Video set mode
+        0x21 => 0x03, // DOS function
+        _ => 0xFF     // Unknown
+    }
+}
+
+fn main() {
+    // Probe 1: FAT12 traversal
+    var fat = List[u16].new()
+    var i = 0
+    while i < 1000 {
+        fat.push((i + 2) as u16)
+        i += 1
+    }
+    fat.push(0xFFF) // EOF
+    
+    const start = 2
+    const clusters = traverse_fat_chain(fat, start)
+    io.stdout().write_str("FAT chain length: {clusters}\n")
+    
+    // Probe 2: String parsing
+    const cmd = "DIR *.TXT /W"
+    const fname = extract_filename(cmd)
+    io.stdout().write_str("Filename: {fname}\n")
+    
+    // Probe 3: Interrupt dispatch
+    const irq = 0x21
+    const handler = dispatch_interrupt(irq)
+    io.stdout().write_str("IRQ {irq} -> handler {handler}\n")
+    
+    const _ = io.stdout().flush()
+}
