@@ -34,12 +34,17 @@ pub struct State {
     // [defint_lo, defint_hi] are integer by default (no suffix).
     pub defint_lo: u8,
     pub defint_hi: u8,
+    // Error trapping (ON ERROR GOTO / RESUME).
+    pub err_trap: i64,
+    pub err_code: i64,
+    pub err_line: i64,
+    pub resume_next: bool,
+    pub err_handled: bool,
     // When >= 0, exec_line should restart at this statement index on
     // the current line (used by NEXT to loop same-line FOR bodies).
     pub jump_stmt: i64,
     pub gosub_stack: List[i64],
     pub for_stack: List[ForFrame],
-    pub err_line: i64,
     pub running: bool,
     pub data: List[Value],
     pub data_pc: usize,
@@ -66,11 +71,15 @@ pub fn new_state(take lines: List[Line]) -> State {
         option_base: 0,
         defint_lo: 0,
         defint_hi: 0,
+        err_trap: -1,
+        err_code: 0,
+        err_line: 0,
+        resume_next: false,
+        err_handled: false,
         user_defs: Map[String, String].new(),
         jump_stmt: -1,
         gosub_stack: List[i64].new(),
         for_stack: List[ForFrame].new(),
-        err_line: 0,
         running: true,
         data: List[Value].new(),
         data_pc: 0,
@@ -114,6 +123,12 @@ pub fn run(mut st: State) -> String {
         // when GOSUB sits on the last line of a block.
         const next_number = if st.pc < st.lines.len() { st.lines[st.pc].number } else { 0 }
         exec_line(mut st, mut out, current, line_index, next_number)
+            // RESUME NEXT: skip to the next line after the error.
+            if st.resume_next {
+                st.resume_next = false
+                st.err_code = 0
+                continue
+            }
     }
     out.buf
 }
@@ -131,6 +146,19 @@ fn exec_line(mut st: State, mut out: Out, line: Line, line_index: usize, next_nu
         // at the body statement. Check st.jump_stmt: if set, start here.
         const toks = tokenize(stmts[si].as_str())
         exec_statement(mut st, mut out, toks[..], next_number, line_index, si)
+        // Check for runtime errors after each statement.
+        if st.err_code != 0 && !st.err_handled {
+            st.err_handled = true
+            st.err_line = line.number
+            if st.err_trap >= 0 {
+                const trap = st.err_trap
+                seek_line(mut st, trap)
+                return
+            } else {
+                st.running = false
+                return
+            }
+        }
         if !st.running {
             return
         }
@@ -203,6 +231,11 @@ fn exec_statement(mut st: State, mut out: Out, toks: [Token], line_num: i64, lin
         // comment, nothing to do
     } else if head == "DIM" {
         exec_dim(mut st, toks[1..])
+    } else if head == "RESUME" {
+        // RESUME NEXT: continue at the line after the errored line.
+        if st.err_trap >= 0 {
+            st.resume_next = true
+        }
     } else if head == "OPTION" {
         // OPTION BASE n — record the base for later DIMs. The corpus
         // only uses OPTION BASE 1.
@@ -347,6 +380,12 @@ fn exec_print(mut st: State, mut out: Out, toks: [Token], _line_num: i64) {
             // (the ';' or ',' separator, or end of list). Do NOT advance
             // i again here.
             const v = eval_expr(mut st, toks, mut i)
+            // If an error occurred during evaluation of THIS item,
+            // stop printing. But if the error was already handled
+            // (err_handled), it's from a previous line; keep going.
+            if st.err_code != 0 && !st.err_handled {
+                return
+            }
             const s = value_to_print_string(v)
             out.write(s.as_str())
             col += s.len()
@@ -710,6 +749,11 @@ fn exec_next(mut st: State, toks: [Token], line_index: usize) {
 // ---------------------------------------------------------------- ON
 
 fn exec_on(mut st: State, mut out: Out, toks: [Token], line_num: i64) {
+    // ON ERROR GOTO <line>: set the error trap.
+    if toks.len() >= 3 && word_of(tok_at(toks, 0)) == "ERROR" && word_of(tok_at(toks, 1)) == "GOTO" {
+        st.err_trap = int_of(tok_at(toks, 2))
+        return
+    }
     // ON expr GOTO line, line, ...  or  ON expr GOSUB line, line, ...
     if toks.len() < 3 {
         return
@@ -964,6 +1008,12 @@ fn eval_multiplicative(mut st: State, toks: [Token], mut i: usize) -> Value {
         if op_found == "*" || op_found == "/" {
             i += 1
             const r = eval_power(mut st, toks, mut i)
+            // Division by zero: set error 11 and return 0.
+            if op_found == "/" && r.as_float() == 0.0 {
+                st.err_code = 11
+                st.err_handled = false
+                return Value.Float(0.0)
+            }
             l = apply_mul(op_found, l, r)
         } else if op_found == "\\" {
             i += 1
@@ -1077,6 +1127,15 @@ fn eval_primary(mut st: State, toks: [Token], mut i: usize) -> Value {
         },
         .Word(w) => {
             const name = w.to_upper()
+            // Built-in error variables.
+            if name.as_str() == "ERR" {
+                i += 1
+                return Value.Int(st.err_code)
+            }
+            if name.as_str() == "ERL" {
+                i += 1
+                return Value.Int(st.err_line)
+            }
             // Array reference? Check if this name is a known array
             // BEFORE the function-call check: a DIM'd name followed by
             // '(' is an array subscript, not a function call.

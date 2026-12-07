@@ -1,0 +1,31 @@
+#!/bin/bash
+# run-golden: run each corpus program and compare against golden/*.golden.
+# Usage: ./tools/run-golden [path-to-gwbasic-binary]
+# Exit 0 if all match, 1 if any differ.
+set -e
+cd "$(dirname "$0")/.."
+GW="${1:-./gwbasic}"
+PASS=0
+FAIL=0
+for bas in *.bas; do
+    name="${bas%.bas}"
+    golden="golden/${name}.golden"
+    if [ ! -f "$golden" ]; then
+        echo "SKIP $name (no golden)"
+        continue
+    fi
+    # Run the program, capture stdout, compare byte-for-byte.
+    "$GW" "$bas" --run > "/tmp/gw_out_${name}.bin" 2>/dev/null
+    if cmp -s "/tmp/gw_out_${name}.bin" "$golden"; then
+        echo "PASS $name"
+        PASS=$((PASS + 1))
+    else
+        echo "FAIL $name"
+        # Show the first differing bytes.
+        diff <(xxd "/tmp/gw_out_${name}.bin") <(xxd "$golden") | head -4
+        FAIL=$((FAIL + 1))
+    fi
+done
+echo ""
+echo "Results: $PASS pass, $FAIL fail"
+[ "$FAIL" -eq 0 ]
