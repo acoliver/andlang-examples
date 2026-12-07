@@ -1,0 +1,56 @@
+// Program storage: numbered lines, sorted, and LIST. GW-BASIC programs
+// are text lines of the form `<number> <statement>[: <statement>]...`;
+// blank lines and lines without a leading number are ignored by the
+// loader (GW-BASIC keeps them only in direct-mode editing, which this
+// interpreter does not implement yet).
+
+import std.io
+
+pub struct Line {
+    pub number: i64,
+    pub text: String,
+}
+
+pub fn parse_program(source: str) -> List[Line] {
+    var out = List[Line].new()
+    for raw in source.lines() {
+        const trimmed = raw.trim()
+        if trimmed.is_empty() {
+            continue
+        }
+        const digits = leading_digits(trimmed)
+        if digits.is_empty() {
+            continue
+        }
+        const number = parse_i64_digits(digits)
+        const text = trimmed[digits.len()..].trim().to_string()
+        out.push(Line { number, text })
+    }
+    out.sort_by((a, b) => a.number.cmp(b.number))
+    out
+}
+
+/// The run of ASCII digits at the start of `s`.
+fn leading_digits(s: str) -> str {
+    var i: usize = 0
+    while i < s.len() && s.byte_at(i).wrapping_sub(48) <= 9 {
+        i += 1
+    }
+    s[..i]
+}
+
+/// Digits are known ASCII (0-9); the parse cannot fail on them.
+fn parse_i64_digits(digits: str) -> i64 {
+    var n: i64 = 0
+    for c in digits.chars() {
+        n = n.wrapping_mul(10).wrapping_add((c as u32).wrapping_sub(48) as i64)
+    }
+    n
+}
+
+pub fn list_program(program: List[Line]) {
+    for line in program {
+        const _ = io.stdout().write_str("{line.number} {line.text}\r\n")
+    }
+    const _ = io.stdout().flush()
+}

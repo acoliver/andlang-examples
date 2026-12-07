@@ -3,3 +3,5 @@
 *.o
 *.a
 .andlang-cache/
+# GW-BASIC interpreter build
+/console/gwbasic/gwbasic
