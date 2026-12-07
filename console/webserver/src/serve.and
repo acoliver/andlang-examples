@@ -66,6 +66,26 @@ pub fn response(status: str, status_text: str, content_type: str, body: str) -> 
     out
 }
 
+// Headers-only response (for HEAD): status line + headers with an
+// explicit Content-Length, no body.
+pub fn headers_response(status: str, status_text: str, content_type: str, length: usize) -> String {
+    var out = String.new()
+    out.push_str("HTTP/1.0 ")
+    out.push_str(status)
+    out.push_str(" ")
+    out.push_str(status_text)
+    out.push_str("\r\n")
+    out.push_str("Content-Type: ")
+    out.push_str(content_type)
+    out.push_str("\r\n")
+    out.push_str("Content-Length: ")
+    out.push_str(length.to_string().as_str())
+    out.push_str("\r\n")
+    out.push_str("Connection: close\r\n")
+    out.push_str("\r\n")
+    out
+}
+
 pub fn error_response(status: str, status_text: str, message: str) -> String {
     var body = String.new()
     body.push_str("<html><head><title>")

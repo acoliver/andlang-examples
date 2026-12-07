@@ -13,14 +13,12 @@ fi
 
 PASS=0
 FAIL=0
-PORT=8100
 
 for req in corpus/*.request; do
     name=$(basename "$req" .request)
-    PORT=$((PORT + 1))
     golden="golden/${name}.response"
 
-    python3 tools/send-request.py "$PORT" "$req" > "/tmp/ws_gold_${name}.bin" 2>/dev/null
+    python3 tools/send-request.py "$req" > "/tmp/ws_gold_${name}.bin" 2>/tmp/ws_client_err.log
 
     if cmp -s "/tmp/ws_gold_${name}.bin" "$golden"; then
         echo "PASS: $name"

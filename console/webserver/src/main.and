@@ -7,7 +7,7 @@ import std.fs
 import std.io
 import std.process
 import self.http.{Request, read_request, write_all, finish_connection}
-import self.serve.{safe_path, mime_type, response, error_response}
+import self.serve.{safe_path, mime_type, response, error_response, headers_response}
 
 extern "C" {
     fn socket(domain: i32, sock_type: i32, protocol: i32) -> i32
@@ -16,7 +16,16 @@ extern "C" {
     fn accept(sock: i32, addr: *mut SockAddrIn, addrlen: *mut i32) -> i32
     fn htons(hostshort: i32) -> i32
     fn close(fd: i32) -> i32
+    fn setsockopt(sock: i32, level: i32, optname: i32, optval: *mut i32, optlen: i32) -> i32
+    fn getsockname(sock: i32, addr: *mut SockAddrIn, addrlen: *mut i32) -> i32
+    fn ntohs(netshort: i32) -> i32
 }
+
+// SO_REUSEADDR = 2, SOL_SOCKET = 0xffff on macOS. Lets the server rebind
+// immediately after exiting, avoiding TIME_WAIT bind failures when the
+// golden runner cycles through ports rapidly.
+const SO_REUSEADDR: i32 = 2
+const SOL_SOCKET: i32 = 0xffff
 
 @repr(C) copy struct SockAddrIn {
     sin_family: u16,
@@ -34,7 +43,9 @@ fn parse_port(s: str) -> i32 {
         n = n * 10 + d as i32
         i += 1
     }
-    if n < 1 || n > 65535 { 8080 } else { n }
+    // n == 0 is valid: it means "let the OS pick a free port"
+    // (the harness relies on this). Reject only out-of-range values.
+    if n < 0 || n > 65535 { 8080 } else { n }
 }
 
 fn main() {
@@ -54,6 +65,9 @@ fn main() {
         process.exit(1)
     }
 
+    var reuse: i32 = 1
+    const _ = unsafe { setsockopt(listen_fd, SOL_SOCKET, SO_REUSEADDR, std.ptr.addr_of_mut(mut reuse), 4) }
+
     var addr = SockAddrIn {
         sin_family: 2,
         sin_port: unsafe { htons(port) } as! u16,
@@ -71,8 +85,20 @@ fn main() {
         process.exit(1)
     }
 
+    // Read back the actual port (matters when we bound to port 0 and
+    // the OS chose one). getsockname fills `sa`; sin_port is network
+    // order, so convert back with ntohs.
+    var sa = SockAddrIn { sin_family: 0, sin_port: 0, sin_addr: 0, sin_zero: 0 }
+    var sa_len: i32 = 16
+    const _ = unsafe { getsockname(listen_fd, std.ptr.addr_of_mut(mut sa) as *mut SockAddrIn, std.ptr.addr_of_mut(mut sa_len)) }
+    const actual_port = unsafe { ntohs(sa.sin_port as i32) }
+
+    // Parseable line for the test harness; human-readable line for humans.
+    io.stdout().write_str("PORT ")
+    io.stdout().write_str(actual_port.to_string().as_str())
+    io.stdout().write_str("\n")
     io.stdout().write_str("listening on port ")
-    io.stdout().write_str(port.to_string().as_str())
+    io.stdout().write_str(actual_port.to_string().as_str())
     io.stdout().write_str("\n")
     const _ = io.stdout().flush()
 
@@ -108,9 +134,29 @@ fn handle_client(fd: i32, docroot: str) {
     }
 }
 
+// HEAD: same status line + headers as GET (Content-Length included so
+// clients know the entity size) but no body.
+fn dispatch_head(req: Request, docroot: str) -> String {
+    match safe_path(docroot, req.path.as_str()) {
+        Err(_) => error_response("400", "Bad Request", "invalid path"),
+        Ok(full) => {
+            match fs.read_to_string(full.as_str()) {
+                Ok(body) => {
+                    const ct = mime_type(full.as_str())
+                    headers_response("200", "OK", ct, body.len())
+                },
+                Err(_) => error_response("404", "Not Found", "file not found"),
+            }
+        },
+    }
+}
+
 fn dispatch(mut req: Request, docroot: str) -> String {
-    if req.method != "GET" {
-        return error_response("405", "Method Not Allowed", "only GET supported")
+    if req.method != "GET" && req.method != "HEAD" {
+        return error_response("405", "Method Not Allowed", "only GET/HEAD supported")
+    }
+    if req.method == "HEAD" {
+        return dispatch_head(req, docroot)
     }
     match safe_path(docroot, req.path.as_str()) {
         Err(_) => error_response("400", "Bad Request", "invalid path"),

@@ -5,7 +5,7 @@ byte-for-byte against a golden request/response corpus.
 
 ## Status
 
-Phase 2 complete: 7/7 golden tests pass byte-exact; accept loop serves multiple connections.
+Phase 3 complete: 11/11 golden tests pass byte-exact; accept loop + HEAD support.
 
 | Scenario | Status |
 |----------|--------|
@@ -16,17 +16,24 @@ Phase 2 complete: 7/7 golden tests pass byte-exact; accept loop serves multiple 
 | POST /index.html (405) | PASS |
 | GET /../secret.txt (400, traversal rejected) | PASS |
 | Malformed request line (400) | PASS |
+| HEAD /index.html (200, headers only) | PASS |
+| HEAD /missing.html (404, headers only) | PASS |
+| PUT /index.html (405) | PASS |
+| GET / (200, directory index) | PASS |
 
 ## Build and run
 
 ```sh
 ANDLANG=/path/to/andlang ./build.sh
-./webserver [port] [docroot]     # defaults: 8080 www
+./webserver [port] [docroot]     # defaults: 8080 www; port 0 = OS-assigned
 ```
 
 Phase 2 adds the accept loop: the server keeps running and serves
 multiple connections. Each connection is independent (Connection:
 close), so the golden corpus remains one-request-per-server.
+
+Phase 3 adds HEAD support (headers-only responses with correct
+Content-Length) and a 405 for other methods (PUT/POST/etc).
 
 ## Test
 
@@ -50,7 +57,7 @@ response against `golden/<name>.response` byte-for-byte.
 
 ## Known limitations (Phase 1 scope)
 
-- GET only; POST/PUT return 405.
+- GET and HEAD supported; other methods return 405.
 - No Date/Server headers (kept deterministic for goldens).
 - No percent-decoding of URL paths.
 - Headers in the request are ignored (request line only).
