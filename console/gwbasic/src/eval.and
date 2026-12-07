@@ -923,6 +923,198 @@ pub fn run(mut st: State) -> String {
     out.buf
 }
 
+/// Immediate mode: handle one line typed at the keyboard.
+///
+/// 1983 GW-BASIC semantics:
+/// - A line starting with a line number is STORED (replacing any line
+///   with the same number); nothing executes.
+/// - An unnumbered line is immediate: LIST/RUN/NEW/SAVE/LOAD/SYSTEM/
+///   FILES are commands, everything else is a direct statement, and a
+///   bare expression prints its value.
+/// Returns the output string ("" when nothing was printed).
+pub fn immediate_mode(mut st: State, cmd: str) -> String {
+    var out = new_out()
+    const trimmed = cmd.trim()
+
+    // Empty line: nothing to do.
+    if trimmed.len() == 0 {
+        return out.buf
+    }
+
+    // Numbered line? Store it instead of executing.
+    if starts_with_digit(trimmed) {
+        store_numbered_line(mut st, trimmed)
+        return out.buf
+    }
+
+    const toks = tokenize(trimmed)
+    if toks.len() == 0 {
+        return out.buf
+    }
+    const head = word_of(tok_at(toks[..], 0))
+
+    if head == "LIST" {
+        list_immediate(mut st, mut out)
+        return out.buf
+    }
+    if head == "RUN" {
+        run_immediate(mut st, mut out)
+        return out.buf
+    }
+    if head == "NEW" {
+        st.lines = List[Line].new()
+        st.pc = 0
+        st.vars = Map[String, Value].new()
+        st.arrays = Map[String, List[Value]].new()
+        st.dims = Map[String, List[i64]].new()
+        st.bases = Map[String, List[i64]].new()
+        return out.buf
+    }
+    if head == "SYSTEM" || head == "END" || head == "QUIT" {
+        // Signal the REPL to exit via a sentinel the caller checks.
+        st.running = false
+        return out.buf
+    }
+    if head == "SAVE" || head == "LOAD" {
+        // File save/load: not implemented yet, but acknowledge the
+        // command so it does not fall through to a syntax error.
+        out.write(" Error 5\r\n")
+        return out.buf
+    }
+
+    // Direct statement or bare expression.
+    st.pc = 0
+    exec_statement(mut st, mut out, toks[..], 0, 0, 0)
+    if st.err_code != 0 {
+        // Immediate-mode errors print and clear (no trap).
+        out.write(" Error ")
+        out.write(st.err_code.to_string().as_str())
+        out.write("\r\n")
+        st.err_code = 0
+        st.err_handled = false
+        st.running = true
+    }
+    out.buf
+}
+
+/// Does the text start with a digit (a line number)?
+fn starts_with_digit(s: str) -> bool {
+    if s.len() == 0 {
+        return false
+    }
+    const c = s.byte_at(0)
+    c >= 48 && c <= 57
+}
+
+/// Store a numbered line: `10 PRINT "HI"` replaces any existing line 10.
+fn store_numbered_line(mut st: State, text: str) {
+    // Split the leading digits from the rest.
+    var num: i64 = 0
+    var i: usize = 0
+    while i < text.len() {
+        const c = text.byte_at(i)
+        if c >= 48 && c <= 57 {
+            num = num * 10 + (c.wrapping_sub(48)) as i64
+            i += 1
+        } else {
+            break
+        }
+    }
+    // The rest is the line text (trimmed).
+    var rest = String.new()
+    while i < text.len() {
+        rest.push(text.byte_at(i) as char)
+        i += 1
+    }
+    const body = rest.trim()
+
+    // A line with no text after the number DELETES the line (1983 rule).
+    if body.len() == 0 {
+        var k: usize = 0
+        while k < st.lines.len() {
+            if st.lines[k].number == num {
+                // Remove by rebuilding the list.
+                var kept = List[Line].new()
+                var j: usize = 0
+                while j < st.lines.len() {
+                    if st.lines[j].number != num {
+                        const _ = kept.push(Line { number: st.lines[j].number, text: st.lines[j].text.clone() })
+                    }
+                    j += 1
+                }
+                st.lines = kept
+                return
+            }
+            k += 1
+        }
+        return
+    }
+
+    // Replace an existing line with the same number, or insert sorted.
+    var replaced = false
+    var k: usize = 0
+    while k < st.lines.len() {
+        if st.lines[k].number == num {
+            st.lines[k].text = body.to_string()
+            replaced = true
+            break
+        }
+        k += 1
+    }
+    if replaced {
+        return
+    }
+    // Insert in sorted position.
+    var pos: usize = st.lines.len()
+    var j: usize = 0
+    while j < st.lines.len() {
+        if st.lines[j].number > num {
+            pos = j
+            break
+        }
+        j += 1
+    }
+    const _ = st.lines.insert(pos, Line { number: num, text: body.to_string() })
+}
+
+/// LIST with no arguments: dump all lines as `{number} {text}`.
+fn list_immediate(mut st: State, mut out: Out) {
+    var i: usize = 0
+    while i < st.lines.len() {
+        ref line = st.lines[i]
+        out.write(line.number.to_string().as_str())
+        out.write(" ")
+        out.write(line.text.as_str())
+        out.write_line()
+        i += 1
+    }
+}
+
+/// RUN: execute the stored program from the top.
+fn run_immediate(mut st: State, mut out: Out) {
+    st.pc = 0
+    st.running = true
+    st.data = collect_data(st.lines[..])
+    st.data_pc = 0
+    while st.running && st.pc < st.lines.len() {
+        ref line = st.lines[st.pc]
+        const current = Line { number: line.number, text: line.text.clone() }
+        const line_index = st.pc
+        st.pc += 1
+        const next_number = if st.pc < st.lines.len() { st.lines[st.pc].number } else { 0 }
+        exec_line(mut st, mut out, current, line_index, next_number)
+        if st.resume_next {
+            st.resume_next = false
+            st.err_code = 0
+        }
+    }
+    // After RUN completes (or errors without a trap), the interpreter
+    // is ready for more input.
+    st.running = true
+    st.err_code = 0
+    st.err_handled = false
+}
+
 // ---------------------------------------------------------------- lines
 
 /// Execute one program line: split on `:` and execute each statement.

@@ -1,17 +1,17 @@
-// A GW-BASIC interpreter in Andlang. Phase 1: load a numbered-line
-// program from a .BAS file and LIST it. Later phases add the evaluator.
+// A GW-BASIC interpreter in Andlang.
 //
 // Build and run from this directory:
 //   ./build.sh                 (or: andlang build . -o gwbasic)
+//   ./gwbasic                  (interactive mode — the 1983 experience)
 //   ./gwbasic program.bas      (LIST the program)
-//   ./gwbasic program.bas --run
+//   ./gwbasic program.bas --run (execute the program)
 
 import std.env
 import std.fs
 import std.io
 import std.process
 import self.lines.{Line, parse_program, list_program}
-import self.eval.{new_state, run}
+import self.eval.{new_state, run, immediate_mode}
 
 /// Build the interpreter state from the program and run it.
 fn run_state(take program: List[Line]) -> String {
@@ -19,16 +19,67 @@ fn run_state(take program: List[Line]) -> String {
     run(mut st)
 }
 
+/// Interactive mode: read-eval-print loop with immediate-mode commands.
+fn interactive_mode() {
+    var st = new_state(List[Line].new())
+    const input = io.stdin()
+    const output = io.stdout()
+    
+    // GW-BASIC startup banner.
+    const _ = output.write_str("Andlang GW-BASIC Interpreter\r\n")
+    const _ = output.write_str("Ready.\r\n")
+    const _ = output.flush()
+    
+    loop {
+        // Prompt.
+        const _ = output.write_str("Ok\r\n")
+        const _ = output.flush()
+        
+        // Read a line.
+        var line = String.new()
+        const n = match input.read_line(mut line) {
+            Ok(count) => count,
+            Err(_) => 0,
+        }
+        if n == 0 {
+            // EOF: exit.
+            break
+        }
+        
+        // Trim the trailing newline (GW-BASIC uses CRLF).
+        var cmd = line.trim_end()
+        
+        // Check for SYSTEM/END/QUIT (exit commands).
+        const upper = cmd.to_upper()
+        if upper == "SYSTEM" || upper == "END" || upper == "QUIT" {
+            break
+        }
+        
+        // Execute the command.
+        const result = immediate_mode(mut st, cmd)
+        if result.len() > 0 {
+            const _ = output.write_str(result.as_str())
+        }
+        const _ = output.flush()
+    }
+    
+    process.exit(0)
+}
+
 fn usage() {
-    eprintln("usage: gwbasic FILE.bas [--run]")
+    eprintln("usage: gwbasic [FILE.bas [--run]]")
+    eprintln("       gwbasic              (interactive mode)")
 }
 
 fn main() {
     const args = env.args()
+    
+    // No arguments: interactive mode.
     if args.len() < 2 {
-        usage()
-        process.exit(2)
+        interactive_mode()
+        return
     }
+    
     const path = args[1].as_str()
     const source = match fs.read_to_string(path) {
         Ok(text) => text,
