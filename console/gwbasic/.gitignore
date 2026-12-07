@@ -1,2 +1,6 @@
 a:F1.DAT
 a:F2.DAT
+gwbasic
+*.o
+*.a
+.andlang-cache/
