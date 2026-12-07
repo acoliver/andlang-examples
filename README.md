@@ -12,3 +12,4 @@ example directory has its own README with build instructions.
 | Directory | What it is |
 |-----------|------------|
 | [`console/pong`](console/pong) | Console Pong: you vs the computer, first to 2 wins. |
+| [`console/gwbasic`](console/gwbasic) | A GW-BASIC interpreter validated byte-for-byte against a golden-output corpus captured from PC-BASIC. |
