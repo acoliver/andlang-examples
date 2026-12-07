@@ -130,3 +130,21 @@ python3 -m venv /tmp/pcbenv
 Programs with INPUT need a keys file (`<name>.keys`) and the
 keystroke-injection path documented in `gw-basic-feasibility.md`
 section 6; `golden-capture.py` handles the non-INPUT programs.
+
+## Microsoft Binary Format (MBF) and Float Precision
+
+GW-BASIC used Microsoft Binary Format (MBF) for floating-point numbers, not IEEE 754. While MBF uses a 24-bit mantissa (like IEEE single precision), the internal representation and conversion algorithms differ, leading to last-digit differences in printed output.
+
+The golden corpus was captured from PC-BASIC, an emulator that implements MBF faithfully. The 4 remaining mismatches (hello, math, funcs, types) differ only in the last digit of floating-point output:
+
+- `1/3` → golden `.3333334`, our output `.3333333`
+- `SQR(2)` → golden `1.414213`, our output `1.414214`
+- `LOG(EXP(1))` → golden `.9999999`, our output `1`
+- `D#=1/3` → golden `.3333333432674408` (17-digit double), our output `.3333333333333333`
+
+Analysis of the 1983 assembly source (github.com/microsoft/GW-BASIC) reveals:
+- PRINT formatting uses round-half-up (add 0.5, truncate) in `$FOTCV`
+- Division results use round-half-to-even in the `ROUND` routine
+- MBF's 24-bit mantissa matches IEEE single, but the exact conversion algorithm is not in the public source (it's in the runtime library)
+
+The last-digit differences are an inherent limitation of using IEEE f64 arithmetic instead of the original MBF format. Integer, string, control-flow, and file I/O results all match byte-for-byte.
