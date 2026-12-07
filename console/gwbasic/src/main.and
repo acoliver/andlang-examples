@@ -8,8 +8,16 @@
 
 import std.env
 import std.fs
+import std.io
 import std.process
-import self.lines.{parse_program, list_program}
+import self.lines.{Line, parse_program, list_program}
+import self.eval.{new_state, run}
+
+/// Build the interpreter state from the program and run it.
+fn run_state(take program: List[Line]) -> String {
+    var st = new_state(program)
+    run(mut st)
+}
 
 fn usage() {
     eprintln("usage: gwbasic FILE.bas [--run]")
@@ -30,7 +38,13 @@ fn main() {
         },
     }
     const program = parse_program(source.as_str())
-    list_program(program)
-    // TODO(phase 2): if args[2] == "--run", execute the program.
+    const do_run = args.len() >= 3 && args[2].as_str() == "--run"
+    if do_run {
+        const output = run_state(program)
+        const _ = io.stdout().write_str(output.as_str())
+        const _ = io.stdout().flush()
+    } else {
+        list_program(program)
+    }
     process.exit(0)
 }

@@ -1,0 +1,137 @@
+// Tokenizer for a single GW-BASIC statement. A statement is the text
+// after the line number and after any `:` separator; this module turns
+// it into a flat token list the parser consumes.
+//
+// GW-BASIC is case-insensitive and free of significant whitespace
+// outside of string literals, so identifiers and keywords are folded to
+// upper case here. Numbers keep their source text (the evaluator parses
+// them), strings keep their contents without the surrounding quotes.
+
+pub enum Token {
+    Num(String),
+    Str(String),
+    Word(String),
+    Op(String),
+}
+
+impl Clone for Token {
+    fn clone(self) -> Token {
+        match self {
+            .Num(s) => Token.Num(s.clone()),
+            .Str(s) => Token.Str(s.clone()),
+            .Word(s) => Token.Word(s.clone()),
+            .Op(s) => Token.Op(s.clone()),
+        }
+    }
+}
+
+pub fn tokenize(stmt: str) -> List[Token] {
+    var out = List[Token].new()
+    var i: usize = 0
+    var n = stmt.len()
+    while i < n {
+        const c = stmt.byte_at(i)
+        if is_space(c) {
+            i += 1
+            continue
+        }
+        if is_digit(c) {
+            const (text, next) = scan_number(stmt, i)
+            out.push(Token.Num(text))
+            i = next
+            continue
+        }
+        if c == 34 {
+            // '"' : a string literal runs to the next quote (GW-BASIC has
+            // no escape; a quote ends the string).
+            const start = i + 1
+            var j = start
+            while j < n && stmt.byte_at(j) != 34 {
+                j += 1
+            }
+            out.push(Token.Str(stmt[start..j].to_string()))
+            i = if j < n { j + 1 } else { j }
+            continue
+        }
+        if is_ident_start(c) {
+            const (text, next) = scan_word(stmt, i)
+            out.push(Token.Word(text.to_upper()))
+            i = next
+            continue
+        }
+        const (op, next) = scan_op(stmt, i)
+        out.push(Token.Op(op))
+        i = next
+    }
+    out
+}
+
+fn is_space(c: u8) -> bool { c == 32 || c == 9 }
+
+fn is_digit(c: u8) -> bool { c.wrapping_sub(48) <= 9 }
+
+fn is_ident_start(c: u8) -> bool {
+    (c.wrapping_sub(65) <= 25) || (c.wrapping_sub(97) <= 25) || c == 95
+}
+
+fn is_ident_part(c: u8) -> bool {
+    is_ident_start(c) || is_digit(c) || c == 35 || c == 36 || c == 37 || c == 33 || c == 38 || c == 64
+}
+
+/// A number: digits, optional decimal point, optional exponent. GW-BASIC
+/// also allows a trailing `%`/`!`/`#`/`&` type character, but those are
+/// handled by the parser via the word scanner; here we stop at them.
+fn scan_number(s: str, start: usize) -> (String, usize) {
+    var i = start
+    var n = s.len()
+    while i < n && is_digit(s.byte_at(i)) {
+        i += 1
+    }
+    if i + 1 < n && s.byte_at(i) == 46 && is_digit(s.byte_at(i + 1)) {
+        i += 1
+        while i < n && is_digit(s.byte_at(i)) {
+            i += 1
+        }
+    }
+    if i < n && (s.byte_at(i) | 32) == 101 {
+        // 'e' or 'E'
+        var j = i + 1
+        if j < n && (s.byte_at(j) == 43 || s.byte_at(j) == 45) {
+            j += 1
+        }
+        if j < n && is_digit(s.byte_at(j)) {
+            i = j
+            while i < n && is_digit(s.byte_at(i)) {
+                i += 1
+            }
+        }
+    }
+    (s[start..i].to_string(), i)
+}
+
+/// An identifier or keyword, folded to upper case. A trailing type
+/// character (`$` string, `%` integer, `!` single, `#` double, `&`
+/// long) is kept as part of the word.
+fn scan_word(s: str, start: usize) -> (String, usize) {
+    var i = start
+    var n = s.len()
+    while i < n && is_ident_part(s.byte_at(i)) {
+        i += 1
+    }
+    (s[start..i].to_string(), i)
+}
+
+/// An operator or punctuation: one or two characters. Two-character
+/// operators are `<=`, `>=`, `<>`. Everything else is single-character.
+fn scan_op(s: str, i: usize) -> (String, usize) {
+    const c = s.byte_at(i)
+    const next = if i + 1 < s.len() { s.byte_at(i + 1) } else { 0 }
+    if c == 60 && (next == 61 || next == 62) {
+        // '<' '=' or '>'
+        return (s[i..i + 2].to_string(), i + 2)
+    }
+    if c == 62 && next == 61 {
+        return (s[i..i + 2].to_string(), i + 2)
+    }
+    (s[i..i + 1].to_string(), i + 1)
+}

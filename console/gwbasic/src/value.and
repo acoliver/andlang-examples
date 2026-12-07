@@ -1,0 +1,392 @@
+// Runtime values. GW-BASIC has two types per variable (numeric or
+// string) and numeric variables come in five precisions (% integer,
+// ! single, default double-or-better, # double, & long). This models
+// the common cases: integers, doubles, and strings. The precision
+// suffixes are recorded on the variable name and honored by the
+// evaluator where they change behavior (DEFINT, integer division).
+
+pub enum Value {
+    Int(i64),
+    Float(f64),
+    // GW-BASIC double-precision (# suffix). Printed with full f64
+    // precision instead of 7 significant digits.
+    Double(f64),
+    Str(String),
+}
+
+impl Clone for Value {
+    fn clone(self) -> Value {
+        match self {
+            .Int(i) => Value.Int(i),
+            .Float(f) => Value.Float(f),
+            .Double(d) => Value.Double(d),
+            .Str(s) => Value.Str(s.clone()),
+        }
+    }
+}
+
+impl Value {
+    /// Is this a string value?
+    pub fn is_str(self) -> bool {
+        match self { .Str(_) => true, _ => false }
+    }
+
+    /// The integer value, truncating a float toward zero (GW-BASIC's
+    /// implicit conversion for `%` and integer contexts).
+    pub fn as_int(self) -> i64 {
+        match self {
+            .Int(i) => i,
+            .Float(f) => f as! i64,
+            .Double(d) => d as! i64,
+            .Str(_) => 0,
+        }
+    }
+
+    /// The double value.
+    pub fn as_float(self) -> f64 {
+        match self {
+            .Int(i) => i as! f64,
+            .Float(f) => f,
+            .Double(d) => d,
+            .Str(_) => 0.0,
+        }
+    }
+
+    /// The string value, or "" for numerics.
+    pub fn as_string(self) -> String {
+        match self {
+            .Str(s) => s.clone(),
+            _ => String.new(),
+        }
+    }
+}
+
+/// GW-BASIC's PRINT number formatting: leading space for positive,
+/// trailing space always, up to 6 significant digits for the default
+/// single-ish display, exponent form `E+nn`/`E-nn` outside the normal
+/// range. This is the part that must match the golden corpus byte for
+/// byte, so it is written out explicitly rather than relying on
+/// Andlang's `to_string`.
+pub fn print_float(f: f64) -> String {
+    if f != f {
+        return "     NaN".to_string()
+    }
+    if f == 1.0 / 0.0 {
+        return "  Infinity".to_string()
+    }
+    if f == -1.0 / 0.0 {
+        return "-Infinity".to_string()
+    }
+    // Sign column: positives get a leading space, negatives a '-'.
+    var sign = " "
+    var v = f
+    if v < 0.0 {
+        sign = "-"
+        v = -v
+    }
+    if v == 0.0 {
+        return "{sign}0 ".to_string()
+    }
+    // Exponent form when very large or very small. Verified thresholds
+    // (PC-BASIC/GW-BASIC): 1e6 prints decimal "1000000", 1e7 prints
+    // "1E+07"; 1e-4 prints ".0001" decimal, below that exponent form.
+    if v >= 1.0e+7 || v < 1.0e-4 {
+        return print_exponent(sign, v)
+    }
+    // Normal decimal: round to 7 significant digits, drop trailing zeros.
+    print_decimal(sign, v)
+}
+
+fn print_exponent(sign: str, v: f64) -> String {
+    // Scale to [1, 10) and count the exponent, rounding to 7 significant
+    // digits (round up at the 8th digit, e.g. 1.23456785 -> 1.234568).
+    var exp: i32 = 0
+    var m = v
+    while m >= 10.0 {
+        m /= 10.0
+        exp += 1
+    }
+    while m < 1.0 {
+        m *= 10.0
+        exp -= 1
+    }
+    var scale = 1.0
+    var i: i32 = 0
+    while i < 6 {
+        scale *= 10.0
+        i += 1
+    }
+    var rounded = (m * scale + 0.5).floor() / scale
+    if rounded >= 10.0 {
+        // Rounding carried into the next decade: 9.9999995 -> 1.0E+01.
+        rounded /= 10.0
+        exp += 1
+    }
+    // Mantissa: round `rounded` (in [1,10)) to 7 significant digits and
+    // render as "d.dddddd", trimming trailing zeros (2.5 not 2.500000).
+    var mscale = 1.0
+    var mi: i32 = 0
+    while mi < 6 {
+        mscale *= 10.0
+        mi += 1
+    }
+    var mdi = (rounded * mscale + 0.5).floor() as! i64
+    var dtext = mdi.to_string()
+    // dtext now has 7 digits (e.g. "2500000" for 2.5).
+    while dtext.len() > 1 && dtext.byte_at(dtext.len() - 1) == 48 {
+        var shorter = String.new()
+        var z: usize = 0
+        while z < dtext.len() - 1 {
+            const b = dtext.byte_at(z)
+            const _ = shorter.push(b as char)
+            z += 1
+        }
+        dtext = shorter
+    }
+    var out = String.new()
+    out.push_str(sign)
+    const b0 = dtext.byte_at(0)
+    const _ = out.push(b0 as char)
+    if dtext.len() > 1 {
+        const _ = out.push_str(".")
+        var z: usize = 1
+        while z < dtext.len() {
+            const b = dtext.byte_at(z)
+            const _ = out.push(b as char)
+            z += 1
+        }
+    }
+    out.push_str("E")
+    out.push_str(if exp >= 0 { "+" } else { "-" })
+    var e = if exp >= 0 { exp } else { -exp }
+    if e < 10 {
+        out.push_str("0")
+    }
+    out.push_str(e.to_string().as_str())
+    out.push_str(" ")
+    out
+}
+
+fn print_decimal(sign: str, v: f64) -> String {
+    // Round to 7 significant digits, then render in positional notation.
+    var exp: i32 = 0
+    var m = v
+    while m >= 10.0 {
+        m /= 10.0
+        exp += 1
+    }
+    while m < 1.0 {
+        m *= 10.0
+        exp -= 1
+    }
+    var scale = 1.0
+    var i: i32 = 0
+    while i < 6 {
+        scale *= 10.0
+        i += 1
+    }
+    var rounded = (m * scale + 0.5).floor() / scale
+    if rounded >= 10.0 {
+        rounded /= 10.0
+        exp += 1
+    }
+    var digits = render_plain(rounded, exp)
+    // GW-BASIC prints ".3333334" not "0.3333334" for values below 1.
+    if v < 1.0 && digits.len() > 1 && digits.byte_at(0) == 48 && digits.byte_at(1) == 46 {
+        var trimmed = String.new()
+        var t: usize = 1
+        while t < digits.len() {
+            const b = digits.byte_at(t)
+            const _ = trimmed.push(b as char)
+            t += 1
+        }
+        digits = trimmed
+    }
+    var out = String.new()
+    out.push_str(sign)
+    out.push_str(digits.as_str())
+    out.push_str(" ")
+    out
+}
+
+fn render_plain(m: f64, exp: i32) -> String {
+    // m is in [1, 10) after rounding to 7 significant digits (or 10.0
+    // exactly if it carried). Render as positional decimal.
+    //
+    // Convert the 7 significant digits to an integer first: digits are
+    // m * 10^6 rounded, e.g. 3.333334 -> 3333334. Then place the decimal
+    // point according to exp: the value is digits * 10^(exp - 6).
+    var scale = 1.0
+    var i: i32 = 0
+    while i < 6 {
+        scale *= 10.0
+        i += 1
+    }
+    var di = (m * scale + 0.5).floor() as! i64
+    // Now render `di` with the decimal point `6 - exp` digits from the
+    // right: value = di * 10^(exp-6).
+    // Point position from the right end of di:
+    const point_from_right: usize = (6 - exp) as! usize
+    var text = di.to_string()
+    // Pad with leading zeros if di has fewer digits than needed.
+    while text.len() < point_from_right {
+        var padded = String.new()
+        padded.push_str("0")
+        padded.push_str(text.as_str())
+        text = padded
+    }
+    if 6 <= exp {
+        // Integer: di followed by (exp - 6) zeros.
+        var out = String.new()
+        out.push_str(text.as_str())
+        var z: i32 = 0
+        while z < exp - 6 {
+            out.push_str("0")
+            z += 1
+        }
+        return out
+    }
+    const split = text.len() - point_from_right
+    // Trim trailing zeros from the fractional part (3.500000 -> 3.5),
+    // but keep at least one digit after the point if any remain.
+    var frac_end = text.len()
+    while frac_end > split && text.byte_at(frac_end - 1) == 48 {
+        frac_end -= 1
+    }
+    // Rebuild the two halves one character at a time: stage0 Strings
+    // support push(char) and push_str(str) but not slice-as-string.
+    var out = String.new()
+    var k: usize = 0
+    while k < split {
+        const b = text.byte_at(k)
+        const _ = out.push(b as char)
+        k += 1
+    }
+    if frac_end > split {
+        const _ = out.push_str(".")
+        var j: usize = split
+        while j < frac_end {
+            const b = text.byte_at(j)
+            const _ = out.push(b as char)
+            j += 1
+        }
+    }
+    out
+}
+
+/// Format a double-precision value with full f64 precision (up to 17
+/// significant digits), matching GW-BASIC's `#` (DOUBLE) PRINT output.
+/// Values < 1 print without a leading zero; >= 1e7 or < 1e-4 use
+/// exponent form. Trailing zeros are trimmed.
+pub fn print_float_full(v: f64) -> String {
+    if v != v {
+        return "     NaN".to_string()
+    }
+    if v > 1.7976931348623157e+308 {
+        return "  Infinity".to_string()
+    }
+    if v < -1.7976931348623157e+308 {
+        return "-Infinity".to_string()
+    }
+    var sign = " "
+    var mag = v
+    if v < 0.0 {
+        sign = "-"
+        mag = -v
+    }
+    if mag == 0.0 {
+        var z0 = String.new()
+        z0.push_str(sign)
+        z0.push_str("0 ")
+        return z0
+    }
+    // Normalize to [1, 10).
+    var m = mag
+    var exp: i32 = 0
+    while m >= 10.0 {
+        m /= 10.0
+        exp += 1
+    }
+    while m < 1.0 {
+        m *= 10.0
+        exp -= 1
+    }
+    // Round to 17 significant digits, keeping the scaled integer.
+    var scaled = (m * 1.0e+16 + 0.5).floor()
+    if scaled >= 1.0e+17 {
+        scaled /= 10.0
+        exp += 1
+    }
+    // Build the 17-digit mantissa as a string.
+    var mdi = scaled as! i64
+    var mstr = mdi.to_string()
+    // Pad to 17 digits with leading zeros.
+    while mstr.len() < 17 {
+        var padded = String.new()
+        padded.push_str("0")
+        padded.push_str(mstr.as_str())
+        mstr = padded
+    }
+    // Trim trailing zeros.
+    while mstr.len() > 1 && mstr.byte_at(mstr.len() - 1) == 48 {
+        var trimmed = String.new()
+        var z: usize = 0
+        while z < mstr.len() - 1 {
+            trimmed.push(mstr.byte_at(z) as char)
+            z += 1
+        }
+        mstr = trimmed
+    }
+    var out = String.new()
+    out.push_str(sign)
+    if exp >= 0 {
+        // Integer part has exp+1 digits.
+        var split = (exp + 1) as! usize
+        if split >= mstr.len() {
+            // All digits are integer; append zeros.
+            var z: usize = 0
+            while z < mstr.len() {
+                out.push(mstr.byte_at(z) as char)
+                z += 1
+            }
+            var zz: i32 = (exp + 1) as i32 - (mstr.len() as! i32)
+            var q: i32 = 0
+            while q < zz {
+                out.push_str("0")
+                q += 1
+            }
+        } else {
+            var z: usize = 0
+            while z < mstr.len() {
+                out.push(mstr.byte_at(z) as char)
+                if z + 1 == split {
+                    out.push_str(".")
+                }
+                z += 1
+            }
+        }
+    } else {
+        // Fraction: strip the leading "0." per GW-BASIC convention.
+        // Build "0." + zeros + digits, then strip the "0".
+        var frac = String.new()
+        frac.push_str("0.")
+        var z: i32 = 0
+        while z < -exp - 1 {
+            frac.push_str("0")
+            z += 1
+        }
+        var zz: usize = 0
+        while zz < mstr.len() {
+            frac.push(mstr.byte_at(zz) as char)
+            zz += 1
+        }
+        // Strip the leading "0": start from index 1.
+        var k: usize = 1
+        while k < frac.len() {
+            out.push(frac.byte_at(k) as char)
+            k += 1
+        }
+    }
+    out.push_str(" ")
+    out
+}

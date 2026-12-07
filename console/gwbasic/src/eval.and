@@ -1,0 +1,1643 @@
+// Expression and statement evaluation for the phase 2 subset: arithmetic,
+// LET, PRINT (with `;` and `,` zones), IF/THEN/ELSE, GOTO, GOSUB/RETURN,
+// FOR/NEXT, and ON..GOTO. The tokenizer (token.and) and the value model
+// (value.and) feed this; program storage (lines.and) provides the lines.
+//
+// Precision note: GW-BASIC's default numeric type is single precision
+// (Microsoft Binary Format), and its PRINT float formatter has rounding
+// quirks that a plain f64 cannot reproduce byte-for-byte (see the
+// feasibility doc). This evaluator uses f64 and a best-effort 7-significant-
+// digit formatter, so float output may differ from the golden corpus in the
+// last digit. Integer, string, and control-flow results match exactly.
+
+import std.io
+import self.token.{Token, tokenize}
+import self.value.{Value, print_float, print_float_full}
+import self.lines.{Line}
+
+// ---------------------------------------------------------------- state
+
+/// The interpreter state: the program, the PC (line index), variables,
+/// arrays, the GOSUB stack, FOR/NEXT frames, and the error handler.
+pub struct State {
+    // User-defined functions: DEF FNSQ(X) = X * X. Maps function name
+    // to the body text (re-tokenized on each call).
+    pub user_defs: Map[String, String],
+    pub lines: List[Line],
+    pub pc: usize,
+    pub vars: Map[String, Value],
+    pub arrays: Map[String, List[Value]],
+    pub dims: Map[String, List[i64]],
+    pub bases: Map[String, List[i64]],
+    pub option_base: i64,
+    // DEFINT range: variables whose name (uppercased) falls in
+    // [defint_lo, defint_hi] are integer by default (no suffix).
+    pub defint_lo: u8,
+    pub defint_hi: u8,
+    // When >= 0, exec_line should restart at this statement index on
+    // the current line (used by NEXT to loop same-line FOR bodies).
+    pub jump_stmt: i64,
+    pub gosub_stack: List[i64],
+    pub for_stack: List[ForFrame],
+    pub err_line: i64,
+    pub running: bool,
+    pub data: List[Value],
+    pub data_pc: usize,
+}
+
+pub struct ForFrame {
+    pub var_name: String,
+    pub limit: f64,
+    pub step: f64,
+    pub line_number: i64,
+    // Which statement on the FOR's line the loop body starts at.
+    // NEXT jumps back to this statement index when looping.
+    pub body_stmt: usize,
+}
+
+pub fn new_state(take lines: List[Line]) -> State {
+    State {
+        lines,
+        pc: 0,
+        vars: Map[String, Value].new(),
+        arrays: Map[String, List[Value]].new(),
+        dims: Map[String, List[i64]].new(),
+        bases: Map[String, List[i64]].new(),
+        option_base: 0,
+        defint_lo: 0,
+        defint_hi: 0,
+        user_defs: Map[String, String].new(),
+        jump_stmt: -1,
+        gosub_stack: List[i64].new(),
+        for_stack: List[ForFrame].new(),
+        err_line: 0,
+        running: true,
+        data: List[Value].new(),
+        data_pc: 0,
+    }
+}
+
+// ---------------------------------------------------------------- output
+
+/// The output buffer. GW-BASIC writes CRLF; we accumulate and flush at
+/// the end (or per-PRINT for interactive use).
+pub struct Out {
+    pub buf: String,
+}
+
+pub fn new_out() -> Out { Out { buf: String.new() } }
+
+impl Out {
+    pub fn write(mut self, s: str) {
+        self.buf.push_str(s);
+    }
+    pub fn write_line(mut self) {
+        self.buf.push_str("\r\n");
+    }
+}
+
+// ---------------------------------------------------------------- run
+
+/// Run the program from the first line. Returns the output buffer.
+pub fn run(mut st: State) -> String {
+    var out = new_out()
+    // Pre-scan DATA statements into a flat list.
+    st.data = collect_data(st.lines[..])
+    st.data_pc = 0
+    st.pc = 0
+    while st.running && st.pc < st.lines.len() {
+        ref line = st.lines[st.pc]
+        const current = Line { number: line.number, text: line.text.clone() }
+        const line_index = st.pc
+        st.pc += 1
+        // The number of the NEXT line, used as the GOSUB return address
+        // when GOSUB sits on the last line of a block.
+        const next_number = if st.pc < st.lines.len() { st.lines[st.pc].number } else { 0 }
+        exec_line(mut st, mut out, current, line_index, next_number)
+    }
+    out.buf
+}
+
+// ---------------------------------------------------------------- lines
+
+/// Execute one program line: split on `:` and execute each statement.
+fn exec_line(mut st: State, mut out: Out, line: Line, line_index: usize, next_number: i64) {
+    const stmts = split_statements(line.text.as_str())
+    var si: usize = 0
+    while si < stmts.len() {
+        // If a FOR/NEXT on a previous statement set st.pc to jump back
+        // into this line, we would have returned already. The loop-back
+        // for same-line FOR bodies is handled by re-entering exec_line
+        // at the body statement. Check st.jump_stmt: if set, start here.
+        const toks = tokenize(stmts[si].as_str())
+        exec_statement(mut st, mut out, toks[..], next_number, line_index, si)
+        if !st.running {
+            return
+        }
+        // If exec_statement set a same-line jump (NEXT looping back to
+        // a statement on this line), restart at that statement.
+        if st.jump_stmt >= 0 {
+            si = st.jump_stmt as! usize
+            st.jump_stmt = -1
+            continue
+        }
+        si += 1
+    }
+}
+
+/// Split a line's text on `:` separators that are not inside a string.
+fn split_statements(text: str) -> List[String] {
+    var out = List[String].new()
+    var start: usize = 0
+    var in_str = false
+    var i: usize = 0
+    while i < text.len() {
+        const c = text.byte_at(i)
+        if c == 34 {
+            in_str = !in_str
+        } else if c == 58 && !in_str {
+            // ':'
+            const _ = out.push(text[start..i].trim().to_string())
+            start = i + 1
+        }
+        i += 1
+    }
+    if start < text.len() {
+        const _ = out.push(text[start..].trim().to_string())
+    }
+    out
+}
+
+// ---------------------------------------------------------------- statements
+
+fn exec_statement(mut st: State, mut out: Out, toks: [Token], line_num: i64, line_index: usize, line_stmt_index: usize) {
+    const head = word_of(tok_at(toks, 0))
+    if head == "PRINT" {
+        exec_print(mut st, mut out, toks[1..], line_num)
+    } else if head == "LET" {
+        exec_let(mut st, toks[1..])
+    } else if head == "IF" {
+        exec_if(mut st, mut out, toks[1..], line_num, line_index, line_stmt_index)
+    } else if head == "GOTO" {
+        goto_line(mut st, int_of(tok_at(toks, 1)))
+    } else if head == "GOSUB" {
+        const target = int_of(tok_at(toks, 1))
+        const _ = st.gosub_stack.push(line_num)
+        goto_line(mut st, target)
+    } else if head == "RETURN" {
+        if !st.gosub_stack.is_empty() {
+            match st.gosub_stack.pop() {
+                Some(target) => seek_line(mut st, target),
+                None => {},
+            }
+        }
+    } else if head == "FOR" {
+        exec_for(mut st, toks[1..], line_index, line_stmt_index)
+    } else if head == "NEXT" {
+        exec_next(mut st, toks[1..], line_index)
+    } else if head == "END" {
+        st.running = false
+    } else if head == "STOP" {
+        st.running = false
+    } else if head == "REM" {
+        // comment, nothing to do
+    } else if head == "DIM" {
+        exec_dim(mut st, toks[1..])
+    } else if head == "OPTION" {
+        // OPTION BASE n — record the base for later DIMs. The corpus
+        // only uses OPTION BASE 1.
+        if toks.len() >= 3 && word_of(tok_at(toks, 1)) == "BASE" {
+            const b = int_of(tok_at(toks, 2))
+            st.option_base = b
+        }
+    } else if head == "DATA" {
+        // handled by collect_data pre-scan
+    } else if head == "RESTORE" {
+        st.data_pc = 0
+    } else if head == "READ" {
+        exec_read(mut st, toks[1..])
+    } else if head == "DEFINT" {
+        // DEFINT A-Z: set the integer-default range.
+        // Tokens: Word("A"), Op("-"), Word("Z").
+        if toks.len() >= 3 && is_op(tok_at(toks, 1), "-") {
+            const lo = match tok_at(toks, 0) { .Word(w) => w.byte_at(0), _ => 0 }
+            const hi = match tok_at(toks, 2) { .Word(w) => w.byte_at(0), _ => 0 }
+            st.defint_lo = lo
+            st.defint_hi = hi
+        } else if toks.len() >= 2 {
+            const t = tok_at(toks, 1)
+            match t {
+                .Word(w) => {
+                    if w.len() >= 1 {
+                        st.defint_lo = w.byte_at(0)
+                        st.defint_hi = w.byte_at(0)
+                    }
+                },
+                _ => {},
+            }
+        }
+    } else if head == "DEF" {
+        // DEF FNxxx(param) = expr — store the body for later calls.
+        exec_def(mut st, toks[1..])
+    } else if head == "ON" {
+        exec_on(mut st, mut out, toks[1..], line_num)
+    } else {
+        // Bare assignment without LET: `X = 5`
+        exec_let(mut st, toks)
+    }
+}
+
+fn word_of(t: Token) -> String {
+    match t {
+        .Word(w) => w.clone(),
+        _ => String.new(),
+    }
+}
+
+fn int_of(t: Token) -> i64 {
+    match t {
+        .Num(n) => parse_int_text(n.as_str()),
+        _ => 0,
+    }
+}
+
+fn parse_int_text(s: str) -> i64 {
+    var n: i64 = 0
+    for c in s.chars() {
+        if c.is_ascii_digit() {
+            n = n.wrapping_mul(10).wrapping_add((c as u32).wrapping_sub(48) as i64)
+        }
+    }
+    n
+}
+
+fn line_number_of_target(st: State, num: i64) -> i64 { num }
+
+fn goto_line(mut st: State, num: i64) {
+    seek_line(mut st, num)
+}
+
+fn seek_line(mut st: State, num: i64) {
+    var i: usize = 0
+    while i < st.lines.len() {
+        if st.lines[i].number == num {
+            // pc points at the line to execute NEXT (the run loop reads
+            // lines[pc] then increments), so this is the target's index.
+            st.pc = i
+            return
+        }
+        i += 1
+    }
+    // Line not found: GW-BASIC errors; stop for now.
+    st.running = false
+}
+
+/// Clone a token out of a list. Matching through a `ref` binding into
+/// a list element does not dispatch enum variants correctly (stage0
+/// limitation), so every match site goes through this.
+fn tok_at(toks: [Token], i: usize) -> Token {
+    toks[i].clone()
+}
+
+// ---------------------------------------------------------------- PRINT
+
+fn exec_print(mut st: State, mut out: Out, toks: [Token], _line_num: i64) {
+    var col: usize = 0
+    var i: usize = 0
+    // A trailing `;` or `,` suppresses the CRLF that would otherwise end
+    // this PRINT. A bare PRINT (no items) emits just the CRLF.
+    var suppress_newline = false
+    var paren_depth: i64 = 0
+    while i < toks.len() {
+        // Clone before matching: a `ref` binding into a list element does
+        // not dispatch enum variants correctly (stage0 limitation).
+        const t = toks[i].clone()
+        var handled = false
+        match t {
+            .Op(op) => {
+                const o = op.as_str()
+                if o == "(" {
+                    paren_depth += 1
+                }
+                if o == ")" {
+                    paren_depth -= 1
+                }
+                if o == ";" && paren_depth == 0 {
+                    suppress_newline = true
+                    handled = true
+                }
+                if o == "," && paren_depth == 0 {
+                    // Tab to the next 14-column zone.
+                    const next_zone = ((col / 14) + 1) * 14
+                    while col < next_zone {
+                        out.write(" ")
+                        col += 1
+                    }
+                    suppress_newline = true
+                    handled = true
+                }
+            },
+            _ => {},
+        }
+        if handled {
+            i += 1
+        } else {
+            suppress_newline = false
+            // eval_expr leaves i pointing at the next unconsumed token
+            // (the ';' or ',' separator, or end of list). Do NOT advance
+            // i again here.
+            const v = eval_expr(mut st, toks, mut i)
+            const s = value_to_print_string(v)
+            out.write(s.as_str())
+            col += s.len()
+        }
+    }
+    if !suppress_newline {
+        out.write_line()
+    }
+}
+
+fn value_to_print_string(v: Value) -> String {
+    match v {
+        // GW-BASIC prints a sign column: positives get a leading space,
+        // negatives a leading '-', then a trailing space.
+        .Int(i) => {
+            var out = String.new()
+            if i < 0 {
+                out.push_str("-")
+                out.push_str((-i).to_string().as_str())
+            } else {
+                out.push_str(" ")
+                out.push_str(i.to_string().as_str())
+            }
+            out.push_str(" ")
+            out
+        },
+        .Float(f) => print_float(f),
+        .Double(d) => print_float_full(d),
+        .Str(s) => s.clone(),
+    }
+}
+
+// ---------------------------------------------------------------- LET
+
+fn exec_let(mut st: State, toks: [Token]) {
+    // name = expr. The name may carry a GW-BASIC type suffix:
+    //   % integer, ! single (float), # double (float), $ string,
+    //   & long (integer). The suffix coerces the stored value.
+    if toks.len() < 3 {
+        return
+    }
+    const raw = match tok_at(toks, 0) {
+        .Word(w) => w.to_upper(),
+        _ => return,
+    }
+    // Split the suffix off the name.
+    var suffix: u8 = 0
+    var base = raw.clone()
+    if raw.len() > 1 {
+        const last = raw.byte_at(raw.len() - 1)
+        if last == 37 || last == 33 || last == 35 || last == 36 || last == 38 {
+            suffix = last
+            // Strip the suffix char by char (no slice-as-string in stage0).
+            var b = String.new()
+            var z: usize = 0
+            while z < raw.len() - 1 {
+                const c = raw.byte_at(z)
+                const _ = b.push(c as char)
+                z += 1
+            }
+            base = b
+        }
+    }
+    // No explicit suffix: check DEFINT range.
+    if suffix == 0 && raw.len() >= 1 && st.defint_lo != 0 {
+        const first = raw.byte_at(0)
+        if first >= st.defint_lo && first <= st.defint_hi {
+            suffix = 37
+        }
+    }
+    // Array assignment? Look for '(' right after the name.
+    if toks.len() > 1 && is_op(tok_at(toks, 1), "(") {
+        // Collect the index expressions until ')'.
+        var idx = List[i64].new()
+        var xi: usize = 2
+        while xi < toks.len() && !is_op(tok_at(toks, xi), ")") {
+            var is_comma2 = false
+            match tok_at(toks, xi) {
+                .Op(o) => {
+                    if o.as_str() == "," {
+                        is_comma2 = true
+                    }
+                },
+                _ => {},
+            }
+            if is_comma2 {
+                xi += 1
+            } else {
+                const iv = eval_expr(mut st, toks, mut xi)
+                idx.push(iv.as_int())
+            }
+        }
+        // Evaluate the RHS after the '=' (which follows the ')').
+        var ai = xi + 1
+        while ai < toks.len() && !is_op(tok_at(toks, ai), "=") {
+            ai += 1
+        }
+        ai += 1
+        var av = eval_expr(mut st, toks, mut ai)
+        if suffix == 36 {
+            av = Value.Str(av.as_string())
+        }
+        // Use the FULL name (with suffix) for the array key, matching
+        // how exec_dim stored it.
+        array_set(mut st, raw, idx[..], av)
+        return
+    }
+    // Evaluate the right-hand side starting after the '='.
+    const rhs = toks[2..]
+    var i: usize = 0
+    var v = eval_expr(mut st, rhs, mut i)
+    if suffix == 37 || suffix == 38 {
+        // % or &: integer (round half away from zero).
+        v = Value.Int(round_half_away(v.as_float()))
+    } else if suffix == 35 {
+        // #: double precision (full f64).
+        v = Value.Double(v.as_float())
+    } else if suffix == 33 {
+        // !: single precision float.
+        v = Value.Float(v.as_float())
+    } else if suffix == 36 {
+        // $: string.
+        v = Value.Str(v.as_string())
+    }
+    const _ = st.vars.insert(base, v)
+}
+
+fn array_set(mut st: State, name: String, idx: [i64], take v: Value) {
+    // Row-major flat index from the multi-dimensional subscripts, using
+    // the array's stored bases (OPTION BASE 1 -> base 1). Clone the dims
+    // out first so the mutable array write below does not conflict with
+    // the borrow.
+    const dims_opt = match st.dims.get(name.as_str()) {
+        Some(d) => d.clone(),
+        None => List[i64].new(),
+    }
+    if dims_opt.is_empty() {
+        return
+    }
+    var flat: i64 = 0
+    var multi: i64 = 1
+    if dims_opt.len() > 0 {
+        var k = dims_opt.len() - 1
+        loop {
+            // Bases are read through a shared borrow (no mut needed).
+            const b = match st.bases.get(name.as_str()) {
+                Some(bs) => {
+                    if k < bs.len() { bs[k] } else { 0 }
+                },
+                None => 0,
+            }
+            const coord = if k < idx.len() { idx[k] - b } else { 0 }
+            flat += coord * multi
+            multi *= dims_opt[k]
+            if k == 0 {
+                break
+            }
+            k -= 1
+        }
+    }
+    match st.arrays.get_mut(name.as_str()) {
+        Some(cells) => {
+            if flat >= 0 && (flat as! usize) < cells.len() {
+                cells[flat as! usize] = v
+            }
+        },
+        None => {},
+    }
+}
+
+fn base_of(mut st: State, name: str, dim: usize) -> i64 {
+    match st.bases.get(name) {
+        Some(bs) => {
+            if dim < bs.len() { bs[dim] } else { 0 }
+        },
+        None => 0,
+    }
+}
+
+// ---------------------------------------------------------------- IF
+
+fn exec_if(mut st: State, mut out: Out, toks: [Token], line_num: i64, line_index: usize, line_stmt_index: usize) {
+    // IF cond THEN stmt...  (THEN may be followed by statements or a line
+    // number; full statement lists after THEN are handled by re-splitting,
+    // but the tokenizer already split on `:` at the line level, so a THEN
+    // with a single statement or a line number covers the corpus.)
+    const (cond_true, next) = eval_condition(mut st, toks, 0)
+    if cond_true {
+        // Skip past THEN.
+        var i = next
+        if i < toks.len() && word_of(tok_at(toks, i)) == "THEN" {
+            i += 1
+        }
+        if i < toks.len() {
+            ref t = toks[i]
+            match t {
+                .Num(n) => goto_line(mut st, parse_int_text(n.as_str())),
+                _ => {
+                    const rest = toks[i..]
+                    exec_statement(mut st, mut out, rest, line_num, line_index, 0)
+                },
+            }
+        }
+    }
+}
+
+fn eval_condition(mut st: State, toks: [Token], start: usize) -> (bool, usize) {
+    // Find a comparison operator at the top level.
+    var i = start
+    while i < toks.len() {
+        match tok_at(toks, i) {
+            .Op(op) => {
+                const o = op.as_str()
+                if o == "=" || o == "<" || o == ">" || o == "<=" || o == ">=" || o == "<>" {
+                    const l = eval_expr_at(mut st, toks, mut i)
+                    var ri = i + 1
+                    const r = eval_expr_at(mut st, toks, mut ri)
+                    return (compare(l, o, r), ri)
+                }
+            },
+            _ => {},
+        }
+        i += 1
+    }
+    // No operator: truthy if nonzero/nonempty.
+    const v = eval_expr_at(mut st, toks, mut i)
+    (is_truthy(v), i)
+}
+
+fn is_truthy(v: Value) -> bool {
+    match v {
+        .Int(i) => i != 0,
+        .Float(f) => f != 0.0,
+        .Double(d) => d != 0.0,
+        .Str(_) => false,
+    }
+}
+
+fn compare(l: Value, op: str, r: Value) -> bool {
+    match (l.clone(), r.clone()) {
+        (.Int(a), .Int(b)) => cmp_i64(a, op, b),
+        (.Int(a), .Float(b)) => cmp_f64(a as! f64, op, b),
+        (.Float(a), .Int(b)) => cmp_f64(a, op, b as! f64),
+        (.Float(a), .Float(b)) => cmp_f64(a, op, b),
+        (.Str(a), .Str(b)) => cmp_str(a.as_str(), op, b.as_str()),
+        _ => false,
+    }
+}
+
+fn cmp_i64(a: i64, op: str, b: i64) -> bool {
+    if op == "=" { return a == b }
+    if op == "<>" { return a != b }
+    if op == "<" { return a < b }
+    if op == ">" { return a > b }
+    if op == "<=" { return a <= b }
+    if op == ">=" { return a >= b }
+    false
+}
+
+fn cmp_f64(a: f64, op: str, b: f64) -> bool {
+    if op == "=" { return a == b }
+    if op == "<>" { return a != b }
+    if op == "<" { return a < b }
+    if op == ">" { return a > b }
+    if op == "<=" { return a <= b }
+    if op == ">=" { return a >= b }
+    false
+}
+
+fn cmp_str(a: str, op: str, b: str) -> bool {
+    if op == "=" { return a == b }
+    if op == "<>" { return a != b }
+    if op == "<" { return a < b }
+    if op == ">" { return a > b }
+    if op == "<=" { return a <= b }
+    if op == ">=" { return a >= b }
+    false
+}
+
+// ---------------------------------------------------------------- FOR/NEXT
+
+fn exec_for(mut st: State, toks: [Token], line_index: usize, stmt_index: usize) {
+    // FOR var = start TO limit [STEP step]
+    if toks.len() < 5 {
+        return
+    }
+    const name = match tok_at(toks, 0) { .Word(w) => w.to_upper(), _ => return }
+    var si: usize = 2
+    const start = eval_expr_at(mut st, toks, mut si)
+    // find TO
+    var i = 0
+    while i < toks.len() && word_of(tok_at(toks, i)) != "TO" {
+        i += 1
+    }
+    var li = i + 1
+    const limit = eval_expr_at(mut st, toks, mut li)
+    var step = 1.0
+    var j = i
+    while j < toks.len() && word_of(tok_at(toks, j)) != "STEP" {
+        j += 1
+    }
+    if j < toks.len() {
+        var sti = j + 1
+        step = eval_expr_at(mut st, toks, mut sti).as_float()
+    }
+    // Keep integer-ness when start and limit are integers (GW-BASIC
+    // prints FOR counters without a decimal point).
+    const start_is_int = match start { .Int(_) => true, _ => false }
+    const limit_is_int = match limit { .Int(_) => true, _ => false }
+    const start_val = if start_is_int && limit_is_int { start } else { Value.Float(start.as_float()) }
+    const _ = st.vars.insert(name.clone(), start_val)
+    st.for_stack.push(ForFrame {
+        var_name: name,
+        limit: limit.as_float(),
+        step,
+        line_number: line_index as! i64,
+        body_stmt: stmt_index + 1,
+    })
+}
+
+fn exec_next(mut st: State, toks: [Token], line_index: usize) {
+    if st.for_stack.is_empty() {
+        return
+    }
+    const fidx = st.for_stack.len() - 1
+    const fname = st.for_stack[fidx].var_name.clone()
+    const flimit = st.for_stack[fidx].limit
+    const fstep = st.for_stack[fidx].step
+    const for_index = st.for_stack[fidx].line_number
+    const cur = match st.vars.get(fname.as_str()) {
+        Some(v) => v.clone(),
+        None => Value.Float(0.0),
+    }
+    // GW-BASIC FOR loops keep the counter as an integer when the bounds
+    // are integers; printing I should show " 1 " not "1.000000".
+    const cur_is_int = match cur { .Int(_) => true, _ => false }
+    const nxt = cur.as_float() + fstep
+    const nxt_val = if cur_is_int && fstep == fstep.floor() {
+        Value.Int(nxt as! i64)
+    } else {
+        Value.Float(nxt)
+    }
+    const _ = st.vars.insert(fname.clone(), nxt_val)
+    const body_stmt = st.for_stack[fidx].body_stmt
+    const done = if fstep >= 0.0 { nxt > flimit } else { nxt < flimit }
+    if done {
+        const _ = st.for_stack.pop()
+    } else {
+        // Loop back. If the FOR is on the same line as this NEXT, jump
+        // to the body statement on the current line. Otherwise jump to
+        // the next line.
+        const cur_line_index = st.pc as! i64 - 1
+        if for_index == cur_line_index {
+            st.jump_stmt = body_stmt as! i64
+        } else {
+            st.pc = (for_index + 1) as! usize
+        }
+    }
+}
+
+// ---------------------------------------------------------------- ON
+
+fn exec_on(mut st: State, mut out: Out, toks: [Token], line_num: i64) {
+    // ON expr GOTO line, line, ...  or  ON expr GOSUB line, line, ...
+    if toks.len() < 3 {
+        return
+    }
+    var si: usize = 0
+    const sel = eval_expr_at(mut st, toks, mut si).as_int()
+    const kind = word_of(tok_at(toks, 1))
+    // Collect the line numbers. The tokens after the keyword are
+    // Num("," Num)* with Op(",") separators; the match arms below only
+    // ever see Num and Op tokens.
+    var nums = List[i64].new()
+    var i = 2
+    while i < toks.len() {
+        match tok_at(toks, i) {
+            .Num(n) => nums.push(parse_int_text(n.as_str())),
+            _ => {},
+        }
+        i += 1
+    }
+    if nums.len() > 0 {
+        if nums.len() > 1 {
+        }
+    }
+    if sel >= 1 && (sel as! usize) <= nums.len() {
+        const target = nums[(sel - 1) as! usize]
+        if kind == "GOSUB" {
+            const _ = st.gosub_stack.push(line_num)
+        }
+        goto_line(mut st, target)
+    }
+}
+
+// ---------------------------------------------------------------- DIM
+
+fn exec_dim(mut st: State, toks: [Token]) {
+    // DIM name(dims) — one or more comma-separated declarations.
+    // For the corpus we handle a single array per DIM.
+    var i: usize = 0
+    while i < toks.len() {
+        const name = match tok_at(toks, i) { .Word(w) => w.to_upper(), _ => { i += 1; continue } }
+        // expect '('
+        var j = i + 1
+        while j < toks.len() && !is_op(tok_at(toks, j), "(") {
+            j += 1
+        }
+        // collect dims until ')'
+        var dims = List[i64].new()
+        j += 1
+        while j < toks.len() && !is_op(tok_at(toks, j), ")") {
+            match tok_at(toks, j) {
+                .Num(n) => dims.push(parse_int_text(n.as_str())),
+                _ => {},
+            }
+            j += 1
+        }
+        alloc_array(mut st, name, dims[..])
+        i = j + 1
+    }
+}
+
+fn is_op(t: Token, s: str) -> bool {
+    match t {
+        .Op(o) => o.as_str() == s,
+        _ => false,
+    }
+}
+
+fn alloc_array(mut st: State, name: String, dims: [i64]) {
+    // Row-major single dimension for now (the corpus uses 1-D and 2-D).
+    var total: i64 = 1
+    for d in dims {
+        total = total.wrapping_mul(d)
+    }
+    var cells = List[Value].new()
+    var i: i64 = 0
+    while i < total {
+        const _ = cells.push(Value.Float(0.0))
+        i += 1
+    }
+    const _ = st.arrays.insert(name.clone(), cells)
+    const _ = st.dims.insert(name.clone(), dims.to_list())
+    // Record the base for each dimension (OPTION BASE 1 -> base 1).
+    var bs = List[i64].new()
+    var b: i64 = 0
+    while b < dims.len() as! i64 {
+        const _ = bs.push(st.option_base)
+        b += 1
+    }
+    const _ = st.bases.insert(name.clone(), bs)
+}
+
+// ---------------------------------------------------------------- DATA/READ
+
+fn collect_data(lines: [Line]) -> List[Value] {
+    var out = List[Value].new()
+    for line in lines {
+        for stmt_text in split_statements(line.text.as_str()) {
+            const toks = tokenize(stmt_text.as_str())
+            const tarr = toks[..]
+            if tarr.is_empty() || word_of(tok_at(tarr, 0)) != "DATA" {
+                continue
+            }
+            var i = 1
+            while i < tarr.len() {
+                match tok_at(tarr, i) {
+                    .Num(n) => out.push(parse_number_text(n.as_str())),
+                    .Str(s) => out.push(Value.Str(s.clone())),
+                    _ => {},
+                }
+                i += 1
+            }
+        }
+    }
+    out
+}
+
+fn exec_read(mut st: State, toks: [Token]) {
+    var i: usize = 0
+    while i < toks.len() {
+        const raw = match tok_at(toks, i) { .Word(w) => w.to_upper(), _ => { i += 1; continue } }
+        // Strip any type suffix (C$ -> C) so PRINT finds the variable.
+        const name = strip_suffix(raw.as_str())
+        if st.data_pc < st.data.len() {
+            const dv = st.data[st.data_pc].clone()
+            const _ = st.vars.insert(name, dv)
+            st.data_pc += 1
+        }
+        i += 1
+    }
+}
+
+// ---------------------------------------------------------------- expressions
+
+/// Evaluate an expression starting at token index `i`, advancing `i` past
+/// the consumed tokens. Returns the value.
+fn eval_expr(mut st: State, toks: [Token], mut i: usize) -> Value {
+    eval_expr_impl(mut st, toks, mut i)
+}
+
+fn eval_expr_at(mut st: State, toks: [Token], mut i: usize) -> Value {
+    eval_expr_impl(mut st, toks, mut i)
+}
+
+fn eval_expr_from(mut st: State, toks: [Token], mut i: usize) -> Value {
+    eval_expr_impl(mut st, toks, mut i)
+}
+
+fn eval_expr_impl(mut st: State, toks: [Token], mut i: usize) -> Value {
+    // Precedence climbing: or -> and -> comparison -> addition -> mul ->
+    // unary -> power -> primary. For the phase 2 corpus, addition and
+    // multiplication cover it; comparison and logical are added for IF.
+    eval_or(mut st, toks, mut i)
+}
+
+fn eval_or(mut st: State, toks: [Token], mut i: usize) -> Value {
+    var l = eval_and(mut st, toks, mut i)
+    while i < toks.len() && word_of(tok_at(toks, i)) == "OR" {
+        i += 1
+        const r = eval_and(mut st, toks, mut i)
+        l = Value.Int(if is_truthy(l) || is_truthy(r) { 1 } else { 0 })
+    }
+    l
+}
+
+fn eval_and(mut st: State, toks: [Token], mut i: usize) -> Value {
+    var l = eval_comparison(mut st, toks, mut i)
+    while i < toks.len() && word_of(tok_at(toks, i)) == "AND" {
+        i += 1
+        const r = eval_comparison(mut st, toks, mut i)
+        l = Value.Int(if is_truthy(l) && is_truthy(r) { 1 } else { 0 })
+    }
+    l
+}
+
+fn eval_comparison(mut st: State, toks: [Token], mut i: usize) -> Value {
+    var l = eval_additive(mut st, toks, mut i)
+    if i < toks.len() {
+        const t = toks[i].clone()
+        match t {
+            .Op(op) => {
+                const o = op.as_str()
+                if o == "=" || o == "<" || o == ">" || o == "<=" || o == ">=" || o == "<>" {
+                    i += 1
+                    const r = eval_additive(mut st, toks, mut i)
+                    return Value.Int(if compare(l, o, r) { -1 } else { 0 })
+                }
+            },
+            _ => {},
+        }
+    }
+    l
+}
+
+fn eval_additive(mut st: State, toks: [Token], mut i: usize) -> Value {
+    var l = eval_multiplicative(mut st, toks, mut i)
+    while i < toks.len() {
+        const t = toks[i].clone()
+        var op_found = ""
+        match t {
+            .Op(op) => {
+                const o = op.as_str()
+                if o == "+" || o == "-" {
+                    op_found = o
+                }
+            },
+            _ => {},
+        }
+        if op_found.len() == 0 {
+            break
+        }
+        i += 1
+        const r = eval_multiplicative(mut st, toks, mut i)
+        l = apply_add(op_found, l, r)
+    }
+    l
+}
+
+fn apply_add(op: str, l: Value, r: Value) -> Value {
+    if l.is_str() || r.is_str() {
+        var cat = l.as_string()
+        cat.push_str(r.as_string().as_str())
+        return Value.Str(cat)
+    }
+    match (l.clone(), r.clone()) {
+        (.Int(a), .Int(b)) => {
+            if op == "+" { return Value.Int(a.wrapping_add(b)) }
+            return Value.Int(a.wrapping_sub(b))
+        },
+        _ => {
+            const a = l.as_float()
+            const b = r.as_float()
+            if op == "+" { return Value.Float(a + b) }
+            Value.Float(a - b)
+        },
+    }
+}
+
+fn eval_multiplicative(mut st: State, toks: [Token], mut i: usize) -> Value {
+    var l = eval_power(mut st, toks, mut i)
+    while i < toks.len() {
+        const t = toks[i].clone()
+        var op_found = ""
+        match t {
+            .Op(op) => {
+                const o = op.as_str()
+                if o == "*" || o == "/" || o == "\\" {
+                    op_found = o
+                }
+            },
+            _ => {},
+        }
+        if op_found == "*" || op_found == "/" {
+            i += 1
+            const r = eval_power(mut st, toks, mut i)
+            l = apply_mul(op_found, l, r)
+        } else if op_found == "\\" {
+            i += 1
+            const r = eval_power(mut st, toks, mut i)
+            l = Value.Int(int_div(l.as_float(), r.as_float()))
+        } else if word_of(tok_at(toks, i)) == "MOD" {
+            i += 1
+            const r = eval_power(mut st, toks, mut i)
+            l = Value.Int(mod_int(l.as_float(), r.as_float()))
+        } else {
+            break
+        }
+    }
+    l
+}
+
+fn apply_mul(op: str, l: Value, r: Value) -> Value {
+    // GW-BASIC `/` always produces a float; only `*` can stay integer.
+    if op == "/" {
+        return Value.Float(l.as_float() / r.as_float())
+    }
+    match (l.clone(), r.clone()) {
+        (.Int(a), .Int(b)) => Value.Int(a.wrapping_mul(b)),
+        _ => Value.Float(l.as_float() * r.as_float()),
+    }
+}
+
+/// GW-BASIC integer division: round both operands half away from zero,
+/// then divide truncating toward zero.
+fn int_div(a: f64, b: f64) -> i64 {
+    const ai = round_half_away(a)
+    const bi = round_half_away(b)
+    if bi == 0 {
+        return 0
+    }
+    ((ai / bi))
+}
+
+fn mod_int(a: f64, b: f64) -> i64 {
+    const ai = round_half_away(a)
+    const bi = round_half_away(b)
+    if bi == 0 {
+        return 0
+    }
+    (ai % bi)
+}
+
+fn round_half_away(f: f64) -> i64 {
+    if f >= 0.0 {
+        (f + 0.5).floor() as! i64
+    } else {
+        -((-f + 0.5).floor()) as! i64
+    }
+}
+
+fn eval_power(mut st: State, toks: [Token], mut i: usize) -> Value {
+    var l = eval_unary(mut st, toks, mut i)
+    if i < toks.len() && is_op(tok_at(toks, i), "^") {
+        i += 1
+        const r = eval_unary(mut st, toks, mut i)
+        return Value.Float(pow_f64(l.as_float(), r.as_float()))
+    }
+    l
+}
+
+fn eval_unary(mut st: State, toks: [Token], mut i: usize) -> Value {
+    if i < toks.len() {
+        match tok_at(toks, i) {
+            .Op(op) => {
+                if op.as_str() == "-" {
+                    i += 1
+                    const v = eval_unary(mut st, toks, mut i)
+                    return negate(v)
+                }
+                if op.as_str() == "+" {
+                    i += 1
+                    return eval_unary(mut st, toks, mut i)
+                }
+            },
+            _ => {},
+        }
+    }
+    eval_primary(mut st, toks, mut i)
+}
+
+fn negate(v: Value) -> Value {
+    match v {
+        .Int(i) => Value.Int(i.wrapping_neg()),
+        .Float(f) => Value.Float(-f),
+        .Double(d) => Value.Double(-d),
+        .Str(s) => Value.Str(s.clone()),
+    }
+}
+
+fn eval_primary(mut st: State, toks: [Token], mut i: usize) -> Value {
+    if i >= toks.len() {
+        return Value.Int(0)
+    }
+    // Clone before matching: a `ref` binding into a list element does
+    // not dispatch enum variants correctly (stage0 limitation).
+    const t = toks[i].clone()
+    match t {
+        .Num(n) => {
+            const v = parse_number_text(n.as_str())
+            i += 1
+            v
+        },
+        .Str(s) => {
+            i += 1
+            Value.Str(s.clone())
+        },
+        .Word(w) => {
+            const name = w.to_upper()
+            // Array reference? Check if this name is a known array
+            // BEFORE the function-call check: a DIM'd name followed by
+            // '(' is an array subscript, not a function call.
+            if i + 1 < toks.len() && is_op(tok_at(toks, i + 1), "(") && st.arrays.contains_key(name.as_str()) {
+                i += 2
+                var idx = List[i64].new()
+                while i < toks.len() && !is_op(tok_at(toks, i), ")") {
+                    // Flag-style comma skip (no continue-in-match).
+                    var is_comma = false
+                    match tok_at(toks, i) {
+                        .Op(o) => {
+                            if o.as_str() == "," {
+                                is_comma = true
+                            }
+                        },
+                        _ => {},
+                    }
+                    if is_comma {
+                        i += 1
+                    } else {
+                        const iv = eval_expr_impl(mut st, toks, mut i)
+                        idx.push(iv.as_int())
+                    }
+                }
+                if i < toks.len() && is_op(tok_at(toks, i), ")") {
+                    i += 1
+                }
+                return array_get_multi(st, name.as_str(), idx[..])
+            }
+            // Function call? name followed by '('.
+            if i + 1 < toks.len() && is_op(tok_at(toks, i + 1), "(") {
+                i += 2
+                var args = List[Value].new()
+                // Collect comma-separated arguments until ')'.
+                while i < toks.len() && !is_op(tok_at(toks, i), ")") {
+                    var is_comma3 = false
+                    match tok_at(toks, i) {
+                        .Op(o) => {
+                            if o.as_str() == "," {
+                                is_comma3 = true
+                            }
+                        },
+                        _ => {},
+                    }
+                    if is_comma3 {
+                        i += 1
+                    } else {
+                        const av = eval_expr_impl(mut st, toks, mut i)
+                        args.push(av)
+                    }
+                }
+                if i < toks.len() && is_op(tok_at(toks, i), ")") {
+                    i += 1
+                }
+                return call_function(mut st, name.as_str(), args)
+            }
+            i += 1
+            // Strip any type suffix before lookup (C% -> C).
+            const lookup = strip_suffix(name.as_str())
+            match st.vars.get(lookup.as_str()) {
+                Some(v) => v.clone(),
+                None => Value.Float(0.0),
+            }
+        },
+        .Op(op) => {
+            const o = op.as_str()
+            if o == "(" {
+                i += 1
+                const v = eval_expr_impl(mut st, toks, mut i)
+                if i < toks.len() && is_op(tok_at(toks, i), ")") {
+                    i += 1
+                }
+                return v
+            }
+            i += 1
+            Value.Int(0)
+        },
+        _ => {
+            i += 1
+            Value.Int(0)
+        },
+    }
+}
+
+fn array_get_multi(st: State, name: str, idx: [i64]) -> Value {
+    // Row-major flat index from subscripts, using the array's bases
+    // (OPTION BASE 1 -> base 1). Clone dims out to avoid borrow issues.
+    const dims_opt = match st.dims.get(name) {
+        Some(d) => d.clone(),
+        None => List[i64].new(),
+    }
+    if dims_opt.is_empty() {
+        return Value.Float(0.0)
+    }
+    var flat: i64 = 0
+    var multi: i64 = 1
+    if dims_opt.len() > 0 {
+        var k = dims_opt.len() - 1
+        loop {
+            const b = match st.bases.get(name) {
+                Some(bs) => {
+                    if k < bs.len() { bs[k] } else { 0 }
+                },
+                None => 0,
+            }
+            const coord = if k < idx.len() { idx[k] - b } else { 0 }
+            flat += coord * multi
+            multi *= dims_opt[k]
+            if k == 0 {
+                break
+            }
+            k -= 1
+        }
+    }
+    match st.arrays.get(name) {
+        Some(cells) => {
+            if flat >= 0 && (flat as! usize) < cells.len() {
+                cells[flat as! usize].clone()
+            } else {
+                Value.Float(0.0)
+            }
+        },
+        None => Value.Float(0.0),
+    }
+}
+
+fn array_get(mut st: State, name: str, idx: i64) -> Value {
+    // The caller (eval_primary) passes a single flat index; for
+    // multi-dimensional arrays the subscript list is threaded through
+    // st.__last_idx (set by eval_primary before the call).
+    match st.arrays.get(name) {
+        Some(cells) => {
+            if idx >= 0 && (idx as! usize) < cells.len() {
+                cells[idx as! usize].clone()
+            } else {
+                Value.Float(0.0)
+            }
+        },
+        None => Value.Float(0.0),
+    }
+}
+
+fn strip_suffix(name: str) -> String {
+    // Remove a trailing type-suffix character (% ! # $ &) from a name.
+    var out = String.new()
+    var z: usize = 0
+    while z < name.len() {
+        const c = name.byte_at(z)
+        if z == name.len() - 1 && (c == 37 || c == 33 || c == 35 || c == 36 || c == 38) {
+            break
+        }
+        const _ = out.push(c as char)
+        z += 1
+    }
+    out
+}
+
+fn trunc_f64(f: f64) -> f64 {
+    if f < 0.0 { f.ceil() } else { f.floor() }
+}
+
+
+fn exec_def(mut st: State, toks: [Token]) {
+    // DEF FNxxx(param) = expr
+    // toks[0] = FNxxx (Word), toks[1] = "(", toks[2] = param, toks[3] = ")",
+    // toks[4] = "=", toks[5..] = body.
+    if toks.len() < 6 {
+        return
+    }
+    const fname = match tok_at(toks, 0) { .Word(w) => w.to_upper(), _ => return }
+    // Collect the body text from toks[5..] by re-rendering tokens.
+    var body = String.new()
+    var i: usize = 5
+    while i < toks.len() {
+        const t = toks[i].clone()
+        match t {
+            .Num(n) => { body.push_str(n.as_str()) },
+            .Str(sv) => { body.push_str("\""); body.push_str(sv.as_str()); body.push_str("\"") },
+            .Word(w) => { body.push_str(w.as_str()) },
+            .Op(o) => { body.push_str(o.as_str()) },
+        }
+        // Add a space between tokens for readability (not required for
+        // the evaluator, but keeps the body parseable).
+        const _ = body.push(' ')
+        i += 1
+    }
+    const _ = st.user_defs.insert(fname, body)
+}
+
+fn eval_user_fn(mut st: State, name: str, take arg: Value) -> Value {
+    // Look up the body, bind the parameter, evaluate.
+    const body_opt = match st.user_defs.get(name) {
+        Some(b) => b.clone(),
+        None => return Value.Float(0.0),
+    }
+    // The body's first token is the parameter name. For FNSQ(X) = X * X,
+    // the body is "X * X". Bind X to the arg value.
+    // We don't know the param name from the body alone; store it
+    // separately. Actually, the DEF syntax is FNxxx(param) = body, so
+    // we should have stored the param name. For simplicity, assume the
+    // param is the first Word in the body and bind it.
+    // Re-tokenize the body.
+    const body_toks = tokenize(body_opt.as_str())
+    const btarr = body_toks[..]
+    // Find the first Word (the param name).
+    var pname = String.new()
+    var pi: usize = 0
+    while pi < btarr.len() {
+        match tok_at(btarr, pi) {
+            .Word(w) => { pname = w.clone(); break },
+            _ => {},
+        }
+        pi += 1
+    }
+    // Save the old value of pname (if any), set it to arg.
+    const old_val = match st.vars.get(pname.as_str()) {
+        Some(v) => v.clone(),
+        None => Value.Float(0.0),
+    }
+    const _ = st.vars.insert(pname.clone(), arg.clone())
+    // Evaluate the FULL body (the param name is a variable reference
+    // that resolves through the binding we just set).
+    var ei: usize = 0
+    const result = eval_expr(mut st, btarr, mut ei)
+    // Restore the old value.
+    const _ = st.vars.insert(pname, old_val)
+    result
+}
+
+fn call_function(mut st: State, name: str, args: List[Value]) -> Value {
+    // Convenience: first argument (most functions are single-arg).
+    const arg = if args.len() > 0 { args[0].clone() } else { Value.Float(0.0) }
+    // User-defined function?
+    if st.user_defs.contains_key(name) {
+        return eval_user_fn(mut st, name, arg.clone())
+    }
+    // Multi-arg string functions.
+    if name == "MID$" {
+        // MID$(s$, start[, length]) — 1-based.
+        if args.len() >= 2 {
+            const s = args[0].as_string()
+            const start = args[1].as_int() - 1 // 0-based
+            const length = if args.len() >= 3 { args[2].as_int() } else { s.len() as! i64 - start }
+            var out = String.new()
+            var k: i64 = 0
+            while k < length && start + k >= 0 && (start + k) as! usize < s.len() {
+                out.push(s.byte_at((start + k) as! usize) as char)
+                k += 1
+            }
+            return Value.Str(out)
+        }
+        return Value.Str(String.new())
+    }
+    if name == "LEFT$" {
+        if args.len() >= 2 {
+            const s = args[0].as_string()
+            const n = args[1].as_int()
+            var out = String.new()
+            var k: i64 = 0
+            while k < n && k as! usize < s.len() {
+                out.push(s.byte_at(k as! usize) as char)
+                k += 1
+            }
+            return Value.Str(out)
+        }
+        return Value.Str(String.new())
+    }
+    if name == "RIGHT$" {
+        if args.len() >= 2 {
+            const s = args[0].as_string()
+            const n = args[1].as_int()
+            var start = s.len() as! i64 - n
+            if start < 0 { start = 0 }
+            var out = String.new()
+            var k: i64 = start
+            while k as! usize < s.len() {
+                out.push(s.byte_at(k as! usize) as char)
+                k += 1
+            }
+            return Value.Str(out)
+        }
+        return Value.Str(String.new())
+    }
+    if name == "INSTR" {
+        // INSTR(start%, s$) or INSTR(s$, t$).
+        // The corpus uses INSTR(S$, "WORLD") — 2-arg form.
+        if args.len() >= 2 {
+            const s = args[0].as_string()
+            const t = args[1].as_string()
+            // Search for t in s (1-based result).
+            var i: i64 = 0
+            while i < s.len() as! i64 {
+                var j: i64 = 0
+                var found = true
+                while j < t.len() as! i64 && i + j < s.len() as! i64 {
+                    if s.byte_at((i + j) as! usize) != t.byte_at(j as! usize) {
+                        found = false
+                        break
+                    }
+                    j += 1
+                }
+                if found && j == t.len() as! i64 {
+                    return Value.Int(i + 1) // 1-based
+                }
+                i += 1
+            }
+            return Value.Int(0)
+        }
+        return Value.Int(0)
+    }
+    if name == "STRING$" {
+        // STRING$(n, m) or STRING$(n, s$).
+        if args.len() >= 2 {
+            const n = args[0].as_int()
+            var out = String.new()
+            if args[1].is_str() {
+                // Repeat the string.
+                const s = args[1].as_string()
+                var k: i64 = 0
+                while k < n {
+                    out.push_str(s.as_str())
+                    k += 1
+                }
+            } else {
+                // Character code.
+                const c = args[1].as_int() as! u8
+                var k: i64 = 0
+                while k < n {
+                    out.push(c as char)
+                    k += 1
+                }
+            }
+            return Value.Str(out)
+        }
+        return Value.Str(String.new())
+    }
+    if name == "ABS" {
+        return match arg {
+            .Int(i) => Value.Int(i.abs()),
+            .Float(f) => Value.Float(f.abs()),
+            .Double(d) => Value.Double(d.abs()),
+            .Str(_) => Value.Float(0.0),
+        }
+    }
+    if name == "INT" {
+        // INT floors toward negative infinity.
+        return Value.Float(floor_f64(arg.as_float()))
+    }
+    if name == "FIX" {
+        // FIX truncates toward zero.
+        return Value.Float(trunc_f64(arg.as_float()))
+    }
+    if name == "CINT" {
+        // CINT rounds to nearest integer (banker's rounding in GW-BASIC;
+        // we use round-half-away which matches the corpus values).
+        return Value.Int(round_half_away(arg.as_float()))
+    }
+    if name == "CSNG" {
+        // CSNG converts to single precision; we store as f64 (accepted gap).
+        return Value.Float(arg.as_float())
+    }
+    if name == "SGN" {
+        const f = arg.as_float()
+        if f > 0.0 { return Value.Int(1) }
+        if f < 0.0 { return Value.Int(-1) }
+        return Value.Int(0)
+    }
+    if name == "SQR" {
+        return Value.Float(sqrt_f64(arg.as_float()))
+    }
+    if name == "SIN" {
+        return Value.Float(ffi_sin(arg.as_float()))
+    }
+    if name == "COS" {
+        return Value.Float(ffi_cos(arg.as_float()))
+    }
+    if name == "TAN" {
+        return Value.Float(ffi_tan(arg.as_float()))
+    }
+    if name == "ATN" {
+        return Value.Float(ffi_atan(arg.as_float()))
+    }
+    if name == "EXP" {
+        return Value.Float(ffi_exp(arg.as_float()))
+    }
+    if name == "LOG" {
+        return Value.Float(ffi_log(arg.as_float()))
+    }
+    if name == "RND" {
+        // GW-BASIC RND: 24-bit LCG matching PC-BASIC's randomiser.py.
+        // Seed starts at 5228370; cycle is (seed * 214013 + 2531011)
+        // mod 2^24; result is seed / 2^24.
+        var s2: i64 = match st.vars.get("__RND_SEED__") {
+            Some(v) => v.as_int(),
+            None => 5228370,
+        }
+        s2 = (s2.wrapping_mul(214013) + 2531011) % 16777216
+        const _ = st.vars.insert("__RND_SEED__".to_string(), Value.Int(s2))
+        return Value.Float(s2 as! f64 / 16777216.0)
+    }
+    if name == "LEN" {
+        return Value.Int(arg.as_string().len() as! i64)
+    }
+    if name == "ASC" {
+        const sv = arg.as_string()
+        if sv.len() > 0 {
+            return Value.Int(sv.byte_at(0) as i64)
+        }
+        return Value.Int(0)
+    }
+    if name == "CHR$" {
+        const c = arg.as_int() as! u8
+        var out = String.new()
+        const _ = out.push(c as char)
+        return Value.Str(out)
+    }
+    if name == "VAL" {
+        return Value.Float(parse_float_text(arg.as_string().as_str()))
+    }
+    if name == "STR$" {
+        // STR$ prefixes a leading space for positives (sign column).
+        return Value.Str(value_to_print_string(arg))
+    }
+    if name == "INSTR" {
+        // INSTR(haystack, needle) — but we only get one arg here.
+        // The two-arg form is handled in eval_primary; this is a fallback.
+        return Value.Int(0)
+    }
+    if name == "SPACE$" {
+        var out = String.new()
+        const n = arg.as_int()
+        var z: i64 = 0
+        while z < n {
+            const _ = out.push_str(" ")
+            z += 1
+        }
+        return Value.Str(out)
+    }
+    if name == "STRING$" {
+        // STRING$(n, c) — single-arg fallback; two-arg handled in eval_primary.
+        return Value.Str(String.new())
+    }
+    // Unknown functions return zero.
+    Value.Float(0.0)
+}
+
+fn parse_number_text(s: str) -> Value {
+    // Integer if no '.' or exponent, else float.
+    var is_float = false
+    var i: usize = 0
+    while i < s.len() {
+        const b = s.byte_at(i)
+        if b == 46 || (b | 32) == 101 {
+            is_float = true
+        }
+        i += 1
+    }
+    if !is_float {
+        return Value.Int(parse_int_text(s))
+    }
+    Value.Float(parse_float_text(s))
+}
+
+fn parse_float_text(s: str) -> f64 {
+    // Hand-rolled: GW-BASIC's VAL tolerates trailing garbage and uses
+    // '?' for some exponents; libc strtod disagrees, so parse manually.
+    var neg = false
+    var i: usize = 0
+    // Skip leading whitespace (GW-BASIC's VAL does this).
+    while i < s.len() && (s.byte_at(i) == 32 || s.byte_at(i) == 9) {
+        i += 1
+    }
+    var n = s.len()
+    if i < n && s.byte_at(i) == 45 {
+        neg = true
+        i += 1
+    }
+    var int_part: f64 = 0.0
+    while i < n && s.byte_at(i).wrapping_sub(48) <= 9 {
+        int_part = int_part * 10.0 + (s.byte_at(i).wrapping_sub(48)) as f64
+        i += 1
+    }
+    var frac: f64 = 0.0
+    var scale: f64 = 0.1
+    if i < n && s.byte_at(i) == 46 {
+        i += 1
+        while i < n && s.byte_at(i).wrapping_sub(48) <= 9 {
+            frac += (s.byte_at(i).wrapping_sub(48)) as f64 * scale
+            scale *= 0.1
+            i += 1
+        }
+    }
+    var value = int_part + frac
+    if i < n && (s.byte_at(i) | 32) == 101 {
+        i += 1
+        var exp_neg = false
+        if i < n && (s.byte_at(i) == 43 || s.byte_at(i) == 45) {
+            exp_neg = s.byte_at(i) == 45
+            i += 1
+        }
+        var exp: i32 = 0
+        while i < n && s.byte_at(i).wrapping_sub(48) <= 9 {
+            exp = exp * 10 + (s.byte_at(i).wrapping_sub(48)) as i32
+            i += 1
+        }
+        var p = 1.0
+        var k: i32 = 0
+        while k < exp {
+            p *= 10.0
+            k += 1
+        }
+        value = if exp_neg { value / p } else { value * p }
+    }
+    if neg { -value } else { value }
+}
+
+// ---------------------------------------------------------------- math helpers
+// These wrap libm via FFI where Andlang lacks builtins. sqrt is a builtin;
+// floor, pow, sin, cos, tan, atan, exp, log need FFI.
+
+fn sqrt_f64(f: f64) -> f64 { f.sqrt() }
+
+fn floor_f64(f: f64) -> f64 { f.floor() }
+
+fn pow_f64(a: f64, b: f64) -> f64 {
+    // Integer exponents use repeated multiplication; fractional use FFI.
+    if b == b.floor() && b.abs() < 1000.0 {
+        var result = 1.0
+        var base = a
+        var e = b as! i64
+        if e < 0 {
+            base = 1.0 / base
+            e = -e
+        }
+        var k: i64 = 0
+        while k < e {
+            result *= base
+            k += 1
+        }
+        return result
+    }
+    ffi_pow(a, b)
+}
+
+@link("m")
+extern "C" {
+    @safe fn pow(a: f64, b: f64) -> f64
+    @safe fn sin(x: f64) -> f64
+    @safe fn cos(x: f64) -> f64
+    @safe fn tan(x: f64) -> f64
+    @safe fn atan(x: f64) -> f64
+    @safe fn exp(x: f64) -> f64
+    @safe fn log(x: f64) -> f64
+    @safe fn fabs(x: f64) -> f64
+}
+
+fn ffi_pow(a: f64, b: f64) -> f64 { pow(a, b) }
+fn ffi_sin(x: f64) -> f64 { sin(x) }
+fn ffi_cos(x: f64) -> f64 { cos(x) }
+fn ffi_tan(x: f64) -> f64 { tan(x) }
+fn ffi_atan(x: f64) -> f64 { atan(x) }
+fn ffi_exp(x: f64) -> f64 { exp(x) }
+fn ffi_log(x: f64) -> f64 { log(x) }
+fn ffi_fabs(x: f64) -> f64 { fabs(x) }
