@@ -1,0 +1,3 @@
+10 INPUT A
+20 PRINT A * 2
+30 END

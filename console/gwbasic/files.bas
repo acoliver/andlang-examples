@@ -1,0 +1,16 @@
+10 OPEN "a:F1.DAT" FOR OUTPUT AS #1
+20 WRITE #1, "hello", 42, 3.5
+30 CLOSE #1
+40 OPEN "a:F1.DAT" FOR INPUT AS #1
+50 INPUT #1, A$, B, C
+60 PRINT "["; A$; "]["; B; "]["; C; "]"
+70 CLOSE #1
+80 OPEN "a:F2.DAT" AS #2 LEN=64
+90 FIELD #2, 32 AS X$, 32 AS Y$
+100 LSET X$ = "rec1"
+110 LSET Y$ = "rec2"
+120 PUT #2, 1
+130 GET #2, 1
+140 PRINT X$; Y$
+150 CLOSE #2
+160 END

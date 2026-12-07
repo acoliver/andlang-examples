@@ -1,0 +1,10 @@
+10 DEFINT A-Z
+20 A = 7 / 2
+30 PRINT A
+40 B! = 7 / 2
+50 PRINT B!
+60 C% = 300
+70 PRINT C%
+80 D# = 1 / 3
+90 PRINT D#
+100 END

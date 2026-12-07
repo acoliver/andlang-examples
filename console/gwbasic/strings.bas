@@ -1,0 +1,8 @@
+10 S$ = "HELLO WORLD"
+20 PRINT MID$(S$, 7, 5), LEFT$(S$, 5), RIGHT$(S$, 5)
+30 PRINT LEN(S$), ASC("A"), CHR$(66)
+40 PRINT VAL("3.14abc"), STR$(42), VAL("  -7")
+50 PRINT INSTR(S$, "WORLD"), SPACE$(3) + "|"
+60 PRINT STRING$(4, "-")
+70 PRINT S$ + "!"
+80 END
