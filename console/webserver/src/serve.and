@@ -1,0 +1,79 @@
+// Static file serving + response formatting. Phase 1: GET only.
+
+import std.fs
+import self.http.{write_all}
+
+// Resolve a URL path to a filesystem path under docroot, rejecting
+// path traversal ("..", absolute paths). Returns Err on unsafe paths.
+pub fn safe_path(docroot: str, url_path: str) -> Result[String, String] {
+    // Decode %XX? Phase 1: no percent-decoding; paths are literal ASCII.
+    if url_path.is_empty() {
+        return Err("empty path".to_string())
+    }
+    // Reject ".." anywhere in the path (Phase 1: blunt but safe).
+    if url_path.contains("..") {
+        return Err("path traversal rejected".to_string())
+    }
+    // Build the filesystem path: docroot + "/" + url-path-minus-leading-slash.
+    var full = String.new()
+    full.push_str(docroot)
+    full.push_str("/")
+    var i: usize = 1 // skip the leading "/"
+    while i < url_path.len() {
+        const _ = full.push(url_path.byte_at(i) as char)
+        i += 1
+    }
+    // Directory index: "/" or paths ending in "/" get index.html
+    if full.ends_with("/") {
+        const _ = full.push_str("index.html")
+    }
+    Ok(full)
+}
+
+// Guess a MIME type from the file extension. Phase 1: small table.
+pub fn mime_type(path: str) -> String {
+    if path.ends_with(".html") || path.ends_with(".htm") { return "text/html".to_string() }
+    if path.ends_with(".txt") { return "text/plain".to_string() }
+    if path.ends_with(".css") { return "text/css".to_string() }
+    if path.ends_with(".js") { return "application/javascript".to_string() }
+    if path.ends_with(".json") { return "application/json".to_string() }
+    if path.ends_with(".png") { return "image/png".to_string() }
+    if path.ends_with(".jpg") || path.ends_with(".jpeg") { return "image/jpeg".to_string() }
+    if path.ends_with(".gif") { return "image/gif".to_string() }
+    "application/octet-stream".to_string()
+}
+
+// Format a status line + headers. Phase 1: HTTP/1.0, no Content-Type
+// guessing beyond the table, Content-Length always present.
+pub fn response(status: str, status_text: str, content_type: str, body: str) -> String {
+    var out = String.new()
+    out.push_str("HTTP/1.0 ")
+    out.push_str(status)
+    out.push_str(" ")
+    out.push_str(status_text)
+    out.push_str("\r\n")
+    out.push_str("Content-Type: ")
+    out.push_str(content_type)
+    out.push_str("\r\n")
+    out.push_str("Content-Length: ")
+    out.push_str(body.len().to_string().as_str())
+    out.push_str("\r\n")
+    // Deterministic: no Date/Server headers in Phase 1 so goldens are
+    // reproducible. (Real servers add them; we keep the corpus stable.)
+    out.push_str("Connection: close\r\n")
+    out.push_str("\r\n")
+    out.push_str(body)
+    out
+}
+
+pub fn error_response(status: str, status_text: str, message: str) -> String {
+    var body = String.new()
+    body.push_str("<html><head><title>")
+    body.push_str(status_text)
+    body.push_str("</title></head><body><h1>")
+    body.push_str(status)
+    body.push_str(" ")
+    body.push_str(status_text)
+    body.push_str("</h1></body></html>\r\n")
+    response(status, status_text, "text/html", body.as_str())
+}

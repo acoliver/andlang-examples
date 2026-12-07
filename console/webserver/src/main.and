@@ -1,0 +1,122 @@
+// Andlang webserver: single-connection-at-a-time static file server.
+// Usage: ./webserver [port] [docroot]
+// Phase 1: HTTP/1.0 GET only, byte-exact deterministic responses.
+
+import std.env
+import std.fs
+import std.io
+import std.process
+import self.http.{Request, read_request, write_all, finish_connection}
+import self.serve.{safe_path, mime_type, response, error_response}
+
+extern "C" {
+    fn socket(domain: i32, sock_type: i32, protocol: i32) -> i32
+    fn bind(sock: i32, name: *mut SockAddrIn, name_len: i32) -> i32
+    fn listen(sock: i32, backlog: i32) -> i32
+    fn accept(sock: i32, addr: *mut SockAddrIn, addrlen: *mut i32) -> i32
+    fn htons(hostshort: i32) -> i32
+    fn close(fd: i32) -> i32
+}
+
+@repr(C) copy struct SockAddrIn {
+    sin_family: u16,
+    sin_port: u16,
+    sin_addr: u32,
+    sin_zero: u64,
+}
+
+fn parse_port(s: str) -> i32 {
+    var n: i32 = 0
+    var i: usize = 0
+    while i < s.len() {
+        const d = s.byte_at(i).wrapping_sub(48)
+        if d > 9 { break }
+        n = n * 10 + d as i32
+        i += 1
+    }
+    if n < 1 || n > 65535 { 8080 } else { n }
+}
+
+fn main() {
+    var args = env.args()
+    var port: i32 = 8080
+    var docroot = "www"
+    if args.len() > 1 {
+        port = parse_port(args[1])
+    }
+    if args.len() > 2 {
+        docroot = args[2]
+    }
+
+    const listen_fd = unsafe { socket(2, 1, 0) }
+    if listen_fd < 0 {
+        io.stderr().write_str("socket failed\n")
+        process.exit(1)
+    }
+
+    var addr = SockAddrIn {
+        sin_family: 2,
+        sin_port: unsafe { htons(port) } as! u16,
+        sin_addr: 0,        // INADDR_ANY
+        sin_zero: 0,
+    }
+    const bind_rc = unsafe { bind(listen_fd, std.ptr.addr_of_mut(mut addr) as *mut SockAddrIn, 16) }
+    if bind_rc != 0 {
+        io.stderr().write_str("bind failed\n")
+        process.exit(1)
+    }
+    const listen_rc = unsafe { listen(listen_fd, 5) }
+    if listen_rc != 0 {
+        io.stderr().write_str("listen failed\n")
+        process.exit(1)
+    }
+
+    io.stdout().write_str("listening on port ")
+    io.stdout().write_str(port.to_string().as_str())
+    io.stdout().write_str("\n")
+    const _ = io.stdout().flush()
+
+    // Phase 1: serve ONE request then exit. This makes the golden corpus
+    // trivially reproducible. Phase 2 adds the accept loop + concurrency.
+    var addrlen: i32 = 16
+    const client_fd = unsafe { accept(listen_fd, std.ptr.addr_of_mut(mut addr) as *mut SockAddrIn, std.ptr.addr_of_mut(mut addrlen)) }
+    if client_fd >= 0 {
+        handle_client(client_fd, docroot)
+        finish_connection(client_fd)
+        const _ = unsafe { close(client_fd) }
+    }
+    const _ = unsafe { close(listen_fd) }
+}
+
+fn handle_client(fd: i32, docroot: str) {
+    var buf = String.new()
+    match read_request(fd, mut buf) {
+        Ok(req) => {
+            var req_mut = req
+            const resp = dispatch(mut req_mut, docroot)
+            const _ = write_all(fd, resp.as_str())
+        },
+        Err(_) => {
+            const resp = error_response("400", "Bad Request", "malformed request")
+            const _ = write_all(fd, resp.as_str())
+        },
+    }
+}
+
+fn dispatch(mut req: Request, docroot: str) -> String {
+    if req.method != "GET" {
+        return error_response("405", "Method Not Allowed", "only GET supported")
+    }
+    match safe_path(docroot, req.path.as_str()) {
+        Err(_) => error_response("400", "Bad Request", "invalid path"),
+        Ok(full) => {
+            match fs.read_to_string(full.as_str()) {
+                Ok(body) => {
+                    const ct = mime_type(full.as_str())
+                    response("200", "OK", ct, body.as_str())
+                },
+                Err(_) => error_response("404", "Not Found", "file not found"),
+            }
+        },
+    }
+}

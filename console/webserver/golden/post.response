@@ -1,0 +1,6 @@
+HTTP/1.0 405 Method Not Allowed
+Content-Type: text/html
+Content-Length: 105
+Connection: close
+
+<html><head><title>Method Not Allowed</title></head><body><h1>405 Method Not Allowed</h1></body></html>

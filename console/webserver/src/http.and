@@ -1,0 +1,135 @@
+// HTTP/1.0 request parsing and response formatting.
+// Phase 1 scope: GET only, static files, byte-exact responses.
+
+import std.io
+
+// Parsed request line + headers (Phase 1: we only need the path).
+pub struct Request {
+    pub method: String,
+    pub path: String,
+    pub version: String,
+}
+
+// Read one HTTP request from a socket fd. Returns Err on malformed input
+// or connection close. Reads until the blank line that ends the headers;
+// for GET we ignore anything after it (no body in Phase 1).
+pub fn read_request(fd: i32, mut buf: String) -> Result[Request, String] {
+    var i: usize = 0
+    // Read byte-at-a-time via 1-byte reads: simple and correct. Phase 2
+    // can batch reads once the parser is proven.
+    // Phase 1 (GET only): the request line ends at the first CRLF; any
+    // headers that follow are ignored. This avoids the CRLF-blank-line
+    // detector entirely (\r \n \r \n tripped it into an infinite wait).
+    loop {
+        var b: u8 = 0
+        const n = unsafe { read1(fd, std.ptr.addr_of_mut(mut b) as *mut u8, 1) }
+        if n <= 0 {
+            if buf.is_empty() {
+                return Err("connection closed".to_string())
+            }
+            return Err("truncated request".to_string())
+        }
+        i += 1
+        if i > 8192 {
+            return Err("request line too long".to_string())
+        }
+        if b == 13 {
+            // CR: end of the request line. Consume an optional LF.
+            var lf: u8 = 0
+            const n2 = unsafe { read1(fd, std.ptr.addr_of_mut(mut lf) as *mut u8, 1) }
+            if n2 <= 0 {
+                // No LF followed: tolerate (some clients send bare CR).
+                break
+            }
+            break
+        }
+        const _ = buf.push(b as char)
+    }
+    parse_request(buf.as_str())
+}
+
+extern "C" {
+    fn read(fd: i32, buf: *mut u8, count: usize) -> i64
+    fn write(fd: i32, buf: *mut u8, count: usize) -> i64
+    fn shutdown(fd: i32, how: i32) -> i32
+    fn recv(fd: i32, buf: *mut u8, count: usize, flags: i32) -> i64
+}
+
+// Shut down the write side and drain any unread request bytes so that
+// close() sends a clean FIN instead of an RST (an RST would destroy the
+// response still in flight — observed live against stage0 builds).
+pub fn finish_connection(fd: i32) {
+    const _ = unsafe { shutdown(fd, 1) } // SHUT_WR
+    // MSG_DONTWAIT = 0x80 on macOS; drain until EAGAIN or EOF.
+    var scratch: [u8; 256] = [0; 256]
+    loop {
+        const n = unsafe { recv(fd, std.ptr.addr_of_mut(mut scratch) as *mut u8, 256, 0x80) }
+        if n <= 0 {
+            break
+        }
+    }
+}
+
+fn read1(fd: i32, buf: *mut u8, count: usize) -> i64 {
+    unsafe { read(fd, buf, count) }
+}
+
+// Parse "METHOD PATH VERSION\r\n" (headers already stripped by caller).
+fn parse_request(line: str) -> Result[Request, String] {
+    // Split into three space-separated fields.
+    var fields: List[String] = List.new()
+    var cur = String.new()
+    var n = line.len()
+    var i: usize = 0
+    while i < n {
+        const c = line.byte_at(i)
+        if c == 32 {
+            if !cur.is_empty() {
+                const _ = fields.push(cur)
+                cur = String.new()
+            }
+            // skip extra spaces
+        } else {
+            const _ = cur.push(c as char)
+        }
+        i += 1
+    }
+    if !cur.is_empty() {
+        const _ = fields.push(cur)
+    }
+    if fields.len() < 3 {
+        return Err("malformed request line".to_string())
+    }
+    const method = fields[0].clone()
+    const path = fields[1].clone()
+    const version = fields[2].clone()
+    Ok(Request { method, path, version })
+}
+
+// Write all bytes of `data` to fd; returns bytes written or -1 on error.
+pub fn write_all(fd: i32, data: str) -> i64 {
+    var total: i64 = 0
+    var off: usize = 0
+    const n = data.len()
+    while off < n {
+        var w: i64 = 0
+        // write() needs a *mut pointer; build a stack buffer copy.
+        // Phase 1: chunk size 1024.
+        const CHUNK: usize = 1024
+        var chunk_len = n - off
+        if chunk_len > CHUNK { chunk_len = CHUNK }
+        var tmp: [u8; 1024] = [0; 1024]
+        var k: usize = 0
+        while k < chunk_len {
+            tmp[k] = data.byte_at(off + k)
+            k += 1
+        }
+        w = unsafe { write(fd, std.ptr.addr_of_mut(mut tmp) as *mut u8, chunk_len) }
+        if w <= 0 {
+            return -1
+        }
+        total += w
+        off += w as! usize
+    }
+    total
+}

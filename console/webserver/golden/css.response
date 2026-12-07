@@ -1,0 +1,6 @@
+HTTP/1.0 200 OK
+Content-Type: text/css
+Content-Length: 23
+Connection: close
+
+body { color: black; }

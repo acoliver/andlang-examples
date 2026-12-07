@@ -1,0 +1,38 @@
+#!/bin/bash
+# Byte-exact golden corpus runner for the Andlang webserver.
+# For each corpus/*.request: start the server on a fresh port, send the
+# request bytes over a raw socket, capture the response, and compare
+# against golden/<name>.response byte-for-byte.
+set -u
+cd "$(dirname "$0")/.."
+
+if [ ! -x ./webserver ]; then
+    echo "webserver not built; run ./build.sh first" >&2
+    exit 1
+fi
+
+PASS=0
+FAIL=0
+PORT=8100
+
+for req in corpus/*.request; do
+    name=$(basename "$req" .request)
+    PORT=$((PORT + 1))
+    golden="golden/${name}.response"
+
+    python3 tools/send-request.py "$PORT" "$req" > "/tmp/ws_gold_${name}.bin" 2>/dev/null
+
+    if cmp -s "/tmp/ws_gold_${name}.bin" "$golden"; then
+        echo "PASS: $name"
+        PASS=$((PASS + 1))
+    else
+        echo "FAIL: $name"
+        echo "  got:      $(xxd "/tmp/ws_gold_${name}.bin" | head -4)"
+        echo "  expected: $(xxd "$golden" | head -4)"
+        FAIL=$((FAIL + 1))
+    fi
+done
+
+echo ""
+echo "Results: $PASS pass, $FAIL fail"
+[ "$FAIL" -eq 0 ]

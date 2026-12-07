@@ -5,3 +5,5 @@
 .andlang-cache/
 # GW-BASIC interpreter build
 /console/gwbasic/gwbasic
+/console/webserver/webserver
+/console/webserver/.andlang-cache/
