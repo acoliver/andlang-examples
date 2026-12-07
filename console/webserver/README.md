@@ -5,7 +5,7 @@ byte-for-byte against a golden request/response corpus.
 
 ## Status
 
-Phase 1 complete: 7/7 golden tests pass byte-exact.
+Phase 2 complete: 7/7 golden tests pass byte-exact; accept loop serves multiple connections.
 
 | Scenario | Status |
 |----------|--------|
@@ -24,8 +24,9 @@ ANDLANG=/path/to/andlang ./build.sh
 ./webserver [port] [docroot]     # defaults: 8080 www
 ```
 
-Phase 1 serves ONE request then exits (deterministic goldens). Phase 2
-adds the accept loop.
+Phase 2 adds the accept loop: the server keeps running and serves
+multiple connections. Each connection is independent (Connection:
+close), so the golden corpus remains one-request-per-server.
 
 ## Test
 
@@ -50,7 +51,6 @@ response against `golden/<name>.response` byte-for-byte.
 ## Known limitations (Phase 1 scope)
 
 - GET only; POST/PUT return 405.
-- One request per server lifetime (no accept loop yet).
 - No Date/Server headers (kept deterministic for goldens).
 - No percent-decoding of URL paths.
 - Headers in the request are ignored (request line only).

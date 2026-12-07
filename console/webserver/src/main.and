@@ -76,11 +76,16 @@ fn main() {
     io.stdout().write_str("\n")
     const _ = io.stdout().flush()
 
-    // Phase 1: serve ONE request then exit. This makes the golden corpus
-    // trivially reproducible. Phase 2 adds the accept loop + concurrency.
+    // Phase 2: accept loop. Serve connections until the process is
+    // signaled. Each connection is independent (Connection: close), so
+    // the golden corpus remains valid one-request-per-server.
     var addrlen: i32 = 16
-    const client_fd = unsafe { accept(listen_fd, std.ptr.addr_of_mut(mut addr) as *mut SockAddrIn, std.ptr.addr_of_mut(mut addrlen)) }
-    if client_fd >= 0 {
+    loop {
+        const client_fd = unsafe { accept(listen_fd, std.ptr.addr_of_mut(mut addr) as *mut SockAddrIn, std.ptr.addr_of_mut(mut addrlen)) }
+        if client_fd < 0 {
+            // accept failed (signal/EINTR/etc): exit rather than spin.
+            break
+        }
         handle_client(client_fd, docroot)
         finish_connection(client_fd)
         const _ = unsafe { close(client_fd) }
