@@ -1,0 +1,6 @@
+HTTP/1.0 400 Bad Request
+Content-Type: text/html
+Content-Length: 91
+Connection: close
+
+<html><head><title>Bad Request</title></head><body><h1>400 Bad Request</h1></body></html>

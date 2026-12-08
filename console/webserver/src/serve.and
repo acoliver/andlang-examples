@@ -3,24 +3,70 @@
 import std.fs
 import self.http.{write_all}
 
+// Hex digit value: '0'-'9' -> 0-9, 'a'-'f' -> 10-15, 'A'-'F' -> 10-15.
+// Returns -1 for non-hex.
+fn hex_val(c: u8) -> i32 {
+    if c >= 48 && c <= 57 { return (c - 48) as i32 }
+    if c >= 97 && c <= 102 { return (c - 97 + 10) as i32 }
+    if c >= 65 && c <= 70 { return (c - 65 + 10) as i32 }
+    -1
+}
+
+// Percent-decode a URL path. %XX becomes the byte XX; '+' is NOT
+// decoded (that's form-encoding, not path-encoding). Decoded '/' and
+// '' are rejected (encoded traversal); decoded '.' sequences that form
+// ".." are also rejected by the caller's traversal check. Malformed
+// escapes (% or % followed by non-hex) are rejected.
+pub fn percent_decode(path: str) -> Result[String, String] {
+    var out = String.new()
+    var i: usize = 0
+    const n = path.len()
+    while i < n {
+        const c = path.byte_at(i)
+        if c == 37 { // '%'
+            if i + 2 >= n {
+                return Err("truncated percent escape".to_string())
+            }
+            const h1 = hex_val(path.byte_at(i + 1))
+            const h2 = hex_val(path.byte_at(i + 2))
+            if h1 < 0 || h2 < 0 {
+                return Err("invalid percent escape".to_string())
+            }
+            const byte = (h1 * 16 + h2) as! u8
+            // Reject encoded path separators and backslash: these are
+            // traversal vectors that must not reach the filesystem.
+            if byte == 47 || byte == 92 {
+                return Err("encoded separator rejected".to_string())
+            }
+            const _ = out.push(byte as char)
+            i += 3
+        } else {
+            const _ = out.push(c as char)
+            i += 1
+        }
+    }
+    Ok(out)
+}
+
 // Resolve a URL path to a filesystem path under docroot, rejecting
 // path traversal ("..", absolute paths). Returns Err on unsafe paths.
 pub fn safe_path(docroot: str, url_path: str) -> Result[String, String] {
-    // Decode %XX? Phase 1: no percent-decoding; paths are literal ASCII.
     if url_path.is_empty() {
         return Err("empty path".to_string())
     }
-    // Reject ".." anywhere in the path (Phase 1: blunt but safe).
-    if url_path.contains("..") {
+    // Percent-decode first, then apply traversal checks to the decoded
+    // path so encoded ".." and encoded separators can't slip through.
+    const decoded = percent_decode(url_path)?
+    if decoded.contains("..") {
         return Err("path traversal rejected".to_string())
     }
-    // Build the filesystem path: docroot + "/" + url-path-minus-leading-slash.
+    // Build the filesystem path: docroot + "/" + decoded-path-minus-leading-slash.
     var full = String.new()
     full.push_str(docroot)
     full.push_str("/")
     var i: usize = 1 // skip the leading "/"
-    while i < url_path.len() {
-        const _ = full.push(url_path.byte_at(i) as char)
+    while i < decoded.len() {
+        const _ = full.push(decoded.byte_at(i) as char)
         i += 1
     }
     // Directory index: "/" or paths ending in "/" get index.html
