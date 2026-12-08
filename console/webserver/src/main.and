@@ -120,22 +120,41 @@ fn main() {
 }
 
 fn handle_client(fd: i32, docroot: str) {
-    var buf = String.new()
-    match read_request(fd, mut buf) {
-        Ok(req) => {
-            var req_mut = req
-            const resp = dispatch(mut req_mut, docroot)
-            const _ = write_all(fd, resp.as_str())
-        },
-        Err(e) => {
-            // 413 for oversized bodies, 400 for everything else.
-            const resp = if e.contains("body too large") {
-                error_response("413", "Payload Too Large", "request body exceeds 1 MiB limit")
-            } else {
-                error_response("400", "Bad Request", "malformed request")
-            }
-            const _ = write_all(fd, resp.as_str())
-        },
+    // Phase 7: serve requests in a loop while the client wants the
+    // connection kept alive. Each iteration reads one request, writes
+    // one response, and continues if the request asked for keep-alive.
+    // A clean EOF after a complete request ends the connection silently;
+    // a malformed/oversized request gets an error response.
+    var served_any = false
+    loop {
+        var buf = String.new()
+        match read_request(fd, mut buf) {
+            Ok(req) => {
+                var req_mut = req
+                const keep = req_mut.keep_alive
+                const resp = dispatch(mut req_mut, docroot)
+                const _ = write_all(fd, resp.as_str())
+                served_any = true
+                if !keep {
+                    break
+                }
+            },
+            Err(e) => {
+                // Clean EOF (client closed its write side) after we've
+                // served at least one request: end silently, no error.
+                if served_any && e.contains("connection closed") {
+                    break
+                }
+                // 413 for oversized bodies, 400 for everything else.
+                const resp = if e.contains("body too large") {
+                    error_response("413", "Payload Too Large", "request body exceeds 1 MiB limit")
+                } else {
+                    error_response("400", "Bad Request", "malformed request")
+                }
+                const _ = write_all(fd, resp.as_str())
+                break
+            },
+        }
     }
 }
 
@@ -148,7 +167,7 @@ fn dispatch_head(req: Request, docroot: str) -> String {
             match fs.read_to_string(full.as_str()) {
                 Ok(body) => {
                     const ct = mime_type(full.as_str())
-                    headers_response("200", "OK", ct, body.len(), req.host.as_str(), req.user_agent.as_str())
+                    headers_response("200", "OK", ct, body.len(), req.host.as_str(), req.user_agent.as_str(), req.keep_alive)
                 },
                 Err(_) => error_response("404", "Not Found", "file not found"),
             }
@@ -172,7 +191,7 @@ fn dispatch(mut req: Request, docroot: str) -> String {
             match fs.read_to_string(full.as_str()) {
                 Ok(body) => {
                     const ct = mime_type(full.as_str())
-                    response("200", "OK", ct, body.as_str(), req.host.as_str(), req.user_agent.as_str())
+                    response("200", "OK", ct, body.as_str(), req.host.as_str(), req.user_agent.as_str(), req.keep_alive)
                 },
                 Err(_) => error_response("404", "Not Found", "file not found"),
             }
@@ -185,7 +204,7 @@ fn dispatch(mut req: Request, docroot: str) -> String {
 // is 404 (no resource accepts a body yet).
 fn dispatch_post(req: Request, docroot: str) -> String {
     if req.path == "/echo" {
-        return response("200", "OK", "text/plain", req.body.as_str(), req.host.as_str(), req.user_agent.as_str())
+        return response("200", "OK", "text/plain", req.body.as_str(), req.host.as_str(), req.user_agent.as_str(), req.keep_alive)
     }
     error_response("404", "Not Found", "no resource accepts POST here")
 }

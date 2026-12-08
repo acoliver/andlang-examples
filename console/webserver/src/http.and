@@ -16,6 +16,10 @@ pub struct Request {
     pub body: String,
     pub host: String,
     pub user_agent: String,
+    // True when the client asked to keep the connection open:
+    // HTTP/1.1 defaults to keep-alive; HTTP/1.0 requires an explicit
+    // "Connection: keep-alive" header.
+    pub keep_alive: bool,
 }
 
 // Read a whole-line buffer from fd, byte-at-a-time, until CRLF or EOF.
@@ -99,10 +103,11 @@ pub fn read_request(fd: i32, mut buf: String) -> Result[Request, String] {
     const req = parse_request(line.as_str())?
 
     // Header lines until blank line. We capture Content-Length, Host,
-    // and User-Agent (the three headers the corpus exercises).
+    // User-Agent, and Connection (the headers the corpus exercises).
     var content_length: usize = 0
     var host = String.new()
     var user_agent = String.new()
+    var connection = String.new()
     loop {
         var hbuf = String.new()
         if !read_line(fd, mut hbuf, 8192) {
@@ -117,6 +122,8 @@ pub fn read_request(fd: i32, mut buf: String) -> Result[Request, String] {
             host = header_value(hbuf.as_str(), "Host: ")
         } else if hbuf.starts_with("User-Agent: ") {
             user_agent = header_value(hbuf.as_str(), "User-Agent: ")
+        } else if hbuf.starts_with("Connection: ") {
+            connection = header_value(hbuf.as_str(), "Connection: ")
         }
     }
 
@@ -131,6 +138,17 @@ pub fn read_request(fd: i32, mut buf: String) -> Result[Request, String] {
         }
     }
 
+    // Keep-alive decision: HTTP/1.1 defaults to keep-alive unless the
+    // client sends "Connection: close"; HTTP/1.0 closes unless the client
+    // sends "Connection: keep-alive".
+    const is_11 = req.version == "HTTP/1.1"
+    const conn_lower = connection.to_lower()
+    const keep_alive = if is_11 {
+        conn_lower != "close"
+    } else {
+        conn_lower == "keep-alive"
+    }
+
     Ok(Request {
         method: req.method,
         path: req.path,
@@ -139,6 +157,7 @@ pub fn read_request(fd: i32, mut buf: String) -> Result[Request, String] {
         body,
         host,
         user_agent,
+        keep_alive,
     })
 }
 
@@ -209,7 +228,7 @@ fn parse_request(line: str) -> Result[Request, String] {
     const method = fields[0].clone()
     const path = fields[1].clone()
     const version = fields[2].clone()
-    Ok(Request { method, path, version, content_length: 0, body: String.new(), host: String.new(), user_agent: String.new() })
+    Ok(Request { method, path, version, content_length: 0, body: String.new(), host: String.new(), user_agent: String.new(), keep_alive: false })
 }
 
 // Write all bytes of `data` to fd; returns bytes written or -1 on error.

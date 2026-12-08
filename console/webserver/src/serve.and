@@ -89,10 +89,11 @@ pub fn mime_type(path: str) -> String {
     "application/octet-stream".to_string()
 }
 
-// Format a status line + headers. Phase 6: echoes the request's Host
-// and User-Agent headers back in the response (deterministic: the values
-// come from the request, not the clock), so goldens stay reproducible.
-pub fn response(status: str, status_text: str, content_type: str, body: str, host: str, user_agent: str) -> String {
+// Format a status line + headers. Phase 7: echoes the request's Host
+// and User-Agent headers back (deterministic: derived from the request,
+// not the clock) and emits Connection: keep-alive or close based on the
+// request's keep_alive flag.
+pub fn response(status: str, status_text: str, content_type: str, body: str, host: str, user_agent: str, keep_alive: bool) -> String {
     var out = String.new()
     out.push_str("HTTP/1.0 ")
     out.push_str(status)
@@ -116,7 +117,11 @@ pub fn response(status: str, status_text: str, content_type: str, body: str, hos
         out.push_str(user_agent)
         out.push_str("\r\n")
     }
-    out.push_str("Connection: close\r\n")
+    if keep_alive {
+        out.push_str("Connection: keep-alive\r\n")
+    } else {
+        out.push_str("Connection: close\r\n")
+    }
     out.push_str("\r\n")
     out.push_str(body)
     out
@@ -124,7 +129,7 @@ pub fn response(status: str, status_text: str, content_type: str, body: str, hos
 
 // Headers-only response (for HEAD): status line + headers with an
 // explicit Content-Length, no body.
-pub fn headers_response(status: str, status_text: str, content_type: str, length: usize, host: str, user_agent: str) -> String {
+pub fn headers_response(status: str, status_text: str, content_type: str, length: usize, host: str, user_agent: str, keep_alive: bool) -> String {
     var out = String.new()
     out.push_str("HTTP/1.0 ")
     out.push_str(status)
@@ -147,7 +152,11 @@ pub fn headers_response(status: str, status_text: str, content_type: str, length
         out.push_str(user_agent)
         out.push_str("\r\n")
     }
-    out.push_str("Connection: close\r\n")
+    if keep_alive {
+        out.push_str("Connection: keep-alive\r\n")
+    } else {
+        out.push_str("Connection: close\r\n")
+    }
     out.push_str("\r\n")
     out
 }
@@ -163,5 +172,5 @@ pub fn error_response(status: str, status_text: str, message: str) -> String {
     body.push_str("</h1></body></html>\r\n")
     // Error responses carry no request-header echo (the request may not
     // even have parsed far enough to have headers).
-    response(status, status_text, "text/html", body.as_str(), "", "")
+    response(status, status_text, "text/html", body.as_str(), "", "", false)
 }

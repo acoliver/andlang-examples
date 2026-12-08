@@ -45,6 +45,11 @@ try:
         print("connect timed out after 3s", file=sys.stderr)
         sys.exit(1)
     s.sendall(request_bytes)
+    # Signal end-of-request: shutdown our write side so a keep-alive
+    # server sees EOF on its next read and closes cleanly. Without this,
+    # a keep-alive response would hang the client waiting for EOF that
+    # never comes (the server is waiting for a second request).
+    s.shutdown(socket.SHUT_WR)
     while True:
         chunk = s.recv(4096)
         if not chunk:

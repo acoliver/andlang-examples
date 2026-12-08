@@ -5,7 +5,9 @@ byte-for-byte against a golden request/response corpus.
 
 ## Status
 
-Phase 3 complete: 11/11 golden tests pass byte-exact; accept loop + HEAD support.
+Phase 7 complete: 23/23 golden tests pass byte-exact. The server now
+supports POST bodies, percent-decoded paths, request header echo, and
+HTTP/1.1 keep-alive.
 
 | Scenario | Status |
 |----------|--------|
@@ -20,6 +22,18 @@ Phase 3 complete: 11/11 golden tests pass byte-exact; accept loop + HEAD support
 | HEAD /missing.html (404, headers only) | PASS |
 | PUT /index.html (405) | PASS |
 | GET / (200, directory index) | PASS |
+| POST /echo (200, body echoed) | PASS |
+| POST /echo empty body (200) | PASS |
+| POST to non-resource (404) | PASS |
+| POST oversized body (413) | PASS |
+| Encoded traversal %2e%2e (400) | PASS |
+| Encoded separator %2F (400) | PASS |
+| Valid escape %41 (200) | PASS |
+| Malformed escape %ZZ (400) | PASS |
+| Truncated escape (400) | PASS |
+| GET with Host + User-Agent (echoed) | PASS |
+| HTTP/1.1 Host-only (keep-alive) | PASS |
+| POST with headers (echoed) | PASS |
 
 ## Build and run
 
@@ -57,10 +71,15 @@ response against `golden/<name>.response` byte-for-byte.
 
 ## Known limitations (Phase 1 scope)
 
-- GET and HEAD supported; other methods return 405.
+- GET, HEAD, and POST supported; other methods return 405.
+- POST /echo returns the request body; Content-Length > 1 MiB is 413.
+- Percent-decoded paths; encoded "/" and "\" rejected; malformed
+  escapes rejected.
+- Host and User-Agent request headers echoed in responses.
+- HTTP/1.1 keep-alive (Connection: keep-alive) supported; multiple
+  requests per connection.
 - No Date/Server headers (kept deterministic for goldens).
 - No percent-decoding of URL paths.
-- Headers in the request are ignored (request line only).
 - HTTP/1.0 response framing with Connection: close.
 
 ## Notable implementation details
