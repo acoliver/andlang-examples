@@ -1,0 +1,8 @@
+HTTP/1.0 200 OK
+Content-Type: text/html
+Content-Length: 89
+Host: example.com
+User-Agent: GoldenTest/1.0
+Connection: close
+
+<html><head><title>Andlang</title></head><body><h1>Hello from Andlang</h1></body></html>

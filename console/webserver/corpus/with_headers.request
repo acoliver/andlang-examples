@@ -1,0 +1,4 @@
+GET /index.html HTTP/1.0
+Host: example.com
+User-Agent: GoldenTest/1.0
+

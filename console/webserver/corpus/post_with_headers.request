@@ -1,0 +1,6 @@
+POST /echo HTTP/1.0
+Host: example.com
+User-Agent: PostTest/2.0
+Content-Length: 4
+
+ping

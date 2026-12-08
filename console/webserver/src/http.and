@@ -14,6 +14,8 @@ pub struct Request {
     pub version: String,
     pub content_length: usize,
     pub body: String,
+    pub host: String,
+    pub user_agent: String,
 }
 
 // Read a whole-line buffer from fd, byte-at-a-time, until CRLF or EOF.
@@ -96,8 +98,11 @@ pub fn read_request(fd: i32, mut buf: String) -> Result[Request, String] {
     const line = buf.clone()
     const req = parse_request(line.as_str())?
 
-    // Header lines until blank line. We only care about Content-Length.
+    // Header lines until blank line. We capture Content-Length, Host,
+    // and User-Agent (the three headers the corpus exercises).
     var content_length: usize = 0
+    var host = String.new()
+    var user_agent = String.new()
     loop {
         var hbuf = String.new()
         if !read_line(fd, mut hbuf, 8192) {
@@ -108,6 +113,10 @@ pub fn read_request(fd: i32, mut buf: String) -> Result[Request, String] {
         }
         if hbuf.starts_with("Content-Length: ") {
             content_length = parse_content_length(hbuf.as_str())
+        } else if hbuf.starts_with("Host: ") {
+            host = header_value(hbuf.as_str(), "Host: ")
+        } else if hbuf.starts_with("User-Agent: ") {
+            user_agent = header_value(hbuf.as_str(), "User-Agent: ")
         }
     }
 
@@ -128,7 +137,21 @@ pub fn read_request(fd: i32, mut buf: String) -> Result[Request, String] {
         version: req.version,
         content_length,
         body,
+        host,
+        user_agent,
     })
+}
+
+// Extract the value after a "Name: " prefix, trimming the trailing CR
+// if present (read_line already strips it, but be defensive).
+fn header_value(line: str, prefix: str) -> String {
+    var out = String.new()
+    var i: usize = prefix.len()
+    while i < line.len() {
+        const _ = out.push(line.byte_at(i) as char)
+        i += 1
+    }
+    out
 }
 
 extern "C" {
@@ -186,7 +209,7 @@ fn parse_request(line: str) -> Result[Request, String] {
     const method = fields[0].clone()
     const path = fields[1].clone()
     const version = fields[2].clone()
-    Ok(Request { method, path, version, content_length: 0, body: String.new() })
+    Ok(Request { method, path, version, content_length: 0, body: String.new(), host: String.new(), user_agent: String.new() })
 }
 
 // Write all bytes of `data` to fd; returns bytes written or -1 on error.

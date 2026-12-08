@@ -148,7 +148,7 @@ fn dispatch_head(req: Request, docroot: str) -> String {
             match fs.read_to_string(full.as_str()) {
                 Ok(body) => {
                     const ct = mime_type(full.as_str())
-                    headers_response("200", "OK", ct, body.len())
+                    headers_response("200", "OK", ct, body.len(), req.host.as_str(), req.user_agent.as_str())
                 },
                 Err(_) => error_response("404", "Not Found", "file not found"),
             }
@@ -172,7 +172,7 @@ fn dispatch(mut req: Request, docroot: str) -> String {
             match fs.read_to_string(full.as_str()) {
                 Ok(body) => {
                     const ct = mime_type(full.as_str())
-                    response("200", "OK", ct, body.as_str())
+                    response("200", "OK", ct, body.as_str(), req.host.as_str(), req.user_agent.as_str())
                 },
                 Err(_) => error_response("404", "Not Found", "file not found"),
             }
@@ -185,7 +185,7 @@ fn dispatch(mut req: Request, docroot: str) -> String {
 // is 404 (no resource accepts a body yet).
 fn dispatch_post(req: Request, docroot: str) -> String {
     if req.path == "/echo" {
-        return response("200", "OK", "text/plain", req.body.as_str())
+        return response("200", "OK", "text/plain", req.body.as_str(), req.host.as_str(), req.user_agent.as_str())
     }
     error_response("404", "Not Found", "no resource accepts POST here")
 }
