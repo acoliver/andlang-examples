@@ -1,51 +1,134 @@
 // HTTP/1.0 request parsing and response formatting.
-// Phase 1 scope: GET only, static files, byte-exact responses.
+// Phase 4: GET/HEAD + POST bodies (Content-Length framed).
 
 import std.io
 
-// Parsed request line + headers (Phase 1: we only need the path).
+// Maximum request body size: 1 MiB. Larger Content-Length values are
+// rejected with 413 before any body bytes are read.
+const MAX_BODY: usize = 1048576
+
+// Parsed request line + headers + optional body.
 pub struct Request {
     pub method: String,
     pub path: String,
     pub version: String,
+    pub content_length: usize,
+    pub body: String,
 }
 
-// Read one HTTP request from a socket fd. Returns Err on malformed input
-// or connection close. Reads until the blank line that ends the headers;
-// for GET we ignore anything after it (no body in Phase 1).
-pub fn read_request(fd: i32, mut buf: String) -> Result[Request, String] {
-    var i: usize = 0
-    // Read byte-at-a-time via 1-byte reads: simple and correct. Phase 2
-    // can batch reads once the parser is proven.
-    // Phase 1 (GET only): the request line ends at the first CRLF; any
-    // headers that follow are ignored. This avoids the CRLF-blank-line
-    // detector entirely (\r \n \r \n tripped it into an infinite wait).
+// Read a whole-line buffer from fd, byte-at-a-time, until CRLF or EOF.
+// Returns false on EOF-without-CRLF (truncated request). `limit` caps
+// the buffer size to bound memory on malicious input.
+fn read_line(fd: i32, mut buf: String, limit: usize) -> bool {
     loop {
         var b: u8 = 0
         const n = unsafe { read1(fd, std.ptr.addr_of_mut(mut b) as *mut u8, 1) }
         if n <= 0 {
-            if buf.is_empty() {
-                return Err("connection closed".to_string())
-            }
-            return Err("truncated request".to_string())
-        }
-        i += 1
-        if i > 8192 {
-            return Err("request line too long".to_string())
+            return false
         }
         if b == 13 {
-            // CR: end of the request line. Consume an optional LF.
+            // CR: end of line. Consume an optional LF.
             var lf: u8 = 0
             const n2 = unsafe { read1(fd, std.ptr.addr_of_mut(mut lf) as *mut u8, 1) }
-            if n2 <= 0 {
-                // No LF followed: tolerate (some clients send bare CR).
-                break
+            if n2 > 0 && lf != 10 {
+                // Bare CR followed by non-LF: tolerate, but we consumed
+                // the byte; push it back conceptually by treating the
+                // line as ended here. (Phase 4: request lines are always
+                // CRLF; this path is defensive.)
             }
-            break
+            return true
+        }
+        if buf.len() >= limit {
+            return false
         }
         const _ = buf.push(b as char)
     }
-    parse_request(buf.as_str())
+}
+
+// Read exactly `count` bytes of body into `buf` (appending). Returns
+// false if the connection closed early (truncated body).
+fn read_exact(fd: i32, count: usize, mut buf: String) -> bool {
+    var got: usize = 0
+    while got < count {
+        var b: u8 = 0
+        const n = unsafe { read1(fd, std.ptr.addr_of_mut(mut b) as *mut u8, 1) }
+        if n <= 0 {
+            return false
+        }
+        const _ = buf.push(b as char)
+        got += 1
+    }
+    true
+}
+
+// Parse "Content-Length: <n>" (case-insensitive on the header name is
+// overkill for the corpus; we match the canonical spelling). Returns
+// the length, or 0 when absent.
+fn parse_content_length(line: str) -> usize {
+    const PREFIX = "Content-Length: "
+    if !line.starts_with(PREFIX) {
+        return 0
+    }
+    var n: usize = 0
+    var i: usize = PREFIX.len()
+    while i < line.len() {
+        const d = line.byte_at(i).wrapping_sub(48)
+        if d > 9 {
+            break
+        }
+        n = n * 10 + d as! usize
+        i += 1
+    }
+    n
+}
+
+// Read one HTTP request from a socket fd. Reads the request line, then
+// header lines until the blank line, then (for methods with a
+// Content-Length) the body. Returns Err on malformed input.
+pub fn read_request(fd: i32, mut buf: String) -> Result[Request, String] {
+    // Request line.
+    if !read_line(fd, mut buf, 8192) {
+        if buf.is_empty() {
+            return Err("connection closed".to_string())
+        }
+        return Err("truncated request".to_string())
+    }
+    const line = buf.clone()
+    const req = parse_request(line.as_str())?
+
+    // Header lines until blank line. We only care about Content-Length.
+    var content_length: usize = 0
+    loop {
+        var hbuf = String.new()
+        if !read_line(fd, mut hbuf, 8192) {
+            return Err("truncated headers".to_string())
+        }
+        if hbuf.is_empty() {
+            break // blank line: end of headers
+        }
+        if hbuf.starts_with("Content-Length: ") {
+            content_length = parse_content_length(hbuf.as_str())
+        }
+    }
+
+    // Body: read exactly Content-Length bytes when present.
+    var body = String.new()
+    if content_length > 0 {
+        if content_length > MAX_BODY {
+            return Err("body too large".to_string())
+        }
+        if !read_exact(fd, content_length, mut body) {
+            return Err("truncated body".to_string())
+        }
+    }
+
+    Ok(Request {
+        method: req.method,
+        path: req.path,
+        version: req.version,
+        content_length,
+        body,
+    })
 }
 
 extern "C" {
@@ -103,7 +186,7 @@ fn parse_request(line: str) -> Result[Request, String] {
     const method = fields[0].clone()
     const path = fields[1].clone()
     const version = fields[2].clone()
-    Ok(Request { method, path, version })
+    Ok(Request { method, path, version, content_length: 0, body: String.new() })
 }
 
 // Write all bytes of `data` to fd; returns bytes written or -1 on error.

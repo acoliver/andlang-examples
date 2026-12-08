@@ -1,0 +1,6 @@
+HTTP/1.0 404 Not Found
+Content-Type: text/html
+Content-Length: 87
+Connection: close
+
+<html><head><title>Not Found</title></head><body><h1>404 Not Found</h1></body></html>

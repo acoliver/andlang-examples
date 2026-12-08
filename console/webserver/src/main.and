@@ -127,8 +127,13 @@ fn handle_client(fd: i32, docroot: str) {
             const resp = dispatch(mut req_mut, docroot)
             const _ = write_all(fd, resp.as_str())
         },
-        Err(_) => {
-            const resp = error_response("400", "Bad Request", "malformed request")
+        Err(e) => {
+            // 413 for oversized bodies, 400 for everything else.
+            const resp = if e.contains("body too large") {
+                error_response("413", "Payload Too Large", "request body exceeds 1 MiB limit")
+            } else {
+                error_response("400", "Bad Request", "malformed request")
+            }
             const _ = write_all(fd, resp.as_str())
         },
     }
@@ -152,11 +157,14 @@ fn dispatch_head(req: Request, docroot: str) -> String {
 }
 
 fn dispatch(mut req: Request, docroot: str) -> String {
-    if req.method != "GET" && req.method != "HEAD" {
-        return error_response("405", "Method Not Allowed", "only GET/HEAD supported")
+    if req.method != "GET" && req.method != "HEAD" && req.method != "POST" {
+        return error_response("405", "Method Not Allowed", "only GET/HEAD/POST supported")
     }
     if req.method == "HEAD" {
         return dispatch_head(req, docroot)
+    }
+    if req.method == "POST" {
+        return dispatch_post(req, docroot)
     }
     match safe_path(docroot, req.path.as_str()) {
         Err(_) => error_response("400", "Bad Request", "invalid path"),
@@ -170,4 +178,14 @@ fn dispatch(mut req: Request, docroot: str) -> String {
             }
         },
     }
+}
+
+// POST: Phase 4 scope is an echo endpoint. POST to /echo returns the
+// request body verbatim (Content-Type: text/plain). POST anywhere else
+// is 404 (no resource accepts a body yet).
+fn dispatch_post(req: Request, docroot: str) -> String {
+    if req.path == "/echo" {
+        return response("200", "OK", "text/plain", req.body.as_str())
+    }
+    error_response("404", "Not Found", "no resource accepts POST here")
 }

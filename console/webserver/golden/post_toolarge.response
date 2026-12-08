@@ -1,0 +1,6 @@
+HTTP/1.0 413 Payload Too Large
+Content-Type: text/html
+Content-Length: 103
+Connection: close
+
+<html><head><title>Payload Too Large</title></head><body><h1>413 Payload Too Large</h1></body></html>
