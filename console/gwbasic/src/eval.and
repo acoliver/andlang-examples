@@ -13,6 +13,7 @@
 import std.io
 import self.token.{Token, tokenize}
 import self.value.{Value, print_float, print_float_full}
+import self.mbf.{mbf_from_f64, mbf_to_f64, mbf_add, mbf_sub, mbf_mul, mbf_div}
 import self.lines.{Line}
 
 // ---------------------------------------------------------------- state
@@ -574,7 +575,7 @@ fn read_next_value(mut st: State, slot: i64) -> Value {
         if (first >= 48 && first <= 57) || first == 45 || first == 43 {
             // Could be an integer or float.
             if has_float_marker(trimmed.as_str()) {
-                return Value.Float(parse_float_text(trimmed.as_str()))
+                return Value.Single(mbf_from_f64(parse_float_text(trimmed.as_str())))
             }
             return Value.Int(parse_int_text(trimmed.as_str()))
         }
@@ -618,7 +619,7 @@ fn assign_from_file(mut st: State, name: str, take v: Value) {
         37 => Value.Int(round_half_away(v.as_float())),
         38 => Value.Int(round_half_away(v.as_float())),
         35 => Value.Double(v.as_float()),
-        33 => Value.Float(v.as_float()),
+        33 => Value.Single(mbf_from_f64(v.as_float())),
         36 => Value.Str(v.as_string()),
         _ => {
             // No suffix: DEFINT range or keep as-is.
@@ -1417,7 +1418,7 @@ fn value_to_print_string(v: Value) -> String {
             out.push_str(" ")
             out
         },
-        .Float(f) => print_float(f),
+        .Single(s) => print_float(s),
         .Double(d) => print_float_full(d),
         .Str(s) => s.clone(),
     }
@@ -1510,7 +1511,7 @@ fn exec_let(mut st: State, toks: [Token]) {
         v = Value.Double(v.as_float())
     } else if suffix == 33 {
         // !: single precision float.
-        v = Value.Float(v.as_float())
+        v = Value.Single(mbf_from_f64(v.as_float()))
     } else if suffix == 36 {
         // $: string.
         v = Value.Str(v.as_string())
@@ -1623,7 +1624,7 @@ fn eval_condition(mut st: State, toks: [Token], start: usize) -> (bool, usize) {
 fn is_truthy(v: Value) -> bool {
     match v {
         .Int(i) => i != 0,
-        .Float(f) => f != 0.0,
+        .Single(s) => mbf_to_f64(s) != 0.0,
         .Double(d) => d != 0.0,
         .Str(_) => false,
     }
@@ -1632,9 +1633,9 @@ fn is_truthy(v: Value) -> bool {
 fn compare(l: Value, op: str, r: Value) -> bool {
     match (l.clone(), r.clone()) {
         (.Int(a), .Int(b)) => cmp_i64(a, op, b),
-        (.Int(a), .Float(b)) => cmp_f64(a as! f64, op, b),
-        (.Float(a), .Int(b)) => cmp_f64(a, op, b as! f64),
-        (.Float(a), .Float(b)) => cmp_f64(a, op, b),
+        (.Int(a), .Single(b)) => cmp_f64(a as! f64, op, mbf_to_f64(b)),
+        (.Single(a), .Int(b)) => cmp_f64(mbf_to_f64(a), op, b as! f64),
+        (.Single(a), .Single(b)) => cmp_f64(mbf_to_f64(a), op, mbf_to_f64(b)),
         (.Str(a), .Str(b)) => cmp_str(a.as_str(), op, b.as_str()),
         _ => false,
     }
@@ -1700,7 +1701,7 @@ fn exec_for(mut st: State, toks: [Token], line_index: usize, stmt_index: usize) 
     // prints FOR counters without a decimal point).
     const start_is_int = match start { .Int(_) => true, _ => false }
     const limit_is_int = match limit { .Int(_) => true, _ => false }
-    const start_val = if start_is_int && limit_is_int { start } else { Value.Float(start.as_float()) }
+    const start_val = if start_is_int && limit_is_int { start } else { Value.Single(mbf_from_f64(start.as_float())) }
     const _ = st.vars.insert(name.clone(), start_val)
     st.for_stack.push(ForFrame {
         var_name: name,
@@ -1722,7 +1723,7 @@ fn exec_next(mut st: State, toks: [Token], line_index: usize) {
     const for_index = st.for_stack[fidx].line_number
     const cur = match st.vars.get(fname.as_str()) {
         Some(v) => v.clone(),
-        None => Value.Float(0.0),
+        None => Value.Single(mbf_from_f64(0.0)),
     }
     // GW-BASIC FOR loops keep the counter as an integer when the bounds
     // are integers; printing I should show " 1 " not "1.000000".
@@ -1731,7 +1732,7 @@ fn exec_next(mut st: State, toks: [Token], line_index: usize) {
     const nxt_val = if cur_is_int && fstep == fstep.floor() {
         Value.Int(nxt as! i64)
     } else {
-        Value.Float(nxt)
+        Value.Single(mbf_from_f64(nxt))
     }
     const _ = st.vars.insert(fname.clone(), nxt_val)
     const body_stmt = st.for_stack[fidx].body_stmt
@@ -1835,7 +1836,7 @@ fn alloc_array(mut st: State, name: String, dims: [i64]) {
     var cells = List[Value].new()
     var i: i64 = 0
     while i < total {
-        const _ = cells.push(Value.Float(0.0))
+        const _ = cells.push(Value.Single(mbf_from_f64(0.0)))
         i += 1
     }
     const _ = st.arrays.insert(name.clone(), cells)
@@ -1990,8 +1991,8 @@ fn apply_add(op: str, l: Value, r: Value) -> Value {
         _ => {
             const a = l.as_float()
             const b = r.as_float()
-            if op == "+" { return Value.Float(a + b) }
-            Value.Float(a - b)
+            if op == "+" { return Value.Single(mbf_add(mbf_from_f64(a), mbf_from_f64(b))) }
+            Value.Single(mbf_sub(mbf_from_f64(a), mbf_from_f64(b)))
         },
     }
 }
@@ -2017,7 +2018,7 @@ fn eval_multiplicative(mut st: State, toks: [Token], mut i: usize) -> Value {
             if op_found == "/" && r.as_float() == 0.0 {
                 st.err_code = 11
                 st.err_handled = false
-                return Value.Float(0.0)
+                return Value.Single(mbf_from_f64(0.0))
             }
             l = apply_mul(op_found, l, r)
         } else if op_found == "\\" {
@@ -2038,11 +2039,11 @@ fn eval_multiplicative(mut st: State, toks: [Token], mut i: usize) -> Value {
 fn apply_mul(op: str, l: Value, r: Value) -> Value {
     // GW-BASIC `/` always produces a float; only `*` can stay integer.
     if op == "/" {
-        return Value.Float(l.as_float() / r.as_float())
+        return Value.Single(mbf_div(mbf_from_f64(l.as_float()), mbf_from_f64(r.as_float())))
     }
     match (l.clone(), r.clone()) {
         (.Int(a), .Int(b)) => Value.Int(a.wrapping_mul(b)),
-        _ => Value.Float(l.as_float() * r.as_float()),
+        _ => Value.Single(mbf_mul(mbf_from_f64(l.as_float()), mbf_from_f64(r.as_float()))),
     }
 }
 
@@ -2079,7 +2080,7 @@ fn eval_power(mut st: State, toks: [Token], mut i: usize) -> Value {
     if i < toks.len() && is_op(tok_at(toks, i), "^") {
         i += 1
         const r = eval_unary(mut st, toks, mut i)
-        return Value.Float(pow_f64(l.as_float(), r.as_float()))
+        return Value.Single(mbf_from_f64(pow_f64(l.as_float(), r.as_float())))
     }
     l
 }
@@ -2107,7 +2108,7 @@ fn eval_unary(mut st: State, toks: [Token], mut i: usize) -> Value {
 fn negate(v: Value) -> Value {
     match v {
         .Int(i) => Value.Int(i.wrapping_neg()),
-        .Float(f) => Value.Float(-f),
+        .Single(s) => Value.Single(mbf_sub(mbf_from_f64(0.0), s)),
         .Double(d) => Value.Double(-d),
         .Str(s) => Value.Str(s.clone()),
     }
@@ -2202,7 +2203,7 @@ fn eval_primary(mut st: State, toks: [Token], mut i: usize) -> Value {
             const lookup = strip_suffix(name.as_str())
             match st.vars.get(lookup.as_str()) {
                 Some(v) => v.clone(),
-                None => Value.Float(0.0),
+                None => Value.Single(mbf_from_f64(0.0)),
             }
         },
         .Op(op) => {
@@ -2233,7 +2234,7 @@ fn array_get_multi(st: State, name: str, idx: [i64]) -> Value {
         None => List[i64].new(),
     }
     if dims_opt.is_empty() {
-        return Value.Float(0.0)
+        return Value.Single(mbf_from_f64(0.0))
     }
     var flat: i64 = 0
     var multi: i64 = 1
@@ -2260,10 +2261,10 @@ fn array_get_multi(st: State, name: str, idx: [i64]) -> Value {
             if flat >= 0 && (flat as! usize) < cells.len() {
                 cells[flat as! usize].clone()
             } else {
-                Value.Float(0.0)
+                Value.Single(mbf_from_f64(0.0))
             }
         },
-        None => Value.Float(0.0),
+        None => Value.Single(mbf_from_f64(0.0)),
     }
 }
 
@@ -2276,10 +2277,10 @@ fn array_get(mut st: State, name: str, idx: i64) -> Value {
             if idx >= 0 && (idx as! usize) < cells.len() {
                 cells[idx as! usize].clone()
             } else {
-                Value.Float(0.0)
+                Value.Single(mbf_from_f64(0.0))
             }
         },
-        None => Value.Float(0.0),
+        None => Value.Single(mbf_from_f64(0.0)),
     }
 }
 
@@ -2334,7 +2335,7 @@ fn eval_user_fn(mut st: State, name: str, take arg: Value) -> Value {
     // Look up the body, bind the parameter, evaluate.
     const body_opt = match st.user_defs.get(name) {
         Some(b) => b.clone(),
-        None => return Value.Float(0.0),
+        None => return Value.Single(mbf_from_f64(0.0)),
     }
     // The body's first token is the parameter name. For FNSQ(X) = X * X,
     // the body is "X * X". Bind X to the arg value.
@@ -2358,7 +2359,7 @@ fn eval_user_fn(mut st: State, name: str, take arg: Value) -> Value {
     // Save the old value of pname (if any), set it to arg.
     const old_val = match st.vars.get(pname.as_str()) {
         Some(v) => v.clone(),
-        None => Value.Float(0.0),
+        None => Value.Single(mbf_from_f64(0.0)),
     }
     const _ = st.vars.insert(pname.clone(), arg.clone())
     // Evaluate the FULL body (the param name is a variable reference
@@ -2372,7 +2373,7 @@ fn eval_user_fn(mut st: State, name: str, take arg: Value) -> Value {
 
 fn call_function(mut st: State, name: str, args: List[Value]) -> Value {
     // Convenience: first argument (most functions are single-arg).
-    const arg = if args.len() > 0 { args[0].clone() } else { Value.Float(0.0) }
+    const arg = if args.len() > 0 { args[0].clone() } else { Value.Single(mbf_from_f64(0.0)) }
     // User-defined function?
     if st.user_defs.contains_key(name) {
         return eval_user_fn(mut st, name, arg.clone())
@@ -2480,18 +2481,18 @@ fn call_function(mut st: State, name: str, args: List[Value]) -> Value {
     if name == "ABS" {
         return match arg {
             .Int(i) => Value.Int(i.abs()),
-            .Float(f) => Value.Float(f.abs()),
+            .Single(s) => Value.Single(mbf_from_f64(mbf_to_f64(s).abs())),
             .Double(d) => Value.Double(d.abs()),
-            .Str(_) => Value.Float(0.0),
+            .Str(_) => Value.Single(mbf_from_f64(0.0)),
         }
     }
     if name == "INT" {
         // INT floors toward negative infinity.
-        return Value.Float(floor_f64(arg.as_float()))
+        return Value.Single(mbf_from_f64(floor_f64(arg.as_float())))
     }
     if name == "FIX" {
         // FIX truncates toward zero.
-        return Value.Float(trunc_f64(arg.as_float()))
+        return Value.Single(mbf_from_f64(trunc_f64(arg.as_float())))
     }
     if name == "CINT" {
         // CINT rounds to nearest integer (banker's rounding in GW-BASIC;
@@ -2499,8 +2500,15 @@ fn call_function(mut st: State, name: str, args: List[Value]) -> Value {
         return Value.Int(round_half_away(arg.as_float()))
     }
     if name == "CSNG" {
-        // CSNG converts to single precision; we store as f64 (accepted gap).
-        return Value.Float(arg.as_float())
+        // CSNG converts to single precision. If the argument is already
+        // a Single, the MBF bytes are returned unchanged (round-tripping
+        // through f64 would be lossy and change the last digit).
+        return match arg {
+            .Single(s) => Value.Single(s),
+            .Int(i) => Value.Single(mbf_from_f64(i as! f64)),
+            .Double(d) => Value.Single(mbf_from_f64(d)),
+            .Str(_) => Value.Single(mbf_from_f64(0.0)),
+        }
     }
     if name == "SGN" {
         const f = arg.as_float()
@@ -2509,25 +2517,25 @@ fn call_function(mut st: State, name: str, args: List[Value]) -> Value {
         return Value.Int(0)
     }
     if name == "SQR" {
-        return Value.Float(sqrt_f64(arg.as_float()))
+        return Value.Single(mbf_from_f64(sqrt_f64(arg.as_float())))
     }
     if name == "SIN" {
-        return Value.Float(ffi_sin(arg.as_float()))
+        return Value.Single(mbf_from_f64(ffi_sin(arg.as_float())))
     }
     if name == "COS" {
-        return Value.Float(ffi_cos(arg.as_float()))
+        return Value.Single(mbf_from_f64(ffi_cos(arg.as_float())))
     }
     if name == "TAN" {
-        return Value.Float(ffi_tan(arg.as_float()))
+        return Value.Single(mbf_from_f64(ffi_tan(arg.as_float())))
     }
     if name == "ATN" {
-        return Value.Float(ffi_atan(arg.as_float()))
+        return Value.Single(mbf_from_f64(ffi_atan(arg.as_float())))
     }
     if name == "EXP" {
-        return Value.Float(ffi_exp(arg.as_float()))
+        return Value.Single(mbf_from_f64(ffi_exp(arg.as_float())))
     }
     if name == "LOG" {
-        return Value.Float(ffi_log(arg.as_float()))
+        return Value.Single(mbf_from_f64(ffi_log(arg.as_float())))
     }
     if name == "RND" {
         // GW-BASIC RND: 24-bit LCG matching PC-BASIC's randomiser.py.
@@ -2539,7 +2547,7 @@ fn call_function(mut st: State, name: str, args: List[Value]) -> Value {
         }
         s2 = (s2.wrapping_mul(214013) + 2531011) % 16777216
         const _ = st.vars.insert("__RND_SEED__".to_string(), Value.Int(s2))
-        return Value.Float(s2 as! f64 / 16777216.0)
+        return Value.Single(mbf_from_f64((s2 as! f64) / 16777216.0))
     }
     if name == "LEN" {
         return Value.Int(arg.as_string().len() as! i64)
@@ -2558,7 +2566,7 @@ fn call_function(mut st: State, name: str, args: List[Value]) -> Value {
         return Value.Str(out)
     }
     if name == "VAL" {
-        return Value.Float(parse_float_text(arg.as_string().as_str()))
+        return Value.Single(mbf_from_f64(parse_float_text(arg.as_string().as_str())))
     }
     if name == "STR$" {
         // STR$ prefixes a leading space for positives (sign column).
@@ -2584,7 +2592,7 @@ fn call_function(mut st: State, name: str, args: List[Value]) -> Value {
         return Value.Str(String.new())
     }
     // Unknown functions return zero.
-    Value.Float(0.0)
+    Value.Single(mbf_from_f64(0.0))
 }
 
 fn parse_number_text(s: str) -> Value {
@@ -2601,7 +2609,7 @@ fn parse_number_text(s: str) -> Value {
     if !is_float {
         return Value.Int(parse_int_text(s))
     }
-    Value.Float(parse_float_text(s))
+    Value.Single(mbf_from_f64(parse_float_text(s)))
 }
 
 fn parse_float_text(s: str) -> f64 {

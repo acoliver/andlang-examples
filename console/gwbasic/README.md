@@ -6,7 +6,8 @@ GW-BASIC emulator).
 
 ## Status
 
-7 of 11 corpus programs match the golden output exactly:
+All 11 corpus programs with a golden file match the golden output
+byte-for-byte:
 
 | Program | Status | Notes |
 |---------|--------|-------|
@@ -15,21 +16,19 @@ GW-BASIC emulator).
 | errors  | MATCH | ON ERROR GOTO / RESUME / ERR / ERL |
 | files   | MATCH | OPEN/CLOSE/PRINT#/INPUT#/WRITE#/FIELD/LSET/RSET/GET/PUT |
 | flow    | MATCH | GOTO/GOSUB/RETURN/ON..GOTO |
+| funcs   | MATCH | DEF FN, RND LCG, trig/exp/log, FIX/CINT/CSNG |
+| hello   | MATCH | |
 | loops   | MATCH | FOR/NEXT with STEP |
+| math    | MATCH | SQR/INT/ABS/SGN, integer division, MOD, power |
 | strings | MATCH | MID$/LEFT$/RIGHT$/INSTR/STRING$/LEN/ASC/CHR$/VAL/STR$/SPACE$ |
-| funcs   | DIFF  | Float last digit only (MBF single-precision gap) |
-| hello   | DIFF  | Float last digit only |
-| math    | DIFF  | Float last digit only |
-| types   | DIFF  | Float last digit only |
+| types   | MATCH | DEFINT, type suffixes %/!/ #, MBF single and widened double |
 | input   | SKIP  | No golden file yet (needs keystroke injection) |
 
-The four DIFF programs differ only in the last digit of floating-point
-output. GW-BASIC's default numeric type is single precision (Microsoft
-Binary Format, MBF), which rounds differently from IEEE single and from
-the f64 used here. Reproducing MBF byte-for-byte would require
-implementing the exact MBF dtoa conversion; the current f64 + 7-significant-digit
-formatter matches GW-BASIC on integer, string, and control-flow results
-exactly, and on floats except for last-digit rounding.
+Single-precision numbers are stored as Microsoft Binary Format (MBF)
+bytes in a `u32` and computed with MBF arithmetic, then printed through
+the MBF `to_decimal` path. This reproduces GW-BASIC's float output
+exactly, including the last digit that differs between MBF and IEEE
+formats. See `src/mbf.and` and the MBF section below.
 
 ## Build and run
 
@@ -133,18 +132,49 @@ section 6; `golden-capture.py` handles the non-INPUT programs.
 
 ## Microsoft Binary Format (MBF) and Float Precision
 
-GW-BASIC used Microsoft Binary Format (MBF) for floating-point numbers, not IEEE 754. While MBF uses a 24-bit mantissa (like IEEE single precision), the internal representation and conversion algorithms differ, leading to last-digit differences in printed output.
+GW-BASIC used Microsoft Binary Format (MBF) for floating-point numbers,
+not IEEE 754. MBF stores a 24-bit mantissa with an assumed leading bit
+and a biased exponent byte; the representation, the arithmetic rounding
+rules, and the decimal conversion algorithm all differ from IEEE. The
+differences show up in the last printed digit, which is why matching the
+golden corpus byte-for-byte requires reproducing MBF rather than rounding
+an IEEE f64 to seven significant digits.
 
-The golden corpus was captured from PC-BASIC, an emulator that implements MBF faithfully. The 4 remaining mismatches (hello, math, funcs, types) differ only in the last digit of floating-point output:
+`src/mbf.and` is a port of PC-BASIC's MBF single-precision implementation
+(PC-BASIC 2.0.8, `pcbasic/basic/values/numbers.py`), verified byte-for-byte
+against it. A single-precision value is the four MBF bytes packed into a
+`u32` (little-endian: mantissa bytes 0-2, exponent byte 3). The module
+provides:
 
-- `1/3` → golden `.3333334`, our output `.3333333`
-- `SQR(2)` → golden `1.414213`, our output `1.414214`
-- `LOG(EXP(1))` → golden `.9999999`, our output `1`
-- `D#=1/3` → golden `.3333333432674408` (17-digit double), our output `.3333333333333333`
+- `mbf_from_f64` / `mbf_to_f64`: conversion between MBF bytes and an IEEE
+  `f64`. `mbf_from_f64` is the lossy direction (it re-quantises to 24 bits),
+  so MBF bytes are the canonical stored form and are never rebuilt from an
+  `f64` once computed.
+- `mbf_add` / `mbf_sub` / `mbf_mul` / `mbf_div`: MBF arithmetic on the
+  denormalised form (mantissa with the assumed bit prepended, `u64` to hold
+  the 25-bit intermediate), with PC-BASIC's round-half-to-even and its
+  subtraction/multiplication rounding quirks.
+- `mbf_to_str`: the PRINT formatter. It runs the MBF `to_decimal` procedure
+  (binary divide/multiply-by-ten normalization on the mantissa, then
+  `_apply_carry_den`) to get seven significant digits, then renders decimal
+  or `E+nn`/`E-nn` exponent form with GW-BASIC's sign column, leading-zero
+  suppression below 1, and trailing space.
 
-Analysis of the 1983 assembly source (github.com/microsoft/GW-BASIC) reveals:
-- PRINT formatting uses round-half-up (add 0.5, truncate) in `$FOTCV`
-- Division results use round-half-to-even in the `ROUND` routine
-- MBF's 24-bit mantissa matches IEEE single, but the exact conversion algorithm is not in the public source (it's in the runtime library)
+The evaluator (`src/eval.and`) routes every float-producing operation
+through MBF: literals parse to `mbf_from_f64`, `/`, `+`, `-`, `*` and
+negation use the MBF arithmetic, and the math builtins (SQR, SIN, COS, TAN,
+ATN, EXP, LOG) compute in IEEE `f64` via libm and round-trip the result
+through `mbf_from_f64`. Chaining matters: `LOG(EXP(1))` prints `.9999999`
+because the MBF-rounded `EXP(1)` (2.7182817459106445) feeds the logarithm,
+not the IEEE `e`. `CSNG` of a single returns the bytes unchanged, since a
+round-trip through `f64` would be lossy.
 
-The last-digit differences are an inherent limitation of using IEEE f64 arithmetic instead of the original MBF format. Integer, string, control-flow, and file I/O results all match byte-for-byte.
+The `#` (double) type stores the widened value as an `f64` and prints it
+with the 17-significant-digit `print_float_full` path. `D# = 1/3` evaluates
+the right-hand side in single precision and then widens, giving the golden
+`.3333333432674408` rather than the IEEE-double `.3333333333333333`.
+
+With MBF in place, all four previously-diverging programs (hello, math,
+funcs, types) now match their goldens exactly, and the other seven
+continue to pass. Integer, string, control-flow, and file I/O results were
+already byte-exact.

@@ -1,0 +1,553 @@
+// MBF (Microsoft Binary Format) single-precision arithmetic and formatting.
+//
+// GW-BASIC's default numeric type is single precision, encoded in MBF:
+// a 24-bit mantissa with an assumed leading bit, plus a biased exponent byte
+// (bias 152). Stored here as a u32 holding the four MBF bytes in
+// little-endian order: buf[0] = b & 0xFF ... buf[3] (exponent) = (b >> 24).
+//
+// The denormalised form used by arithmetic prepends a zero byte
+// (man = unpack("\0" + buf[0..2]) | den_mask); the value form used for
+// conversion to/from f64 appends a zero byte instead. Both are reproduced
+// faithfully from PC-BASIC.
+//
+// All arithmetic is verified byte-for-byte against PC-BASIC 2.0.8.
+
+// ---------------------------------------------------------------- constants
+
+const MBF_BIAS: i64 = 152
+const MBF_SHIFT: i64 = 23
+const DEN_MASK: u64 = 0x80000000
+const DEN_UPPER: u64 = 0x100000000
+const SIGNMASK: u64 = 0x800000
+const MASK: u64 = 0xFFFFFF
+const POSMASK: u64 = 0x7FFFFF
+const CARRYMASK: u64 = 0xFFFFFF00
+
+// to_decimal digit-range limits for 7-digit single precision.
+const LIM_TOP: u32 = 0x9818967F // bytes 7f 96 18 98
+const LIM_BOT: u32 = 0x947423FF // bytes ff 23 74 94
+
+@link("m")
+extern "C" {
+    @safe fn log(x: f64) -> f64
+}
+
+// ---------------------------------------------------------------- helpers
+
+fn mbf_log2(x: f64) -> f64 {
+    return log(x) / log(2.0)
+}
+
+fn mbf_pow2(exp: i64) -> f64 {
+    var result = 1.0
+    if exp >= 0 {
+        var i: i64 = 0
+        while i < exp {
+            result = result * 2.0
+            i += 1
+        }
+    } else {
+        var i: i64 = 0
+        var n = -exp
+        while i < n {
+            result = result / 2.0
+            i += 1
+        }
+    }
+    return result
+}
+
+fn mbf_ldexp(man: i64, exp: i64) -> f64 {
+    var result = man as! f64
+    if exp >= 0 {
+        var i: i64 = 0
+        while i < exp {
+            result = result * 2.0
+            i += 1
+        }
+    } else {
+        var i: i64 = 0
+        var n = -exp
+        while i < n {
+            result = result / 2.0
+            i += 1
+        }
+    }
+    return result
+}
+
+// ---------------------------------------------------------------- conversions
+
+// Convert an f64 to MBF single bytes. Lossy: not every f64 maps back to
+// itself, so MBF bytes are the canonical stored representation.
+pub fn mbf_from_f64(x: f64) -> u32 {
+    if x == 0.0 {
+        return 0
+    }
+    var neg = x < 0.0
+    var ax = x
+    if neg {
+        ax = -ax
+    }
+    var log2x = mbf_log2(ax)
+    var exp = (log2x - 23.0) as! i64
+    var man = (ax * mbf_pow2(-exp)) as! i64
+    exp = exp + 152
+    var UMAN: u64 = man as! u64
+    while UMAN <= POSMASK {
+        exp = exp - 1
+        man = man * 2
+        UMAN = man as! u64
+    }
+    while UMAN > MASK {
+        exp = exp + 1
+        man = man / 2
+        UMAN = man as! u64
+    }
+    var packed: u64 = UMAN
+    if !neg {
+        packed = packed & POSMASK
+    }
+    var result = (packed & 0xFFFFFFFF) | (((exp as! u64) & 0xFF) << 24)
+    return result as! u32
+}
+
+// Convert MBF single bytes to their f64 value.
+pub fn mbf_to_f64(b: u32) -> f64 {
+    var exp = ((b >> 24) & 0xFF) as! i64
+    exp = exp - 152
+    if exp == -152 {
+        return 0.0
+    }
+    var man: u64 = (b as! u64) & 0xFFFFFF
+    if (man & SIGNMASK) != 0 {
+        return mbf_ldexp(-(man as! i64), exp)
+    } else {
+        man = man | SIGNMASK
+        return mbf_ldexp(man as! i64, exp)
+    }
+}
+
+// ---------------------------------------------------------------- denormalised form
+
+// Denormalise: (exp, man, neg) with man = unpack("\0" + buf[0..2]) | den_mask.
+fn mbf_den_of(b: u32) -> (i64, u64, bool) {
+    var exp = (b >> 24) & 0xFF
+    var buf0 = b & 0xFF
+    var buf1 = (b >> 8) & 0xFF
+    var buf2 = (b >> 16) & 0xFF
+    var man = ((buf0 as u64) << 8) | ((buf1 as u64) << 16) | ((buf2 as u64) << 24)
+    man = man | DEN_MASK
+    var neg = buf2 >= 0x80
+    return (exp as! i64, man, neg)
+}
+
+// Pack a denormalised (exp, man, neg) back to MBF bytes.
+fn mbf_bytes_of(exp: i64, man: u64, neg: bool) -> u32 {
+    if man == 0 || exp <= 0 {
+        return 0
+    }
+    var packed = man >> 8
+    if neg {
+        packed = packed & MASK
+    } else {
+        packed = packed & POSMASK
+    }
+    var result = (packed & 0xFFFFFFFF) | (((exp as! u64) & 0xFF) << 24)
+    return result as! u32
+}
+
+// Normalise a denormalised result (round halves to even) and pack.
+fn mbf_normalise(mut exp: i64, mut man: u64, neg: bool) -> u32 {
+    if man == 0 || exp <= 0 {
+        return 0
+    }
+    while man < (DEN_MASK - 1) {
+        exp = exp - 1
+        man = man.wrapping_shl(1)
+    }
+    var lo = man & 0xFF
+    var ru = (lo > 0x80) || ((lo == 0x80) && ((man & 0x100) == 0x100))
+    var add: u64 = 0
+    if ru {
+        add = 0x100
+    }
+    man = (man & CARRYMASK) + add
+    if man >= DEN_UPPER {
+        exp = exp + 1
+        man = man >> 1
+    }
+    return mbf_bytes_of(exp, man, neg)
+}
+
+// ---------------------------------------------------------------- arithmetic
+
+fn mbf_den_add(lden: (i64, u64, bool), rden: (i64, u64, bool)) -> (i64, u64, bool) {
+    var (ae, am, an) = lden
+    var (be, bm, bn) = rden
+    var lexp = ae
+    var lman = am
+    var lneg = an
+    var rexp = be
+    var rman = bm
+    var rneg = bn
+    if rexp == 0 {
+        return lden
+    }
+    if lexp == 0 {
+        return rden
+    }
+    // Swap so the left operand has the larger (or equal-with-larger-mantissa) exponent.
+    if lexp > rexp || (lexp == rexp && lman > rman) {
+        var te: i64 = lexp
+        lexp = rexp
+        rexp = te
+        var tm: u64 = lman
+        lman = rman
+        rman = tm
+        var tb = lneg
+        lneg = rneg
+        rneg = tb
+    }
+    var zero_flag = (lman & ((1 << (rexp - lexp)) - 1)) == 0
+    var sub_flag = lneg != rneg
+    lman = lman >> (rexp - lexp)
+    lexp = rexp
+    if (lman < 0x80 || (lman == 0x80 && zero_flag)) && sub_flag {
+        return (rexp, rman, rneg)
+    }
+    var man: u64 = 0
+    var neg: bool = false
+    if !sub_flag {
+        man = lman + rman
+        neg = lneg
+        if man >= DEN_UPPER {
+            lexp = lexp + 1
+            man = man >> 1
+        }
+    } else {
+        man = rman - lman
+        neg = rneg
+    }
+    if !zero_flag && !sub_flag {
+        man = man | 0x1
+    }
+    if sub_flag && ((man & 0x1c0) == 0x80) && ((man & 0x1df) != 0x80) {
+        man = man & (CARRYMASK + 0x7f)
+    }
+    return (lexp, man, neg)
+}
+
+fn mbf_den_mul(lden: (i64, u64, bool), rden: (i64, u64, bool)) -> (i64, u64, bool) {
+    var (e0, m0, ln0) = lden
+    var (rexp, rman, rneg) = rden
+    var lexp = e0
+    var lman = m0
+    var lneg = ln0
+    if lman == 0 || rman == 0 {
+        return (0, 0, false)
+    }
+    lexp = lexp + (rexp - 152 - 8)
+    lneg = lneg != rneg
+    lman = lman.wrapping_mul(rman)
+    if lexp < -31 {
+        return (0, 0, false)
+    }
+    var lo = DEN_MASK >> 4
+    var up = DEN_UPPER >> 4
+    while lman <= lo {
+        lexp = lexp - 1
+        lman = lman.wrapping_shl(1)
+    }
+    while lman > up {
+        lexp = lexp + 1
+        lman = lman >> 1
+    }
+    if (lman & 0xf) == 0x9 {
+        lman = lman & (CARRYMASK + 0xfe)
+    }
+    return (lexp, lman, lneg)
+}
+
+fn mbf_den_div(lden: (i64, u64, bool), rden: (i64, u64, bool)) -> (i64, u64, bool) {
+    var (lexp, lman, lneg) = lden
+    var (rexp, e_rman, rneg) = rden
+    var rman = e_rman
+    if rman == 0 {
+        return lden
+    }
+    if lman == 0 {
+        return lden
+    }
+    lneg = lneg != rneg
+    lexp = lexp - (rexp - 152 - 8)
+    var work = lman
+    lman = 0
+    lexp = lexp + 1
+    while rman > 0 {
+        lman = lman.wrapping_shl(1)
+        lexp = lexp - 1
+        if work > rman {
+            work = work.wrapping_sub(rman)
+            lman = lman.wrapping_add(1)
+        }
+        rman = rman >> 1
+    }
+    return (lexp, lman, lneg)
+}
+
+pub fn mbf_add(a: u32, b: u32) -> u32 {
+    var res = mbf_den_add(mbf_den_of(a), mbf_den_of(b))
+    return mbf_normalise(mut res.0, mut res.1, res.2)
+}
+
+pub fn mbf_sub(a: u32, b: u32) -> u32 {
+    var (rexp, rman, rneg) = mbf_den_of(b)
+    var negden = (rexp, rman, !rneg)
+    var res = mbf_den_add(mbf_den_of(a), negden)
+    return mbf_normalise(mut res.0, mut res.1, res.2)
+}
+
+pub fn mbf_mul(a: u32, b: u32) -> u32 {
+    var res = mbf_den_mul(mbf_den_of(a), mbf_den_of(b))
+    return mbf_normalise(mut res.0, mut res.1, res.2)
+}
+
+pub fn mbf_div(a: u32, b: u32) -> u32 {
+    var res = mbf_den_div(mbf_den_of(a), mbf_den_of(b))
+    return mbf_normalise(mut res.0, mut res.1, res.2)
+}
+
+// ---------------------------------------------------------------- to_decimal
+
+fn mbf_apply_carry(mut exp: i64, mut man: u64, neg: bool) -> (i64, u64, bool) {
+    if (man & 0xff) > 0x7f {
+        man = man + 0x100
+    }
+    if man >= DEN_UPPER {
+        exp = exp + 1
+        man = man >> 1
+    }
+    man = man ^ (man & 0xff)
+    return (exp, man, neg)
+}
+
+fn mbf_div10(den: (i64, u64, bool)) -> (i64, u64, bool) {
+    var ten = mbf_den_of(mbf_from_f64(10.0))
+    var (e0, m0, neg) = mbf_den_div(den, ten)
+    var exp = e0
+    var man = m0
+    while man < DEN_MASK {
+        exp = exp - 1
+        man = man.wrapping_shl(1)
+    }
+    return (exp, man, neg)
+}
+
+fn mbf_mul10(den: (i64, u64, bool)) -> (i64, u64, bool) {
+    var (exp, man, neg) = den
+    var a = (exp + 1, man, neg)
+    var b = (exp + 3, man, neg)
+    return mbf_den_add(a, b)
+}
+
+fn mbf_abs_gt(l: (i64, u64, bool), r: (i64, u64, bool)) -> bool {
+    if l.0 != r.0 {
+        return l.0 > r.0
+    }
+    return l.1 > r.1
+}
+
+// to_decimal: returns (mantissa_digits, exp10) for 7-digit single formatting.
+// den is the denormalised form of the value bytes.
+fn mbf_to_decimal(den: (i64, u64, bool)) -> (i64, i64) {
+    var tden = mbf_den_of(LIM_TOP)
+    var bden = mbf_den_of(LIM_BOT)
+    var (e0, m0, neg) = den
+    var exp = e0
+    var man = m0
+    var exp10: i64 = 0
+    while mbf_abs_gt((exp, man, neg), tden) {
+        var d = mbf_div10((exp, man, neg))
+        exp = d.0
+        man = d.1
+        neg = d.2
+        exp10 = exp10 + 1
+    }
+    var c = mbf_apply_carry(mut exp, mut man, neg)
+    exp = c.0
+    man = c.1
+    neg = c.2
+    while mbf_abs_gt(bden, (exp, man, neg)) {
+        var d = mbf_mul10((exp, man, neg))
+        exp = d.0
+        man = d.1
+        neg = d.2
+        exp10 = exp10 - 1
+    }
+    c = mbf_apply_carry(mut exp, mut man, neg)
+    exp = c.0
+    man = c.1
+    // exp -= bias
+    exp = exp - 152
+    if exp > 0 {
+        man = man.wrapping_shl(exp as! u32)
+    } else {
+        man = man >> ((-exp) as! u32)
+    }
+    if (man & 0x80) != 0 {
+        man = man + 0x80
+    }
+    var num = man >> 8
+    var result: i64 = 0
+    if neg {
+        result = -((num as! u64) as! i64)
+    } else {
+        result = (num as! u64) as! i64
+    }
+    return (result, exp10)
+}
+
+// ---------------------------------------------------------------- to_str
+
+// Push a single ASCII digit (0-9) onto a String.
+fn mbf_push_digit(mut out: String, d: i64) {
+    const _ = out.push((48 + d) as! u8 as char)
+}
+
+// Format MBF single bytes as GW-BASIC PRINT output (7 significant digits).
+// Returns the full string including sign column and trailing space.
+pub fn mbf_to_str(b: u32) -> String {
+    // Zero check on the raw buffer.
+    if b == 0 {
+        var z = String.new()
+        const _ = z.push_str(" 0 ")
+        return z
+    }
+    var (exp, man, neg) = mbf_den_of(b)
+    if man == 0 {
+        var z = String.new()
+        const _ = z.push_str(" 0 ")
+        return z
+    }
+    var sign = String.new()
+    if neg {
+        const _ = sign.push_str("-")
+    } else {
+        const _ = sign.push_str(" ")
+    }
+
+    var (mantissa, e0) = mbf_to_decimal((exp, man, neg))
+    var exp10 = e0 + 7 - 1
+
+    // Build the 7-digit string, then strip trailing zeros.
+    var abs_man = mantissa
+    if abs_man < 0 {
+        abs_man = -abs_man
+    }
+    // Convert abs_man to a 7-character zero-padded string.
+    var tmp = String.new()
+    if abs_man == 0 {
+        const _ = tmp.push_str("0000000")
+    } else {
+        var started = false
+        var div: i64 = 1000000
+        while div >= 1 {
+            var d = (abs_man / div) as! i64
+            if d != 0 || div == 1 {
+                mbf_push_digit(mut tmp, d)
+                started = true
+            } else if started {
+                mbf_push_digit(mut tmp, d)
+            }
+            abs_man = abs_man % div
+            div = div / 10
+        }
+    }
+    // Strip trailing zeros (but keep at least one digit).
+    var ds = tmp.as_str()
+    var end = ds.len()
+    while end > 1 && ds.byte_at((end - 1) as! usize) == 48 {
+        end = end - 1
+    }
+    var final_digits = String.new()
+    var i: usize = 0
+    while i < end {
+        const _ = final_digits.push(ds.byte_at(i) as char)
+        i += 1
+    }
+
+    var fdl = final_digits.as_str().len()
+    var out = String.new()
+    const _ = out.push_str(sign.as_str())
+
+    // Decide notation: scientific if exp10 > 6 or len - exp10 > 8.
+    if exp10 > 6 || (fdl as! i64) - exp10 > 8 {
+        // Scientific: one digit before the point.
+        const _ = out.push(final_digits.as_str().byte_at(0) as char)
+        if fdl > 1 {
+            const _ = out.push_str(".")
+            var j: usize = 1
+            while j < fdl {
+                const _ = out.push(final_digits.as_str().byte_at(j) as char)
+                j += 1
+            }
+        }
+        var exponent = exp10
+        const _ = out.push_str("E")
+        if exponent < 0 {
+            const _ = out.push_str("-")
+        } else {
+            const _ = out.push_str("+")
+        }
+        var aex = exponent
+        if aex < 0 {
+            aex = -aex
+        }
+        var tens = (aex / 10) as! i64
+        var ones = (aex % 10) as! i64
+        mbf_push_digit(mut out, tens)
+        mbf_push_digit(mut out, ones)
+        const _ = out.push_str(" ")
+        return out
+    }
+
+    // Decimal notation.
+    var ee = exp10 + 1
+    if ee >= (fdl as! i64) {
+        var j: i64 = 0
+        while j < (fdl as! i64) {
+            const _ = out.push(final_digits.as_str().byte_at(j as! usize) as char)
+            j += 1
+        }
+        while ee > (fdl as! i64) {
+            const _ = out.push_str("0")
+            ee = ee - 1
+        }
+    } else if ee > 0 {
+        var j: i64 = 0
+        while j < ee {
+            const _ = out.push(final_digits.as_str().byte_at(j as! usize) as char)
+            j += 1
+        }
+        const _ = out.push_str(".")
+        while j < (fdl as! i64) {
+            const _ = out.push(final_digits.as_str().byte_at(j as! usize) as char)
+            j += 1
+        }
+    } else {
+        const _ = out.push_str(".")
+        var j: i64 = 0
+        while j < -ee {
+            const _ = out.push_str("0")
+            j += 1
+        }
+        var k: i64 = 0
+        while k < (fdl as! i64) {
+            const _ = out.push(final_digits.as_str().byte_at(k as! usize) as char)
+            k += 1
+        }
+    }
+    const _ = out.push_str(" ")
+    return out
+}
