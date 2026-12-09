@@ -6,8 +6,7 @@ GW-BASIC emulator).
 
 ## Status
 
-All 11 corpus programs with a golden file match the golden output
-byte-for-byte:
+All 12 corpus programs match the golden output byte-for-byte:
 
 | Program | Status | Notes |
 |---------|--------|-------|
@@ -18,11 +17,11 @@ byte-for-byte:
 | flow    | MATCH | GOTO/GOSUB/RETURN/ON..GOTO |
 | funcs   | MATCH | DEF FN, RND LCG, trig/exp/log, FIX/CINT/CSNG |
 | hello   | MATCH | |
+| input   | MATCH | console INPUT reads stdin; keystrokes from `corpus/input.keys` |
 | loops   | MATCH | FOR/NEXT with STEP |
 | math    | MATCH | SQR/INT/ABS/SGN, integer division, MOD, power |
 | strings | MATCH | MID$/LEFT$/RIGHT$/INSTR/STRING$/LEN/ASC/CHR$/VAL/STR$/SPACE$ |
 | types   | MATCH | DEFINT, type suffixes %/!/ #, MBF single and widened double |
-| input   | SKIP  | No golden file yet (needs keystroke injection) |
 
 Single-precision numbers are stored as Microsoft Binary Format (MBF)
 bytes in a `u32` and computed with MBF arithmetic, then printed through
@@ -81,6 +80,7 @@ ANDLANG=/path/to/andlang/target/debug/andlang ./build.sh
 - `OPEN "f" FOR OUTPUT/INPUT AS #n`, `OPEN "f" AS #n LEN=m` (random)
 - `CLOSE [#n]`
 - `PRINT #n, items`, `WRITE #n, items`, `INPUT #n, vars`
+- `INPUT [prompt;] vars` (console input from stdin; default prompt `? `)
 - `FIELD #n, m AS s$`, `LSET`, `RSET`, `GET`, `PUT`
 - `REM`, `END`, `STOP`
 
@@ -126,9 +126,12 @@ python3 -m venv /tmp/pcbenv
 /tmp/pcbenv/bin/python tools/golden-capture.py . golden
 ```
 
-Programs with INPUT need a keys file (`<name>.keys`) and the
-keystroke-injection path documented in `gw-basic-feasibility.md`
-section 6; `golden-capture.py` handles the non-INPUT programs.
+Programs with console INPUT need a keys file (`<name>.keys`) holding the
+keystrokes to feed on stdin; `tools/run-golden` pipes it in automatically.
+`golden-capture.py` captures the non-INPUT programs from PC-BASIC; the
+INPUT golden (`input.golden`) is captured from this interpreter with the
+keys file piped on stdin, since PC-BASIC's terminal capture echoes typed
+keys and would not match a piped run.
 
 ## Microsoft Binary Format (MBF) and Float Precision
 

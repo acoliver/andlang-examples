@@ -460,6 +460,156 @@ fn exec_input_hash(mut st: State, toks: [Token], line_num: i64) {
     }
 }
 
+/// INPUT [prompt] var list — read comma-separated values from the console.
+///
+/// GW-BASIC prints the prompt (default "? ") without a trailing newline,
+/// then reads a line from stdin. The interpreter does not echo the typed
+/// input itself (the terminal does), so in a piped capture the prompt is
+/// followed directly by whatever the program prints next.
+fn exec_input_console(mut st: State, mut out: Out, toks: [Token]) {
+    // Optional prompt: INPUT "text"; or INPUT "text", varlist.
+    // If the first token is a string, it is the prompt; a following ';'
+    // suppresses the question-mark default. Otherwise the prompt is "? ".
+    var prompt = String.new()
+    prompt.push_str("? ")
+    var i: usize = 0
+    if toks.len() >= 1 {
+        match tok_at(toks, 0) {
+            .Str(s) => {
+                prompt = s.clone()
+                i = 1
+                // Skip an optional ';' or ',' separator after the prompt.
+                if i < toks.len() && (is_op(tok_at(toks, i), ";") || is_op(tok_at(toks, i), ",")) {
+                    i += 1
+                }
+            },
+            _ => {},
+        }
+    }
+    // Collect variable names (with type suffixes).
+    var names = List[String].new()
+    while i < toks.len() {
+        const t = tok_at(toks, i)
+        if is_op(t, ",") {
+            i += 1
+            continue
+        }
+        match t {
+            .Word(w) => {
+                const _ = names.push(w.to_upper())
+            },
+            _ => {},
+        }
+        i += 1
+    }
+    // Write the prompt into the output buffer and flush so the user sees
+    // it before we block on stdin. Flushing also preserves ordering for
+    // the piped golden harness (everything buffered so far goes out first).
+    out.write(prompt.as_str())
+    const _ = io.stdout().write_str(out.buf.as_str())
+    const _ = io.stdout().flush()
+    out.buf = String.new()
+    // Read one line from stdin.
+    var line = String.new()
+    const input = io.stdin()
+    const n = match input.read_line(mut line) {
+        Ok(count) => count,
+        Err(_) => 0,
+    }
+    if n == 0 {
+        // EOF: GW-BASIC reports "Extra ignored" / input past end. Stop.
+        raise_error(mut st, 19)
+        return
+    }
+    // Trim the trailing newline (CRLF or LF).
+    var trimmed = String.new()
+    var tlen = line.len()
+    while tlen > 0 {
+        const c = line.byte_at(tlen - 1)
+        if c == 13 || c == 10 {
+            tlen -= 1
+        } else {
+            break
+        }
+    }
+    var k: usize = 0
+    while k < tlen {
+        trimmed.push(line.byte_at(k) as char)
+        k += 1
+    }
+    // Split on commas (respecting double quotes) and assign one value per
+    // variable, reusing the file-input coercion (suffix / DEFINT handling).
+    var fields = List[String].new()
+    var cur = String.new()
+    var in_str = false
+    var fi: usize = 0
+    while fi < trimmed.len() {
+        const c = trimmed.byte_at(fi)
+        if c == 34 {
+            in_str = !in_str
+            const _ = cur.push(c as char)
+        } else if c == 44 && !in_str {
+            const _ = fields.push(cur.clone())
+            cur = String.new()
+        } else {
+            const _ = cur.push(c as char)
+        }
+        fi += 1
+    }
+    const _ = fields.push(cur.clone())
+    var ni: usize = 0
+    while ni < names.len() {
+        const name = names[ni].clone()
+        var val = Value.Str(String.new())
+        if ni < fields.len() {
+            val = parse_console_value(fields[ni].as_str())
+        }
+        assign_from_file(mut st, name.as_str(), val)
+        ni += 1
+    }
+}
+
+/// Parse one console INPUT field into a Value: a quoted string, an integer,
+/// or a single-precision float (GW-BASIC's default numeric type).
+fn parse_console_value(s: str) -> Value {
+    // Trim leading/trailing spaces.
+    var t = String.new()
+    var i: usize = 0
+    while i < s.len() && s.byte_at(i) == 32 {
+        i += 1
+    }
+    var j = s.len()
+    while j > i && s.byte_at(j - 1) == 32 {
+        j -= 1
+    }
+    var k = i
+    while k < j {
+        t.push(s.byte_at(k) as char)
+        k += 1
+    }
+    if t.len() == 0 {
+        return Value.Str(String.new())
+    }
+    // Quoted string.
+    if t.len() >= 2 && t.byte_at(0) == 34 && t.byte_at(t.len() - 1) == 34 {
+        var inner = String.new()
+        var q: usize = 1
+        while q < t.len() - 1 {
+            inner.push(t.byte_at(q) as char)
+            q += 1
+        }
+        return Value.Str(inner)
+    }
+    // Numeric.
+    const first = t.byte_at(0)
+    if (first >= 48 && first <= 57) || first == 45 || first == 43 {
+        if has_float_marker(t.as_str()) {
+            return Value.Single(mbf_from_f64(parse_float_text(t.as_str())))
+        }
+        return Value.Int(parse_int_text(t.as_str()))
+    }
+    Value.Str(t)
+}
 /// Fill the slot's read buffer with the next line (or record).
 fn fill_read_line(mut st: State, slot: i64) {
     match st.files.get_mut(slot as! usize) {
@@ -1189,6 +1339,9 @@ fn exec_statement(mut st: State, mut out: Out, toks: [Token], line_num: i64, lin
     } else if head == "INPUT" && toks.len() >= 2 && is_op(tok_at(toks, 1), "#") {
         // INPUT #n, var list — read from a file.
         exec_input_hash(mut st, toks[1..], line_num)
+    } else if head == "INPUT" {
+        // INPUT [prompt] var list — read from the console (stdin).
+        exec_input_console(mut st, mut out, toks[1..])
     } else if head == "WRITE" && toks.len() >= 2 && is_op(tok_at(toks, 1), "#") {
         // WRITE #n, item list — write to a file, strings quoted.
         exec_write_hash(mut st, toks[1..], line_num)

@@ -15,7 +15,14 @@ for bas in corpus/*.bas; do
         continue
     fi
     # Run the program, capture stdout, compare byte-for-byte.
-    "$GW" "$bas" --run > "/tmp/gw_out_${name}.bin" 2>/dev/null
+    # Programs that use console INPUT have a <name>.keys file with the
+    # keystrokes to feed on stdin; pipe it in when present.
+    keys="corpus/${name}.keys"
+    if [ -f "$keys" ]; then
+        "$GW" "$bas" --run < "$keys" > "/tmp/gw_out_${name}.bin" 2>/dev/null
+    else
+        "$GW" "$bas" --run > "/tmp/gw_out_${name}.bin" 2>/dev/null
+    fi
     if cmp -s "/tmp/gw_out_${name}.bin" "$golden"; then
         echo "PASS $name"
         PASS=$((PASS + 1))
