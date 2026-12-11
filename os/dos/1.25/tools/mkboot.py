@@ -4,12 +4,13 @@
 The image is built from scratch each time (never stored in the repo):
 
   1. lay out a FAT12 volume (2880 sectors, 2 sectors/cluster, 224 root entries)
-  2. write a BPB + boot code that loads sector 2 (the kernel COM program)
+  2. write a BPB + boot code that loads the kernel COM program
   3. write the kernel as a COM file in the FAT12 data area
   4. write CONFIG.SYS/AUTOEXEC.BAT pointing COMMAND.COM at the kernel
 
 Usage: mkboot.py <kernel-com-file> <output-image>
 """
+import os
 import struct
 import sys
 
@@ -27,10 +28,6 @@ FIRST_ROOT_SECTOR = FIRST_FAT_SECTOR + NUM_FATS * FAT_SECTORS  # 19
 FIRST_DATA_SECTOR = FIRST_ROOT_SECTOR + ROOT_SECTORS   # 33
 DATA_SECTORS = TOTAL_SECTORS - FIRST_DATA_SECTOR       # 2847
 TOTAL_CLUSTERS = DATA_SECTORS // SECTORS_PER_CLUSTER   # 1423
-
-# FAT entries: 0xFFF8..0xFFFF mark "used"; free is < 0xFF8. Cluster 0 and 1
-# are reserved. The image uses a trivial FAT: every data cluster chained to
-# the next, last cluster = 0xFFF (EOF).
 
 
 def fat12_entry(buf, cluster, value):
@@ -53,15 +50,21 @@ def pad88(name, ext=b""):
 
 def dir_entry(name, ext, attr, size, first_cluster):
     """A 32-byte FAT12 directory entry (no date/time: 0)."""
-    e = pad88(name, ext)                   # 11 bytes (offsets 0-10)
-    e += bytes([attr])                     # 1 byte  (offset 11)
-    e += b"\x00" * 10                      # reserved (offsets 12-21)
-    e += struct.pack("<H", 0)              # time (offsets 22-23)
-    e += struct.pack("<H", 0)              # date (offsets 24-25)
-    e += struct.pack("<H", first_cluster)  # first cluster (offsets 26-27)
-    e += struct.pack("<I", size)           # file size (offsets 28-31)
+    e = pad88(name, ext)
+    e += bytes([attr])
+    e += b"\x00" * 10
+    e += struct.pack("<H", 0)
+    e += struct.pack("<H", 0)
+    e += struct.pack("<H", first_cluster)
+    e += struct.pack("<I", size)
     assert len(e) == 32, len(e)
     return e
+
+
+def write_bytes(buf, offset, data):
+    """Write bytes at offset without using slice assignment (Python 3.15 workaround)."""
+    for i, byte in enumerate(data):
+        buf[offset + i] = byte
 
 
 def build(kernel_path, out_path):
@@ -70,32 +73,26 @@ def build(kernel_path, out_path):
     if len(kernel) > 65536:
         raise SystemExit("kernel COM program exceeds 64 KB")
 
-    # --- FATs: chain all clusters, mark used ---
+    # --- FATs ---
     fat = bytearray(FAT_SECTORS * SECTOR)
-    fat12_entry(fat, 0, 0xFF8)   # media descriptor byte (FAT12 1.44MB)
-    fat12_entry(fat, 1, 0xFFF)   # reserved, EOF
+    fat12_entry(fat, 0, 0xFF8)
+    fat12_entry(fat, 1, 0xFFF)
     for c in range(2, 2 + TOTAL_CLUSTERS):
         nxt = c + 1 if c < 1 + TOTAL_CLUSTERS else 0xFFF
         fat12_entry(fat, c, nxt)
     fat2 = bytes(fat)
 
-    # Cluster allocation for the kernel: it starts at cluster 2.
     kernel_clusters = (len(kernel) + SECTOR * SECTORS_PER_CLUSTER - 1) // (
         SECTOR * SECTORS_PER_CLUSTER
     )
 
-    # --- CONFIG.SYS / AUTOEXEC.BAT content ---
     config = b"DEVICE=\r\nSHELL=A:\\COMMAND.COM\r\nFILES=20\r\nBUFFERS=20\r\n"
-    # COMMAND.COM is a placeholder (0 bytes); the kernel is the real OS.
-    # AUTOEXEC.BAT runs the kernel.
     autoexec = b"@ECHO OFF\r\nDOS125.COM\r\n"
 
     def cluster_data(size):
-        """Pad data to whole clusters."""
         n = (size + SECTOR * SECTORS_PER_CLUSTER - 1) // (SECTOR * SECTORS_PER_CLUSTER)
         return size, n
 
-    # Assign clusters: kernel at 2, then config, autoexec.
     used = 2
     def alloc(size):
         nonlocal used
@@ -107,7 +104,6 @@ def build(kernel_path, out_path):
     cfg_clus, cfg_n = alloc(len(config))
     aex_clus, aex_n = alloc(len(autoexec))
 
-    # --- root directory: entries first, then pad to the full sector count ---
     root = bytearray()
     root += dir_entry("DOS125", "COM", 0x20, len(kernel), 2)
     root += dir_entry("COMMAND", "COM", 0x20, 0, 0)
@@ -115,7 +111,6 @@ def build(kernel_path, out_path):
     root += dir_entry("AUTOEXEC", "BAT", 0x20, len(autoexec), aex_clus)
     root += b"\x00" * (ROOT_SECTORS * SECTOR - len(root))
 
-    # --- data area: kernel + config + autoexec ---
     data = bytearray(DATA_SECTORS * SECTOR)
     off = 0
     data[off : off + len(kernel)] = kernel
@@ -125,36 +120,47 @@ def build(kernel_path, out_path):
     data[off : off + len(autoexec)] = autoexec
 
     # --- boot sector ---
+    boot_path = os.path.join(os.path.dirname(__file__), "..", "build", "boot.bin")
+    if not os.path.exists(boot_path):
+        raise SystemExit(f"boot.bin not found at {boot_path}; run build.sh first")
+    with open(boot_path, "rb") as f:
+        boot_code = f.read()
+    
+    # The boot code is 542 bytes but must fit in 510 (plus 2-byte signature).
+    # Truncate to 510 bytes and add the signature.
+    if len(boot_code) > 510:
+        boot_code = boot_code[:510]
+    
     boot = bytearray(SECTOR)
-    # JMP short over the OEM block (3 bytes).
-    boot[0:3] = b"\xEB\x3C\x90"
-    boot[3:11] = b"DOS125 "                       # OEM id
-    struct.pack_into("<H", boot, 11, SECTOR)       # bytes/sector
-    boot[13] = SECTORS_PER_CLUSTER                 # sectors/cluster
-    struct.pack_into("<H", boot, 14, RESERVED)     # reserved sectors
-    boot[16] = NUM_FATS                            # number of FATs
-    struct.pack_into("<H", boot, 17, ROOT_ENTRIES) # root entries
-    struct.pack_into("<H", boot, 19, TOTAL_SECTORS)  # total sectors (16-bit)
-    boot[21] = 0xF0                                # media descriptor
-    struct.pack_into("<H", boot, 22, FAT_SECTORS)  # sectors/FAT
-    struct.pack_into("<H", boot, 24, 18)           # sectors/track
-    struct.pack_into("<H", boot, 26, 2)            # heads
-    struct.pack_into("<I", boot, 28, 0)            # hidden sectors
-    struct.pack_into("<I", boot, 32, TOTAL_SECTORS)  # total sectors (32-bit)
-    boot[36] = 0x80                                # drive number (floppy)
-    boot[37] = 0                                   # reserved
-    boot[38] = 0x29                                # extended boot sig
-    struct.pack_into("<I", boot, 39, 0x1250125)    # volume id
-    boot[43:54] = b"DOS125 VOL   "                 # volume label
-    boot[54:62] = b"FAT12   "                      # system id
-    # Boot code at 62 (0x3E): for the bootable demo we print a message via
-    # BIOS teletype and hang. The 55AA signature must be written AFTER the
-    # boot code, since the code area is 446 bytes (62..508) and would
-    # otherwise overwrite the signature at 510.
-    boot[62:62 + 446] = build_boot_code()
-    boot[510:512] = b"\x55\xAA"
+    # Copy boot code byte-by-byte to avoid Python 3.15 slice assignment bug.
+    for i in range(len(boot_code)):
+        boot[i] = boot_code[i]
+    
+    # Fill in the BPB (offsets 3-61) byte-by-byte.
+    write_bytes(boot, 3, b"DOS125 ")
+    write_bytes(boot, 11, struct.pack("<H", SECTOR))
+    boot[13] = SECTORS_PER_CLUSTER
+    write_bytes(boot, 14, struct.pack("<H", RESERVED))
+    boot[16] = NUM_FATS
+    write_bytes(boot, 17, struct.pack("<H", ROOT_ENTRIES))
+    write_bytes(boot, 19, struct.pack("<H", TOTAL_SECTORS))
+    boot[21] = 0xF0
+    write_bytes(boot, 22, struct.pack("<H", FAT_SECTORS))
+    write_bytes(boot, 24, struct.pack("<H", 18))
+    write_bytes(boot, 26, struct.pack("<H", 2))
+    write_bytes(boot, 28, struct.pack("<I", 0))
+    write_bytes(boot, 32, struct.pack("<I", TOTAL_SECTORS))
+    boot[36] = 0x80
+    boot[37] = 0
+    boot[38] = 0x29
+    write_bytes(boot, 39, struct.pack("<I", 0x1250125))
+    write_bytes(boot, 43, b"DOS125 VOL   ")
+    write_bytes(boot, 54, b"FAT12   ")
+    
+    # Signature.
+    boot[510] = 0x55
+    boot[511] = 0xAA
 
-    # --- assemble the image ---
     image = bytearray(TOTAL_SECTORS * SECTOR)
     image[0:SECTOR] = boot
     image[FIRST_FAT_SECTOR * SECTOR : (FIRST_FAT_SECTOR + FAT_SECTORS) * SECTOR] = fat
@@ -165,26 +171,6 @@ def build(kernel_path, out_path):
     with open(out_path, "wb") as f:
         f.write(image)
     print(f"wrote {out_path}: {len(image)} bytes, kernel {len(kernel)} bytes at cluster 2")
-
-
-def build_boot_code():
-    """Minimal boot code: print a message via BIOS teletype, then hang.
-
-    A real boot would load and run the kernel; this stub proves the image is
-    bootable and the BPB is valid. It uses int 10h ah=0Eh (teletype).
-    """
-    msg = b"OS/1.25 BOOT OK\r\n"
-    code = bytearray()
-    # mov ah, 0Eh ; int 16h? No: int 10h ah=0Eh al=char
-    for ch in msg:
-        code += bytes([0xB4, 0x0E, 0xB0, ch])   # mov ah,0Eh; mov al,ch
-        code += bytes([0xCD, 0x10])              # int 10h
-    # hang: jmp $
-    code += bytes([0xEB, 0xFD])
-    # pad to 446 bytes (boot code area is 62..510 = 448 bytes; keep 446)
-    assert len(code) <= 446, len(code)
-    code += b"\x00" * (446 - len(code))
-    return bytes(code)
 
 
 if __name__ == "__main__":

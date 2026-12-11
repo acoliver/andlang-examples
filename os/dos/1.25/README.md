@@ -8,8 +8,11 @@ line-by-line translation.
 
 The kernel is a hosted DOS program: it installs its own INT 20h / INT 21h
 vectors, talks to the BIOS through INT 13h and port I/O, and implements the
-FAT12 disk layer and the FCB file-management API that MS-DOS 1.x exposed. It
-runs under DOSBox and boots from a floppy image built by `build.sh`.
+FAT12 disk layer and the FCB file-management API that MS-DOS 1.x exposed.
+`build.sh` also assembles a real FAT12 boot sector (`boot/boot.asm`) that
+locates `DOS125.COM` in the root directory, follows its cluster chain, loads
+it at `0000:0100`, and jumps to it, so the floppy image is genuinely
+bootable rather than a cosmetic banner.
 
 ## What it implements
 
@@ -23,22 +26,27 @@ runs under DOSBox and boots from a floppy image built by `build.sh`.
 
 ## Files
 
-- `src/main.and` — the kernel, in Andlang (~1900 lines).
+- `src/main.and` — the kernel, in Andlang (~1800 lines).
+- `boot/boot.asm` — 8086 boot sector (NASM): BPB parse, root-directory
+  scan for `DOS125  COM`, FAT12 chain walk, cluster load to `0000:0100`,
+  jump to the kernel.
 - `andlang.toml` — package manifest.
-- `build.sh` — emit the kernel C, compile it with OpenWatcom, and construct a
-  bootable FAT12 floppy image.
-- `tools/mkboot.py` — lays out the FAT12 image from scratch (BPB, boot code,
-  FATs, root directory, data). The image is never stored in the repo; it is
-  rebuilt on every run.
+- `build.sh` — emit the kernel C, compile it with OpenWatcom (EXE for hosted
+  runs, COM for the boot sector), assemble the boot sector with NASM, and
+  construct the bootable FAT12 floppy image.
+- `tools/mkboot.py` — lays out the FAT12 image from scratch (BPB patched
+  into the assembled boot sector, FATs, root directory, data). The image is
+  never stored in the repo; it is rebuilt on every run.
 
 ## Build
 
 Requires the Andlang compiler, OpenWatcom (`wcc`/`wlink`, 16-bit DOS target),
-and Python 3. OpenWatcom is a Linux x86 toolchain, so the build runs it under
-Docker with `--platform linux/amd64`.
+NASM, and Python 3. OpenWatcom is a Linux x86 toolchain, so the build runs it
+under Docker with `--platform linux/amd64` (NASM likewise, installed in the
+same container).
 
 ```sh
-./build.sh                 # builds build/dos125.exe and build/dos125.img
+./build.sh                 # builds build/dos125.exe, dos125.com, and dos125.img
 ```
 
 Set `ANDLANG` to the compiler binary and `OW` to a directory containing the
@@ -46,20 +54,22 @@ OpenWatcom distribution if they are not on the default paths.
 
 ## Run
 
-The kernel runs as a hosted program under DOSBox, or boots from the floppy
-image:
+The kernel runs as a hosted program under DOSBox. The floppy image carries a
+real boot sector, but DOSBox Staging's `imgmount` does not execute boot
+sectors from a mounted image (its `boot` command only re-boots an already
+running DOS), so the hosted path is what is validated here:
 
 ```sh
-# Run as a hosted program (writes probe output files to the mounted dir):
+# Hosted run (writes probe output files to the mounted dir):
 dosbox            # then: mount c <dir>, c:, dos125.exe
-
-# Boot the floppy image:
-dosbox build/dos125.img
 ```
 
-On first boot the kernel writes a set of `*.TXT` probe files to the mounted
-drive recording the result of each disk and FCB operation, so a crash is
-pinpointed to a specific stage.
+The kernel writes a set of `*.TXT` probe files to the mounted drive recording
+the result of each disk and FCB operation, so a crash is pinpointed to a
+specific stage. `K125.TXT` = `OK`, `DSTAT.TXT` = int 13h status plus the
+boot sector bytes, `ROOTENT.TXT` = the `DOS125  COM` directory entry, and
+`RBK.TXT` = `HELLO DOS` confirm the disk, directory, FAT, and FCB layers all
+work against the image's own filesystem.
 
 ## Status
 

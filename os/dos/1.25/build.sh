@@ -43,9 +43,47 @@ else
         ' < /dev/null
 fi
 
+# 2b. Build the COM file (for the boot sector to load).
+echo "==> wlink COM"
+if command -v wlink >/dev/null 2>&1; then
+    ( cd "$OUT" && rm -f dos125.com \
+      && wlink sys dos com name dos125.com file dos125.obj option quiet,start=main_ )
+else
+    OW="${OW:-$PWD/../../../../../dos-port}"
+    docker run --rm --platform linux/amd64 \
+        -v "$PWD:/ow" -v "$OW:/owt" \
+        ubuntu:22.04 bash -c '
+            export WATCOM=/owt; export PATH=/owt/binl:$PATH
+            cd /ow/build
+            rm -f dos125.com
+            wlink sys dos com name dos125.com file dos125.obj option quiet,start=main_
+        ' < /dev/null
+fi
+
+# 2c. Assemble the boot sector with nasm. Fail loudly on error: a stale
+# boot.bin must never be silently reused.
+echo "==> nasm (boot sector)"
+if command -v nasm >/dev/null 2>&1; then
+    ( cd "$OUT" && rm -f boot.bin && nasm -f bin -o boot.bin ../boot/boot.asm )
+else
+    docker run --rm --platform linux/amd64 \
+        -v "$PWD:/ow" \
+        ubuntu:22.04 bash -c '
+            apt-get update -qq >/dev/null 2>&1
+            apt-get install -y -qq nasm >/dev/null 2>&1
+            cd /ow/build
+            rm -f boot.bin
+            nasm -f bin -o boot.bin ../boot/boot.asm
+        ' < /dev/null
+fi
+if [ ! -s "$OUT/boot.bin" ]; then
+    echo "error: nasm did not produce $OUT/boot.bin" >&2
+    exit 1
+fi
+
 # 3. Construct the bootable FAT12 floppy image from the kernel EXE.
 echo "==> mkboot.py (bootable image)"
-python3 tools/mkboot.py "$OUT/dos125.exe" "$OUT/dos125.img"
+python3 tools/mkboot.py "$OUT/dos125.com" "$OUT/dos125.img"
 
 echo "built: $OUT/dos125.img"
 echo "run:   dosbox $OUT/dos125.img   (or mount it in an emulator)"
