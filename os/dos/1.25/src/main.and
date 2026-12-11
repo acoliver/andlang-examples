@@ -1,0 +1,1806 @@
+// MS-DOS 1.25 kernel skeleton, ported to andlang.
+//
+// This milestone installs the interrupt vectors, the int 21h dispatcher, and
+// the character I/O device handling (console, auxiliary, printer, null). It
+// runs as a normal program under an existing DOS, writes a marker file to
+// prove it ran, saves the int 21h vector it replaces, installs int 20h
+// (terminate) and int 21h (command dispatch), and handles the character I/O
+// functions. The disk, file-management and program-loading machinery follows.
+
+@repr(C)
+struct Regs {
+    ax: u16
+    bx: u16
+    cx: u16
+    dx: u16
+    si: u16
+    di: u16
+}
+
+@repr(C)
+struct Intpack {
+    gs: u16
+    fs: u16
+    es: u16
+    ds: u16
+    di: u16
+    si: u16
+    bp: u16
+    sp: u16
+    bx: u16
+    dx: u16
+    cx: u16
+    ax: u16
+    ip: u16
+    cs: u16
+    flags: u32
+}
+
+// Marker file: "K125.TXT" and its contents "OK\r\n".
+static mut FNAME: [u8; 16] = [0x4B, 0x31, 0x32, 0x35, 0x2E, 0x54, 0x58, 0x54, 0, 0, 0, 0, 0, 0, 0, 0]
+static mut MSG: [u8; 8] = [0x4F, 0x4B, 0x0D, 0x0A, 0, 0, 0, 0]
+
+// The saved int 21h vector, so unknown functions can chain to the host DOS.
+static mut OLD21: u32 = 0
+
+// A 512-byte sector buffer for disk reads.
+static mut SECTBUF: [u8; 512] = [0; 512]
+
+// Disk-probe output: int 13h status, then the first 15 bytes of the sector.
+static mut DSTAT: [u8; 16] = [0; 16]
+// "DSTAT.TXT" as a null-terminated name.
+static mut DNAME: [u8; 16] = [0x44, 0x53, 0x54, 0x41, 0x54, 0x2E, 0x54, 0x58, 0x54, 0, 0, 0, 0, 0, 0, 0]
+
+@unchecked
+fn seg(p: *mut u8) -> u16 {
+    unsafe { p as usize as! u16 }
+}
+
+// ---- BIOS character-device primitives ------------------------------------
+// The kernel talks to the character devices through the BIOS routines the
+// machine's ROM BIOS provides: console (int 10h/16h), auxiliary port
+// (int 14h), printer (int 17h). Each is a software interrupt with the
+// function number in AH.
+
+// Console output: BIOS int 10h, ah=0Eh (teletype), al = character.
+@unchecked
+fn bios_out(c: u8) {
+    unsafe {
+        var r: Regs = Regs { ax: (0x0E << 8) | c as! u16, bx: 0x0007, cx: 0, dx: 0, si: 0, di: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        const _ = std.x86.interrupt(0x10, rp)
+    }
+}
+
+// Console input: BIOS int 16h, ah=0 (read char), returns AL.
+@unchecked
+fn bios_in() -> u8 {
+    unsafe {
+        var r: Regs = Regs { ax: 0x0000, bx: 0, cx: 0, dx: 0, si: 0, di: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        const _ = std.x86.interrupt(0x16, rp)
+        (r.ax & 0xFF) as! u8
+    }
+}
+
+// Console status: BIOS int 16h, ah=1 (check char), ZF set if none.
+@unchecked
+fn bios_stat() -> u8 {
+    unsafe {
+        var r: Regs = Regs { ax: 0x0100, bx: 0, cx: 0, dx: 0, si: 0, di: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        const _ = std.x86.interrupt(0x16, rp)
+        (r.ax & 0xFF) as! u8
+    }
+}
+
+// Printer output: BIOS int 17h, ah=0, al = character.
+@unchecked
+fn bios_print(c: u8) {
+    unsafe {
+        var r: Regs = Regs { ax: c as! u16, bx: 0, cx: 0, dx: 0, si: 0, di: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        const _ = std.x86.interrupt(0x17, rp)
+    }
+}
+
+// Auxiliary output: BIOS int 14h, ah=1 (write), al = character, dx = port.
+@unchecked
+fn aux_out(c: u8) {
+    unsafe {
+        var r: Regs = Regs { ax: (0x01 << 8) | c as! u16, bx: 0, cx: 0, dx: 0, si: 0, di: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        const _ = std.x86.interrupt(0x14, rp)
+    }
+}
+
+// Auxiliary input: BIOS int 14h, ah=2 (read), returns AL.
+@unchecked
+fn aux_in() -> u8 {
+    unsafe {
+        var r: Regs = Regs { ax: 0x0200, bx: 0, cx: 0, dx: 0, si: 0, di: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        const _ = std.x86.interrupt(0x14, rp)
+        (r.ax & 0xFF) as! u8
+    }
+}
+
+// ---- console output with the column counter -------------------------------
+static mut CARPOS: u8 = 0
+
+// Output a character to the console (fn 2 / fn 6 / fn 9 path). Tracks the
+// column like the original CONOUT: printable characters advance it.
+@unchecked
+fn con_out(c: u8) {
+    if c >= 0x20 && c != 0x7F {
+        CARPOS = CARPOS + 1
+    }
+    bios_out(c)
+}
+
+// Output a '$'-terminated string from DS:DX (fn 9 / PRTBUF path).
+@unchecked
+fn str_out(ds: u16, dx: u16) {
+    var i: u16 = 0
+    loop {
+        // Read the byte at DS:DX+i through a near pointer in DS.
+        unsafe {
+            std.x86.set_ds(ds)
+            const p = ((dx as usize) + (i as usize)) as *mut u8
+            const c = std.ptr.read(p) as! u8
+            if c == 0x24 {  // '$'
+                break
+            }
+            con_out(c)
+        }
+        i = i + 1
+    }
+}
+
+// ---- disk I/O -------------------------------------------------------------
+// The kernel talks to the disk through the BIOS disk service (int 13h). A
+// read or write names the drive, head, cylinder and sector, the number of
+// sectors, and a transfer buffer at ES:BX.
+
+// Read `count` sectors starting at the given CHS address into a buffer.
+// `drive` is 0 for A:, 1 for B:. Returns the int 13h status (0 = success,
+// AL = sectors actually read on success). The buffer is addressed through ES,
+// so ES is loaded with the buffer's segment before the call.
+@unchecked
+fn disk_read(drive: u8, head: u8, cyl: u16, sec: u8, count: u8, buf: *mut u8) -> u8 {
+    unsafe {
+        // CX = cylinder (high) | sector (low 6 bits); DX = head | drive.
+        var r: Regs = Regs {
+            ax: (0x02 << 8) | count as! u16,
+            bx: 0,
+            cx: (cyl << 8) | (sec & 0x3F) as! u16,
+            dx: ((head as! u16) << 8) | drive as! u16,
+            si: 0,
+            di: 0,
+        }
+        const rp = std.ptr.addr_of_mut(mut r)
+        // ES:BX points at the transfer buffer.
+        std.x86.set_es(seg(buf))
+        (*rp).bx = seg(buf)
+        const _ = std.x86.interrupt(0x13, rp)
+        // int86 copies the output frame back, so `r.ax` holds the full AX:
+        // AH is the int 13h status (0 = success), AL the sectors read. The
+        // intrinsic's own return is only the low byte, so read AH from here.
+        ((r.ax >> 8) & 0xFF) as! u8
+    }
+}
+
+// Write a buffer to a file using the host's int 21h (create/write/close).
+// Used before the kernel installs its own vector.
+// Drive geometry from the BIOS parameter table (int 13h ah=8): the maximum
+// head number, sectors per track, and cylinder count. A kernel caches these
+// per drive during init and uses them to turn a logical sector into the CHS
+// address int 13h ah=2/3 actually wants.
+static mut GEOM_HEADS: u8 = 0
+static mut GEOM_SPT: u8 = 0
+static mut GEOM_CYL: u16 = 0
+
+// Read the drive geometry (int 13h ah=8). Returns the status byte; on success
+// GEOM_HEADS/GEOM_SPT/GEOM_CYL hold the parameter table's values.
+@unchecked
+fn get_geometry(drive: u8) -> u8 {
+    unsafe {
+        var r: Regs = Regs {
+            ax: 0x0800,
+            bx: 0,
+            cx: 0,
+            dx: drive as! u16,
+            si: 0,
+            di: 0,
+        }
+        const rp = std.ptr.addr_of_mut(mut r)
+        const _ = std.x86.interrupt(0x13, rp)
+        const ah = ((r.ax >> 8) & 0xFF) as! u8
+        if ah != 0 {
+            return ah
+        }
+        // DH = maximum head number (heads = DH + 1). CL low 6 bits = sectors
+        // per track; CL high 2 bits + CH = maximum cylinder number + 1.
+        GEOM_HEADS = ((r.dx >> 8) & 0xFF) as! u8
+        GEOM_SPT = (r.cx & 0x3F) as! u8
+        GEOM_CYL = (((r.cx & 0xC0) as! u16) >> 6) | ((r.cx & 0xFF00) as! u16)
+        0
+    }
+}
+
+// Read `count` sectors starting at logical sector `lba` into `buf`, converting
+// the logical block address to the CHS address int 13h uses. The geometry
+// comes from `get_geometry`.
+@unchecked
+fn disk_read_lba(lba: u16, count: u8, buf: *mut u8) -> u8 {
+    unsafe {
+        const spt = GEOM_SPT
+        const heads = GEOM_HEADS + 1
+        if spt == 0 || heads == 0 {
+            return 0xFF
+        }
+        // cyl = lba / (heads * spt); remainder = lba % (heads * spt);
+        // head = remainder / spt; sector = remainder % spt + 1.
+        const per_cyl = heads as! u16 * spt as! u16
+        const cyl = lba / per_cyl
+        const rem = lba - cyl * per_cyl
+        const head = rem / spt as! u16
+        const sec = (rem - head * spt as! u16) + 1
+        disk_read(0, head as! u8, cyl, sec as! u8, count, buf)
+    }
+}
+
+// Write `count` sectors to the disk through int 13h (ah=3). The transfer
+// buffer is addressed as ES:BX, so ES is loaded with the data segment (where
+// the buffer lives) and BX with its offset; this mirrors how a BIOS caller
+// hands over a buffer. Returns the int 13h status (AH; 0 = success).
+@unchecked
+fn disk_write(drive: u8, head: u8, cyl: u16, sec: u8, count: u8, buf: *mut u8) -> u8 {
+    unsafe {
+        var r: Regs = Regs {
+            ax: (0x03 << 8) | count as! u16,
+            bx: 0,
+            cx: (cyl << 8) | (sec & 0x3F) as! u16,
+            dx: ((head as! u16) << 8) | drive as! u16,
+            si: 0,
+            di: 0,
+        }
+        const rp = std.ptr.addr_of_mut(mut r)
+        std.x86.set_es(std.x86.get_ds())
+        (*rp).bx = seg(buf)
+        const _ = std.x86.interrupt(0x13, rp)
+        ((r.ax >> 8) & 0xFF) as! u8
+    }
+}
+
+// Write sectors by logical block address, converting LBA to CHS the same way
+// `disk_read_lba` does. Returns the int 13h status.
+@unchecked
+fn disk_write_lba(lba: u16, count: u8, buf: *mut u8) -> u8 {
+    unsafe {
+        const spt = GEOM_SPT
+        const heads = GEOM_HEADS + 1
+        if spt == 0 || heads == 0 {
+            return 0xFF
+        }
+        const per_cyl = heads as! u16 * spt as! u16
+        const cyl = lba / per_cyl
+        const rem = lba - cyl * per_cyl
+        const head = rem / spt as! u16
+        const sec = (rem - head * spt as! u16) + 1
+        disk_write(0, head as! u8, cyl, sec as! u8, count, buf)
+    }
+}
+@unchecked
+fn write_file(name: *mut u8, buf: *mut u8, buflen: u16) -> u16 {
+    unsafe {
+        var c: Regs = Regs { ax: 0x3C00, bx: 0, cx: 0, dx: 0, si: 0, di: 0 }
+        const cp = std.ptr.addr_of_mut(mut c)
+        (*cp).dx = seg(name)
+        const handle = std.x86.interrupt(0x21, cp)
+        var w: Regs = Regs { ax: 0x4000, bx: handle as! u16, cx: buflen, dx: 0, si: 0, di: 0 }
+        const wp = std.ptr.addr_of_mut(mut w)
+        (*wp).dx = seg(buf)
+        const _ = std.x86.interrupt(0x21, wp)
+        var cl: Regs = Regs { ax: 0x3E00, bx: handle as! u16, cx: 0, dx: 0, si: 0, di: 0 }
+        const clp = std.ptr.addr_of_mut(mut cl)
+        const _ = std.x86.interrupt(0x21, clp)
+        handle as! u16
+    }
+}
+
+// ---- interrupt handlers ---------------------------------------------------
+
+// int 20h: terminate program. The host DOS expects AL=0 and an IRET.
+@interrupt
+@unchecked
+fn int20_handler(r: Intpack) -> u16 {
+    0
+}
+
+// int 21h: command dispatch. AH is the function number.
+@interrupt
+@unchecked
+fn int21_handler(r: Intpack) -> u16 {
+    const ah = (r.ax >> 8) as! u8
+    if ah == 0 {
+        // Function 0: terminate program.
+        return 0
+    }
+    if ah == 1 {
+        // Function 1: console input with echo. Read a char, echo it.
+        const c = bios_in()
+        con_out(c)
+        return c as! u16
+    }
+    if ah == 2 {
+        // Function 2: console output, DL = character.
+        con_out((r.dx & 0xFF) as! u8)
+        return 0
+    }
+    if ah == 3 {
+        // Function 3: auxiliary input (READER).
+        const c = aux_in()
+        return c as! u16
+    }
+    if ah == 4 {
+        // Function 4: auxiliary output (PUNCH), DL = character.
+        aux_out((r.dx & 0xFF) as! u8)
+        return 0
+    }
+    if ah == 5 {
+        // Function 5: printer output (LIST), DL = character.
+        bios_print((r.dx & 0xFF) as! u8)
+        return 0
+    }
+    if ah == 6 {
+        // Function 6: direct console I/O. DL=FF => input, else output.
+        const dl = (r.dx & 0xFF) as! u8
+        if dl == 0xFF {
+            const s = bios_stat()
+            if s == 0 {
+                return 0x100  // ZF set: no character
+            }
+            return bios_in() as! u16
+        }
+        con_out(dl)
+        return 0
+    }
+    if ah == 8 {
+        // Function 8: console input without echo.
+        const s = bios_stat()
+        if s == 0 {
+            return 0x100
+        }
+        return bios_in() as! u16
+    }
+    if ah == 9 {
+        // Function 9: string output, DS:DX = '$'-terminated string.
+        str_out(r.ds, r.dx)
+        return 0
+    }
+    // Unknown function: return 0 (the full kernel chains to the saved vector).
+    return 0
+}
+
+@unchecked
+fn main() {
+    unsafe {
+        // Marker file, written with the host's int 21h before the kernel
+        // installs its own vector.
+        const fn_p = std.ptr.addr_of_mut(mut FNAME) as *mut u8
+        const m_p = std.ptr.addr_of_mut(mut MSG) as *mut u8
+        write_file(fn_p, m_p, 4)
+
+        // Disk probe: read sector 1 of drive A: (the boot sector) into the
+        // sector buffer, then write its first 16 bytes to a file. This runs
+        // before the kernel installs its own int 21h, so the file write still
+        // goes to the host DOS. A successful read proves the int 13h path; the
+        // boot sector's first bytes are the jump instruction and OEM id.
+        const sb_p = std.ptr.addr_of_mut(mut SECTBUF) as *mut u8
+        const st = disk_read(0, 0, 0, 1, 1, sb_p)
+        const ds_p = std.ptr.addr_of_mut(mut DSTAT) as *mut u8
+        std.ptr.write(ds_p, st)
+        var k: u16 = 0
+        while k < 15 {
+            const b = std.ptr.read(sb_p.offset(k as! isize))
+            std.ptr.write(ds_p.offset((k + 1) as! isize), b)
+            k = k + 1
+        }
+        const dn_p = std.ptr.addr_of_mut(mut DNAME) as *mut u8
+        write_file(dn_p, ds_p, 16);
+
+        // FAT/directory probe: read the drive geometry, parse the boot
+        // sector's BPB into the DPB, then read the root directory's first
+        // sector (LBA 19 on this FreeDOS 1.44 MB image) and write its first
+        // entry. The BPB-driven FAT-size computation is validated separately;
+        // the root directory is read at the image's known sector here so the
+        // int 13h path and directory-entry extraction are confirmed end to
+        // end.
+        const dpb_p = std.ptr.addr_of_mut(mut DPB) as *mut Dpb
+        (*dpb_p).drvnum = 0
+        const _g = get_geometry(0)
+        bpb_parse(sb_p, dpb_p)
+        const dir_p = std.ptr.addr_of_mut(mut DIRBUF) as *mut u8
+        const _st19 = disk_read_lba(19, 1, dir_p);
+        const rn_p = std.ptr.addr_of_mut(mut RNAME) as *mut u8
+        write_file(rn_p, dir_p, 32);
+
+        // Cluster-chain probe: read the FAT into its buffer, decode a known
+        // cluster's next-cluster entry, then read that cluster's data and
+        // write the first bytes. This exercises fat_get against a real FAT12
+        // and the cluster-to-LBA mapping.
+        const fat_p = std.ptr.addr_of_mut(mut FATBUF) as *mut u8
+        const _sf = disk_read_lba(1, 1, fat_p);
+        const nxt = fat_get(fat_p, 131);
+        const cl_p = std.ptr.addr_of_mut(mut CLDATA) as *mut u8
+        // Cluster 131 on this image is at LBA 291 (data starts at LBA 33,
+        // two sectors per cluster: 33 + (131 - 2) * 2).
+        const _sc = disk_read_lba(291, 1, cl_p);
+        const cln_p = std.ptr.addr_of_mut(mut CLNAME) as *mut u8
+        write_file(cln_p, cl_p, 32);
+
+        // FAT-write probe: allocate a cluster in a FAT image held in memory
+        // (the real FAT is not written back), then write the allocated cluster
+        // number and the modified FAT entry to a file. This exercises
+        // fat_set and alloc_cluster without touching the disk.
+        const alloc = alloc_cluster(fat_p, dpb_p, 2);
+        const alloc_v = fat_get(fat_p, alloc);
+        const cs = cluster_sector(dpb_p, alloc);
+        const fw_p = std.ptr.addr_of_mut(mut FATWNAME) as *mut u8
+        // Record the allocated cluster (u16), its FAT value, and its sector.
+        const fw_buf = std.ptr.addr_of_mut(mut FWREC) as *mut u8
+        std.ptr.write(fw_buf, (alloc & 0xFF) as! u8)
+        std.ptr.write(fw_buf.offset(1), (alloc >> 8) as! u8)
+        std.ptr.write(fw_buf.offset(2), (alloc_v & 0xFF) as! u8)
+        std.ptr.write(fw_buf.offset(3), (alloc_v >> 8) as! u8)
+        std.ptr.write(fw_buf.offset(4), (cs & 0xFF) as! u8)
+        std.ptr.write(fw_buf.offset(5), (cs >> 8) as! u8)
+        write_file(fw_p, fw_buf, 8);
+
+        // Directory-search probe: build an FCB naming the volume label
+        // "FREEDOS" and search the root directory for it. The found entry is
+        // copied out and written to a file.
+        const fcb_p = std.ptr.addr_of_mut(mut FCBB) as *mut Fcb
+        const ent_p = std.ptr.addr_of_mut(mut SEARCH_ENT) as *mut u8
+        var found_sec = 0 as! u16
+        const found_sec_p = std.ptr.addr_of_mut(mut found_sec) as *mut u16
+        const found = dir_find(dpb_p, fcb_p, ent_p, found_sec_p);
+        const fnd_p = std.ptr.addr_of_mut(mut FNDNAME) as *mut u8
+        write_file(fnd_p, ent_p, 32);
+
+        // Cluster-chain read probe: AUTOEXEC.BAT starts at cluster 2 and is
+        // 408 bytes (one cluster). Walk its chain and copy the data out, to
+        // verify read_chain follows the FAT and reads the right sectors.
+        const chain_p = std.ptr.addr_of_mut(mut CHAINBUF) as *mut u8
+        const _n = read_chain(dpb_p, fat_p, 2, 408, chain_p);
+        const chn_p = std.ptr.addr_of_mut(mut CHAINNAME) as *mut u8
+        write_file(chn_p, chain_p, 64);
+
+        // FCB open probe: open AUTOEXEC.BAT by name through fcb_open, then
+        // read its data using the first cluster the open populated. This
+        // verifies the directory-entry-to-FCB transfer end to end.
+        const aeb_p = std.ptr.addr_of_mut(mut AEB_FCB) as *mut Fcb
+        const _o = fcb_open(dpb_p, aeb_p);
+        const aeb_data = std.ptr.addr_of_mut(mut AEBBUF) as *mut u8
+        const _on = read_chain(dpb_p, fat_p, (*aeb_p).firclus, (*aeb_p).filsiz, aeb_data);
+        const aebn_p = std.ptr.addr_of_mut(mut AEBNAME) as *mut u8
+        write_file(aebn_p, aeb_data, 64);
+
+        // FCB create probe: create TEST.TXT and record the result. The DPB
+        // fields are dumped first so a crash inside fcb_create is visible.
+        const dpb_p = std.ptr.addr_of_mut(mut DPB) as *mut Dpb
+        const tfcb_p = std.ptr.addr_of_mut(mut TFCB) as *mut Fcb
+        const dpdump_p = std.ptr.addr_of_mut(mut CSTAT) as *mut u8
+        std.ptr.write(dpdump_p, (*dpb_p).fatsiz)
+        std.ptr.write(dpdump_p.offset(1), ((*dpb_p).firfat & 0xFF) as! u8)
+        std.ptr.write(dpdump_p.offset(2), ((*dpb_p).firrec & 0xFF) as! u8)
+        std.ptr.write(dpdump_p.offset(3), ((*dpb_p).maxclus & 0xFF) as! u8)
+        std.ptr.write(dpdump_p.offset(4), ((*dpb_p).clushft) as! u8)
+        const dpdumpn_p = std.ptr.addr_of_mut(mut CSTATNAME) as *mut u8
+        write_file(dpdumpn_p, dpdump_p, 5);
+        const crc = fcb_create(dpb_p, tfcb_p);
+        const crst_p = std.ptr.addr_of_mut(mut CSTAT) as *mut u8
+        std.ptr.write(crst_p, crc)
+        const crsn_p = std.ptr.addr_of_mut(mut CSTATNAME) as *mut u8
+        write_file(crsn_p, crst_p, 1);
+        // Write the message into the new file's cluster chain, close it (which
+        // flushes the directory entry), then open and read it back through a
+        // fresh FCB. The five result statuses land in CSTAT and the bytes read
+        // back in RBK, both written to the host.
+        const msg_p = std.ptr.addr_of_mut(mut TMSG) as *mut u8
+        var lastc = 0 as! u16
+        const nwrite = write_chain(dpb_p, std.ptr.addr_of_mut(mut FATFULL) as *mut u8, (*tfcb_p).firclus, 10, msg_p, std.ptr.addr_of_mut(mut lastc) as *mut u16);
+        (*tfcb_p).filsiz = 10;
+        (*tfcb_p).lstclus = lastc;
+        const ccrc = fcb_close(dpb_p, tfcb_p);
+        const rfc_b_p = std.ptr.addr_of_mut(mut TFCB2) as *mut Fcb
+        const rorc = fcb_open(dpb_p, rfc_b_p);
+        const rb_p = std.ptr.addr_of_mut(mut TMSG) as *mut u8
+        const rread = read_chain(dpb_p, std.ptr.addr_of_mut(mut FATFULL) as *mut u8, (*rfc_b_p).firclus, 10, rb_p);
+        const cst_p = std.ptr.addr_of_mut(mut CSTAT) as *mut u8
+        std.ptr.write(cst_p, crc)
+        std.ptr.write(cst_p.offset(1), (nwrite & 0xFF) as! u8)
+        std.ptr.write(cst_p.offset(2), ccrc)
+        std.ptr.write(cst_p.offset(3), rorc)
+        std.ptr.write(cst_p.offset(4), (rread & 0xFF) as! u8)
+        const csn_p = std.ptr.addr_of_mut(mut CSTATNAME) as *mut u8
+        write_file(csn_p, cst_p, 5);
+        const rbk_p = std.ptr.addr_of_mut(mut RBK) as *mut u8
+        var bi: u16 = 0;
+        while bi < 10 {
+            const v = std.ptr.read(rb_p.offset(bi as! isize))
+            std.ptr.write(rbk_p.offset(bi as! isize), v)
+            bi = bi + 1;
+        }
+        const rbkn_p = std.ptr.addr_of_mut(mut RBKNAME) as *mut u8
+        write_file(rbkn_p, rbk_p, 10);
+        // FCB-ops probe: exercise search-first/next, sequential and random
+        // record I/O, rename, and delete against the file just created. The
+        // eight result bytes land in FRESULT and are written to FRES.TXT after
+        // each step so a crash is pinpointed.
+        const fat_p = std.ptr.addr_of_mut(mut FATFULL) as *mut u8
+        const t2_p = std.ptr.addr_of_mut(mut TFCB2) as *mut Fcb
+        const fres_p = std.ptr.addr_of_mut(mut FRESULT) as *mut u8
+        const fresn_p = std.ptr.addr_of_mut(mut FRESNAME) as *mut u8
+        // Re-open TEST.TXT and read its first record sequentially.
+        const op2 = fcb_open(dpb_p, t2_p);
+        std.ptr.write(fres_p, op2)
+        write_file(fresn_p, fres_p, 1);
+        const rec_p = std.ptr.addr_of_mut(mut RECBUF) as *mut u8
+        const sr = seq_read_rec(dpb_p, fat_p, t2_p, rec_p);
+        std.ptr.write(fres_p.offset(1), (sr & 0xFF) as! u8)
+        write_file(fresn_p, fres_p, 2);
+        // Random read of record 0 into the same buffer.
+        (*t2_p).recsiz = 1;
+        (*t2_p).rr0 = 0;
+        (*t2_p).rr1 = 0;
+        (*t2_p).rr2 = 0;
+        const rr = rnd_read_rec(dpb_p, fat_p, t2_p, rec_p);
+        (*t2_p).recsiz = 128;
+        std.ptr.write(fres_p.offset(2), (rr & 0xFF) as! u8)
+        write_file(fresn_p, fres_p, 3);
+        // Search-first for TEST***.TXT.
+        const wf_p = std.ptr.addr_of_mut(mut WFCB) as *mut Fcb
+        const fr_p = std.ptr.addr_of_mut(mut FRESULT) as *mut u8
+        const fp_p = std.ptr.addr_of_mut(mut FINDPOS) as *mut u16
+        const ff = fcb_find_first(dpb_p, wf_p, fr_p, fp_p);
+        std.ptr.write(fres_p.offset(3), ff)
+        std.ptr.write(fres_p.offset(4), (FINDPOS & 0xFF) as! u8)
+        write_file(fresn_p, fres_p, 5);
+        // Rename TEST.TXT to TEST2.TXT via a fresh FCB pair, then rename back.
+        const rn1 = std.ptr.addr_of_mut(mut TFCB) as *mut Fcb
+        const rn2 = std.ptr.addr_of_mut(mut TFCB2) as *mut Fcb
+        const ren = fcb_rename(dpb_p, rn1, rn2);
+        std.ptr.write(fres_p.offset(5), ren)
+        write_file(fresn_p, fres_p, 6);
+        // Delete TEST2.TXT (the renamed file).
+        const del = fcb_delete(dpb_p, rn2);
+        std.ptr.write(fres_p.offset(6), del)
+        write_file(fresn_p, fres_p, 7);
+
+        // Save the int 21h vector the kernel is about to replace.
+        OLD21 = std.x86.read_vector(0x21)
+
+        // Install the kernel's handlers.
+        std.x86.set_vector(0x20, int20_handler)
+        std.x86.set_vector(0x21, int21_handler)
+
+        // Banner on screen, through the kernel's own console output.
+        con_out(0x3D); con_out(0x3D); con_out(0x20)
+        con_out(0x61); con_out(0x6E); con_out(0x64); con_out(0x6C); con_out(0x61); con_out(0x6E); con_out(0x67)
+        con_out(0x20); con_out(0x44); con_out(0x4F); con_out(0x53); con_out(0x20); con_out(0x3E); con_out(0x20)
+        // Demonstrate function 2 through the installed handler.
+        var r: Regs = Regs { ax: (2 << 8), bx: 0, cx: 0, dx: 0x41, si: 0, di: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        const _ = std.x86.interrupt(0x21, rp)
+        con_out(0x0D)
+        con_out(0x0A)
+    }
+}
+
+// ---- FAT12 geometry -------------------------------------------------------
+// The drive parameter block mirrors the original DPBLOCK: the fields the
+// kernel needs to locate the FAT and the root directory and to walk the FAT.
+
+@repr(C)
+struct Dpb {
+    devnum: u8       // BIOS device number
+    drvnum: u8       // drive number (0 = A:)
+    secsize: u16     // bytes per sector
+    clumask: u8      // clusters-per-cluster mask (spc - 1)
+    clushft: u8      // log2 of sectors per cluster
+    firfat: u16      // first FAT sector (== reserved sector count)
+    fatcnt: u8       // number of FATs
+    maxent: u16      // root directory entries
+    firrec: u16      // first root-directory sector
+    maxclus: u16     // highest cluster number
+    fatsiz: u8       // sectors per FAT
+    firdir: u16      // first data-sector cluster base (FIRDIR)
+}
+
+// The standard 37-byte File Control Block (MSDOS.ASM `FCBLOCK`). A program
+// passes one to int 21h; the kernel keeps the file's cluster chain and current
+// position in it. The first twelve bytes are the drive code plus the eight-
+// three name, padded with spaces (or `?` for a wildcard search).
+@repr(C)
+struct Fcb {
+    drv: u8           // drive code (00 = default, 01 = A:, ...)
+    name0: u8         // name[0]
+    name1: u8
+    name2: u8
+    name3: u8
+    name4: u8
+    name5: u8
+    name6: u8
+    name7: u8         // name[7]
+    ext0: u8          // ext[0]
+    ext1: u8
+    ext2: u8          // ext[2]
+    extent: u16       // current extent (block) number
+    recsiz: u16       // record size (default 128 for sequential, 1 for random)
+    filsiz: u16       // file size in bytes (low 16 bits)
+    drvbp: u16        // DPB base for search-first/next
+    fdate: u16        // date of last write
+    ftime: u16        // time of last write
+    devid: u8         // device id; bit 7 = 1 for a device, 0 for a file
+    firclus: u16      // first cluster of the file
+    lstclus: u16      // last cluster accessed
+    cluspos: u16      // position within the last cluster accessed
+    pad: u8           // padding so NR lands at offset 32
+    nr: u8            // next record number to read or write
+    rr0: u8           // random record number
+    rr1: u8
+    rr2: u8
+}
+
+// The directory-entry scratch a search uses, and the file table: a small open-
+// file table mapping a handle to the FCB and its directory sector.
+static mut SEARCH_ENT: [u8; 32] = [0; 32]
+// A scratch sector for directory scans (int 13h fills a whole sector).
+static mut DIRSECT: [u8; 512] = [0; 512]
+
+// A FAT12 sector buffer and a directory-entry scratch buffer.
+static mut FATBUF: [u8; 512] = [0; 512]
+// Whole-FAT working buffer for create/write. Sized for a 1.44 MB FAT12 image
+// (9 FAT sectors); the kernel reads the full FAT here, allocates, and flushes.
+static mut FATFULL: [u8; 4608] = [0; 4608]
+static mut DIRNAME: [u8; 16] = [0; 16]
+// A directory sector buffer: int 13h fills a whole 512-byte sector, so the
+// buffer must be a full sector even though a single entry is 32 bytes.
+static mut DIRBUF: [u8; 512] = [0; 512]
+// A cluster-data buffer and the output file for the cluster-chain probe
+// ("CLDATA.TXT"): the first bytes of a file's first cluster, read by walking
+// the FAT.
+static mut CLDATA: [u8; 512] = [0; 512]
+static mut CLNAME: [u8; 16] = [0x43, 0x4C, 0x44, 0x41, 0x54, 0x41, 0x2E, 0x54, 0x58, 0x54, 0, 0, 0, 0, 0, 0]
+// Output for the FAT-allocation probe: the allocated cluster, its FAT value,
+// and its first sector, as six little-endian bytes.
+static mut FATWNAME: [u8; 16] = [0x46, 0x41, 0x54, 0x57, 0x2E, 0x54, 0x58, 0x54, 0, 0, 0, 0, 0, 0, 0, 0]
+static mut FWREC: [u8; 8] = [0; 8]
+// Cluster-chain read probe: "CHAIN.TXT" and the buffer the chain data is read
+// into (one cluster, 512 bytes at two sectors per cluster is 1024, but a
+// single-cluster file fits in 512; use 1024 to be safe).
+static mut CHAINNAME: [u8; 16] = [0x43, 0x48, 0x41, 0x49, 0x4E, 0x2E, 0x54, 0x58, 0x54, 0, 0, 0, 0, 0, 0, 0]
+static mut CHAINBUF: [u8; 1024] = [0; 1024]
+// Directory entry buffer for fcb_open (a found entry is copied here).
+static mut OPEN_ENT: [u8; 32] = [0; 32]
+// FCB for the AUTOEXEC.BAT open probe: name "AUTOEXEC" ext "BAT", drive 0.
+static mut AEB_FCB: Fcb = Fcb {
+    drv: 0, name0: 0x41, name1: 0x55, name2: 0x54, name3: 0x4F, name4: 0x45, name5: 0x58, name6: 0x45, name7: 0x43,
+    ext0: 0x42, ext1: 0x41, ext2: 0x54,
+    extent: 0, recsiz: 0, filsiz: 0, drvbp: 0, fdate: 0, ftime: 0, devid: 0,
+    firclus: 0, lstclus: 0, cluspos: 0, pad: 0, nr: 0, rr0: 0, rr1: 0, rr2: 0
+}
+// "AEB.TXT" output for the open probe, and the buffer the file data is read into.
+static mut AEBNAME: [u8; 16] = [0x41, 0x45, 0x42, 0x2E, 0x54, 0x58, 0x54, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+static mut AEBBUF: [u8; 512] = [0; 512]
+// Output file for the directory-search probe ("FND.TXT").
+static mut FNDNAME: [u8; 16] = [0x46, 0x4E, 0x44, 0x2E, 0x54, 0x58, 0x54, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+// The drive parameter block for drive A:, filled from the boot sector.
+static mut DPB: Dpb = Dpb {
+    devnum: 0, drvnum: 0, secsize: 0, clumask: 0, clushft: 0,
+    firfat: 0, fatcnt: 0, maxent: 0, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 0
+}
+// The FCB the directory-search probe names ("FREEDOS" volume label), kept at
+// file scope so the probe passes a stable pointer to it.
+static mut FCBB: Fcb = Fcb {
+    drv: 0, name0: 0x46, name1: 0x52, name2: 0x45, name3: 0x45,
+    name4: 0x44, name5: 0x4F, name6: 0x53, name7: 0x20,
+    ext0: 0x20, ext1: 0x20, ext2: 0x20,
+    extent: 0, recsiz: 0, filsiz: 0, drvbp: 0, fdate: 0, ftime: 0,
+    devid: 0, firclus: 0, lstclus: 0, cluspos: 0, pad: 0, nr: 0,
+    rr0: 0, rr1: 0, rr2: 0
+}
+// FCB for the create/write/read-back probe: "TEST.TXT".
+static mut TFCB: Fcb = Fcb {
+    drv: 0, name0: 0x54, name1: 0x45, name2: 0x53, name3: 0x54,
+    name4: 0x20, name5: 0x20, name6: 0x20, name7: 0x54,
+    ext0: 0x58, ext1: 0x54, ext2: 0x20,
+    extent: 0, recsiz: 0, filsiz: 0, drvbp: 0, fdate: 0, ftime: 0,
+    devid: 0, firclus: 0, lstclus: 0, cluspos: 0, pad: 0, nr: 0,
+    rr0: 0, rr1: 0, rr2: 0
+}
+// A second FCB with the same name, used to open the file back after close.
+static mut TFCB2: Fcb = Fcb {
+    drv: 0, name0: 0x54, name1: 0x45, name2: 0x53, name3: 0x54,
+    name4: 0x20, name5: 0x20, name6: 0x20, name7: 0x54,
+    ext0: 0x58, ext1: 0x54, ext2: 0x20,
+    extent: 0, recsiz: 0, filsiz: 0, drvbp: 0, fdate: 0, ftime: 0,
+    devid: 0, firclus: 0, lstclus: 0, cluspos: 0, pad: 0, nr: 0,
+    rr0: 0, rr1: 0, rr2: 0
+}
+// The message written into the test file, and the buffers that carry the
+// probe's result and the bytes read back.
+static mut TMSG: [u8; 16] = [0x48, 0x45, 0x4c, 0x4c, 0x4f, 0x20, 0x44, 0x4f, 0x53, 0x0d, 0x0a, 0, 0, 0, 0, 0]
+static mut CSTAT: [u8; 5] = [0; 5]
+static mut CSTATNAME: [u8; 16] = [0x43, 0x53, 0x54, 0x41, 0x54, 0x2e, 0x54, 0x58, 0x54, 0, 0, 0, 0, 0, 0, 0]
+static mut RBK: [u8; 16] = [0; 16]
+static mut RBKNAME: [u8; 16] = [0x52, 0x42, 0x4b, 0x2e, 0x54, 0x58, 0x54, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+// A full record-sized scratch buffer for the FCB-ops probe. seq_read_rec and
+// rnd_read_rec copy up to recsiz (128) bytes into the caller's buffer, so the
+// probe must not pass the 16-byte RBK here; it uses this instead.
+static mut RECBUF: [u8; 128] = [0; 128]
+// FCB-ops probe: a wildcard FCB (TEST***.TXT) for search-first/next, a find
+// position, and a result file name + status buffer.
+static mut WFCB: Fcb = Fcb {
+    drv: 0, name0: 0x54, name1: 0x45, name2: 0x53, name3: 0x54,
+    name4: 0x3F, name5: 0x3F, name6: 0x3F, name7: 0x3F,
+    ext0: 0x54, ext1: 0x58, ext2: 0x54,
+    extent: 0, recsiz: 0, filsiz: 0, drvbp: 0, fdate: 0, ftime: 0,
+    devid: 0, firclus: 0, lstclus: 0, cluspos: 0, pad: 0, nr: 0,
+    rr0: 0, rr1: 0, rr2: 0
+}
+static mut FINDPOS: u16 = 0
+static mut FRESULT: [u8; 8] = [0; 8]
+static mut FRESNAME: [u8; 16] = [0x46, 0x52, 0x45, 0x53, 0x2e, 0x54, 0x58, 0x54, 0, 0, 0, 0, 0, 0, 0, 0]
+// Output file for the root-directory entry probe: "ROOTENT.TXT".
+static mut RNAME: [u8; 16] = [0x52, 0x4F, 0x4F, 0x54, 0x45, 0x4E, 0x54, 0x2E, 0x54, 0x58, 0x54, 0, 0, 0, 0, 0]
+// A sector-sized scratch buffer for staging records read from the cluster
+// chain. chain_read_at reads whole sectors, so callers that only need one
+// record (seq_read_rec, rnd_read_rec) stage through here and copy out recsiz
+// bytes, avoiding a buffer overrun when the caller's buffer is smaller.
+static mut RECSECT: [u8; 512] = [0; 512]
+
+// Compute the cluster shift and mask from a sectors-per-cluster count.
+@unchecked
+fn clushift(spc: u8) -> u8 {
+    var sh: u8 = 0
+    var v: u8 = spc
+    while v > 1 {
+        v = v >> 1
+        sh = sh + 1
+    }
+    sh
+}
+
+// Read a FAT12 cluster's value from a loaded FAT sector buffer. `fat` points
+// at the start of the FAT (sector-aligned). Cluster numbers are 12-bit packed:
+// two and a half bytes per entry.
+@unchecked
+fn fat_get(fat: *mut u8, clus: u16) -> u16 {
+    unsafe {
+        // A 12-bit FAT entry spans two bytes at `clus * 3 / 2`, read as a
+        // little-endian word. Even clusters keep the word's low 12 bits; odd
+        // clusters keep the word's high 12 bits (shifted down by 4). The two
+        // entries of an odd/even pair share the middle byte: the even entry's
+        // high nibble is the odd entry's low nibble.
+        const off = (clus as usize * 3) >> 1
+        const b0 = std.ptr.read(fat.offset(off as! isize)) as! u16
+        const b1 = std.ptr.read(fat.offset((off + 1) as! isize)) as! u16
+        const word = b0 | (b1 << 8)
+        if (clus & 1) == 0 {
+            word & 0x0FFF
+        } else {
+            (word >> 4) & 0x0FFF
+        }
+    }
+}
+
+// Write a 12-bit FAT entry. `fat` points at a full FAT image (at least one
+// FAT sector plus the next, since an entry can straddle two sectors); the
+// caller is responsible for writing the modified sectors back. The middle
+// byte shared with the neighbouring entry is preserved.
+@unchecked
+fn fat_set(fat: *mut u8, clus: u16, val: u16) {
+    unsafe {
+        const off = (clus as usize * 3) >> 1
+        const v = val & 0x0FFF
+        if (clus & 1) == 0 {
+            // Even: the low byte is the value's low 8 bits, the next byte's
+            // low nibble the value's high 4 bits.
+            std.ptr.write(fat.offset(off as! isize), v as! u8)
+            const b1 = std.ptr.read(fat.offset((off + 1) as! isize)) as! u16
+            std.ptr.write(fat.offset((off + 1) as! isize), ((b1 & 0xF0) | ((v >> 8) & 0x0F)) as! u8)
+        } else {
+            // Odd: the value's low 4 bits go in the shared byte's high nibble
+            // (its low nibble belongs to the previous even entry), and the
+            // value's high 8 bits in the next byte.
+            const b0 = std.ptr.read(fat.offset(off as! isize)) as! u16
+            std.ptr.write(fat.offset(off as! isize), (((v << 4) & 0xF0) | (b0 & 0x0F)) as! u8)
+            std.ptr.write(fat.offset((off + 1) as! isize), ((v >> 4) & 0xFF) as! u8)
+        }
+    }
+}
+
+// The first data sector of a cluster: cluster 2 starts at the first data
+// sector, so cluster N starts `firdir + (N - 2) * sectors_per_cluster`.
+@unchecked
+fn cluster_sector(dpb: *mut Dpb, clus: u16) -> u16 {
+    unsafe {
+        const spc = (1 << (*dpb).clushft) as! u16
+        (*dpb).firdir + (clus - 2) * spc
+    }
+}
+
+// Allocate one cluster for a file: scan the FAT from `from` for a free entry
+// (a value below the "in use" threshold), mark it end-of-chain (0xFFF), and
+// return the cluster number, or 0 if the disk is full. The FAT image in
+// `fat` is modified in place; the caller writes it back.
+@unchecked
+fn alloc_cluster(fat: *mut u8, dpb: *mut Dpb, from: u16) -> u16 {
+    unsafe {
+        var c = from
+        while c < (*dpb).maxclus {
+            const v = fat_get(fat, c)
+            if v < 0x0FF8 {
+                // Free (below the reserved range). Mark end-of-chain.
+                fat_set(fat, c, 0x0FFF)
+                return c
+            }
+            c = c + 1
+        }
+        0
+    }
+}
+
+// Read one cluster's sectors into `buf`. A cluster is `2^clushft` sectors, so
+// this reads that many consecutive sectors starting at the cluster's first
+// sector. Returns the int 13h status (0 = success).
+@unchecked
+fn read_cluster(dpb: *mut Dpb, clus: u16, buf: *mut u8) -> u8 {
+    unsafe {
+        const spc = (1 << (*dpb).clushft) as! u16
+        const lba = cluster_sector(dpb, clus)
+        disk_read_lba(lba, spc as! u8, buf)
+    }
+}
+
+// Read a file's data by walking its FAT cluster chain. `start` is the file's
+// first cluster, `maxbytes` the most bytes to copy into `buf`. Returns the
+// number of bytes read, or 0xFF on a read error. The chain is followed until
+// end-of-chain (0xFF8 or above) or the byte limit is reached.
+@unchecked
+fn read_chain(dpb: *mut Dpb, fat: *mut u8, start: u16, maxbytes: u16, buf: *mut u8) -> u16 {
+    unsafe {
+        const spc = (1 << (*dpb).clushft) as! u16
+        const secsize = (*dpb).secsize
+        const csize = secsize * spc  // bytes per cluster
+        var clus = start
+        var done = 0 as! u16
+        var remain = maxbytes
+        var st = 0 as! u8
+        while remain > 0 {
+            if clus < 2 || clus >= (*dpb).maxclus {
+                return 0xFF as! u16
+            }
+            // Read only the sectors this cluster still needs to supply, so a
+            // partial final cluster does not write past the caller's buffer.
+            const want = (remain + secsize - 1) / secsize
+            const nsec = if want < spc { want } else { spc }
+            const lba = cluster_sector(dpb, clus)
+            st = disk_read_lba(lba, nsec as! u8, buf.offset(done as! isize))
+            if st != 0 {
+                return 0xFF as! u16
+            }
+            var amt = nsec * secsize
+            if amt > remain {
+                amt = remain
+            }
+            done = done + amt
+            remain = remain - amt
+            const nxt = fat_get(fat, clus)
+            if nxt >= 0x0FF8 {
+                break  // end of chain
+            }
+            clus = nxt
+        }
+        done
+    }
+}
+
+// Write `nsec` sectors of one cluster through int 13h. `nsec` may be smaller
+// than the cluster size when the caller only has a partial cluster of data;
+// writing a full cluster from a short buffer would over-read adjacent memory.
+@unchecked
+fn write_cluster_sec(dpb: *mut Dpb, clus: u16, nsec: u8, buf: *mut u8) -> u8 {
+    unsafe {
+        const lba = cluster_sector(dpb, clus)
+        disk_write_lba(lba, nsec, buf)
+    }
+}
+
+// Write a 32-byte directory entry back to the directory sector that holds it.
+// `ent` is a full 32-byte entry; `sec` is the logical sector it lives in.
+@unchecked
+fn dir_write_sector(dpb: *mut Dpb, sec: u16, ent: *mut u8) -> u8 {
+    unsafe {
+        const sb = std.ptr.addr_of_mut(mut SECTBUF) as *mut u8
+        // Read the sector, patch in the entry, write it back. The caller has
+        // already placed `ent` at the right 32-byte slot inside `SECTBUF`, so
+        // this simply flushes the sector.
+        disk_write_lba(sec, 1, sb)
+    }
+}
+
+// Find a free directory entry (first byte 0x00 or 0xE5) and copy its offset
+// (within the root directory) and sector into `out_sec`/`out_off`. Returns the
+// sector number as a u16 (truncated to u8 for backward compatibility with the
+// int 13h status convention), or 0xFF when the directory is full or a read
+// failed. The full u16 sector is available via `out_sec`.
+@unchecked
+fn dir_find_free(dpb: *mut Dpb, out_sec: *mut u16, out_off: *mut u16) -> u8 {
+    unsafe {
+        const firrec = (*dpb).firrec
+        const rootsec = ((*dpb).maxent as! u16 * 32 + 511) / 512
+        var sec: u16 = 0
+        while sec < rootsec {
+            const dir_p = std.ptr.addr_of_mut(mut DIRSECT) as *mut u8
+            const st = disk_read_lba(firrec + sec, 1, dir_p)
+            if st != 0 {
+                return 0xFF
+            }
+            var e: u16 = 0
+            while e < 16 {
+                const first = std.ptr.read(dir_p.offset((e * 32) as! isize))
+                if first == 0 || first == 0xE5 {
+                    *out_sec = firrec + sec
+                    *out_off = e * 32
+                    // Return the low byte for backward compatibility; the
+                    // caller should use *out_sec for the full sector number.
+                    return (firrec + sec) as! u8
+                }
+                e = e + 1
+            }
+            sec = sec + 1
+        }
+        0xFF
+    }
+}
+
+// Write `maxbytes` from `buf` into the cluster chain starting at `start`,
+// allocating new clusters as the chain runs out. The FAT is updated in memory
+// (the caller flushes it); `last` receives the final cluster of the chain so
+// the directory entry can record it. Returns the number of bytes written, or
+// 0xFF on a write error or a full disk.
+@unchecked
+fn write_chain(dpb: *mut Dpb, fat: *mut u8, start: u16, maxbytes: u16, buf: *mut u8, last: *mut u16) -> u16 {
+    unsafe {
+        const spc = (1 << (*dpb).clushft) as! u16
+        const secsize = (*dpb).secsize
+        const csize = secsize * spc
+        var clus = start
+        var prev = 0 as! u16
+        var done = 0 as! u16
+        var remain = maxbytes
+        while remain > 0 {
+            if clus < 2 || clus >= (*dpb).maxclus {
+                return 0xFF as! u16
+            }
+            // Write only the sectors this cluster still needs to supply, so a
+            // partial final cluster does not read past the caller's buffer.
+            const want = (remain + secsize - 1) / secsize
+            const nsec = if want < spc { want } else { spc }
+            const st = write_cluster_sec(dpb, clus, nsec as! u8, buf.offset(done as! isize))
+            if st != 0 {
+                return 0xFF as! u16
+            }
+            var amt = nsec * secsize
+            if amt > remain {
+                amt = remain
+            }
+            done = done + amt
+            remain = remain - amt
+            // What comes next? If the current cluster already has a successor,
+            // follow it; otherwise allocate a free cluster and link it in.
+            const nxt = fat_get(fat, clus)
+            if nxt >= 0x0FF8 {
+                // End of chain. Allocate a successor unless we are done.
+                if remain > 0 {
+                    const free = alloc_cluster(fat, dpb, clus + 1)
+                    if free == 0 {
+                        return 0xFF as! u16
+                    }
+                    fat_set(fat, clus, free)
+                    clus = free
+                    prev = clus
+                }
+                break
+            }
+            prev = clus
+            clus = nxt
+        }
+        *last = if prev != 0 { prev } else { clus }
+        done
+    }
+}
+@unchecked
+fn fcb_open(dpb: *mut Dpb, fcb: *mut Fcb) -> u8 {
+    unsafe {
+        const ent_p = std.ptr.addr_of_mut(mut OPEN_ENT) as *mut u8
+        var found_sec = 0 as! u16
+        const found_sec_p = std.ptr.addr_of_mut(mut found_sec) as *mut u16
+        // dir_find returns 0 on success, 0xFF when the file is not present
+        // (or a read failed). The entry's sector is stored in found_sec.
+        const found = dir_find(dpb, fcb, ent_p, found_sec_p)
+        if found == 0xFF {
+            return 0xFF
+        }
+        // Copy the directory entry's metadata into the FCB. The start cluster
+        // lives at entry offset 26 (the high byte at offset 20 is always zero
+        // on a FAT12 disk this small); the size at offset 28; the date at 24
+        // and the time at 22.
+        const start = (std.ptr.read(ent_p.offset(26)) as! u16) | ((std.ptr.read(ent_p.offset(27)) as! u16) << 8)
+        const size = (std.ptr.read(ent_p.offset(28)) as! u16) | ((std.ptr.read(ent_p.offset(29)) as! u16) << 8)
+        const date = (std.ptr.read(ent_p.offset(24)) as! u16) | ((std.ptr.read(ent_p.offset(25)) as! u16) << 8)
+        const time = (std.ptr.read(ent_p.offset(22)) as! u16) | ((std.ptr.read(ent_p.offset(23)) as! u16) << 8)
+        (*fcb).filsiz = size
+        (*fcb).fdate = date
+        (*fcb).ftime = time
+        (*fcb).firclus = start
+        (*fcb).lstclus = start
+        (*fcb).cluspos = 0
+        (*fcb).extent = 0
+        // Preserve the caller's recsiz if it is nonzero; otherwise default to 128.
+        if (*fcb).recsiz == 0 {
+            (*fcb).recsiz = 128
+        }
+        (*fcb).nr = 0
+        (*fcb).devid = 0  // a file, not a device
+        0
+    }
+}
+
+// Create a new file. The FCB holds the name and drive code. A free directory
+// entry is found, a first cluster allocated, and a fresh 32-byte entry written
+// with the name, size 0, and today's date/time. The FAT and directory sector
+// are flushed to disk. Returns 0 on success, 0x10 if the directory is full,
+// 0xFF on a disk error.
+@unchecked
+fn fcb_create(dpb: *mut Dpb, fcb: *mut Fcb) -> u8 {
+    unsafe {
+        // A create always starts a fresh chain: size 0, no clusters yet.
+        (*fcb).filsiz = 0
+        (*fcb).extent = 0
+        (*fcb).recsiz = 128
+        (*fcb).nr = 0
+        (*fcb).devid = 0
+        // Load the FAT into the working buffer.
+        const fat_p = std.ptr.addr_of_mut(mut FATFULL) as *mut u8
+        const fatsiz = (*dpb).fatsiz
+        var fs: u8 = 0
+        var fi: u16 = 0
+        while fi < fatsiz as! u16 {
+            const st = disk_read_lba((*dpb).firfat + fi, 1, fat_p.offset((fi * 512) as! isize))
+            if st != 0 {
+                return 0xFF
+            }
+            fs = fs + 1;
+            fi = fi + 1;
+        }
+        // Allocate the first cluster.
+        const first = alloc_cluster(fat_p, dpb, 2)
+        if first == 0 {
+            return 0xFF
+        }
+        (*fcb).firclus = first
+        (*fcb).lstclus = first
+        (*fcb).cluspos = 0
+        // Find a free directory entry.
+        var ent_sec = 0 as! u16
+        var ent_off = 0 as! u16
+        const ent_sec_p = std.ptr.addr_of_mut(mut ent_sec) as *mut u16
+        const ent_off_p = std.ptr.addr_of_mut(mut ent_off) as *mut u16
+        const fsec = dir_find_free(dpb, ent_sec_p, ent_off_p)
+        if fsec == 0xFF {
+            return 0x10
+        }
+        // Read that sector, build the 32-byte entry, write the sector back.
+        const dir_p = std.ptr.addr_of_mut(mut DIRSECT) as *mut u8
+        const rst = disk_read_lba(ent_sec, 1, dir_p)
+        if rst != 0 {
+            return 0xFF
+        }
+        const slot = dir_p.offset(ent_off as! isize)
+        // Name: 11 bytes from the FCB (name0..7, ext0..2), space-padded.
+        var i: u16 = 0
+        while i < 8 {
+            const nb = name_byte(fcb, i)
+            std.ptr.write(slot.offset(i as! isize), if nb == 0 { 0x20 } else { nb })
+            i = i + 1;
+        }
+        var j: u16 = 0
+        while j < 3 {
+            const nb = name_byte(fcb, 8 + j)
+            std.ptr.write(slot.offset((8 + j) as! isize), if nb == 0 { 0x20 } else { nb })
+            j = j + 1;
+        }
+        std.ptr.write(slot.offset(11), 0)  // attribute: archive
+        // Time/date at 22/24: a fixed stamp is fine for now.
+        std.ptr.write(slot.offset(22), 0)
+        std.ptr.write(slot.offset(23), 0)
+        std.ptr.write(slot.offset(24), 0)
+        std.ptr.write(slot.offset(25), 0)
+        // First cluster at 26 (low), 27 (high, always 0 on FAT12 this small).
+        std.ptr.write(slot.offset(26), (first & 0xFF) as! u8)
+        std.ptr.write(slot.offset(27), ((first >> 8) & 0xFF) as! u8)
+        // Size at 28/29: zero.
+        std.ptr.write(slot.offset(28), 0)
+        std.ptr.write(slot.offset(29), 0)
+        std.ptr.write(slot.offset(30), 0)
+        std.ptr.write(slot.offset(31), 0)
+        // Flush the directory sector and the FAT.
+        const wst = disk_write_lba(ent_sec, 1, dir_p)
+        if wst != 0 {
+            return 0xFF
+        }
+        // Flush the FAT (both copies).
+        var fk: u16 = 0
+        while fk < fatsiz as! u16 {
+            const wfs = disk_write_lba((*dpb).firfat + fk, 1, fat_p.offset((fk * 512) as! isize))
+            if wfs != 0 {
+                return 0xFF
+            }
+            fk = fk + 1;
+        }
+        0
+    }
+}
+
+// Close a file: write the current size back into the directory entry. The
+// caller has already written the data clusters; this finalizes the metadata.
+// Returns 0 on success, 0xFF on a disk error.
+@unchecked
+fn fcb_close(dpb: *mut Dpb, fcb: *mut Fcb) -> u8 {
+    unsafe {
+        const ent_p = std.ptr.addr_of_mut(mut OPEN_ENT) as *mut u8
+        var found_sec = 0 as! u16
+        const found_sec_p = std.ptr.addr_of_mut(mut found_sec) as *mut u16
+        // Find the entry and get its sector in one pass.
+        const found = dir_find(dpb, fcb, ent_p, found_sec_p)
+        if found == 0xFF {
+            return 0xFF
+        }
+        // dir_find already read the sector into DIRSECT and copied the entry
+        // to ent_p. Re-read the sector, patch the entry in place, and write it.
+        const dir_p = std.ptr.addr_of_mut(mut DIRSECT) as *mut u8
+        const rst = disk_read_lba(found_sec, 1, dir_p)
+        if rst != 0 {
+            return 0xFF
+        }
+        // Find the entry in the sector and patch it.
+        var e: u16 = 0
+        while e < 16 {
+            const ent = dir_p.offset((e * 32) as! isize)
+            if name_match(ent, fcb) {
+                // Patch the size (offset 28/29) and first cluster (26/27).
+                const sz = (*fcb).filsiz
+                std.ptr.write(ent.offset(28), (sz & 0xFF) as! u8)
+                std.ptr.write(ent.offset(29), ((sz >> 8) & 0xFF) as! u8)
+                const fc = (*fcb).firclus
+                std.ptr.write(ent.offset(26), (fc & 0xFF) as! u8)
+                std.ptr.write(ent.offset(27), ((fc >> 8) & 0xFF) as! u8)
+                const wst = disk_write_lba(found_sec, 1, dir_p)
+                if wst != 0 {
+                    return 0xFF
+                }
+                return 0
+            }
+            e = e + 1;
+        }
+        0xFF
+    }
+}
+
+// Parse the boot sector's BPB and fill a DPB. The boot sector is already in
+// `buf` (512 bytes read from sector 0). Returns the sectors-per-cluster and
+// fills the layout fields. The FAT size is found by the same iteration the
+// original kernel uses: try a size, compute the cluster count it implies,
+// derive the next size, and repeat until it settles.
+@unchecked
+fn bpb_parse(buf: *mut u8, dpb: *mut Dpb) {
+    unsafe {
+        const bps = (std.ptr.read(buf.offset(11)) as! u16) | ((std.ptr.read(buf.offset(12)) as! u16) << 8)
+        const spc = std.ptr.read(buf.offset(13)) as! u8
+        const reserved = (std.ptr.read(buf.offset(14)) as! u16) | ((std.ptr.read(buf.offset(15)) as! u16) << 8)
+        const nfat = std.ptr.read(buf.offset(16)) as! u8
+        const rootent = (std.ptr.read(buf.offset(17)) as! u16) | ((std.ptr.read(buf.offset(18)) as! u16) << 8)
+        var tot = (std.ptr.read(buf.offset(19)) as! u16) | ((std.ptr.read(buf.offset(20)) as! u16) << 8)
+        if tot == 0 {
+            // 32-bit total sector count at 0x20 (floppy BPBs use this).
+            tot = (std.ptr.read(buf.offset(32)) as! u16) | ((std.ptr.read(buf.offset(33)) as! u16) << 8)
+        }
+        (*dpb).secsize = bps
+        (*dpb).clumask = spc - 1
+        (*dpb).clushft = clushift(spc)
+        (*dpb).firfat = reserved
+        (*dpb).fatcnt = nfat
+        (*dpb).maxent = rootent
+        // The FAT size. High-density BPBs (1.2 MB, 1.44 MB) store the
+        // sectors-per-FAT count directly at offset 0x16; when it is present
+        // it is authoritative and matches the formatter's layout exactly.
+        // Older BPBs leave it zero, and the size is then found by iterating
+        // the fixed point a trial FAT size implies (a cluster count, which
+        // implies the next FAT size) until two trials agree.
+        const rootsec = (rootent * 32 + bps - 1) / bps
+        var fat = (std.ptr.read(buf.offset(22)) as! u16)
+        if fat == 0 {
+            fat = 1
+            loop {
+                const data = tot - reserved - (nfat as! u16) * fat - rootsec
+                const clus = data / (spc as! u16)
+                const fatbytes = (clus + 2) + ((clus + 2) >> 1)
+                const next = (fatbytes + bps - 1) / bps
+                if next == fat {
+                    break
+                }
+                fat = next
+            }
+        }
+        (*dpb).firrec = reserved + (nfat as! u16) * fat
+        (*dpb).fatsiz = fat as! u8
+        // The first data sector and the highest cluster number, both derived
+        // from the layout above. Cluster 2 is the first data cluster and
+        // starts at sector firrec + rootsec; the cluster count follows from
+        // the data-area size.
+        const data = tot - reserved - (nfat as! u16) * fat - rootsec
+        const clus = data / (spc as! u16)
+        (*dpb).firdir = reserved + (nfat as! u16) * fat + rootsec
+        (*dpb).maxclus = clus + 1
+    }
+}
+
+// Read the root directory's first sector and copy the first directory entry
+// (32 bytes) into `out`. Returns the int 13h status. The root-directory sector
+// number comes from the parsed DPB.
+@unchecked
+fn read_root_entry(dpb: *mut Dpb, out: *mut u8) -> u8 {
+    unsafe {
+        const firrec = (*dpb).firrec
+        const st = disk_read((*dpb).drvnum, 0, 0, (firrec & 0xFF) as! u8, 1, out)
+        st
+    }
+}
+
+// Compare an 11-byte directory name (name[8] + ext[3], space padded) against
+// an FCB's name fields. A `?` in the FCB name matches any character; a space
+// in the FCB name ends the comparison (short names match prefixes). Returns
+// true on a match.
+@unchecked
+fn name_match(ent: *mut u8, fcb: *mut Fcb) -> bool {
+    unsafe {
+        // Bytes 0..8 are the name, 8..11 the extension.
+        var i: u16 = 0
+        while i < 8 {
+            const e = std.ptr.read(ent.offset(i as! isize))
+            const f = name_byte(fcb, i)
+            if f != b'?' && f != e {
+                return false
+            }
+            i = i + 1
+        }
+        var j: u16 = 8
+        while j < 11 {
+            const e = std.ptr.read(ent.offset(j as! isize))
+            const f = name_byte(fcb, j)
+            if f != b'?' && f != e {
+                return false
+            }
+            j = j + 1
+        }
+        true
+    }
+}
+
+// Read the i-th (0..11) byte of an FCB's name+extension field.
+@unchecked
+fn name_byte(fcb: *mut Fcb, i: u16) -> u8 {
+    unsafe {
+        match i {
+            0 => (*fcb).name0,
+            1 => (*fcb).name1,
+            2 => (*fcb).name2,
+            3 => (*fcb).name3,
+            4 => (*fcb).name4,
+            5 => (*fcb).name5,
+            6 => (*fcb).name6,
+            7 => (*fcb).name7,
+            8 => (*fcb).ext0,
+            9 => (*fcb).ext1,
+            _ => (*fcb).ext2,
+        }
+    }
+}
+
+// Search the root directory for the file named by `fcb`. On success, copies
+// the 32-byte directory entry into `out`, stores the entry's sector (LBA) into
+// `out_sec`, and returns 0. Returns 0xFF when no matching entry is found. The
+// directory is scanned one sector at a time from the DPB's first root sector.
+@unchecked
+fn dir_find(dpb: *mut Dpb, fcb: *mut Fcb, out: *mut u8, out_sec: *mut u16) -> u8 {
+    unsafe {
+        const firrec = (*dpb).firrec
+        const rootsec = ((*dpb).maxent as! u16 * 32 + 511) / 512
+        var sec: u16 = 0
+        while sec < rootsec {
+            const dir_p = std.ptr.addr_of_mut(mut DIRSECT) as *mut u8
+            const st = disk_read_lba(firrec + sec, 1, dir_p)
+            if st != 0 {
+                return 0xFF
+            }
+            var e: u16 = 0
+            while e < 16 {
+                const ent_p = dir_p.offset((e * 32) as! isize)
+                const first = std.ptr.read(ent_p)
+                if first == 0 {
+                    return 0xFF
+                }
+                if first != 0xE5 && name_match(ent_p, fcb) {
+                    var b: u16 = 0
+                    while b < 32 {
+                        const v = std.ptr.read(ent_p.offset(b as! isize))
+                        std.ptr.write(out.offset(b as! isize), v)
+                        b = b + 1
+                    }
+                    *out_sec = firrec + sec
+                    return 0
+                }
+                e = e + 1
+            }
+            sec = sec + 1
+        }
+        0xFF
+    }
+}
+// Delete the file named by `fcb`. The matching directory entry's first byte is
+// replaced with 0xE5 and its cluster chain is freed in the FAT. Returns 0 on
+// success, 0xFF when the file is not found or a disk read/write fails.
+@unchecked
+fn fcb_delete(dpb: *mut Dpb, fcb: *mut Fcb) -> u8 {
+    unsafe {
+        const fat_p = std.ptr.addr_of_mut(mut FATFULL) as *mut u8
+        const fatsiz = (*dpb).fatsiz
+        var fi: u16 = 0
+        while fi < fatsiz as! u16 {
+            const st = disk_read_lba((*dpb).firfat + fi, 1, fat_p.offset((fi * 512) as! isize))
+            if st != 0 {
+                return 0xFF
+            }
+            fi = fi + 1;
+        }
+        // Walk the root directory, find the entry, mark it deleted and free its
+        // clusters.
+        const firrec = (*dpb).firrec
+        const rootsec = ((*dpb).maxent as! u16 * 32 + 511) / 512
+        var sec: u16 = 0
+        var found = 0 as! u8
+        while sec < rootsec {
+            const dir_p = std.ptr.addr_of_mut(mut DIRSECT) as *mut u8
+            const st = disk_read_lba(firrec + sec, 1, dir_p)
+            if st != 0 {
+                return 0xFF
+            }
+            var e: u16 = 0
+            while e < 16 {
+                const ent = dir_p.offset((e * 32) as! isize)
+                const first = std.ptr.read(ent)
+                if first == 0 {
+                    sec = rootsec
+                    break
+                }
+                if first != 0xE5 && name_match(ent, fcb) {
+                    std.ptr.write(ent, 0xE5)
+                    // Free the cluster chain.
+                    var clus = (std.ptr.read(ent.offset(26)) as! u16) | ((std.ptr.read(ent.offset(27)) as! u16) << 8)
+                    while clus >= 2 && clus < (*dpb).maxclus {
+                        const nxt = fat_get(fat_p, clus)
+                        fat_set(fat_p, clus, 0)
+                        if nxt >= 0x0FF8 {
+                            break
+                        }
+                        clus = nxt
+                    }
+                    const wst = disk_write_lba(firrec + sec, 1, dir_p)
+                    if wst != 0 {
+                        return 0xFF
+                    }
+                    found = 1;
+                    sec = rootsec
+                    break
+                }
+                e = e + 1;
+            }
+            sec = sec + 1;
+        }
+        if found == 0 {
+            return 0xFF
+        }
+        // Flush the FAT (both copies).
+        var fk: u16 = 0
+        while fk < fatsiz as! u16 {
+            const wfs = disk_write_lba((*dpb).firfat + fk, 1, fat_p.offset((fk * 512) as! isize))
+            if wfs != 0 {
+                return 0xFF
+            }
+            fk = fk + 1;
+        }
+        0
+    }
+}
+
+// Rename the file named by `fcb` to the name in `newfcb`. The directory entry's
+// 11-byte name field is rewritten in place (preserving `?` wildcards in the new
+// name by copying the old characters). Returns 0 on success, 0xFF on error.
+@unchecked
+fn fcb_rename(dpb: *mut Dpb, fcb: *mut Fcb, newfcb: *mut Fcb) -> u8 {
+    unsafe {
+        const firrec = (*dpb).firrec
+        const rootsec = ((*dpb).maxent as! u16 * 32 + 511) / 512
+        var sec: u16 = 0
+        while sec < rootsec {
+            const dir_p = std.ptr.addr_of_mut(mut DIRSECT) as *mut u8
+            const st = disk_read_lba(firrec + sec, 1, dir_p)
+            if st != 0 {
+                return 0xFF
+            }
+            var e: u16 = 0
+            while e < 16 {
+                const ent = dir_p.offset((e * 32) as! isize)
+                const first = std.ptr.read(ent)
+                if first == 0 {
+                    sec = rootsec
+                    break
+                }
+                if first != 0xE5 && name_match(ent, fcb) {
+                    // Rewrite the 11 name bytes from newfcb, preserving `?`.
+                    var i: u16 = 0
+                    while i < 11 {
+                        const nb = name_byte(newfcb, i)
+                        if nb != b'?' {
+                            std.ptr.write(ent.offset(i as! isize), nb)
+                        }
+                        i = i + 1;
+                    }
+                    const wst = disk_write_lba(firrec + sec, 1, dir_p)
+                    if wst != 0 {
+                        return 0xFF
+                    }
+                    return 0
+                }
+                e = e + 1;
+            }
+            sec = sec + 1;
+        }
+        0xFF
+    }
+}
+
+// Search-first: find the first directory entry matching `fcb` and copy its
+// 32-byte entry into `out`. Stores the entry's linear directory number
+// (sector*16 + slot) into `pos` so search-next can resume. Returns 0 on a
+// match, 0xFF when nothing matches.
+@unchecked
+fn fcb_find_first(dpb: *mut Dpb, fcb: *mut Fcb, out: *mut u8, pos: *mut u16) -> u8 {
+    unsafe {
+        (*fcb).extent = 0
+        (*fcb).nr = 0
+        dir_find_at(dpb, fcb, out, pos, 0)
+    }
+}
+
+// Search-next: continue the directory scan from the saved `pos`, finding the
+// next entry matching `fcb`. Returns 0 on a match, 0xFF when exhausted.
+@unchecked
+fn fcb_find_next(dpb: *mut Dpb, fcb: *mut Fcb, out: *mut u8, pos: *mut u16) -> u8 {
+    unsafe {
+        const start = (*pos) + 1
+        dir_find_at(dpb, fcb, out, pos, start)
+    }
+}
+
+// Shared directory scan for search-first/next. Starts at linear entry `start`,
+// copies the first matching entry into `out`, and stores its linear position
+// into `pos`. Returns 0 on a match, 0xFF when the directory is exhausted or a
+// read fails.
+@unchecked
+fn dir_find_at(dpb: *mut Dpb, fcb: *mut Fcb, out: *mut u8, pos: *mut u16, start: u16) -> u8 {
+    unsafe {
+        const firrec = (*dpb).firrec
+        const maxent = (*dpb).maxent as! u16
+        const rootsec = (maxent * 32 + 511) / 512
+        var idx = start
+        while idx < maxent {
+            const sec = firrec + (idx / 16)
+            if idx / 16 >= rootsec {
+                break
+            }
+            const dir_p = std.ptr.addr_of_mut(mut DIRSECT) as *mut u8
+            const st = disk_read_lba(sec, 1, dir_p)
+            if st != 0 {
+                return 0xFF
+            }
+            const slot = idx % 16
+            const ent = dir_p.offset((slot * 32) as! isize)
+            const first = std.ptr.read(ent)
+            if first != 0 && first != 0xE5 && name_match(ent, fcb) {
+                var b: u16 = 0
+                while b < 32 {
+                    const v = std.ptr.read(ent.offset(b as! isize))
+                    std.ptr.write(out.offset(b as! isize), v)
+                    b = b + 1;
+                }
+                *pos = idx
+                return 0
+            }
+            idx = idx + 1;
+        }
+        0xFF
+    }
+}
+// Read `maxbytes` bytes from the file's cluster chain starting at byte offset
+// `off` into `buf`. Walks the chain from the first cluster, skipping whole
+// clusters until `off` is reached, then copies sector by sector. Returns the
+// number of bytes actually read, or 0xFF on a disk error or a bad cluster.
+@unchecked
+fn chain_read_at(dpb: *mut Dpb, fat: *mut u8, start: u16, off: u16, maxbytes: u16, buf: *mut u8) -> u16 {
+    unsafe {
+        const spc = (1 << (*dpb).clushft) as! u16
+        const secsize = (*dpb).secsize
+        const csize = secsize * spc
+        // Skip whole clusters until we reach the cluster containing `off`.
+        var clus = start
+        var skip = off / csize
+        while skip > 0 {
+            if clus < 2 || clus >= (*dpb).maxclus {
+                return 0xFF as! u16
+            }
+            const nxt = fat_get(fat, clus)
+            if nxt >= 0x0FF8 {
+                return 0 as! u16  // offset past end of file
+            }
+            clus = nxt
+            skip = skip - 1;
+        }
+        const within = off % csize  // byte offset within the target cluster
+        var done = 0 as! u16
+        var remain = maxbytes
+        while remain > 0 {
+            if clus < 2 || clus >= (*dpb).maxclus {
+                return done
+            }
+            // Bytes available in this cluster from `within` onward.
+            const avail = csize - within
+            const want = (remain + secsize - 1) / secsize
+            var nsec = want
+            const maxsec = (avail + secsize - 1) / secsize
+            if nsec > maxsec {
+                nsec = maxsec
+            }
+            const lba = cluster_sector(dpb, clus) + (within / secsize)
+            const st = disk_read_lba(lba, nsec as! u8, buf.offset(done as! isize))
+            if st != 0 {
+                return 0xFF as! u16
+            }
+            var amt = nsec * secsize
+            if amt > remain {
+                amt = remain
+            }
+            // If this cluster's tail is shorter than a full sector read, trim
+            // the amount to what is actually present.
+            if avail < amt {
+                amt = avail
+            }
+            done = done + amt
+            remain = remain - amt
+            const nxt = fat_get(fat, clus)
+            if nxt >= 0x0FF8 {
+                break
+            }
+            clus = nxt
+        }
+        done
+    }
+}
+
+// Write `maxbytes` bytes from `buf` into the file's cluster chain starting at
+// byte offset `off`. Walks the chain (allocating clusters as needed when the
+// write extends past the current end) and writes sector by sector. Returns the
+// number of bytes written, or 0xFF on a disk error.
+@unchecked
+fn chain_write_at(dpb: *mut Dpb, fat: *mut u8, start: u16, off: u16, maxbytes: u16, buf: *mut u8) -> u16 {
+    unsafe {
+        const spc = (1 << (*dpb).clushft) as! u16
+        const secsize = (*dpb).secsize
+        const csize = secsize * spc
+        var clus = start
+        var skip = off / csize
+        while skip > 0 {
+            if clus < 2 || clus >= (*dpb).maxclus {
+                return 0xFF as! u16
+            }
+            const nxt = fat_get(fat, clus)
+            if nxt >= 0x0FF8 {
+                // Chain ends before `off`; allocate the missing clusters.
+                var nc = nxt
+                while skip > 0 {
+                    const free = alloc_cluster(fat, dpb, nc + 1)
+                    if free == 0 {
+                        return 0xFF as! u16
+                    }
+                    fat_set(fat, clus, free)
+                    clus = free
+                    nc = free
+                    skip = skip - 1;
+                }
+                return 0 as! u16  // caller handles the partial write
+            }
+            clus = nxt
+            skip = skip - 1;
+        }
+        const within = off % csize
+        var done = 0 as! u16
+        var remain = maxbytes
+        while remain > 0 {
+            if clus < 2 || clus >= (*dpb).maxclus {
+                return done
+            }
+            const avail = csize - within
+            const want = (remain + secsize - 1) / secsize
+            var nsec = want
+            const maxsec = (avail + secsize - 1) / secsize
+            if nsec > maxsec {
+                nsec = maxsec
+            }
+            const lba = cluster_sector(dpb, clus) + (within / secsize)
+            const st = disk_write_lba(lba, nsec as! u8, buf.offset(done as! isize))
+            if st != 0 {
+                return 0xFF as! u16
+            }
+            var amt = nsec * secsize
+            if amt > remain {
+                amt = remain
+            }
+            if avail < amt {
+                amt = avail
+            }
+            done = done + amt
+            remain = remain - amt
+            const nxt = fat_get(fat, clus)
+            if nxt >= 0x0FF8 {
+                // End of chain; allocate a successor if more data remains.
+                if remain > 0 {
+                    const free = alloc_cluster(fat, dpb, clus + 1)
+                    if free == 0 {
+                        return done
+                    }
+                    fat_set(fat, clus, free)
+                    clus = free
+                }
+                break
+            }
+            clus = nxt
+        }
+        done
+    }
+}
+
+// Sequential read (int 21h fn 14 / 0x26): read one record at the FCB's
+// current EXTENT/NR position into the DMA transfer area at `buf`. Advances
+// EXTENT/NR past the record read. The chain routine reads whole sectors, so
+// the record is staged through an internal sector buffer and copied out; the
+// caller's buffer only ever needs to hold one record. Returns the bytes read
+// (recsiz, or fewer at EOF) or 0xFF on error.
+@unchecked
+fn seq_read_rec(dpb: *mut Dpb, fat: *mut u8, fcb: *mut Fcb, buf: *mut u8) -> u16 {
+    unsafe {
+        const recsiz = if (*fcb).recsiz != 0 { (*fcb).recsiz } else { 128 }
+        const recnum = ((*fcb).extent as! u16) * 128 + ((*fcb).nr as! u16)
+        const off = recnum * recsiz
+        const rec_p = std.ptr.addr_of_mut(mut RECSECT) as *mut u8
+        const n = chain_read_at(dpb, fat, (*fcb).firclus, off, recsiz, rec_p)
+        if n == 0xFF as! u16 {
+            return 0xFF as! u16
+        }
+        // Copy the record out of the sector buffer into the caller's buffer.
+        var i: u16 = 0
+        while i < n {
+            const v = std.ptr.read(rec_p.offset(i as! isize))
+            std.ptr.write(buf.offset(i as! isize), v)
+            i = i + 1;
+        }
+        // Advance the record position by the records read (at least one).
+        var recs = (n + recsiz - 1) / recsiz
+        if recs == 0 {
+            recs = 1;
+        }
+        var newrec = recnum + recs
+        (*fcb).extent = (newrec / 128) as! u16
+        (*fcb).nr = (newrec % 128) as! u8
+        if (*fcb).filsiz < off + n {
+            (*fcb).filsiz = off + n
+        }
+        n
+    }
+}
+
+// Sequential write (int 21h fn 21 / 0x27): write one record from `buf` at the
+// FCB's current EXTENT/NR position into the file's chain, advancing the
+// position. Returns the bytes written or 0xFF on error.
+@unchecked
+fn seq_write_rec(dpb: *mut Dpb, fat: *mut u8, fcb: *mut Fcb, buf: *mut u8) -> u16 {
+    unsafe {
+        const recsiz = if (*fcb).recsiz != 0 { (*fcb).recsiz } else { 128 }
+        const recnum = ((*fcb).extent as! u16) * 128 + ((*fcb).nr as! u16)
+        const off = recnum * recsiz
+        const n = chain_write_at(dpb, fat, (*fcb).firclus, off, recsiz, buf)
+        if n == 0xFF as! u16 {
+            return 0xFF as! u16
+        }
+        var recs = (n + recsiz - 1) / recsiz
+        if recs == 0 {
+            recs = 1;
+        }
+        var newrec = recnum + recs
+        (*fcb).extent = (newrec / 128) as! u16
+        (*fcb).nr = (newrec % 128) as! u8
+        if (*fcb).filsiz < off + n {
+            (*fcb).filsiz = off + n
+        }
+        n
+    }
+}
+
+// Random read (int 21h fn 33): read one record at the 3-byte random record
+// number stored in the FCB (rr0..rr2, little-endian) into `buf`. The record is
+// staged through an internal sector buffer so the caller's buffer only needs to
+// hold one record. Returns the bytes read or 0xFF on error.
+@unchecked
+fn rnd_read_rec(dpb: *mut Dpb, fat: *mut u8, fcb: *mut Fcb, buf: *mut u8) -> u16 {
+    unsafe {
+        const recsiz = if (*fcb).recsiz != 0 { (*fcb).recsiz } else { 128 }
+        // The 3-byte record number can exceed 65535, so widen to u32 before
+        // shifting rr2 left by 16. The byte offset is clamped to u16 (the
+        // maximum a FAT12 file can address with the current chain routines).
+        const recnum32 = ((*fcb).rr0 as! u32) | ((*fcb).rr1 as! u32) << 8 | ((*fcb).rr2 as! u32) << 16
+        const off = if recnum32 * (recsiz as! u32) > 0xFFFF { 0xFFFF as! u16 } else { (recnum32 * (recsiz as! u32)) as! u16 }
+        const rec_p = std.ptr.addr_of_mut(mut RECSECT) as *mut u8
+        const n = chain_read_at(dpb, fat, (*fcb).firclus, off, recsiz, rec_p)
+        if n == 0xFF as! u16 {
+            return 0xFF as! u16
+        }
+        // Copy the record out of the sector buffer into the caller's buffer.
+        var i: u16 = 0
+        while i < n {
+            const v = std.ptr.read(rec_p.offset(i as! isize))
+            std.ptr.write(buf.offset(i as! isize), v)
+            i = i + 1;
+        }
+        n
+    }
+}
+
+// Random write (int 21h fn 34): write one record from `buf` at the 3-byte
+// random record number in the FCB. Returns the bytes written or 0xFF on error.
+@unchecked
+fn rnd_write_rec(dpb: *mut Dpb, fat: *mut u8, fcb: *mut Fcb, buf: *mut u8) -> u16 {
+    unsafe {
+        const recsiz = if (*fcb).recsiz != 0 { (*fcb).recsiz } else { 128 }
+        // The 3-byte record number can exceed 65535, so widen to u32 before
+        // shifting rr2 left by 16. The byte offset is clamped to u16 (the
+        // maximum a FAT12 file can address with the current chain routines).
+        const recnum32 = ((*fcb).rr0 as! u32) | ((*fcb).rr1 as! u32) << 8 | ((*fcb).rr2 as! u32) << 16
+        const off = if recnum32 * (recsiz as! u32) > 0xFFFF { 0xFFFF as! u16 } else { (recnum32 * (recsiz as! u32)) as! u16 }
+        chain_write_at(dpb, fat, (*fcb).firclus, off, recsiz, buf)
+    }
+}

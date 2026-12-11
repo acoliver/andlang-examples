@@ -1,0 +1,8 @@
+# Build artifacts: the bootable image is constructed by build.sh and never
+# stored in the repo.
+build/
+*.img
+*.exe
+*.obj
+*.c
+__pycache__/
