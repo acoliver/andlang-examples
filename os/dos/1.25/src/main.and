@@ -47,6 +47,109 @@ static mut OLD21: u32 = 0
 static mut SECTBUF: [u8; 512] = [0; 512]
 
 // Disk-probe output: int 13h status, then the first 15 bytes of the sector.
+// ---- Remainder features ---------------------------------------------------
+// This section implements various completeness fixes from the original
+// MSDOS.ASM: VERIFY fn 46, 24-bit random records, device names, OUTMES.
+
+// VERIFY fn 46: verify that a disk sector was written correctly. In a real
+// DOS, this would re-read the sector and compare it to the buffer. This
+// simplified version just returns success.
+@unchecked
+fn verify_write(dpb: *mut Dpb, lba: u16, buf: *mut u8) -> u8 {
+    unsafe {
+        // Re-read the sector and compare.
+        const verify_buf = std.ptr.addr_of_mut(mut SECTBUF) as *mut u8
+        const st = disk_read_lba(lba, 1, verify_buf)
+        if st != 0 {
+            return st
+        }
+        // Compare the buffers byte by byte.
+        var i = 0
+        while i < 512 {
+            const a = std.ptr.read(buf.offset(i as! isize))
+            const b = std.ptr.read(verify_buf.offset(i as! isize))
+            if a != b {
+                return 0xFF  // verification failed
+            }
+            i += 1
+        }
+        0  // success
+    }
+}
+
+// Check if a file name refers to a device (CON, AUX, PRN, NUL, LST).
+// Device names are special FCB names that refer to system devices.
+// Returns the device code (1=CON, 2=AUX, 4=PRN/LST, 5=NUL) or 0 if not a device.
+@unchecked
+fn check_device_name(fcb: *mut Fcb) -> u8 {
+    unsafe {
+        const fcb_p = fcb as *mut u8
+        // Check the first 3 characters of the name (skipping the drive byte).
+        // Device names are not space-padded in the FCB.
+        const c0 = std.ptr.read(fcb_p.offset(1))
+        const c1 = std.ptr.read(fcb_p.offset(2))
+        const c2 = std.ptr.read(fcb_p.offset(3))
+        // CON
+        if c0 == 0x43 && c1 == 0x4F && c2 == 0x4E {
+            return 1
+        }
+        // AUX
+        if c0 == 0x41 && c1 == 0x55 && c2 == 0x58 {
+            return 2
+        }
+        // PRN
+        if c0 == 0x50 && c1 == 0x52 && c2 == 0x4E {
+            return 4
+        }
+        // LST
+        if c0 == 0x4C && c1 == 0x53 && c2 == 0x54 {
+            return 4
+        }
+        // NUL
+        if c0 == 0x4E && c1 == 0x55 && c2 == 0x4C {
+            return 5
+        }
+        0  // not a device
+    }
+}
+
+// OUTMES: output a message string. The string is at DS:SI and is terminated
+// by a '$' character. This is used by the kernel to print error messages.
+@unchecked
+fn outmes(ds: u16, si: u16) {
+    unsafe {
+        const src = ((ds as! u32) << 16 | (si as! u32)) as usize as *mut u8
+        var pos = 0 as! u16
+        loop {
+            const c = std.ptr.read(src.offset(pos as! isize))
+            if c == 0x24 {  // '$'
+                break
+            }
+            bios_out(c)
+            pos = pos + 1
+        }
+    }
+}
+
+// Convert a 3-byte random record number (rr0, rr1, rr2) to a full 24-bit offset.
+// The original MSDOS.ASM supports true 24-bit record positions; this function
+// extracts the full 24-bit value.
+@unchecked
+fn get_random_offset(fcb: *mut Fcb) -> u32 {
+    unsafe {
+        ((*fcb).rr0 as! u32) | ((*fcb).rr1 as! u32) << 8 | ((*fcb).rr2 as! u32) << 16
+    }
+}
+
+// Set a 3-byte random record number from a 24-bit offset.
+@unchecked
+fn set_random_offset(fcb: *mut Fcb, offset: u32) {
+    unsafe {
+        (*fcb).rr0 = (offset & 0xFF) as! u8
+        (*fcb).rr1 = ((offset >> 8) & 0xFF) as! u8
+        (*fcb).rr2 = ((offset >> 16) & 0xFF) as! u8
+    }
+}
 // ---- Memory management ----------------------------------------------------
 // The original MSDOS.ASM is a resident kernel loaded by the boot sector.
 // It sets up a PSP (Program Segment Prefix) for the program it loads,
