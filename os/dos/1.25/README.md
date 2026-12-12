@@ -34,16 +34,17 @@ bootable rather than a cosmetic banner.
 - `build.sh` — emit the kernel C, compile it with OpenWatcom (EXE for hosted
   runs, COM for the boot sector), assemble the boot sector with NASM, and
   construct the bootable FAT12 floppy image.
-- `tools/mkboot.py` — lays out the FAT12 image from scratch (BPB patched
-  into the assembled boot sector, FATs, root directory, data). The image is
+- `tools/mkboot.and` — lays out the FAT12 image from scratch in Andlang
+  (BPB patched into the assembled boot sector, FATs, root directory, data).
+  Uses `std.fs.read_bytes` / `std.fs.push_byte` for binary I/O. The image is
   never stored in the repo; it is rebuilt on every run.
 
 ## Build
 
 Requires the Andlang compiler, OpenWatcom (`wcc`/`wlink`, 16-bit DOS target),
-NASM, and Python 3. OpenWatcom is a Linux x86 toolchain, so the build runs it
-under Docker with `--platform linux/amd64` (NASM likewise, installed in the
-same container).
+and NASM. OpenWatcom is a Linux x86 toolchain, so the build runs it under
+Docker with `--platform linux/amd64` (NASM likewise, installed in the same
+container).
 
 ```sh
 ./build.sh                 # builds build/dos125.exe, dos125.com, and dos125.img

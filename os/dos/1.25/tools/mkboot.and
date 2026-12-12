@@ -1,0 +1,301 @@
+// Build a bootable 1.44 MB FAT12 floppy image containing the DOS 1.25 kernel.
+//
+// The image is built from scratch each time (never stored in the repo):
+//
+//   1. lay out a FAT12 volume (2880 sectors, 2 sectors/cluster, 224 root entries)
+//   2. write a BPB + boot code that loads the kernel COM program
+//   3. write the kernel as a COM file in the FAT12 data area
+//   4. write CONFIG.SYS/AUTOEXEC.BAT pointing COMMAND.COM at the kernel
+//
+// Usage: mkboot <kernel-com-file> <output-image>
+//
+// Binary data goes through std.fs raw-byte I/O (read_bytes, push_byte) and
+// raw pointer writes, because String.push UTF-8-encodes a char and cannot
+// hold bytes >= 0x80. All lengths are usize; arithmetic that feeds byte
+// values uses `as!` to wrap.
+
+import std.fs
+import std.io
+import std.env
+
+const SECTOR: usize = 512
+const TOTAL_SECTORS: usize = 2880          // 1.44 MB
+const SECTORS_PER_CLUSTER: usize = 2
+const ROOT_ENTRIES: usize = 224
+const FAT_SECTORS: usize = 9               // each FAT occupies 9 sectors
+const RESERVED: usize = 1                  // boot sector
+const NUM_FATS: usize = 2
+
+const ROOT_SECTORS: usize = (ROOT_ENTRIES * 32 + SECTOR - 1) / SECTOR   // 14
+const FIRST_FAT_SECTOR: usize = RESERVED                            // 1
+const FIRST_ROOT_SECTOR: usize = FIRST_FAT_SECTOR + NUM_FATS * FAT_SECTORS  // 19
+const FIRST_DATA_SECTOR: usize = FIRST_ROOT_SECTOR + ROOT_SECTORS   // 33
+const DATA_SECTORS: usize = TOTAL_SECTORS - FIRST_DATA_SECTOR       // 2847
+const TOTAL_CLUSTERS: usize = DATA_SECTORS / SECTORS_PER_CLUSTER   // 1423
+
+// Append one raw byte to a String (no UTF-8 encoding).
+fn put(s: *mut String, b: u8) {
+    fs.push_byte(s, b)
+}
+
+// Append a little-endian integer of `nbytes` bytes to a String.
+fn put_le(s: *mut String, value: usize, nbytes: usize) {
+    var i = 0
+    while i < nbytes {
+        const b = (value >> (i * 8)) as! u8
+        fs.push_byte(s, b)
+        i += 1
+    }
+}
+
+// Append the bytes of a str to a String.
+fn put_str(s: *mut String, v: str) {
+    var i: usize = 0
+    while i < v.len() {
+        fs.push_byte(s, v.byte_at(i))
+        i += 1
+    }
+}
+
+// Append `n` zero bytes to a String.
+fn put_zeros(s: *mut String, n: usize) {
+    var i = 0
+    while i < n {
+        fs.push_byte(s, 0)
+        i += 1
+    }
+}
+
+// Write a 12-bit FAT entry for `cluster` into `buf` at the right offset.
+// The FAT is built as a flat byte array; entry `cluster` lives at byte
+// offset cluster*3/2, and even/odd clusters share the middle byte.
+fn fat12_set(buf: *mut String, cluster: usize, value: usize) {
+    const off = (cluster * 3) / 2
+    // Grow the buffer to off+2 bytes if needed.
+    while unsafe { (*buf).len() } < off + 2 {
+        fs.push_byte(buf, 0)
+    }
+    const p: *mut u8 = unsafe { (*buf).as_ptr() } as *mut u8
+    if cluster % 2 == 0 {
+        // Even: low byte at off, high nibble of high byte at off+1.
+        unsafe { std.ptr.write(p.offset(off as! isize), (value & 0xFF) as! u8) }
+        const b1: usize = unsafe { std.ptr.read(p.offset((off + 1) as! isize)) } as! usize
+        unsafe { std.ptr.write(p.offset((off + 1) as! isize), ((b1 & 0xF0) | ((value >> 8) & 0x0F)) as! u8) }
+    } else {
+        // Odd: high nibble of low byte at off (preserve the shared low
+        // nibble), high byte at off+1.
+        const b0: usize = unsafe { std.ptr.read(p.offset(off as! isize)) } as! usize
+        unsafe { std.ptr.write(p.offset(off as! isize), (((value << 4) & 0xF0) | (b0 & 0x0F)) as! u8) }
+        unsafe { std.ptr.write(p.offset((off + 1) as! isize), ((value >> 4) & 0xFF) as! u8) }
+    }
+}
+
+// An 8.3 name padded with spaces, uppercase, as 11 bytes.
+fn pad88(name: str, ext: str) -> String {
+    var out = String.new()
+    var i = 0
+    while i < 8 {
+        if i < name.len() {
+            fs.push_byte(std.ptr.addr_of_mut(mut out), name.byte_at(i))
+        } else {
+            fs.push_byte(std.ptr.addr_of_mut(mut out), ' ' as! u8)
+        }
+        i += 1
+    }
+    i = 0
+    while i < 3 {
+        if i < ext.len() {
+            fs.push_byte(std.ptr.addr_of_mut(mut out), ext.byte_at(i))
+        } else {
+            fs.push_byte(std.ptr.addr_of_mut(mut out), ' ' as! u8)
+        }
+        i += 1
+    }
+    out
+}
+
+// A 32-byte FAT12 directory entry (no date/time: 0).
+fn dir_entry(name: str, ext: str, attr: u8, size: usize, first_cluster: usize) -> String {
+    var e = pad88(name, ext)
+    put(std.ptr.addr_of_mut(mut e), attr)
+    put_zeros(std.ptr.addr_of_mut(mut e), 10)   // reserved
+    put_le(std.ptr.addr_of_mut(mut e), 0, 2)    // time
+    put_le(std.ptr.addr_of_mut(mut e), 0, 2)    // date
+    put_le(std.ptr.addr_of_mut(mut e), first_cluster, 2)
+    put_le(std.ptr.addr_of_mut(mut e), size, 4)
+    e
+}
+
+fn build(kernel_path: str, boot_path: str, out_path: str) {
+    // Read the kernel COM file.
+    var kernel_result = fs.read_bytes(kernel_path)
+    var kernel = match take kernel_result {
+        Ok(k) => k,
+        Err(_) => {
+            println("error: cannot read kernel file")
+            return
+        }
+    }
+    if kernel.len() > 65536 {
+        println("error: kernel COM program exceeds 64 KB")
+        return
+    }
+
+    // --- FATs: chain all clusters, mark used ---
+    var fat = String.new()
+    fat12_set(std.ptr.addr_of_mut(mut fat), 0, 0xFF8)   // media descriptor
+    fat12_set(std.ptr.addr_of_mut(mut fat), 1, 0xFFF)   // reserved, EOF
+    var c = 2
+    while c < 2 + TOTAL_CLUSTERS {
+        const nxt = if c < 1 + TOTAL_CLUSTERS { c + 1 } else { 0xFFF }
+        fat12_set(std.ptr.addr_of_mut(mut fat), c, nxt)
+        c += 1
+    }
+
+    const kernel_clusters = (kernel.len() + SECTOR * SECTORS_PER_CLUSTER - 1) / (SECTOR * SECTORS_PER_CLUSTER)
+
+    var config = String.new()
+    put_str(std.ptr.addr_of_mut(mut config), "DEVICE=\r\nSHELL=A:\\COMMAND.COM\r\nFILES=20\r\nBUFFERS=20\r\n")
+    var autoexec = String.new()
+    put_str(std.ptr.addr_of_mut(mut autoexec), "@ECHO OFF\r\nDOS125.COM\r\n")
+
+    // Assign clusters: kernel at 2, then config, then autoexec.
+    var used = 2
+    const cfg_clus = used
+    const cfg_n = (config.len() + SECTOR * SECTORS_PER_CLUSTER - 1) / (SECTOR * SECTORS_PER_CLUSTER)
+    used += cfg_n
+    const aex_clus = used
+    const aex_n = (autoexec.len() + SECTOR * SECTORS_PER_CLUSTER - 1) / (SECTOR * SECTORS_PER_CLUSTER)
+    used += aex_n
+
+    // --- root directory: entries first, then pad ---
+    var root = String.new()
+    put_str(std.ptr.addr_of_mut(mut root), dir_entry("DOS125", "COM", 0x20, kernel.len(), 2))
+    put_str(std.ptr.addr_of_mut(mut root), dir_entry("COMMAND", "COM", 0x20, 0, 0))
+    put_str(std.ptr.addr_of_mut(mut root), dir_entry("CONFIG", "SYS", 0x20, config.len(), cfg_clus))
+    put_str(std.ptr.addr_of_mut(mut root), dir_entry("AUTOEXEC", "BAT", 0x20, autoexec.len(), aex_clus))
+    put_zeros(std.ptr.addr_of_mut(mut root), ROOT_SECTORS * SECTOR - root.len())
+
+    // --- data area: kernel + config + autoexec, padded to whole clusters ---
+    var data = String.new()
+    put_str(std.ptr.addr_of_mut(mut data), kernel)
+    put_zeros(std.ptr.addr_of_mut(mut data), kernel_clusters * SECTOR * SECTORS_PER_CLUSTER - kernel.len())
+    put_str(std.ptr.addr_of_mut(mut data), config)
+    put_zeros(std.ptr.addr_of_mut(mut data), cfg_n * SECTOR * SECTORS_PER_CLUSTER - config.len())
+    put_str(std.ptr.addr_of_mut(mut data), autoexec)
+    put_zeros(std.ptr.addr_of_mut(mut data), aex_n * SECTOR * SECTORS_PER_CLUSTER - autoexec.len())
+    put_zeros(std.ptr.addr_of_mut(mut data), DATA_SECTORS * SECTOR - data.len())
+
+    // --- boot sector: read the assembled sector, patch the BPB ---
+    var boot_result = fs.read_bytes(boot_path)
+    var boot = match take boot_result {
+        Ok(b) => b,
+        Err(_) => {
+            println("error: boot sector not found at {boot_path}")
+            return
+        }
+    }
+    // Truncate to 510 bytes if nasm produced extra padding.
+    if boot.len() > 510 {
+        var trimmed = String.new()
+        var j = 0
+        while j < 510 {
+            fs.push_byte(std.ptr.addr_of_mut(mut trimmed), boot.byte_at(j))
+            j += 1
+        }
+        boot = trimmed
+    }
+    put_zeros(std.ptr.addr_of_mut(mut boot), 512 - boot.len())
+
+    // Patch the BPB (offsets 3-61). The assembled sector leaves these as
+    // zeros; write each field byte-wise (no slice assignment).
+    const p: *mut u8 = boot.as_ptr() as *mut u8
+    // OEM id: "DOS125" + space, written byte-wise at offsets 3..10.
+    var j: usize = 0
+    const oem_len: usize = 6
+    while j < 7 {
+        const b = if j < oem_len { "DOS125".byte_at(j) } else { ' ' as! u8 }
+        unsafe { std.ptr.write(p.offset((3 + j) as! isize), b) }
+        j += 1
+    }
+    unsafe {
+        std.ptr.write(p.offset(11 as! isize), (SECTOR & 0xFF) as! u8)          // bytes/sector lo
+        std.ptr.write(p.offset(12 as! isize), ((SECTOR >> 8) & 0xFF) as! u8)   // bytes/sector hi
+        std.ptr.write(p.offset(13 as! isize), SECTORS_PER_CLUSTER as! u8)      // sectors/cluster
+        std.ptr.write(p.offset(14 as! isize), (RESERVED & 0xFF) as! u8)        // reserved lo
+        std.ptr.write(p.offset(15 as! isize), ((RESERVED >> 8) & 0xFF) as! u8) // reserved hi
+        std.ptr.write(p.offset(16 as! isize), NUM_FATS as! u8)                 // number of FATs
+        std.ptr.write(p.offset(17 as! isize), (ROOT_ENTRIES & 0xFF) as! u8)    // root entries lo
+        std.ptr.write(p.offset(18 as! isize), ((ROOT_ENTRIES >> 8) & 0xFF) as! u8) // root entries hi
+        std.ptr.write(p.offset(19 as! isize), (TOTAL_SECTORS & 0xFF) as! u8)   // tot16 lo
+        std.ptr.write(p.offset(20 as! isize), ((TOTAL_SECTORS >> 8) & 0xFF) as! u8) // tot16 hi
+        std.ptr.write(p.offset(21 as! isize), 0xF0 as! u8)                     // media descriptor
+        std.ptr.write(p.offset(22 as! isize), (FAT_SECTORS & 0xFF) as! u8)     // sectors/FAT lo
+        std.ptr.write(p.offset(23 as! isize), ((FAT_SECTORS >> 8) & 0xFF) as! u8) // sectors/FAT hi
+        std.ptr.write(p.offset(24 as! isize), 18 as! u8)                       // sectors/track lo
+        std.ptr.write(p.offset(25 as! isize), 0 as! u8)                        // sectors/track hi
+        std.ptr.write(p.offset(26 as! isize), 2 as! u8)                        // heads lo
+        std.ptr.write(p.offset(27 as! isize), 0 as! u8)                        // heads hi
+        // hidden sectors (offset 28, 4 bytes) stay zero
+        std.ptr.write(p.offset(32 as! isize), (TOTAL_SECTORS & 0xFF) as! u8)   // tot32 b0
+        std.ptr.write(p.offset(33 as! isize), ((TOTAL_SECTORS >> 8) & 0xFF) as! u8) // tot32 b1
+        std.ptr.write(p.offset(34 as! isize), ((TOTAL_SECTORS >> 16) & 0xFF) as! u8) // tot32 b2
+        std.ptr.write(p.offset(35 as! isize), ((TOTAL_SECTORS >> 24) & 0xFF) as! u8) // tot32 b3
+        std.ptr.write(p.offset(36 as! isize), 0x80 as! u8)                     // drive number
+        std.ptr.write(p.offset(37 as! isize), 0 as! u8)                        // reserved
+        std.ptr.write(p.offset(38 as! isize), 0x29 as! u8)                     // extended boot sig
+        std.ptr.write(p.offset(39 as! isize), 0x25 as! u8)                     // volume id b0 (0x01250125 LE)
+        std.ptr.write(p.offset(40 as! isize), 0x01 as! u8)                     // volume id b1
+        std.ptr.write(p.offset(41 as! isize), 0x25 as! u8)                     // volume id b2
+        std.ptr.write(p.offset(42 as! isize), 0x01 as! u8)                     // volume id b3
+    }
+    // volume label (11 bytes at offset 43)
+    const label = "DOS125 VOL   "
+    j = 0
+    while j < 11 {
+        unsafe { std.ptr.write(p.offset((43 + j) as! isize), label.byte_at(j)) }
+        j += 1
+    }
+    // system id (8 bytes at offset 54)
+    const sysid = "FAT12   "
+    j = 0
+    while j < 8 {
+        unsafe { std.ptr.write(p.offset((54 + j) as! isize), sysid.byte_at(j)) }
+        j += 1
+    }
+    // boot signature (2 bytes at offset 510)
+    unsafe {
+        std.ptr.write(p.offset(510 as! isize), 0x55 as! u8)
+        std.ptr.write(p.offset(511 as! isize), 0xAA as! u8)
+    }
+
+    // --- assemble the image ---
+    var image = String.new()
+    put_str(std.ptr.addr_of_mut(mut image), boot)
+    // FAT 1
+    put_str(std.ptr.addr_of_mut(mut image), fat)
+    put_zeros(std.ptr.addr_of_mut(mut image), FAT_SECTORS * SECTOR - fat.len())
+    // FAT 2 (identical copy)
+    put_str(std.ptr.addr_of_mut(mut image), fat)
+    put_zeros(std.ptr.addr_of_mut(mut image), FAT_SECTORS * SECTOR - fat.len())
+    // root directory
+    put_str(std.ptr.addr_of_mut(mut image), root)
+    // data area
+    put_str(std.ptr.addr_of_mut(mut image), data)
+
+    // Write the image.
+    const write_result = fs.write_file(out_path, image)
+    match write_result {
+        Ok(_) => println("wrote {out_path}: {image.len()} bytes, kernel {kernel.len()} bytes at cluster 2"),
+        Err(_) => println("error: cannot write image")
+    }
+}
+
+fn main() {
+    const args = env.args()
+    if args.len() != 4 {
+        println("usage: mkboot <kernel-com> <boot-bin> <output-image>")
+        return
+    }
+    build(args[1], args[2], args[3])
+}

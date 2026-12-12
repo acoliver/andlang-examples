@@ -6,7 +6,6 @@
 #   - the andlang compiler binary (on PATH, or set ANDLANG)
 #   - OpenWatcom wcc/wlink (on PATH, or set WATCOM; a Linux x86 build runs
 #     under Docker with --platform linux/amd64)
-#   - python3 (for tools/mkboot.py, which lays out the FAT12 image)
 #
 # Usage: ./build.sh [output-dir]
 #   output-dir defaults to ./build
@@ -81,9 +80,9 @@ if [ ! -s "$OUT/boot.bin" ]; then
     exit 1
 fi
 
-# 3. Construct the bootable FAT12 floppy image from the kernel EXE.
-echo "==> mkboot.py (bootable image)"
-python3 tools/mkboot.py "$OUT/dos125.com" "$OUT/dos125.img"
+# 3. Construct the bootable FAT12 floppy image with the andlang mkboot tool.
+echo "==> mkboot (bootable image)"
+"$ANDLANG" run tools/mkboot.and "$OUT/dos125.com" "$OUT/boot.bin" "$OUT/dos125.img"
 
 echo "built: $OUT/dos125.img"
 echo "run:   dosbox $OUT/dos125.img   (or mount it in an emulator)"
