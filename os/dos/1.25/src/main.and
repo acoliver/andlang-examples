@@ -47,6 +47,91 @@ static mut OLD21: u32 = 0
 static mut SECTBUF: [u8; 512] = [0; 512]
 
 // Disk-probe output: int 13h status, then the first 15 bytes of the sector.
+// ---- Memory management ----------------------------------------------------
+// The original MSDOS.ASM is a resident kernel loaded by the boot sector.
+// It sets up a PSP (Program Segment Prefix) for the program it loads,
+// installs interrupt vectors, and manages memory. This simplified version
+// provides basic PSP setup and memory management stubs.
+
+// PSP layout (simplified, from MSDOS.ASM SETMEM):
+// [0-1]:   INT 20h (terminate)
+// [2-3]:   End memory segment
+// [5-9]:   Long CALL to entry point (9Ah + segment:offset)
+// [10-13]: Exit address (from INT 22h)
+// [14-17]: Ctrl-C exit address (from INT 23h)
+// [18-21]: Fatal error address (from INT 24h)
+
+// Set up a PSP at the given segment. The PSP is 256 bytes (16 paragraphs).
+// Returns the number of paragraphs available after the PSP.
+@unchecked
+fn setup_psp(seg: u16, endseg: u16) -> u16 {
+    unsafe {
+        const psp = ((seg as! u32) << 16) as usize as *mut u8
+        // Write INT 20h at offset 0.
+        std.ptr.write(psp.offset(0), 0xCD)  // INT
+        std.ptr.write(psp.offset(1), 0x20)  // 20h
+        // Write end memory segment at offset 2.
+        std.ptr.write(psp.offset(2), (endseg & 0xFF) as! u8)
+        std.ptr.write(psp.offset(3), ((endseg >> 8) & 0xFF) as! u8)
+        // Write long CALL to entry point at offset 5.
+        // The entry point is at segment 0x0C (ENTRYPOINTSEG in the original).
+        const entry_seg = 0x0C
+        std.ptr.write(psp.offset(5), 0x9A)  // CALL FAR
+        std.ptr.write(psp.offset(6), 0x00)  // entry offset (low byte)
+        std.ptr.write(psp.offset(7), 0x00)  // entry offset (high byte)
+        std.ptr.write(psp.offset(8), (entry_seg & 0xFF) as! u8)
+        std.ptr.write(psp.offset(9), ((entry_seg >> 8) & 0xFF) as! u8)
+        // Initialize exit addresses to 0 (placeholder).
+        var i = 10
+        while i < 22 {
+            std.ptr.write(psp.offset(i as! isize), 0)
+            i += 1
+        }
+        // Return the number of paragraphs available.
+        // Each paragraph is 16 bytes. The PSP is 16 paragraphs.
+        if endseg > seg + 16 {
+            endseg - seg - 16
+        } else {
+            0
+        }
+    }
+}
+
+// Scan memory to find the end of available memory. In a real DOS, this would
+// walk the memory control blocks and find the highest available segment.
+// This simplified version just returns a fixed value.
+@unchecked
+fn scan_memory() -> u16 {
+    unsafe {
+        // Return a fixed end-of-memory segment (placeholder).
+        // In a real DOS, this would be determined by the BIOS memory size
+        // and the location of the kernel.
+        0x9FFF  // 640 KB - 16 bytes
+    }
+}
+
+// Allocate memory by moving the end-of-memory pointer down. Returns the
+// segment of the allocated block, or 0 if insufficient memory.
+@unchecked
+fn alloc_memory(paragraphs: u16) -> u16 {
+    unsafe {
+        const endseg = scan_memory()
+        if endseg < paragraphs {
+            return 0
+        }
+        endseg - paragraphs
+    }
+}
+
+// Free memory by moving the end-of-memory pointer up. In a real DOS, this
+// would coalesce free blocks and update the memory control blocks.
+// This simplified version is a no-op.
+@unchecked
+fn free_memory(seg: u16, paragraphs: u16) {
+    unsafe {
+        // No-op in this simplified version.
+    }
+}
 // ---- MAKEFCB parsing ------------------------------------------------------
 // The original MSDOS.ASM implements MAKEFCB (fn 29h) which parses a command
 // line string into an FCB. The format is:
