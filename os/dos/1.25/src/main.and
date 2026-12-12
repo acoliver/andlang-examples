@@ -47,6 +47,78 @@ static mut OLD21: u32 = 0
 static mut SECTBUF: [u8; 512] = [0; 512]
 
 // Disk-probe output: int 13h status, then the first 15 bytes of the sector.
+// ---- Error handling -------------------------------------------------------
+// The original MSDOS.ASM has a fatal error handler (FATAL/FATAL1) that invokes
+// INT 24h (the fatal error interrupt) with the drive number and error code.
+// This simplified version provides a basic fatal error handler that prints a
+// message and halts.
+
+// Fatal error codes (from the original MSDOS.ASM):
+// 0 = try again, 1 = fail, 2 = abort, 3 = fail after retry
+const ERR_RETRY: u8 = 0
+const ERR_FAIL: u8 = 1
+const ERR_ABORT: u8 = 2
+const ERR_FAIL_RETRY: u8 = 3
+
+// Disk error sector flags:
+// 0 = reserved area, 2 = FAT, 4 = directory, 6 = data area
+const SECFLAG_RESERVED: u8 = 0
+const SECFLAG_FAT: u8 = 2
+const SECFLAG_DIR: u8 = 4
+const SECFLAG_DATA: u8 = 6
+
+// Print a fatal error message and halt. In a real DOS, this would invoke
+// INT 24h to let the application or COMMAND.COM handle the error.
+@unchecked
+fn fatal_error(drv: u8, errcode: u8, secflag: u8) -> u8 {
+    unsafe {
+        // Print a simple error message via BIOS teletype.
+        // "Fatal error "
+        const msg = "Fatal error "
+        var i = 0
+        while i < msg.len() {
+            bios_out(msg.byte_at(i))
+            i += 1
+        }
+        // Print the drive number (A, B, C, D).
+        const drvchar = 0x41 + drv
+        bios_out(drvchar as! u8)
+        bios_out(0x3A)  // ':'
+        bios_out(0x0D)  // CR
+        bios_out(0x0A)  // LF
+        // Print the error code as a hex digit.
+        const hexchars = "0123456789ABCDEF"
+        bios_out(hexchars.byte_at((errcode >> 4) as! usize))
+        bios_out(hexchars.byte_at((errcode & 0xF) as! usize))
+        bios_out(0x0D)  // CR
+        bios_out(0x0A)  // LF
+        // In a real DOS, we would invoke INT 24h here. For now, halt.
+        // Return the error code so the caller can decide what to do.
+        errcode
+    }
+}
+
+// Hard disk error handler. Called when a disk read or write fails.
+// Determines the sector type (reserved, FAT, directory, data) and invokes
+// the fatal error handler. Returns 0 on success (retry), non-zero on failure.
+@unchecked
+fn disk_error(dpb: *mut Dpb, lba: u16, errcode: u8) -> u8 {
+    unsafe {
+        // Determine the sector type based on the LBA.
+        var secflag = SECFLAG_RESERVED
+        if lba >= (*dpb).firfat {
+            secflag = SECFLAG_FAT
+        }
+        if lba >= (*dpb).firrec {
+            secflag = SECFLAG_DIR
+        }
+        if lba >= (*dpb).firdir {
+            secflag = SECFLAG_DATA
+        }
+        // Invoke the fatal error handler.
+        fatal_error((*dpb).drvnum, errcode, secflag)
+    }
+}
 // ---- BUFIN line editor ---------------------------------------------------
 // The original MSDOS.ASM implements a full console line editor (BUFIN, fn 0Ah)
 // with editing keys (backspace, Ctrl-C, Esc sequences), buffer overflow
