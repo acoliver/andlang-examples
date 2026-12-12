@@ -47,6 +47,70 @@ static mut OLD21: u32 = 0
 static mut SECTBUF: [u8; 512] = [0; 512]
 
 // Disk-probe output: int 13h status, then the first 15 bytes of the sector.
+// ---- BUFIN line editor ---------------------------------------------------
+// The original MSDOS.ASM implements a full console line editor (BUFIN, fn 0Ah)
+// with editing keys (backspace, Ctrl-C, Esc sequences), buffer overflow
+// handling, and echo. This is a simplified version that reads a line from the
+// console into a buffer.
+
+// Input buffer state: current position in the buffer, and the maximum length.
+static mut INBUF_POS: u16 = 0
+static mut INBUF_MAX: u16 = 128
+
+// Read a line from the console into the buffer at DS:DX. The buffer format is:
+//   byte 0: maximum length (filled by the caller)
+//   byte 1: actual length (filled by this function)
+//   bytes 2..: the input text
+// Returns 0 on success, 0xFF on Ctrl-C or buffer overflow.
+@unchecked
+fn bufin(ds: u16, dx: u16) -> u8 {
+    unsafe {
+        const buf = ((ds as! u32) << 16 | (dx as! u32)) as usize as *mut u8
+        const max = std.ptr.read(buf) as! u16
+        if max == 0 || max >= INBUF_MAX {
+            return 0xFF
+        }
+        INBUF_MAX = max
+        INBUF_POS = 0
+        // Read characters until Enter or Ctrl-C.
+        loop {
+            const c = bios_in()
+            if c == 3 {
+                // Ctrl-C: cancel the line.
+                bios_out(0x07)  // bell
+                return 0xFF
+            }
+            if c == 13 || c == 10 {
+                // Enter: terminate the line.
+                bios_out(0x0D)  // CR
+                bios_out(0x0A)  // LF
+                break
+            }
+            if c == 8 {
+                // Backspace: move back one position (if not at start).
+                if INBUF_POS > 0 {
+                    INBUF_POS = INBUF_POS - 1
+                    bios_out(8)   // backspace
+                    bios_out(0x20) // space
+                    bios_out(8)   // backspace again
+                }
+                continue
+            }
+            // Echo and store the character.
+            if INBUF_POS < max {
+                std.ptr.write(buf.offset((INBUF_POS as! isize) + 2), c)
+                INBUF_POS = INBUF_POS + 1
+                bios_out(c)
+            } else {
+                // Buffer full: bell.
+                bios_out(7)
+            }
+        }
+        // Write the actual length into byte 1.
+        std.ptr.write(buf.offset(1), INBUF_POS as! u8)
+        0
+    }
+}
 // ---- Sector buffer manager ------------------------------------------------
 // The original MSDOS.ASM maintains a sector buffer cache (BUFRD/BUFWRT/
 // NEXTSEC/TRANBUF) that reduces disk I/O by keeping recently-accessed
@@ -718,6 +782,12 @@ fn int21_handler(r: Intpack) -> u16 {
         // Function 0x19: GET CURRENT DRIVE. Returns AL = drive number (0=A, 1=B, etc.).
         unsafe {
             return get_current_drive() as! u16
+        }
+    }
+    if ah == 0x0A {
+        // Function 0x0A: BUFIN (buffered input). DS:DX points to the input buffer.
+        unsafe {
+            return bufin(r.ds, r.dx) as! u16
         }
     }
     // Unknown function: return 0 (the full kernel chains to the saved vector).
