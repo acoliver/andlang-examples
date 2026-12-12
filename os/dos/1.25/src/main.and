@@ -1376,6 +1376,15 @@ fn fcb_create(dpb: *mut Dpb, fcb: *mut Fcb) -> u8 {
             }
             fk = fk + 1;
         }
+        // Write the second FAT copy.
+        var fk2: u16 = 0
+        while fk2 < fatsiz as! u16 {
+            const wfs = disk_write_lba((*dpb).firfat + (*dpb).fatsiz as! u16 + fk2, 1, fat_p.offset((fk2 * 512) as! isize))
+            if wfs != 0 {
+                return 0xFF
+            }
+            fk2 = fk2 + 1;
+        }
         0
     }
 }
@@ -1656,6 +1665,15 @@ fn fcb_delete(dpb: *mut Dpb, fcb: *mut Fcb) -> u8 {
                 return 0xFF
             }
             fk = fk + 1;
+        }
+        // Write the second FAT copy.
+        var fk2: u16 = 0
+        while fk2 < fatsiz as! u16 {
+            const wfs = disk_write_lba((*dpb).firfat + (*dpb).fatsiz as! u16 + fk2, 1, fat_p.offset((fk2 * 512) as! isize))
+            if wfs != 0 {
+                return 0xFF
+            }
+            fk2 = fk2 + 1;
         }
         0
     }
