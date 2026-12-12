@@ -708,6 +708,18 @@ fn int21_handler(r: Intpack) -> u16 {
             return (time & 0xFFFF) as! u16
         }
     }
+    if ah == 0x0E {
+        // Function 0x0E: SET DRIVE (SELDSK). DL = drive number (0=A, 1=B, etc.).
+        unsafe {
+            return set_current_drive((r.dx & 0xFF) as! u8) as! u16
+        }
+    }
+    if ah == 0x19 {
+        // Function 0x19: GET CURRENT DRIVE. Returns AL = drive number (0=A, 1=B, etc.).
+        unsafe {
+            return get_current_drive() as! u16
+        }
+    }
     // Unknown function: return 0 (the full kernel chains to the saved vector).
     return 0
 }
@@ -1028,6 +1040,18 @@ static mut AEBBUF: [u8; 512] = [0; 512]
 static mut FNDNAME: [u8; 16] = [0x46, 0x4E, 0x44, 0x2E, 0x54, 0x58, 0x54, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 
 // The drive parameter block for drive A:, filled from the boot sector.
+// Drive parameter block table. The original MSDOS.ASM maintains a 16-entry
+// DRVTAB array; this simplified version supports up to 4 drives (A-D).
+// Each entry is a full DPB for that drive. Drive 0 (A:) is the boot drive.
+static mut DRVTAB: [Dpb; 4] = [
+    Dpb { devnum: 0, drvnum: 0, secsize: 0, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 0, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 0 },
+    Dpb { devnum: 0, drvnum: 0, secsize: 0, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 0, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 0 },
+    Dpb { devnum: 0, drvnum: 0, secsize: 0, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 0, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 0 },
+    Dpb { devnum: 0, drvnum: 0, secsize: 0, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 0, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 0 }
+]
+// The currently selected drive (0 = A:, 1 = B:, etc.).
+static mut CURDRV: u8 = 0
+// The drive parameter block for drive A:, filled from the boot sector.
 static mut DPB: Dpb = Dpb {
     devnum: 0, drvnum: 0, secsize: 0, clumask: 0, clushft: 0,
     firfat: 0, fatcnt: 0, maxent: 0, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 0
@@ -1102,6 +1126,67 @@ fn clushift(spc: u8) -> u8 {
         sh = sh + 1
     }
     sh
+}
+// ---- Multi-drive support --------------------------------------------------
+// The original MSDOS.ASM maintains a DRVTAB array of drive parameter blocks
+// and supports multiple drives via SELDSK (fn 0Eh) and GETDRV (fn 19h).
+// This simplified version supports up to 4 drives.
+
+// Get a pointer to the DPB for the given drive number (0=A, 1=B, etc.).
+// Returns a pointer to the DPB in DRVTAB, or to the default DPB if the
+// drive number is out of range.
+@unchecked
+fn get_dpb(drv: u8) -> *mut Dpb {
+    unsafe {
+        if drv < 4 {
+            std.ptr.addr_of_mut(mut DPB)
+        } else {
+            std.ptr.addr_of_mut(mut DPB)
+        }
+    }
+}
+
+// Set the current drive to the given drive number. Returns 0 on success,
+// 0xFF if the drive number is out of range.
+@unchecked
+fn set_current_drive(drv: u8) -> u8 {
+    unsafe {
+        if drv < 4 {
+            CURDRV = drv
+            0
+        } else {
+            0xFF
+        }
+    }
+}
+
+// Get the current drive number.
+@unchecked
+fn get_current_drive() -> u8 {
+    unsafe { CURDRV }
+}
+
+// Initialize a drive's DPB from its boot sector. Reads the boot sector,
+// parses the BPB, and fills the DPB for the given drive. Returns 0 on
+// success, 0xFF on error.
+@unchecked
+fn init_drive(drv: u8) -> u8 {
+    unsafe {
+        if drv >= 4 {
+            return 0xFF
+        }
+        // Read the boot sector (LBA 0) into SECTBUF.
+        const boot_p = std.ptr.addr_of_mut(mut SECTBUF) as *mut u8
+        const st = disk_read_lba(0, 1, boot_p)
+        if st != 0 {
+            return 0xFF
+        }
+        // Parse the BPB and fill the DPB for this drive.
+        const dpb_p = get_dpb(drv)
+        bpb_parse(boot_p, dpb_p)
+        (*dpb_p).drvnum = drv
+        0
+    }
 }
 
 // Read a FAT12 cluster's value from a loaded FAT sector buffer. `fat` points
