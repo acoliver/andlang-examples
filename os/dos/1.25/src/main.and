@@ -379,6 +379,64 @@ fn int21_handler(r: Intpack) -> u16 {
         str_out(r.ds, r.dx)
         return 0
     }
+    if ah == 0x0F {
+        // Function 0x0F: OPEN file, DS:DX = FCB address.
+        const fcb_ptr = unsafe { ((r.ds as! u32) << 16 | (r.dx as! u32)) as usize as *mut Fcb }
+        return fcb_open(std.ptr.addr_of_mut(mut DPB), fcb_ptr) as! u16
+    }
+    if ah == 0x10 {
+        // Function 0x10: CLOSE file, DS:DX = FCB address.
+        const fcb_ptr = unsafe { ((r.ds as! u32) << 16 | (r.dx as! u32)) as usize as *mut Fcb }
+        return fcb_close(std.ptr.addr_of_mut(mut DPB), fcb_ptr) as! u16
+    }
+    if ah == 0x11 {
+        // Function 0x11: FINDFIRST, DS:DX = FCB with search pattern.
+        // The result is written into the FCB itself (32-byte dir entry at offset 1Fh).
+        const fcb_ptr = unsafe { ((r.ds as! u32) << 16 | (r.dx as! u32)) as usize as *mut Fcb }
+        const fat_p = std.ptr.addr_of_mut(mut FATFULL) as *mut u8
+        var pos = 0 as! u16
+        const pos_p = std.ptr.addr_of_mut(mut pos) as *mut u16
+        return fcb_find_first(std.ptr.addr_of_mut(mut DPB), fcb_ptr, fat_p, pos_p) as! u16
+    }
+    if ah == 0x12 {
+        // Function 0x12: FINDNEXT, DS:DX = FCB (resumes from saved position).
+        const fcb_ptr = unsafe { ((r.ds as! u32) << 16 | (r.dx as! u32)) as usize as *mut Fcb }
+        const fat_p = std.ptr.addr_of_mut(mut FATFULL) as *mut u8
+        var pos = 0 as! u16
+        const pos_p = std.ptr.addr_of_mut(mut pos) as *mut u16
+        return fcb_find_next(std.ptr.addr_of_mut(mut DPB), fcb_ptr, fat_p, pos_p) as! u16
+    }
+    if ah == 0x13 {
+        // Function 0x13: DELETE file, DS:DX = FCB address.
+        const fcb_ptr = unsafe { ((r.ds as! u32) << 16 | (r.dx as! u32)) as usize as *mut Fcb }
+        return fcb_delete(std.ptr.addr_of_mut(mut DPB), fcb_ptr) as! u16
+    }
+    if ah == 0x14 {
+        // Function 0x14: SEQUENTIAL READ, DS:DX = FCB, DMA = data buffer.
+        const fcb_ptr = unsafe { ((r.ds as! u32) << 16 | (r.dx as! u32)) as usize as *mut Fcb }
+        const fat_p = std.ptr.addr_of_mut(mut FATFULL) as *mut u8
+        // DMA address is stored in the FCB's drvbp field for this kernel.
+        const buf_ptr = unsafe { (*fcb_ptr).drvbp as usize as *mut u8 }
+        return seq_read_rec(std.ptr.addr_of_mut(mut DPB), fat_p, fcb_ptr, buf_ptr) as! u16
+    }
+    if ah == 0x15 {
+        // Function 0x15: SEQUENTIAL WRITE, DS:DX = FCB, DMA = data buffer.
+        const fcb_ptr = unsafe { ((r.ds as! u32) << 16 | (r.dx as! u32)) as usize as *mut Fcb }
+        const fat_p = std.ptr.addr_of_mut(mut FATFULL) as *mut u8
+        const buf_ptr = unsafe { (*fcb_ptr).drvbp as usize as *mut u8 }
+        return seq_write_rec(std.ptr.addr_of_mut(mut DPB), fat_p, fcb_ptr, buf_ptr) as! u16
+    }
+    if ah == 0x16 {
+        // Function 0x16: CREATE file, DS:DX = FCB address.
+        const fcb_ptr = unsafe { ((r.ds as! u32) << 16 | (r.dx as! u32)) as usize as *mut Fcb }
+        return fcb_create(std.ptr.addr_of_mut(mut DPB), fcb_ptr) as! u16
+    }
+    if ah == 0x17 {
+        // Function 0x17: RENAME file. DS:DX = old FCB, DS:DX+16 = new name (11 bytes).
+        const fcb_ptr = unsafe { ((r.ds as! u32) << 16 | (r.dx as! u32)) as usize as *mut Fcb }
+        const newfcb_ptr = unsafe { (fcb_ptr as usize + 16) as *mut Fcb }
+        return fcb_rename(std.ptr.addr_of_mut(mut DPB), fcb_ptr, newfcb_ptr) as! u16
+    }
     // Unknown function: return 0 (the full kernel chains to the saved vector).
     return 0
 }
