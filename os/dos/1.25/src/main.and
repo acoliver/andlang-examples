@@ -47,6 +47,121 @@ static mut OLD21: u32 = 0
 static mut SECTBUF: [u8; 512] = [0; 512]
 
 // Disk-probe output: int 13h status, then the first 15 bytes of the sector.
+// ---- Sector buffer manager ------------------------------------------------
+// The original MSDOS.ASM maintains a sector buffer cache (BUFRD/BUFWRT/
+// NEXTSEC/TRANBUF) that reduces disk I/O by keeping recently-accessed
+// sectors in memory with dirty-bit write-behind. The andlang kernel
+// currently re-reads media on every operation.
+//
+// This is a simplified version: a single-sector buffer with a dirty flag
+// and a cached sector number. When a different sector is requested, the
+// dirty buffer is flushed before reading the new sector.
+
+// The cached sector number (0 means no sector cached).
+static mut BUFSECNUM: u16 = 0
+// The drive number the cached sector belongs to.
+static mut BUFSECDRV: u8 = 0
+// Dirty flag: 1 if the buffer has been modified and needs writing.
+static mut BUFDIRTY: u8 = 0
+
+// Read a sector through the buffer cache. Returns the int 13h status.
+// If the requested sector is already cached, copy from the buffer.
+// Otherwise, flush the dirty buffer (if any) and read the new sector.
+@unchecked
+fn buf_read(drv: u8, lba: u16, buf: *mut u8) -> u8 {
+    unsafe {
+        // If the requested sector is cached, copy from the buffer.
+        if BUFSECNUM == lba && BUFSECDRV == drv && BUFSECNUM != 0 {
+            const src = std.ptr.addr_of_mut(mut SECTBUF) as *mut u8
+            var i: u16 = 0
+            while i < 512 {
+                const v = std.ptr.read(src.offset(i as! isize))
+                std.ptr.write(buf.offset(i as! isize), v)
+                i = i + 1;
+            }
+            return 0
+        }
+        // Otherwise, flush the dirty buffer and read the new sector.
+        const fst = buf_flush(drv)
+        if fst != 0 {
+            return fst
+        }
+        const rst = disk_read_lba(lba, 1, std.ptr.addr_of_mut(mut SECTBUF) as *mut u8)
+        if rst != 0 {
+            return rst
+        }
+        BUFSECNUM = lba
+        BUFSECDRV = drv
+        BUFDIRTY = 0
+        // Copy the sector to the caller's buffer.
+        const src = std.ptr.addr_of_mut(mut SECTBUF) as *mut u8
+        var i: u16 = 0
+        while i < 512 {
+            const v = std.ptr.read(src.offset(i as! isize))
+            std.ptr.write(buf.offset(i as! isize), v)
+            i = i + 1;
+        }
+        0
+    }
+}
+
+// Write a sector through the buffer cache. Copies the data into the
+// buffer and marks it dirty. The actual write happens on the next
+// buf_flush or when a different sector is requested.
+@unchecked
+fn buf_write(drv: u8, lba: u16, buf: *mut u8) -> u8 {
+    unsafe {
+        // If the requested sector is not cached, flush the dirty buffer
+        // and read the new sector first.
+        if BUFSECNUM != lba || BUFSECDRV != drv || BUFSECNUM == 0 {
+            const fst = buf_flush(drv)
+            if fst != 0 {
+                return fst
+            }
+            const rst = disk_read_lba(lba, 1, std.ptr.addr_of_mut(mut SECTBUF) as *mut u8)
+            if rst != 0 {
+                return rst
+            }
+            BUFSECNUM = lba
+            BUFSECDRV = drv
+        }
+        // Copy the data into the buffer and mark it dirty.
+        const dst = std.ptr.addr_of_mut(mut SECTBUF) as *mut u8
+        var i: u16 = 0
+        while i < 512 {
+            const v = std.ptr.read(buf.offset(i as! isize))
+            std.ptr.write(dst.offset(i as! isize), v)
+            i = i + 1;
+        }
+        BUFDIRTY = 1
+        0
+    }
+}
+
+// Flush the dirty buffer (if any) to disk. Returns the int 13h status.
+@unchecked
+fn buf_flush(drv: u8) -> u8 {
+    unsafe {
+        if BUFDIRTY != 0 && BUFSECNUM != 0 {
+            const wst = disk_write_lba(BUFSECNUM, 1, std.ptr.addr_of_mut(mut SECTBUF) as *mut u8)
+            if wst != 0 {
+                return wst
+            }
+            BUFDIRTY = 0
+        }
+        0
+    }
+}
+
+// Invalidate the buffer cache (e.g., after a disk change or reset).
+@unchecked
+fn buf_invalidate() {
+    unsafe {
+        BUFSECNUM = 0
+        BUFSECDRV = 0
+        BUFDIRTY = 0
+    }
+}
 // Date/time state: day count since 1980-01-01, and the current date.
 static mut DAYCNT: u16 = 0
 static mut MONTH: u8 = 1
