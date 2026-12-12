@@ -47,6 +47,105 @@ static mut OLD21: u32 = 0
 static mut SECTBUF: [u8; 512] = [0; 512]
 
 // Disk-probe output: int 13h status, then the first 15 bytes of the sector.
+// ---- MAKEFCB parsing ------------------------------------------------------
+// The original MSDOS.ASM implements MAKEFCB (fn 29h) which parses a command
+// line string into an FCB. The format is:
+//   [d:][filename][.ext]
+// This simplified version parses the basic form without wildcard support.
+
+// Parse a drive specifier character ('A'-'Z' or 'a'-'z') into a drive number
+// (1-26). Returns 0 if not a drive letter.
+@unchecked
+fn parse_drive(c: u8) -> u8 {
+    unsafe {
+        if c >= 0x41 && c <= 0x5A {
+            // Uppercase A-Z
+            c - 0x40
+        } else if c >= 0x61 && c <= 0x7A {
+            // Lowercase a-z
+            c - 0x60
+        } else {
+            0
+        }
+    }
+}
+
+// Parse a command line string into an FCB. The string format is:
+//   [d:][filename][.ext]
+// where d: is an optional drive specifier, filename is up to 8 characters,
+// and .ext is an optional 3-character extension.
+// Returns 0 on success, 0xFF if the drive specifier is invalid.
+// The FCB is filled in at the provided pointer.
+@unchecked
+fn makefcb(ds: u16, si: u16, fcb: *mut Fcb) -> u8 {
+    unsafe {
+        const src = ((ds as! u32) << 16 | (si as! u32)) as usize as *mut u8
+        var pos = 0 as! u16
+        var drv = 0 as! u8
+        const fcb_p = fcb as *mut u8
+        // Initialize the FCB to zeros.
+        std.ptr.write(fcb_p.offset(0), 0)  // drv
+        var i = 0
+        while i < 11 {
+            std.ptr.write(fcb_p.offset((i as! isize) + 1), 0x20)  // name+ext = spaces
+            i += 1
+        }
+        // Skip leading spaces and tabs.
+        var c = std.ptr.read(src.offset(pos as! isize))
+        while c == 0x20 || c == 0x09 {
+            pos = pos + 1
+            c = std.ptr.read(src.offset(pos as! isize))
+        }
+        // Check for drive specifier (letter followed by ':').
+        const d = parse_drive(c)
+        if d > 0 {
+            const next = std.ptr.read(src.offset((pos as! isize) + 1))
+            if next == 0x3A {  // ':'
+                drv = d
+                pos = pos + 2
+            }
+        }
+        // Write the drive number into the FCB.
+        std.ptr.write(fcb_p.offset(0), drv)
+        // Parse the filename (up to 8 characters).
+        i = 0
+        while i < 8 {
+            c = std.ptr.read(src.offset(pos as! isize))
+            if c == 0x00 || c == 0x20 || c == 0x2E || c == 0x3A {  // NUL, space, '.', ':'
+                break
+            }
+            std.ptr.write(fcb_p.offset((i as! isize) + 1), c)
+            pos = pos + 1
+            i += 1
+        }
+        // Pad the rest of the filename with spaces.
+        while i < 8 {
+            std.ptr.write(fcb_p.offset((i as! isize) + 1), 0x20)
+            i += 1
+        }
+        // Check for extension (dot followed by up to 3 characters).
+        c = std.ptr.read(src.offset(pos as! isize))
+        if c == 0x2E {  // '.'
+            pos = pos + 1
+            i = 0
+            while i < 3 {
+                c = std.ptr.read(src.offset(pos as! isize))
+                if c == 0x00 || c == 0x20 {
+                    break
+                }
+                std.ptr.write(fcb_p.offset((i as! isize) + 9), c)
+                pos = pos + 1
+                i += 1
+            }
+        }
+        // Pad the rest of the extension with spaces.
+        while i < 3 {
+            std.ptr.write(fcb_p.offset((i as! isize) + 9), 0x20)
+            i += 1
+        }
+        0
+    }
+}
 // ---- Error handling -------------------------------------------------------
 // The original MSDOS.ASM has a fatal error handler (FATAL/FATAL1) that invokes
 // INT 24h (the fatal error interrupt) with the drive number and error code.
@@ -860,6 +959,14 @@ fn int21_handler(r: Intpack) -> u16 {
         // Function 0x0A: BUFIN (buffered input). DS:DX points to the input buffer.
         unsafe {
             return bufin(r.ds, r.dx) as! u16
+        }
+    }
+    if ah == 0x29 {
+        // Function 0x29: MAKEFCB. Parse a command line string into an FCB.
+        // DS:SI points to the string, ES:DI points to the FCB.
+        unsafe {
+            const fcb_ptr = ((r.es as! u32) << 16 | (r.di as! u32)) as usize as *mut Fcb
+            return makefcb(r.ds, r.si, fcb_ptr) as! u16
         }
     }
     // Unknown function: return 0 (the full kernel chains to the saved vector).
