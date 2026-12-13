@@ -1,0 +1,42 @@
+// Inspired by Goose's 26_file_tree sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/26_file_tree.goose. Independently written Andlang; no Goose code copied.
+struct Entry { name: String, parent: Id[Entry]?, live: bool }
+fn add(mut tree: Arena[Entry], parent: Id[Entry]?, name: str) -> Id[Entry] {
+    tree.add(Entry { name: String.from(name), parent, live: true })
+}
+fn move_entry(mut tree: Arena[Entry], id: Id[Entry], parent: Id[Entry]) -> bool {
+    if !tree[id].live || !tree[parent].live { return false }
+    var at = Some(parent)
+    while at is Some(p) {
+        if p == id { return false }
+        at = tree[p].parent
+    }
+    tree[id].parent = Some(parent)
+    true
+}
+fn remove(mut tree: Arena[Entry], id: Id[Entry]) {
+    tree[id].live = false
+    var children: List[Id[Entry]] = List.new()
+    for (child, e) in tree.iter() {
+        if e.live && e.parent == Some(id) { children.push(child) }
+    }
+    for child in children { remove(mut tree, child) }
+}
+fn show(tree: Arena[Entry], id: Id[Entry], depth: usize) {
+    if !tree[id].live { return }
+    for _ in 0..depth { print("  ") }
+    println("{tree[id].name}")
+    for (child, e) in tree.iter() {
+        if e.live && e.parent == Some(id) { show(tree, child, depth + 1) }
+    }
+}
+fn main() {
+    var tree = Arena[Entry].new()
+    const root = add(mut tree, None, "root")
+    const a = add(mut tree, Some(root), "a")
+    const b = add(mut tree, Some(root), "b")
+    const file = add(mut tree, Some(a), "file")
+    assert(move_entry(mut tree, file, b))
+    assert(!move_entry(mut tree, root, b))
+    remove(mut tree, a)
+    show(tree, root, 0)
+}
