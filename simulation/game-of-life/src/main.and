@@ -1,0 +1,35 @@
+// Inspired by Goose's 20_life sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/20_life.goose. Independently written Andlang; no Goose code copied.
+const W: usize = 5
+fn step(src: [bool], mut dst: [bool]) {
+    for y in 0..W {
+        for x in 0..W {
+            var count = 0
+            for dy in 0..3 {
+                for dx in 0..3 {
+                    if dx == 1 && dy == 1 { continue }
+                    const ny = (y + W + dy - 1) % W
+                    const nx = (x + W + dx - 1) % W
+                    if src[ny * W + nx] { count += 1 }
+                }
+            }
+            dst[y * W + x] = count == 3 || (src[y * W + x] && count == 2)
+        }
+    }
+}
+fn show(grid: [bool]) {
+    for y in 0..W {
+        for x in 0..W { if grid[y * W + x] { print("#") } else { print(".") } }
+        println("")
+    }
+}
+fn main() {
+    var a = [false; 25]
+    var b = [false; 25]
+    a[11] = true
+    a[12] = true
+    a[13] = true
+    step(a[..], mut b[..])
+    show(b[..])
+    step(b[..], mut a[..])
+    show(a[..])
+}
