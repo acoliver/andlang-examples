@@ -1,3 +1,13 @@
-root
-  b
-    file
+project
+  src
+  tmp
+    main.and
+    cache
+      old.o
+returned slots=3
+remaining free slots=1
+project
+  src
+    main.and
+  docs
+    guide.md
