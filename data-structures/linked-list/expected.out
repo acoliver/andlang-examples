@@ -1,4 +1,10 @@
-30 20 10 
+30 20 10
 removed=10
 reused=true
-40 30 20 
+40 30 20
+backwards=[5, 20, 30, 35, 40]
+pop 40
+pop 35
+pop 30
+pop 20
+pop 5
