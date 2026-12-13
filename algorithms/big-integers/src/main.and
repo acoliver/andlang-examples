@@ -1,0 +1,58 @@
+// Inspired by Goose's 08_bignum sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/08_bignum.goose. Independently written Andlang; no Goose code copied.
+const BASE: u64 = 1000000000
+struct Big { limbs: List[u64] }
+impl Big {
+    fn small(n: u64) -> Big {
+        var v: List[u64] = List.new()
+        v.push(n)
+        Big { limbs: take v }
+    }
+    fn mul_small(mut self, factor: u64) {
+        var carry: u64 = 0
+        for i in 0..self.limbs.len() {
+            const n = self.limbs[i] * factor + carry
+            self.limbs[i] = n % BASE
+            carry = n / BASE
+        }
+        while carry > 0 {
+            self.limbs.push(carry % BASE)
+            carry /= BASE
+        }
+    }
+    fn show(self) {
+        var i = self.limbs.len() - 1
+        print("{self.limbs[i]}")
+        while i > 0 {
+            i -= 1
+            print("{self.limbs[i]:09}")
+        }
+        println("")
+    }
+}
+fn add(a: Big, b: Big) -> Big {
+    var out: List[u64] = List.new()
+    var carry: u64 = 0
+    const n = if a.limbs.len() > b.limbs.len() { a.limbs.len() } else { b.limbs.len() }
+    for i in 0..n {
+        const x = if i < a.limbs.len() { a.limbs[i] } else { 0 }
+        const y = if i < b.limbs.len() { b.limbs[i] } else { 0 }
+        const sum = x + y + carry
+        out.push(sum % BASE)
+        carry = sum / BASE
+    }
+    if carry > 0 { out.push(carry) }
+    Big { limbs: take out }
+}
+fn main() {
+    var fact = Big.small(1)
+    for n in 2..101 { fact.mul_small(n as u64) }
+    fact.show()
+    var a = Big.small(0)
+    var b = Big.small(1)
+    for _ in 0..100 {
+        const next = add(a, b)
+        a = take b
+        b = take next
+    }
+    a.show()
+}
