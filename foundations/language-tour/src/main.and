@@ -7,6 +7,36 @@ copy enum Reading { Missing, Value(i64) }
 fn describe(r: Reading) -> i64 {
     match r { .Missing => 0, .Value(n) => n }
 }
+// Different questions call for different return types. A tuple always
+// has both answers. Option also represents an empty search.
+fn extrema(xs: [i64]) -> (i64, i64)
+    requires !xs.is_empty()
+{
+    var low = xs[0]
+    var high = low
+    for x in xs[1..] {
+        if x < low { low = x }
+        if x > high { high = x }
+    }
+    (low, high)
+}
+
+fn first_above(xs: [i64], limit: i64) -> i64? {
+    for x in xs {
+        if x > limit { return Some(x) }
+    }
+    None
+}
+
+fn greater[T: Ord + Clone](a: T, b: T) -> T {
+    if a > b { a.clone() } else { b.clone() }
+}
+
+// Borrow a window of a fixed array. Only this range changes.
+fn calibrate(mut xs: [i64], offset: i16) {
+    for x in mut xs { x += offset as i64 }
+}
+
 fn main() {
     const p = Point { x: 3, y: 4 }
     var readings: List[i64] = List.new()
@@ -14,4 +44,40 @@ fn main() {
     readings.push(describe(.Value(17)))
     const view = readings[..]
     println("distance squared={view[0]}, reading={view[1]}, count={view.len()}")
+
+    const sensor: u8 = 12
+    const offset: i16 = -2
+    var raw = [0, 12, 20, 28, 0]
+    calibrate(mut raw[1..4], offset)
+    const (low, high) = extrema(raw[1..4])
+    const span = high - low
+    const state = if span > 10 { "wide" } else { "steady" }
+    println("sensor {sensor:02X}: {raw:?} range={low}..{high} {state}")
+
+    var i: usize = 0
+    while i < raw.len() {
+        const x = raw[i]
+        i += 1
+        if x == 0 { continue }
+        readings.push(x)
+    }
+    const alarm = match first_above(readings[..], 25) {
+        Some(n) => Reading.Value(n),
+        None => Reading.Missing,
+    }
+    println("alarm={describe(alarm)}, peak={greater(high, p.length_squared())}")
+    const volts = (sensor as f64) / 4.0
+    println("volts={volts:.1} count={readings.len()}")
+}
+
+@test
+fn window_and_search() {
+    var xs = [8, 4, 2, 9]
+    calibrate(mut xs[1..3], 2)
+    assert(xs[0] == 8 && xs[3] == 9)
+    const (a,b) = extrema(xs[1..3])
+    assert(a == 4 && b == 6)
+    assert(first_above(xs[..0], 0).is_none())
+    assert(first_above(xs[..], 8) == Some(9))
+    assert(greater(2u32, 5u32) == 5)
 }
