@@ -1,0 +1,22 @@
+// Inspired by Goose's 02_memory sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/02_memory.goose. Independently written Andlang; no Goose code copied.
+struct Node { name: String, next: Id[Node]? }
+struct Trace { id: i64 }
+impl Drop for Trace {
+    fn drop(mut self) { println("drop {self.id}") }
+}
+fn consume(take value: String) { println("owned: {value}") }
+fn main() {
+    var nodes = Arena[Node].new()
+    const first = nodes.add(Node { name: String.from("root"), next: None })
+    for i in 0..100 {
+        nodes.add(Node { name: String.from("child {i}"), next: Some(first) })
+    }
+    println("arena: {nodes.len()} {nodes[first].name}")
+    var name = String.from("move")
+    consume(take name)
+    {
+        const a = Trace { id: 1 }
+        const b = Trace { id: 2 }
+        println("scope {a.id} {b.id}")
+    }
+}
