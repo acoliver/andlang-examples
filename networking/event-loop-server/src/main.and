@@ -1,0 +1,59 @@
+// Inspired by Goose's 35_coro_server sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/35_coro_server.goose. Independently written Andlang; no Goose code copied.
+copy enum State { Reading, Writing, Closed }
+struct Session {
+    input: String
+    output: String
+    pending: String
+    sent: usize
+    state: State
+}
+impl Session {
+    fn new() -> Session {
+        Session { input: String.new(), output: String.new(), pending: String.new(), sent: 0, state: .Reading }
+    }
+    fn read_byte(mut self, b: u8) {
+        if !(self.state is .Reading) { return }
+        if b == b'\n' {
+            self.pending = String.new()
+            var i = self.input.len()
+            while i > 0 {
+                i -= 1
+                self.pending.push(char.from_u32(self.input.byte_at(i) as u32).unwrap())
+            }
+            self.pending.push('\n')
+            self.state = .Writing
+            self.sent = 0
+        } else {
+            self.input.push(char.from_u32(b as u32).unwrap())
+        }
+    }
+    fn writable(mut self) {
+        if !(self.state is .Writing) { return }
+        const b = self.pending.byte_at(self.sent)
+        self.output.push(char.from_u32(b as u32).unwrap())
+        self.sent += 1
+        if self.sent == self.pending.len() {
+            self.input = String.new()
+            self.state = .Reading
+        }
+    }
+    fn timeout(mut self) { self.state = .Closed }
+}
+fn main() {
+    var a = Session.new()
+    var b = Session.new()
+    for i in 0..4 {
+        a.read_byte("abc\n".byte_at(i))
+        b.read_byte("xyz\n".byte_at(i))
+    }
+    for _ in 0..4 {
+        a.writable()
+        b.writable()
+    }
+    assert(a.output == "cba\n" && b.output == "zyx\n")
+    b.timeout()
+    assert(b.state is .Closed)
+    print(a.output)
+    print(b.output)
+    println("timeout closed")
+}
