@@ -10,7 +10,7 @@ fn count(v: Json) -> usize {
     n
 }
 fn main() {
-    match parse("""{"items":[1,2,true,null]}""") {
+    match parse(r#"{"items":[1,2,true,null]}"#) {
         Ok(value) => println("values={count(value)}"),
         Err(e) => panic("valid input rejected: {e}"),
     }
