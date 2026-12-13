@@ -1,8 +1,9 @@
 // Inspired by Goose's 19_vm example by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/19_vm.goose. Independent Andlang implementation; no Goose code copied.
 copy enum Op { Push(i64), Add, Mul, Dup, Halt }
-fn execute(code: [Op]) -> Result[i64, str] {
+fn execute(code: [Op], budget: usize) -> Result[i64, str] {
     var stack: List[i64] = List.new()
-    for op in code {
+    for (pc, op) in code.enumerate() {
+        if pc >= budget { return Err("instruction limit") }
         match op {
             .Push(n) => stack.push(n),
             .Add => {
@@ -33,8 +34,12 @@ fn execute(code: [Op]) -> Result[i64, str] {
 fn main() {
     const a: [Op; 6] = [.Push(2), .Push(3), .Add, .Dup, .Mul, .Halt]
     const b: [Op; 2] = [.Add, .Halt]
-    println("result={execute(a[..]).unwrap()}")
-    match execute(b[..]) {
+    println("result={execute(a[..], a.len()).unwrap()}")
+    match execute(a[..], a.len() - 1) {
+        Err(e) => assert(e == "instruction limit"),
+        Ok(_) => panic("limit ignored"),
+    }
+    match execute(b[..], b.len()) {
         Err(e) => println("{e}"),
         Ok(_) => panic("invalid program accepted"),
     }
