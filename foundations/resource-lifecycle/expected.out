@@ -1,5 +1,15 @@
-close 1: 3 bytes
-release buffer 1
-session 1 ended
-session 2 ended
-release buffer 2
+protocol error on 20
+close 20: 0 unread bytes
+release buffer 20
+20> eno
+20> owt
+30> olleh
+10> gnaldnA
+close 10: 4 unread bytes
+release buffer 10
+close 30: 0 unread bytes
+release buffer 30
+leaving session table
+cancel before first packet
+leaving session table
+release buffer 10
