@@ -1,0 +1,67 @@
+// Inspired by Goose's 12_huffman sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/12_huffman.goose. Independently written Andlang; no Goose code copied.
+copy struct Node { weight: usize, left: usize, right: usize, symbol: u8, leaf: bool }
+const NONE: usize = 512
+fn minimum(nodes: [Node], mut active: [bool]) -> usize {
+    var best = NONE
+    for i in 0..nodes.len() {
+        if active[i] {
+            if best == NONE || nodes[i].weight < nodes[best].weight { best = i }
+        }
+    }
+    if best == NONE { panic("empty queue") }
+    active[best] = false
+    best
+}
+fn code_for(nodes: [Node], at: usize, symbol: u8, bits: u64, len: usize) -> (u64, usize)? {
+    const n = nodes[at]
+    if n.leaf { return if n.symbol == symbol { Some((bits, len)) } else { None } }
+    if code_for(nodes, n.left, symbol, bits << 1, len + 1) is Some(code) { return Some(code) }
+    code_for(nodes, n.right, symbol, (bits << 1) | 1, len + 1)
+}
+fn main() {
+    const input = "BANANA_BANDANA"
+    var freq = [0; 256]
+    for b in input.bytes() { freq[b as usize] += 1 }
+    var nodes: List[Node] = List.new()
+    var active = [false; 512]
+    for i in 0..256 {
+        if freq[i] > 0 {
+            active[nodes.len()] = true
+            nodes.push(Node { weight: freq[i] as usize, left: 0, right: 0, symbol: i as u8, leaf: true })
+        }
+    }
+    var remaining = nodes.len()
+    while remaining > 1 {
+        const a = minimum(nodes[..], mut active[..])
+        const b = minimum(nodes[..], mut active[..])
+        const weight = nodes[a].weight + nodes[b].weight
+        active[nodes.len()] = true
+        nodes.push(Node { weight, left: a, right: b, symbol: 0, leaf: false })
+        remaining -= 1
+    }
+    const root = nodes.len() - 1
+    var bytes: List[u8] = List.new()
+    var total: usize = 0
+    for b in input.bytes() {
+        const (code, len) = code_for(nodes[..], root, b, 0, 0).unwrap()
+        var i = len
+        while i > 0 {
+            i -= 1
+            if total % 8 == 0 { bytes.push(0) }
+            bytes[total / 8] |= (((code >> i) & 1) as u8) << (7 - total % 8)
+            total += 1
+        }
+    }
+    var decoded = String.new()
+    var at = root
+    for i in 0..total {
+        const bit = (bytes[i / 8] >> (7 - i % 8)) & 1
+        at = if bit == 0 { nodes[at].left } else { nodes[at].right }
+        if nodes[at].leaf {
+            decoded.push(char.from_u32(nodes[at].symbol as u32).unwrap())
+            at = root
+        }
+    }
+    if at != root || decoded != input { panic("round trip failed") }
+    println("{decoded}")
+}
