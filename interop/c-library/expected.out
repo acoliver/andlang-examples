@@ -15,3 +15,4 @@ city 3: 3645000 at 52.52
 city 1: 2148000 at 48.8566
 City is 24 bytes
 bench checksum -139680
+byte after NUL at 2
