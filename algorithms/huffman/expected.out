@@ -1,1 +1,3 @@
-BANANA_BANDANA
+BANANA_BANDANA: 112 raw bits, 28 coded bits, payload bytes=4
+a café, a café: 128 raw bits, 44 coded bits, payload bytes=6
+xxxxxxxx: 64 raw bits, 8 coded bits, payload bytes=1

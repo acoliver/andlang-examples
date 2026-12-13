@@ -1,50 +1,83 @@
 // Inspired by Goose's 12_huffman sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/12_huffman.goose. Independently written Andlang; no Goose code copied.
 copy struct Node { weight: usize, left: usize, right: usize, symbol: u8, leaf: bool }
-const NONE: usize = 512
-fn minimum(nodes: [Node], mut active: [bool]) -> usize {
-    var best = NONE
-    for i in 0..nodes.len() {
-        if active[i] {
-            if best == NONE || nodes[i].weight < nodes[best].weight { best = i }
+
+// A min-heap stores (priority, index). Comparing the pair breaks ties
+// deterministically. Only a path to the root or a leaf needs repair.
+struct Heap { items: List[(usize, usize)] }
+
+impl Heap {
+    fn push(mut self, cost: usize, index: usize) {
+        var i = self.items.len()
+        self.items.push((cost, index))
+        while i > 0 {
+            const p = (i - 1) / 2
+            if self.items[p] <= self.items[i] { break }
+            self.items.swap(i, p)
+            i = p
         }
     }
-    if best == NONE { panic("empty queue") }
-    active[best] = false
-    best
+
+    fn pop(mut self) -> (usize, usize)? {
+        if self.items.is_empty() { return None }
+        const low = self.items.swap_remove(0)
+        var i: usize = 0
+        const n = self.items.len()
+        while 2*i + 1 < n {
+            var child = 2*i + 1
+            if child + 1 < n && self.items[child+1] < self.items[child] { child += 1 }
+            if self.items[i] <= self.items[child] { break }
+            self.items.swap(i, child)
+            i = child
+        }
+        Some(low)
+    }
 }
+
 fn code_for(nodes: [Node], at: usize, symbol: u8, bits: u64, len: usize) -> (u64, usize)? {
     const n = nodes[at]
     if n.leaf { return if n.symbol == symbol { Some((bits, len)) } else { None } }
+    if len == 64 { panic("code exceeds 64-bit teaching format") }
     if code_for(nodes, n.left, symbol, bits << 1, len + 1) is Some(code) { return Some(code) }
     code_for(nodes, n.right, symbol, (bits << 1) | 1, len + 1)
 }
-fn main() {
-    const input = "BANANA_BANDANA"
+// Encode bytes, including multi-byte UTF-8, without treating them as chars.
+// Return payload size separately from tree storage.
+fn round_trip(input: str) -> usize {
+    if input.is_empty() { return 0 }
     var freq = [0; 256]
     for b in input.bytes() { freq[b as usize] += 1 }
     var nodes: List[Node] = List.new()
-    var active = [false; 512]
+    var queue = Heap { items: List.new() }
     for i in 0..freq.len() {
         if freq[i] > 0 {
-            active[nodes.len()] = true
+            queue.push(freq[i] as usize, nodes.len())
             // The histogram has one slot per byte, so the index fits in u8.
             nodes.push(Node { weight: freq[i] as usize, left: 0, right: 0, symbol: i as! u8, leaf: true })
         }
     }
     var remaining = nodes.len()
     while remaining > 1 {
-        const a = minimum(nodes[..], mut active[..])
-        const b = minimum(nodes[..], mut active[..])
+        const a = queue.pop().unwrap().1
+        const b = queue.pop().unwrap().1
         const weight = nodes[a].weight + nodes[b].weight
-        active[nodes.len()] = true
+        queue.push(weight, nodes.len())
         nodes.push(Node { weight, left: a, right: b, symbol: 0, leaf: false })
         remaining -= 1
     }
     const root = nodes.len() - 1
+    // Cache each code once. A single distinct symbol still needs one bit.
+    var table: [(u64, usize); 256] = [(0, 0); 256]
+    for leaf in nodes {
+        if leaf.leaf {
+            table[leaf.symbol as usize] = if nodes.len() == 1 { (0, 1) } else {
+                code_for(nodes[..], root, leaf.symbol, 0, 0).unwrap()
+            }
+        }
+    }
     var bytes: List[u8] = List.new()
     var total: usize = 0
     for b in input.bytes() {
-        const (code, len) = code_for(nodes[..], root, b, 0, 0).unwrap()
+        const (code, len) = table[b as usize]
         var i = len
         while i > 0 {
             i -= 1
@@ -53,16 +86,32 @@ fn main() {
             total += 1
         }
     }
-    var decoded = String.new()
+    var decoded: usize = 0
     var at = root
     for i in 0..total {
         const bit = (bytes[i / 8] >> (7 - i % 8)) & 1
-        at = if bit == 0 { nodes[at].left } else { nodes[at].right }
+        if !nodes[at].leaf { at = if bit == 0 { nodes[at].left } else { nodes[at].right } }
         if nodes[at].leaf {
-            decoded.push(char.from_u32(nodes[at].symbol as u32).unwrap())
+            assert(input.byte_at(decoded) == nodes[at].symbol)
+            decoded += 1
             at = root
         }
     }
-    if at != root || decoded != input { panic("round trip failed") }
-    println("{decoded}")
+    if at != root || decoded != input.len() { panic("round trip failed") }
+    total
+}
+
+fn main() {
+    for text in ["BANANA_BANDANA", "a café, a café", "xxxxxxxx"] {
+        const bits = round_trip(text)
+        println("{text}: {text.len()*8} raw bits, {bits} coded bits, payload bytes={(bits + 7)/8}")
+    }
+}
+
+@test
+fn alphabet_edges() {
+    assert(round_trip("") == 0)
+    assert(round_trip("111") == 3)
+    assert(round_trip("abab") == 4)
+    assert(round_trip("é") == 2)
 }
