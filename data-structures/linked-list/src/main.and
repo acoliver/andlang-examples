@@ -1,0 +1,50 @@
+// Inspired by Goose's 13_linked_list sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/13_linked_list.goose. Independently written Andlang; no Goose code copied.
+copy struct Node { value: i64, prev: usize, next: usize, used: bool }
+const END: usize = 8
+struct Chain { nodes: [Node; 8], head: usize }
+impl Chain {
+    fn new() -> Chain {
+        Chain { nodes: [Node { value: 0, prev: END, next: END, used: false }; 8], head: END }
+    }
+    fn push_front(mut self, value: i64) -> usize {
+        for i in 0..8 {
+            if !self.nodes[i].used {
+                const old = self.head
+                self.nodes[i] = Node { value, prev: END, next: old, used: true }
+                if old != END { self.nodes[old].prev = i }
+                self.head = i
+                return i
+            }
+        }
+        panic("list full")
+    }
+    fn remove(mut self, i: usize) -> i64
+        requires i < 8
+        requires self.nodes[i].used
+    {
+        const n = self.nodes[i]
+        if n.prev == END { self.head = n.next } else { self.nodes[n.prev].next = n.next }
+        if n.next != END { self.nodes[n.next].prev = n.prev }
+        self.nodes[i].used = false
+        n.value
+    }
+    fn show(self) {
+        var at = self.head
+        while at != END {
+            print("{self.nodes[at].value} ")
+            at = self.nodes[at].next
+        }
+        println("")
+    }
+}
+fn main() {
+    var chain = Chain.new()
+    const a = chain.push_front(10)
+    chain.push_front(20)
+    chain.push_front(30)
+    chain.show()
+    println("removed={chain.remove(a)}")
+    const b = chain.push_front(40)
+    println("reused={a == b}")
+    chain.show()
+}
