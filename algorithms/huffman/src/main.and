@@ -24,10 +24,11 @@ fn main() {
     for b in input.bytes() { freq[b as usize] += 1 }
     var nodes: List[Node] = List.new()
     var active = [false; 512]
-    for i in 0..256 {
+    for i in 0..freq.len() {
         if freq[i] > 0 {
             active[nodes.len()] = true
-            nodes.push(Node { weight: freq[i] as usize, left: 0, right: 0, symbol: i as u8, leaf: true })
+            // The histogram has one slot per byte, so the index fits in u8.
+            nodes.push(Node { weight: freq[i] as usize, left: 0, right: 0, symbol: i as! u8, leaf: true })
         }
     }
     var remaining = nodes.len()
@@ -48,7 +49,7 @@ fn main() {
         while i > 0 {
             i -= 1
             if total % 8 == 0 { bytes.push(0) }
-            bytes[total / 8] |= (((code >> i) & 1) as u8) << (7 - total % 8)
+            bytes[total / 8] |= (((code >> i) & 1) as! u8) << (7 - total % 8)
             total += 1
         }
     }
