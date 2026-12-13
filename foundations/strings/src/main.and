@@ -1,22 +1,242 @@
-// Inspired by Goose's 03_strings sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/03_strings.goose. Independently written Andlang; no Goose code copied.
+// Text for a departure board. Inspired by the topics in Goose sample 03
+// by Wouter van Oortmerssen and contributors. See README.md for the source.
+import self.numbers.{unsigned, decimal}
+
+// 1. String owns the buffer. push adds a character, push_str appends text
+// and interpolation builds a fresh String when assigned to a variable.
+fn build() {
+    var board = String.from("Línea")
+    board.push(' ')
+    board.push_str("B")
+    const stops = 4
+    const message = "{board} · {stops} paradas"
+    board.clear()
+    assert(board.is_empty())
+    println(message)
+    const code = 42
+    println("code={code:04X} bits={code:08b} km={7.0 / 3.0:.3}")
+}
+
+// 2. A scoped result may carry two str views into the same input. Finding
+// the first '=' lets the value contain additional '=' characters.
+scoped struct Field { key: str, value: str }
+
+fn field(line: str) -> Field? {
+    const at = line.find("=")?
+    const key = line[..at].trim()
+    if key.is_empty() { return None }
+    Some(Field { key, value: line[at + 1..].trim() })
+}
+
+fn search() {
+    const line = String.from("  destino = Plaza de Mayo  ")
+    const entry = field(line.as_str()).unwrap()
+    println("{entry.key} -> {entry.value}")
+    const starts = entry.value.starts_with("Plaza")
+    const ends = entry.value.ends_with("Mayo")
+    const missing = entry.value.find("Norte").is_none()
+    println("prefix={starts} suffix={ends} missing={missing}")
+}
+
+// 3. Stream borrowed pieces to count columns. Collect owned strings only
+// when the result should survive a change to the original buffer.
+fn split_and_join() {
+    var row = String.from("Retiro|12||Tigre")
+    var names = List[String].new()
+    var count = 0
+    for part in row.split("|") {
+        count += 1
+        if part.is_empty() {
+            println("empty column {count}")
+        } else if unsigned(part, 10) is Some(n) {
+            println("platform {n}")
+        } else {
+            names.push(part.to_string())
+        }
+    }
+    row.clear()
+    const route = names.join(" → ")
+    println("{count} columns, route {route}")
+
+    var banner = String.new()
+    for word in "buenos  aires".split(" ") {
+        if word.is_empty() { continue }
+        if !banner.is_empty() { banner.push('-') }
+        banner.push_str(word.to_upper().as_str())
+    }
+    println(banner)
+}
+
+// 4. A failed parse is distinct from zero. See numbers.and for the exact
+// input accepted by these two small parsers and their numeric limits.
+fn parse_fields() {
+    const line = unsigned("2a", 16).unwrap()
+    const delay = decimal("-2.5e3").unwrap()
+    const invalid = unsigned("4x", 10).is_none()
+    println("line={line} offset={delay:.1} invalid={invalid}")
+}
+
+// 5. Sort positions, leaving the timetable in its original order. The
+// comparator reads the names by reference. Only integers change places.
+fn sorted_index() {
+    var names = List[String].new()
+    for stop in "Tigre|Belgrano|Retiro".split("|") {
+        names.push(stop.to_string())
+    }
+    var order = List[usize].new()
+    for i in 0..names.len() { order.push(i) }
+    order.sort_by((a, b) => names[a].cmp(names[b]))
+    print("index:")
+    for i in order { print(" {i}={names[i]}") }
+    println("")
+    println("first departure: {names[0]}")
+}
+
+// 6. split yields borrowed spans. Inserting the replacement between them
+// handles adjacent and trailing matches without searching new output.
+fn replace_all(text: str, needle: str, replacement: str) -> String
+    requires !needle.is_empty()
+{
+    var out = String.new()
+    var first = true
+    for span in text.split(needle) {
+        if !first { out.push_str(replacement) }
+        out.push_str(span)
+        first = false
+    }
+    out
+}
+
+fn transform() {
+    const stops = replace_all("Av. Norte / Av. Sur", "Av.", "Avenida")
+    println(stops)
+    const sharp = "Straße"
+    println("{sharp.to_upper()} / {sharp.to_lower()}")
+}
+
+// 7. len and slicing use byte offsets. char_indices gives safe boundaries.
+// A Unicode scalar can occupy several bytes. A visible accent can even be
+// a separate scalar, so this count is not a count of visible glyphs.
+fn utf8() {
+    const word = "café"
+    var count = 0
+    var rebuilt = String.new()
+    print("bytes:")
+    for b in word.bytes() { print(" {b:02X}") }
+    println("")
+    for (i, ch) in word.char_indices() {
+        count += 1
+        rebuilt.push(ch)
+        if ch.len_utf8() > 1 {
+            println("byte {i}: {word[i..i + ch.len_utf8()]}")
+        }
+    }
+    assert(rebuilt == word)
+    println("{rebuilt}: {word.len()} bytes, {count} scalars")
+    var shifted = String.new()
+    for c in "αβγ".chars() {
+        shifted.push(char.from_u32((c as u32) + 1).unwrap())
+    }
+    println("next letters: {shifted}")
+}
+
+// 8. A short platform sign stores up to eight Unicode scalars inline.
+// Reject an oversized name instead of silently cutting it off. Rendering
+// builds a temporary String, while the record itself owns a fixed array.
+copy struct Sign { cells: [char; 8], used: usize, platform: u32 }
+
+impl Sign {
+    fn new(name: str, platform: u32) -> Sign? {
+        var sign = Sign { cells: [' '; 8], used: 0, platform }
+        for c in name.chars() {
+            if sign.used == sign.cells.len() { return None }
+            sign.cells[sign.used] = c
+            sign.used += 1
+        }
+        Some(sign)
+    }
+}
+
+impl Display for Sign {
+    fn fmt(self, mut f: Formatter) -> Result[(), FmtError] {
+        var name = String.new()
+        for c in self.cells[..self.used] { name.push(c) }
+        f.write_str("{name} · andén {self.platform:02}")
+    }
+}
+
+fn signs() {
+    const first = Sign.new("Núñez", 3).unwrap()
+    var second = first
+    second.platform += 1
+    println("{first} / {second}")
+    println("inline: {first.used}/{first.cells.len()} scalars")
+}
+
 fn main() {
-    var text = String.new()
-    text.push_str("hola")
-    text.push(' ')
-    text.push_str("mundo")
-    var words: List[String] = List.new()
-    for part in text.split(" ") {
-        words.push(String.from(part))
+    build()
+    search()
+    split_and_join()
+    parse_fields()
+    sorted_index()
+    transform()
+    utf8()
+    signs()
+}
+
+@test
+fn borrowed_fields() {
+    const item = field("  ruta = A=B  ").unwrap()
+    assert(item.key == "ruta" && item.value == "A=B")
+    assert(field("ruta=").unwrap().value.is_empty())
+    assert(field("sin separador").is_none())
+    assert(field("  = Sur").is_none())
+}
+
+@test
+fn checked_radices() {
+    assert(unsigned("0", 10) == Some(0))
+    assert(unsigned("Ff", 16) == Some(255))
+    assert(unsigned("101", 2) == Some(5))
+    assert(unsigned("z", 36) == Some(35))
+    assert(unsigned("4294967295", 10) == Some(u32.MAX))
+    assert(unsigned("4294967296", 10).is_none())
+    assert(unsigned("10000000000", 10).is_none())
+    assert(unsigned("2", 2).is_none())
+    assert(unsigned("", 10).is_none())
+    assert(unsigned("1", 1).is_none())
+    assert(unsigned("1", 37).is_none())
+}
+
+@test
+fn signed_measurements() {
+    assert(decimal("-2.5e3").unwrap() == -2500.0)
+    assert(decimal("+125E-3").unwrap() == 0.125)
+    assert(decimal("0.25e+2").unwrap() == 25.0)
+    assert(decimal("123456789").unwrap() == 123456789.0)
+    assert(decimal("0").unwrap() == 0.0)
+    for bad in ["", "-", ".5", "2.", "2.e1", "1.2.3", "1e", "1e+", "1e-10", "1e2e3", "20m", "1234567890"] {
+        assert(decimal(bad).is_none())
     }
-    assert(words.len() == 2)
-    const joined = words.join(" ")
-    assert(joined == text)
-    println("{joined}")
-    println("prefix: {text[..4]}")
-    var result = String.new()
-    for c in "café".chars() {
-        result.push(c)
-    }
-    println("{result}")
-    println("bytes={result.len()}")
+}
+
+@test
+fn replacement_edges() {
+    assert(replace_all("x--x--", "--", "+") == "x+x+")
+    assert(replace_all("éé", "é", "a") == "aa")
+    assert(replace_all("aba", "a", "") == "b")
+    assert(replace_all("aaa", "aa", "a") == "aa")
+    assert(replace_all("a", "a", "aa") == "aa")
+    assert(replace_all("unchanged", "Z", "x") == "unchanged")
+}
+
+@test
+fn scalar_capacity() {
+    const full = Sign.new("Córdoba!", 10).unwrap()
+    assert(full.used == 8)
+    const rendered = "{full}"
+    assert(rendered == "Córdoba! · andén 10")
+    assert(Sign.new("Córdoba!!", 10).is_none())
+    assert(Sign.new("é", 1).unwrap().used == 1)
+    assert(Sign.new("e\u{301}", 1).unwrap().used == 2)
 }
