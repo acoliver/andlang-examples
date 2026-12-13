@@ -1,0 +1,22 @@
+// Inspired by Goose's 21_raytrace sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/21_raytrace.goose. Independently written Andlang; no Goose code copied.
+fn shade(x: f64, y: f64) -> i64 {
+    const disc = 4.0 - x * x - y * y
+    if disc < 0.0 { return 0 }
+    // Near intersection of ray (x,y,-5) + t*(0,0,1).
+    const z = -disc.sqrt()
+    const diffuse = -z / 2.0
+    if diffuse > 0.8 { return 255 }
+    if diffuse > 0.4 { return 180 }
+    60
+}
+fn main() {
+    println("P3")
+    println("5 5")
+    println("255")
+    for y in 0..5 {
+        for x in 0..5 {
+            const c = shade(x as f64 - 2.0, y as f64 - 2.0)
+            println("{c} {c} {c}")
+        }
+    }
+}
