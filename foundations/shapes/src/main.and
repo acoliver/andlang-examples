@@ -1,0 +1,17 @@
+// Inspired by Goose's 05_shapes sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/05_shapes.goose. Independently written Andlang; no Goose code copied.
+enum Shape {
+    Circle(radius: f64),
+    Rectangle(width: f64, height: f64),
+}
+fn area(s: Shape) -> f64 {
+    match s {
+        .Circle(r) => 3.141592653589793 * r * r,
+        .Rectangle(w, h) => w * h,
+    }
+}
+fn main() {
+    var shapes: List[Shape] = List.new()
+    shapes.push(.Circle(2.0))
+    shapes.push(.Rectangle(3.0, 4.0))
+    for s in shapes.iter() { println("{area(s):.2}") }
+}
