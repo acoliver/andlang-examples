@@ -92,6 +92,28 @@ fn check[T: Ord + Clone](name: str, xs: List[T]) {
     println("{name}: n={xs.len()} sorted={is_sorted(quick[..])} {is_sorted(merged[..])} same={quick == merged && merged == lib}")
 }
 
+// Swapping only strictly smaller neighbours keeps equal values stable.
+fn insertion[T: Ord](mut xs: [T]) {
+    for i in 1..xs.len() {
+        var j = i
+        while j > 0 && xs[j] < xs[j-1] {
+            xs.swap(j, j-1)
+            j -= 1
+        }
+    }
+}
+
+// Keep the insertion position on a miss. On a hit return the first tie.
+fn lower_bound(xs: [i64], key: i64) -> usize {
+    var lo: usize = 0
+    var hi = xs.len()
+    while lo < hi {
+        const mid = lo + (hi - lo) / 2
+        if xs[mid] < key { lo = mid + 1 } else { hi = mid }
+    }
+    lo
+}
+
 fn main() {
     var rng = Lcg { state: 42 }
     var ints: List[i64] = List.new()
@@ -136,4 +158,18 @@ fn main() {
     quicksort(mut small[..])
     const ms = mergesort(small[..])
     println("{ms:?}")
+    var window = [99, 8, 2, 2, 6, 0]
+    insertion(mut window[1..5])
+    const middle = window[1..5]
+    println("window={window:?} first 2={lower_bound(middle, 2)} insert 7={lower_bound(middle, 7)}")
+}
+
+@test
+fn search_limits() {
+    var xs = [7, 2, 4, 2]
+    insertion(mut xs[..])
+    assert(lower_bound(xs[..0], 1) == 0)
+    assert(lower_bound(xs[..], 2) == 0 && lower_bound(xs[..], 3) == 2)
+    assert(lower_bound(xs[..], 8) == xs.len())
+    assert(xs[..].binary_search(7) is Ok(3))
 }
