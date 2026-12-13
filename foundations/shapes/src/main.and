@@ -9,9 +9,22 @@ fn area(s: Shape) -> f64 {
         .Rectangle(w, h) => w * h,
     }
 }
+struct LabeledShape { label: String, shape: Shape }
+
+fn find_area(shapes: [LabeledShape], label: str) -> f64? {
+    for entry in shapes {
+        if entry.label == label { return Some(area(entry.shape)) }
+    }
+    None
+}
+
 fn main() {
-    var shapes: List[Shape] = List.new()
-    shapes.push(.Circle(2.0))
-    shapes.push(.Rectangle(3.0, 4.0))
-    for s in shapes.iter() { println("{area(s):.2}") }
+    var shapes: List[LabeledShape] = List.new()
+    shapes.push(LabeledShape { label: String.from("wheel"), shape: .Circle(2.0) })
+    shapes.push(LabeledShape { label: String.from("door"), shape: .Rectangle(3.0, 4.0) })
+    for name in ["wheel", "door"] {
+        const value = find_area(shapes[..], name).unwrap()
+        println("{value:.2}")
+    }
+    assert(find_area(shapes[..], "roof").is_none())
 }
