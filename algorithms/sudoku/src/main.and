@@ -1,0 +1,44 @@
+// Inspired by Goose's 10_sudoku sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/10_sudoku.goose. Independently written Andlang; no Goose code copied.
+fn legal(board: [u8], at: usize, value: u8) -> bool {
+    const row = at / 9
+    const col = at % 9
+    for i in 0..9 {
+        if board[row * 9 + i] == value || board[i * 9 + col] == value { return false }
+        const box_at = (row / 3 * 3 + i / 3) * 9 + col / 3 * 3 + i % 3
+        if board[box_at] == value { return false }
+    }
+    true
+}
+fn solve(mut board: [u8]) -> bool {
+    for at in 0..81 {
+        if board[at] != 0 { continue }
+        for n in 1..10 {
+            const value = n as u8
+            if legal(board, at, value) {
+                board[at] = value
+                if solve(mut board) { return true }
+                board[at] = 0
+            }
+        }
+        return false
+    }
+    true
+}
+fn main() {
+    var b: [u8; 81] = [
+        5,3,0,0,7,0,0,0,0, 6,0,0,1,9,5,0,0,0, 0,9,8,0,0,0,0,6,0,
+        8,0,0,0,6,0,0,0,3, 4,0,0,8,0,3,0,0,1, 7,0,0,0,2,0,0,0,6,
+        0,6,0,0,0,0,2,8,0, 0,0,0,4,1,9,0,0,5, 0,0,0,0,8,0,0,7,9
+    ]
+    if !solve(mut b[..]) { panic("no solution") }
+    for i in 0..81 {
+        const v = b[i]
+        b[i] = 0
+        if !legal(b[..], i, v) { panic("invalid solution") }
+        b[i] = v
+    }
+    for row in 0..9 {
+        for col in 0..9 { print("{b[row * 9 + col]}") }
+        println("")
+    }
+}
