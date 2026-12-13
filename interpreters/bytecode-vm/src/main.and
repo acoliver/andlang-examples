@@ -1,0 +1,41 @@
+// Inspired by Goose's 19_vm example by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/19_vm.goose. Independent Andlang implementation; no Goose code copied.
+copy enum Op { Push(i64), Add, Mul, Dup, Halt }
+fn execute(code: [Op]) -> Result[i64, str] {
+    var stack: List[i64] = List.new()
+    for op in code {
+        match op {
+            .Push(n) => stack.push(n),
+            .Add => {
+                const b = stack.pop()
+                const a = stack.pop()
+                const Some(x) = a else { return Err("stack underflow") }
+                const Some(y) = b else { return Err("stack underflow") }
+                stack.push(x + y)
+            },
+            .Mul => {
+                const Some(y) = stack.pop() else { return Err("stack underflow") }
+                const Some(x) = stack.pop() else { return Err("stack underflow") }
+                stack.push(x * y)
+            },
+            .Dup => {
+                const Some(x) = stack.last() else { return Err("stack underflow") }
+                const value = x
+                stack.push(value)
+            },
+            .Halt => {
+                const Some(x) = stack.pop() else { return Err("empty stack") }
+                return Ok(x)
+            },
+        }
+    }
+    Err("missing halt")
+}
+fn main() {
+    const a: [Op; 6] = [.Push(2), .Push(3), .Add, .Dup, .Mul, .Halt]
+    const b: [Op; 2] = [.Add, .Halt]
+    println("result={execute(a[..]).unwrap()}")
+    match execute(b[..]) {
+        Err(e) => println("{e}"),
+        Ok(_) => panic("invalid program accepted"),
+    }
+}
