@@ -1,22 +1,122 @@
 // Inspired by Goose's 21_raytrace sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/21_raytrace.goose. Independently written Andlang; no Goose code copied.
-fn shade(x: f64, y: f64) -> i64 {
-    const disc = 4.0 - x * x - y * y
-    if disc < 0.0 { return 0 }
-    // Near intersection of ray (x,y,-5) + t*(0,0,1).
-    const z = -disc.sqrt()
-    const diffuse = -z / 2.0
-    if diffuse > 0.8 { return 255 }
-    if diffuse > 0.4 { return 180 }
-    60
+
+import std.env
+
+copy struct Vec { x: f64, y: f64, z: f64 }
+fn vec(x: f64, y: f64, z: f64) -> Vec { Vec { x, y, z } }
+fn add(a: Vec, b: Vec) -> Vec { vec(a.x+b.x, a.y+b.y, a.z+b.z) }
+fn scale(a: Vec, k: f64) -> Vec { vec(a.x*k, a.y*k, a.z*k) }
+fn sub(a: Vec, b: Vec) -> Vec { add(a, scale(b, -1.0)) }
+fn dot(a: Vec, b: Vec) -> f64 { a.x*b.x + a.y*b.y + a.z*b.z }
+fn unit(a: Vec) -> Vec { scale(a, 1.0 / dot(a,a).sqrt()) }
+fn reflect(ray: Vec, normal: Vec) -> Vec { sub(ray, scale(normal, 2.0*dot(ray,normal))) }
+
+copy struct Sphere { center: Vec, radius: f64, color: Vec }
+copy struct Hit { t: f64, normal: Vec, color: Vec }
+const EPS: f64 = 0.0001
+
+// With a unit direction the quadratic has leading coefficient one.
+// Try the far root too, for rays that start inside a sphere.
+fn intersect(origin: Vec, ray: Vec, ball: Sphere) -> f64? {
+    const delta = sub(ball.center, origin)
+    const mid = dot(ray, delta)
+    const disc = mid*mid - dot(delta,delta) + ball.radius*ball.radius
+    if disc < 0.0 { return None }
+    const span = disc.sqrt()
+    if mid - span > EPS { return Some(mid - span) }
+    if mid + span > EPS { return Some(mid + span) }
+    None
 }
-fn main() {
-    println("P3")
-    println("5 5")
-    println("255")
-    for y in 0i32..5 {
-        for x in 0i32..5 {
-            const c = shade(x as f64 - 2.0, y as f64 - 2.0)
-            println("{c} {c} {c}")
+
+fn nearest(scene: [Sphere], origin: Vec, ray: Vec) -> Hit? {
+    var limit = 1000.0
+    var best: Hit? = None
+    if ray.y < -EPS {
+        const t = -origin.y / ray.y
+        if t > EPS && t < limit {
+            const p = add(origin, scale(ray,t))
+            const tile = (p.x.floor() + p.z.floor()) as! i64
+            const c = if tile % 2 == 0 { 0.9 } else { 0.24 }
+            best = Some(Hit { t, normal: vec(0.0,1.0,0.0), color: vec(c,c,c) })
+            limit = t
         }
     }
+    for ball in scene {
+        if intersect(origin,ray,ball) is Some(t) {
+            if t < limit {
+                const p = add(origin,scale(ray,t))
+                best = Some(Hit { t, normal: unit(sub(p,ball.center)), color: ball.color })
+                limit = t
+            }
+        }
+    }
+    best
+}
+
+fn trace(scene: [Sphere], origin: Vec, ray: Vec, depth: i64) -> Vec {
+    const Some(hit) = nearest(scene,origin,ray) else { return vec(0.32,0.55,0.85) }
+    // Offset secondary rays along the normal to avoid hitting the same surface.
+    const p = add(origin, add(scale(ray,hit.t), scale(hit.normal,EPS)))
+    const sun = unit(vec(-3.0,5.0,-2.0))
+    const diffuse = dot(hit.normal,sun)
+    var light = 0.16
+    if diffuse > 0.0 && nearest(scene,p,sun) is None { light += 0.84 * diffuse }
+    const local = scale(hit.color,light)
+    if depth == 0 { return local }
+    const bounce = trace(scene,p,reflect(ray,hit.normal),depth - 1)
+    add(scale(local,0.74),scale(bounce,0.26))
+}
+
+fn rgb(v: f64) -> i64 { (255.0*v + 0.5) as! i64 }
+
+fn main() {
+    const args = env.args()
+    const ppm = args.len() == 2 && args[1] == "--ppm"
+    const scene = [
+        Sphere { center: vec(-1.3,1.0,3.0), radius: 1.0, color: vec(0.97,0.25,0.08) },
+        Sphere { center: vec(1.1,1.4,4.2), radius: 1.4, color: vec(0.2,0.5,1.0) },
+        Sphere { center: vec(0.2,0.55,1.5), radius: 0.55, color: vec(1.0,0.85,0.3) }
+    ]
+    const width: i32 = if ppm { 320 } else { 80 }
+    const height: i32 = if ppm { 200 } else { 25 }
+    if ppm { println("P3\n{width} {height}\n255") }
+    for y in 0..height {
+        for x in 0..width {
+            const u = ((x as f64 + 0.5) / width as f64 - 0.5) * 1.6
+            const v = 0.32 - (y as f64 + 0.5) / height as f64
+            const color = trace(scene[..],vec(0.0,2.1,-4.0),unit(vec(u,v,1.0)),2)
+            if ppm {
+                println("{rgb(color.x)} {rgb(color.y)} {rgb(color.z)}")
+            } else {
+                const value = dot(color,vec(0.3,0.6,0.1))
+                const index = (value * 9.0) as! usize
+                const ch = ".:-=+*#%@M".byte_at(index) as char
+                print("{ch}")
+            }
+        }
+        if !ppm { println("") }
+    }
+}
+
+@test
+fn roots_and_reflections() {
+    const ball = Sphere { center: vec(0.0,1.0,4.0), radius: 1.0, color: vec(1.0,0.0,0.0) }
+    const forward = vec(0.0,0.0,1.0)
+    assert(intersect(vec(0.0,1.0,0.0),forward,ball) == Some(3.0))
+    assert(intersect(ball.center,forward,ball) == Some(1.0))
+    assert(intersect(vec(1.0,1.0,0.0),forward,ball) == Some(4.0))
+    assert(intersect(vec(1.1,1.0,0.0),forward,ball) is None)
+    const reflected = reflect(vec(1.0,-1.0,0.0),vec(0.0,1.0,0.0))
+    assert(reflected.x == 1.0 && reflected.y == 1.0)
+}
+
+@test
+fn cast_shadow() {
+    const block = Sphere { center: vec(-3.0,5.0,-2.0), radius: 1.0, color: vec(0.0,0.0,0.0) }
+    const scene = [block]
+    const eye = vec(0.0,1.0,0.0)
+    const down = vec(0.0,-1.0,0.0)
+    const dark = trace(scene[..],eye,down,0)
+    const lit = trace(scene[..0],eye,down,0)
+    assert(dark.x < lit.x)
 }
