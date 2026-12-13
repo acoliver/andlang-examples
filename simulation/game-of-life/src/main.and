@@ -1,6 +1,8 @@
 // Inspired by Goose's 20_life sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/20_life.goose. Independently written Andlang; no Goose code copied.
 const W: usize = 5
-fn step(src: [bool], mut dst: [bool]) {
+fn step(src: [bool], mut dst: [bool])
+    requires src.len() == W * W && dst.len() == W * W
+{
     for y in 0..W {
         for x in 0..W {
             var count = 0
@@ -22,6 +24,27 @@ fn show(grid: [bool]) {
         println("")
     }
 }
+fn population(grid: [bool]) -> usize {
+    var count: usize = 0
+    for alive in grid { if alive { count += 1 } }
+    count
+}
+
+fn glider() -> [bool; 25] {
+    var grid = [false; 25]
+    for i in [1, 7, 10, 11, 12] { grid[i] = true }
+    grid
+}
+
+// Alternate the two buffers. After four ticks the glider has moved one
+// cell right and one down. After twenty it wraps back to the origin.
+fn advance_four(mut grid: [bool], mut scratch: [bool]) {
+    for _ in 0..2 {
+        step(grid, mut scratch)
+        step(scratch, mut grid)
+    }
+}
+
 fn main() {
     var a = [false; 25]
     var b = [false; 25]
@@ -32,4 +55,23 @@ fn main() {
     show(b[..])
     step(b[..], mut a[..])
     show(a[..])
+    var moving = glider()
+    for lap in 1..6 {
+        advance_four(mut moving[..], mut b[..])
+        println("tick {lap*4} population={population(moving[..])}")
+        show(moving[..])
+    }
+}
+
+@test
+fn wrapping_and_oscillation() {
+    var a = glider()
+    const start = glider()
+    var b = [false; 25]
+    for _ in 0..5 { advance_four(mut a[..], mut b[..]) }
+    for i in 0..25 { assert(a[i] == start[i]) }
+    for i in 0..25 { a[i] = false }
+    for i in [10, 11, 14] { a[i] = true }
+    step(a[..], mut b[..])
+    assert(population(b[..]) == 3 && b[5] && b[10] && b[15])
 }
