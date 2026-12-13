@@ -1,59 +1,201 @@
 // Inspired by Goose's 35_coro_server sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/35_coro_server.goose. Independently written Andlang; no Goose code copied.
-copy enum State { Reading, Writing, Closed }
+
+// A peer delivers at most rate bytes per tick and accepts window bytes.
+// The transport retains unread bytes while the handler waits to write.
+struct Peer {
+    script: String
+    opens: usize
+    rate: usize
+    window: usize
+    eof: bool
+}
+copy enum Event { Readable(usize), Writable(usize), Hangup, Timeout }
+@derive(Debug)
+copy enum Reason { Quit, InvalidLine, Hangup, Timeout }
+copy enum State { Reading, Writing, Closed(Reason) }
+const IDLE: usize = 6
+
+fn amount(text: str) -> i64? {
+    const neg = text.starts_with("-")
+    const start: usize = if neg { 1 } else { 0 }
+    if text.len() == start { return None }
+    var n: i64 = 0
+    for ch in text[start..].chars() {
+        const digit = ch.to_digit(10)? as i64
+        const shifted = n.checked_mul(10)?
+        n = shifted.checked_add(if neg { -digit } else { digit })?
+    }
+    Some(n)
+}
+
+fn respond(line: str, mut total: i64, mut global: i64) -> String {
+    if line == "bye" { return String.from("bye {total} of {global}\n") }
+    if line.starts_with("add ") {
+        const Some(delta) = amount(line[4..]) else { return String.from("bad number\n") }
+        const Some(next) = total.checked_add(delta) else { return String.from("overflow\n") }
+        const Some(sum) = global.checked_add(delta) else { return String.from("overflow\n") }
+        total = next
+        global = sum
+        return String.from("= {total}\n")
+    }
+    if line.starts_with("reverse ") {
+        var reply = String.new()
+        var i = line.len()
+        while i > 8 {
+            i -= 1
+            reply.push(line.byte_at(i) as char)
+        }
+        reply.push('\n')
+        return reply
+    }
+    String.from("unknown command\n")
+}
+
 struct Session {
+    id: usize
+    state: State
+    cursor: usize
+    last: usize
+    total: i64
     input: String
-    output: String
     pending: String
     sent: usize
-    state: State
+    quit: bool
+    output: String
+    served: usize
 }
+
 impl Session {
-    fn new() -> Session {
-        Session { input: String.new(), output: String.new(), pending: String.new(), sent: 0, state: .Reading }
-    }
-    fn read_byte(mut self, b: u8) {
-        if !(self.state is .Reading) { return }
-        if b == b'\n' {
-            self.pending = String.new()
-            var i = self.input.len()
-            while i > 0 {
-                i -= 1
-                self.pending.push(char.from_u32(self.input.byte_at(i) as u32).unwrap())
-            }
-            self.pending.push('\n')
-            self.state = .Writing
-            self.sent = 0
-        } else {
-            self.input.push(char.from_u32(b as u32).unwrap())
+    fn new(id: usize, now: usize) -> Session {
+        Session {
+            id, state: .Reading, cursor: 0, last: now, total: 0, input: String.new(),
+            pending: String.new(), sent: 0, quit: false, output: String.new(), served: 0
         }
     }
-    fn writable(mut self) {
-        if !(self.state is .Writing) { return }
-        const b = self.pending.byte_at(self.sent)
-        self.output.push(char.from_u32(b as u32).unwrap())
-        self.sent += 1
-        if self.sent == self.pending.len() {
-            self.input = String.new()
-            self.state = .Reading
+
+    fn poll(self, peer: Peer, now: usize) -> Event? {
+        if self.state is .Closed(_) { return None }
+        if self.state is .Reading {
+            const available = (now - peer.opens + 1) * peer.rate
+            const end = if available < peer.script.len() { available } else { peer.script.len() }
+            if self.cursor < end { return Some(.Readable(end)) }
+            if peer.eof && self.cursor == peer.script.len() { return Some(.Hangup) }
+        } else if peer.window > 0 {
+            return Some(.Writable(peer.window))
+        }
+        if now - self.last >= IDLE { return Some(.Timeout) }
+        None
+    }
+
+    fn resume(mut self, event: Event, peer: Peer, now: usize, mut global: i64) {
+        self.last = now
+        match event {
+            .Readable(end) => {
+                while self.cursor < end {
+                    const b = peer.script.byte_at(self.cursor)
+                    self.cursor += 1
+                    if b == b'\n' {
+                        self.quit = self.input == "bye"
+                        self.pending = respond(self.input.as_str(),mut self.total,mut global)
+                        self.input = String.new()
+                        self.sent = 0
+                        self.state = .Writing
+                        break
+                    }
+                    if b > 127 || self.input.len() >= 128 {
+                        self.state = .Closed(.InvalidLine)
+                        return
+                    }
+                    self.input.push(b as char)
+                }
+            },
+            .Writable(room) => {
+                for _ in 0..room {
+                    const byte = self.pending.byte_at(self.sent)
+                    self.output.push(byte as char)
+                    self.sent += 1
+                    if self.sent == self.pending.len() {
+                        self.served += 1
+                        self.state = if self.quit { .Closed(.Quit) } else { .Reading }
+                        break
+                    }
+                }
+            },
+            .Hangup => { self.state = .Closed(.Hangup) },
+            .Timeout => { self.state = .Closed(.Timeout) },
         }
     }
-    fn timeout(mut self) { self.state = .Closed }
 }
+
+fn serve(peers: [Peer]) {
+    var slots: List[Session] = List.new()
+    var free: List[usize] = List.new()
+    var finished: usize = 0
+    var now: usize = 0
+    var resumes = 0
+    var requests: usize = 0
+    var global: i64 = 0
+    while finished < peers.len() {
+        for (id, peer) in peers.enumerate() {
+            if now != peer.opens { continue }
+            const index = if free.pop() is Some(i) {
+                slots[i] = Session.new(id,now)
+                i
+            } else {
+                slots.push(Session.new(id,now))
+                slots.len()-1
+            }
+            println("tick {now}: client {id} opens in slot {index}")
+        }
+        for i in 0..slots.len() {
+            const id = slots[i].id
+            ref peer = peers[id]
+            const Some(event) = slots[i].poll(peer,now) else { continue }
+            slots[i].resume(event,peer,now,mut global)
+            resumes += 1
+            if slots[i].state is .Closed(why) {
+                println("tick {now}: client {id} {why:?}, served {slots[i].served}")
+                print(slots[i].output)
+                finished += 1
+                requests += slots[i].served
+                free.push(i)
+            }
+        }
+        now += 1
+    }
+    println("{requests} replies, {resumes} events, {now} ticks, {slots.len()} slots, total {global}")
+}
+
 fn main() {
-    var a = Session.new()
-    var b = Session.new()
-    for i in 0..4 {
-        a.read_byte("abc\n".byte_at(i))
-        b.read_byte("xyz\n".byte_at(i))
+    const peers = [
+        Peer { script: String.from("add 9\nadd -2\nbye\n"), opens: 0, rate: 4, window: 32, eof: false },
+        Peer { script: String.from("add 40\nadd x\nadd 2\nbye\n"), opens: 1, rate: 8, window: 2, eof: false },
+        Peer { script: String.from("reverse abc\n"), opens: 2, rate: 5, window: 3, eof: true },
+        Peer { script: String.from("add 1\nad"), opens: 9, rate: 2, window: 8, eof: false }
+    ]
+    serve(peers[..])
+}
+
+@test
+fn one_byte_at_a_time() {
+    const p = Peer { script: String.from("add 6\nbye\n"), opens: 0, rate: 1, window: 1, eof: true }
+    var s = Session.new(0,0)
+    var global: i64 = 0
+    for now in 0..40 {
+        if s.poll(p,now) is Some(event) { s.resume(event,p,now,mut global) }
     }
-    for _ in 0..4 {
-        a.writable()
-        b.writable()
-    }
-    assert(a.output == "cba\n" && b.output == "zyx\n")
-    b.timeout()
-    assert(b.state is .Closed)
-    print(a.output)
-    print(b.output)
-    println("timeout closed")
+    assert(s.output == "= 6\nbye 6 of 6\n" && s.served == 2)
+    assert(s.state is .Closed(_))
+}
+
+@test
+fn blocked_writer_and_overflow() {
+    const p = Peer { script: String.from("add 2\n"), opens: 0, rate: 6, window: 0, eof: false }
+    var s = Session.new(0,0)
+    var global: i64 = 9223372036854775807
+    s.resume(.Readable(6),p,0,mut global)
+    assert(s.total == 0 && global == 9223372036854775807 && s.pending == "overflow\n")
+    assert(s.poll(p,IDLE-1) is None)
+    const event = s.poll(p,IDLE).unwrap()
+    assert(event is .Timeout)
 }
