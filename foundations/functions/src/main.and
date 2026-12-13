@@ -7,10 +7,54 @@ fn largest[T: Ord + Clone](values: [T]) -> T? {
     }
     Some(take best)
 }
+// Keep the first winner on ties. Different callers supply the policy.
+fn best_by[T](xs: [T], better: fn(T, T) -> bool) -> usize? {
+    if xs.is_empty() { return None }
+    var best: usize = 0
+    for i in 1..xs.len() {
+        if better(xs[i], xs[best]) { best = i }
+    }
+    Some(best)
+}
+
+fn adjacent(xs: [i64], visit: fn(i64, i64)) {
+    for i in 1..xs.len() { visit(xs[i - 1], xs[i]) }
+}
+
+fn first_match(xs: [i64], accepts: fn(i64) -> bool) -> i64? {
+    for x in xs { if accepts(x) { return Some(x) } }
+    None
+}
+
+copy struct Route { minutes: i64, cost: i64 }
+impl Route {
+    fn score(self, price_weight: i64) -> i64 { self.minutes + self.cost * price_weight }
+}
+fn cheaper(a: Route, b: Route) -> bool { a.cost < b.cost }
+
 fn main() {
     var values: List[i64] = List.new()
     for x in 1..6 { values.push(x) }
     const squares = values.map((x) => x * x)
     println("largest={largest(squares[..]).unwrap()}")
     println("sum={squares[..].fold(0, (a, x) => a + x)}")
+
+    const options = [Route { minutes: 10, cost: 8 }, Route { minutes: 20, cost: 2 }]
+    const weight = 1
+    const selected = best_by(options[..], (a,b) => a.score(weight) < b.score(weight)).unwrap()
+    const budget = best_by(options[..], cheaper).unwrap()
+    println("fast={options[selected].minutes} cheap={options[budget].cost}")
+    var rise = 0
+    adjacent(squares[..], (a,b) => { rise += b - a })
+    const limit = 10
+    const first = first_match(squares[..], x => x > limit)
+    println("rise={rise} first={first.unwrap()}")
+}
+
+@test
+fn ties_and_empty_input() {
+    const xs = [2, 2, 1]
+    assert(best_by(xs[..], (a,b) => a > b) == Some(0))
+    assert(first_match(xs[..], x => x > 2).is_none())
+    assert(largest(xs[..0]).is_none())
 }
