@@ -1,0 +1,17 @@
+// Inspired by Goose's 01_tour sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/01_tour.goose. Independently written Andlang; no Goose code copied.
+copy struct Point { x: i64, y: i64 }
+impl Point {
+    fn length_squared(self) -> i64 { self.x * self.x + self.y * self.y }
+}
+copy enum Reading { Missing, Value(i64) }
+fn describe(r: Reading) -> i64 {
+    match r { .Missing => 0, .Value(n) => n }
+}
+fn main() {
+    const p = Point { x: 3, y: 4 }
+    var readings: List[i64] = List.new()
+    readings.push(p.length_squared())
+    readings.push(describe(.Value(17)))
+    const view = readings[..]
+    println("distance squared={view[0]}, reading={view[1]}, count={view.len()}")
+}
