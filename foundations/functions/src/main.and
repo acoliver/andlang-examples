@@ -1,0 +1,16 @@
+// Inspired by Goose's 06_functions sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/06_functions.goose. Independently written Andlang; no Goose code copied.
+fn largest[T: Ord + Clone](values: [T]) -> T? {
+    if values.is_empty() { return None }
+    var best = values[0].clone()
+    for value in values[1..] {
+        if value > best { best = value.clone() }
+    }
+    Some(take best)
+}
+fn main() {
+    var values: List[i64] = List.new()
+    for x in 1..6 { values.push(x) }
+    const squares = values.map((x) => x * x)
+    println("largest={largest(squares[..]).unwrap()}")
+    println("sum={squares[..].fold(0, (a, x) => a + x)}")
+}
