@@ -1,0 +1,30 @@
+// Inspired by Goose's 14_bst sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/14_bst.goose. Independently written Andlang; no Goose code copied.
+struct Node { key: i64, left: Id[Node]?, right: Id[Node]? }
+fn insert(mut tree: Arena[Node], root: Id[Node], key: i64) {
+    var at = root
+    loop {
+        const old = tree[at].key
+        if old == key { return }
+        const next = if key < old { tree[at].left } else { tree[at].right }
+        if next is Some(id) { at = id } else {
+            const child = tree.add(Node { key, left: None, right: None })
+            if key < old { tree[at].left = Some(child) } else { tree[at].right = Some(child) }
+            return
+        }
+    }
+}
+fn inorder(tree: Arena[Node], at: Id[Node]?) {
+    if at is Some(id) {
+        inorder(tree, tree[id].left)
+        print("{tree[id].key} ")
+        inorder(tree, tree[id].right)
+    }
+}
+fn main() {
+    var tree = Arena[Node].new()
+    const root = tree.add(Node { key: 5, left: None, right: None })
+    for key in [3, 8, 1, 4, 7, 9, 3] { insert(mut tree, root, key) }
+    inorder(tree, Some(root))
+    println("")
+    println("nodes={tree.len()}")
+}
