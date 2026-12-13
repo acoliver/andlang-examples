@@ -16,15 +16,52 @@ fn insert(mut tree: Arena[Node], root: Id[Node], key: i64) {
 fn inorder(tree: Arena[Node], at: Id[Node]?) {
     if at is Some(id) {
         inorder(tree, tree[id].left)
-        print("{tree[id].key} ")
+        print(" {tree[id].key}")
         inorder(tree, tree[id].right)
     }
 }
+fn find(tree: Arena[Node], root: Id[Node]?, key: i64) -> Id[Node]? {
+    var next = root
+    while next is Some(id) {
+        if tree[id].key == key { return Some(id) }
+        next = if key < tree[id].key { tree[id].left } else { tree[id].right }
+    }
+    None
+}
+
+fn extreme(tree: Arena[Node], root: Id[Node], low: bool) -> i64 {
+    var id = root
+    loop {
+        const next = if low { tree[id].left } else { tree[id].right }
+        if next is Some(child) { id = child } else { return tree[id].key }
+    }
+}
+
+fn height(tree: Arena[Node], root: Id[Node]?) -> usize {
+    const Some(id) = root else { return 0 }
+    const left = height(tree, tree[id].left)
+    const right = height(tree, tree[id].right)
+    1 + if left > right { left } else { right }
+}
+
 fn main() {
     var tree = Arena[Node].new()
     const root = tree.add(Node { key: 5, left: None, right: None })
     for key in [3, 8, 1, 4, 7, 9, 3] { insert(mut tree, root, key) }
+    print("sorted:")
     inorder(tree, Some(root))
     println("")
     println("nodes={tree.len()}")
+    println("min={extreme(tree, root, true)} max={extreme(tree, root, false)} height={height(tree, Some(root))}")
+    for k in [4, 6] { println("{k} found={find(tree, Some(root), k).is_some()}") }
+}
+
+@test
+fn skew_and_duplicates() {
+    var tree = Arena[Node].new()
+    assert(find(tree, None, 3).is_none())
+    const root = tree.add(Node { key: 1, left: None, right: None })
+    for k in [2, 3, 3, 4] { insert(mut tree, root, k) }
+    assert(tree.len() == 4 && height(tree, Some(root)) == 4)
+    assert(extreme(tree, root, false) == 4)
 }
