@@ -4,14 +4,12 @@ import std.io
 // spec: items.enum, expr.match, pat.forms, expr.is, types.result, expr.try, types.string
 // since: v0.05
 // stdout-file: expected.out
-// Maturity program `calculator`: tokenizes and evaluates integer
-// expressions from hard-coded strings. A lexer struct walks the string's
-// bytes and produces tokens on demand (arrays arrive in v0.06); a
-// recursive-descent parser evaluates `+ - * / %`, unary minus and
-// parentheses with the usual precedence. Errors are an enum carried in a
-// `Result` and propagated with `?`.
+// One token of lookahead per expression. Names store byte spans into
+// the current line. Only the environment outlives the input buffer.
 copy enum Token {
-    Num(i64),
+    Num(f64),
+    Name(usize, usize),
+    Power,
     Plus,
     Minus,
     Star,
@@ -23,6 +21,8 @@ copy enum Token {
 }
 
 copy enum CalcError {
+    Unknown(usize),
+    InvalidName,
     BadChar(pos: usize, byte: u8),
     Unexpected(pos: usize, found: Token),
     DivByZero(pos: usize),
@@ -50,6 +50,11 @@ impl Lexer {
         const b = self.src.byte_at(start)
         self.pos += 1
         const tok: Token = match b {
+            b'^' => .Power,
+            b'a'..=b'z' | b'A'..=b'Z' | b'_' => {
+                while self.pos < self.src.len() && name_byte(self.src.byte_at(self.pos)) { self.pos += 1 }
+                .Name(start, self.pos)
+            },
             b'+' => .Plus,
             b'-' => .Minus,
             b'*' => .Star,
@@ -58,10 +63,19 @@ impl Lexer {
             b'(' => .LParen,
             b')' => .RParen,
             b'0'..=b'9' => {
-                var n = (b - b'0') as i64
+                var n = (b - b'0') as f64
                 while self.pos < self.src.len() && self.src.byte_at(self.pos) is b'0'..=b'9' {
-                    n = n * 10 + (self.src.byte_at(self.pos) - b'0') as i64
+                    n = n * 10.0 + (self.src.byte_at(self.pos) - b'0') as f64
                     self.pos += 1
+                }
+                if self.pos < self.src.len() && self.src.byte_at(self.pos) == b'.' {
+                    self.pos += 1
+                    var place = 0.1
+                    while self.pos < self.src.len() && self.src.byte_at(self.pos) is b'0'..=b'9' {
+                        n += ((self.src.byte_at(self.pos) - b'0') as f64) * place
+                        place *= 0.1
+                        self.pos += 1
+                    }
                 }
                 .Num(n)
             },
@@ -93,34 +107,34 @@ impl Parser {
     }
 
     // expr = term { ("+" | "-") term }
-    fn expr(mut self) -> Result[i64, CalcError] {
-        var value = self.term()?
+    fn expr(mut self, vars: Map[String, f64]) -> Result[f64, CalcError] {
+        var value = self.term(vars)?
         loop {
             match self.tok {
                 .Plus => {
                     self.bump()?
-                    value = value + self.term()?
+                    value = value + self.term(vars)?
                 },
                 .Minus => {
                     self.bump()?
-                    value = value - self.term()?
+                    value = value - self.term(vars)?
                 },
                 _ => return Ok(value),
             }
         }
     }
 
-    // term = unary { ("*" | "/" | "%") unary }
-    fn term(mut self) -> Result[i64, CalcError] {
-        var value = self.unary()?
+    // term = power { ("*" | "/" | "%") power }
+    fn term(mut self, vars: Map[String, f64]) -> Result[f64, CalcError] {
+        var value = self.power(vars)?
         while self.tok is .Star | .Slash | .Percent {
             const op = self.tok
             const op_pos = self.pos
             self.bump()?
-            const rhs = self.unary()?
+            const rhs = self.power(vars)?
             value = match op {
                 .Star => value * rhs,
-                _ if rhs == 0 => return Err(.DivByZero(op_pos)),
+                _ if rhs == 0.0 => return Err(.DivByZero(op_pos)),
                 .Slash => value / rhs,
                 _ => value % rhs,
             }
@@ -128,25 +142,42 @@ impl Parser {
         Ok(value)
     }
 
-    // unary = "-" unary | primary
-    fn unary(mut self) -> Result[i64, CalcError] {
-        if self.tok is .Minus {
+    // Recurse on the right so 2^3^2 is 2^(3^2).
+    fn power(mut self, vars: Map[String, f64]) -> Result[f64, CalcError] {
+        const left = self.unary(vars)?
+        if self.tok is .Power {
             self.bump()?
-            return Ok(-self.unary()?)
+            const right = self.power(vars)?
+            return Ok(left.powf(right))
         }
-        self.primary()
+        Ok(left)
     }
 
-    // primary = number | "(" expr ")"
-    fn primary(mut self) -> Result[i64, CalcError] {
+    // unary = "-" unary | primary
+    fn unary(mut self, vars: Map[String, f64]) -> Result[f64, CalcError] {
+        if self.tok is .Minus {
+            self.bump()?
+            return Ok(-self.unary(vars)?)
+        }
+        self.primary(vars)
+    }
+
+    // primary = name | number | "(" expr ")"
+    fn primary(mut self, vars: Map[String, f64]) -> Result[f64, CalcError] {
         match self.tok {
+            .Name(i, j) => {
+                const key = self.lexer.src[i..j].to_string()
+                if !vars.contains_key(key) { return Err(.Unknown(i)) }
+                self.bump()?
+                Ok(vars[key])
+            },
             .Num(n) => {
                 self.bump()?
                 Ok(n)
             },
             .LParen => {
                 self.bump()?
-                const v = self.expr()?
+                const v = self.expr(vars)?
                 if !(self.tok is .RParen) {
                     return Err(.Unexpected(self.pos, self.tok))
                 }
@@ -158,9 +189,13 @@ impl Parser {
     }
 }
 
-fn evaluate(src: str) -> Result[i64, CalcError] {
+fn name_byte(b: u8) -> bool {
+    b is b'a'..=b'z' | b'A'..=b'Z' | b'_' | b'0'..=b'9'
+}
+
+fn evaluate(src: str, vars: Map[String, f64]) -> Result[f64, CalcError] {
     var p = Parser.new(src)?
-    const v = p.expr()?
+    const v = p.expr(vars)?
     if !(p.tok is .End) {
         return Err(.Unexpected(p.pos, p.tok))
     }
@@ -169,6 +204,8 @@ fn evaluate(src: str) -> Result[i64, CalcError] {
 
 fn token_name(t: Token) -> str {
     match t {
+        .Name(..) => "name",
+        .Power => "power",
         .Num(_) => "number",
         .Plus => "`+`",
         .Minus => "`-`",
@@ -181,26 +218,24 @@ fn token_name(t: Token) -> str {
     }
 }
 
-fn print_tokens(src: str) {
-    var lexer = Lexer.new(src)
-    print("tokens:")
-    loop {
-        match lexer.next() {
-            Ok((.End, _)) => break,
-            Ok((.Num(n), at)) => print(" {n}@{at}"),
-            Ok((t, at)) => print(" {token_name(t)}@{at}"),
-            Err(_) => {
-                print(" <error>")
-                break
-            },
-        }
+// Commit only after the entire right hand side has succeeded.
+fn line_value(src: str, mut vars: Map[String, f64]) -> Result[f64, CalcError] {
+    if src.find("=") is Some(i) {
+        const name = src[..i].trim()
+        if name.is_empty() || name.byte_at(0) is b'0'..=b'9' { return Err(.InvalidName) }
+        for b in name.bytes() { if !name_byte(b) { return Err(.InvalidName) } }
+        const value = evaluate(src[i + 1..], vars)?
+        vars.insert(name.to_string(), value)
+        return Ok(value)
     }
-    println("")
+    evaluate(src, vars)
 }
 
-fn run(src: str) {
-    match evaluate(src) {
-        Ok(v) => println("{src} = {v}"),
+fn run(src: str, mut vars: Map[String, f64]) {
+    match line_value(src, mut vars) {
+        Err(.Unknown(i)) => println("{src} : unknown variable at {i}"),
+        Err(.InvalidName) => println("{src} : invalid name"),
+        Ok(v) => println("{src} -> {v}"),
         Err(.BadChar(pos, byte)) => println("{src} : error at {pos}: unexpected byte {byte}"),
         Err(.Unexpected(pos, found)) => println("{src} : error at {pos}: unexpected {token_name(found)}"),
         Err(.DivByZero(pos)) => println("{src} : error at {pos}: division by zero"),
@@ -208,6 +243,8 @@ fn run(src: str) {
 }
 
 fn main() {
+    var vars = Map[String, f64].new()
+    vars.insert("pi".to_string(), 3.141592653589793)
     const input = io.stdin()
     loop {
         var line = String.new()
@@ -216,6 +253,19 @@ fn main() {
             Err(e) => { eprintln("input: {e}"); return },
         }
         const text = line.trim_end()
-        if text.len() > 0 { run(text) }
+        if text.len() > 0 { run(text, mut vars) }
     }
+}
+
+@test
+fn transactional_assignment() {
+    var vars = Map[String, f64].new()
+    const ok = line_value("x = 2^3^2", mut vars)
+    assert(ok.unwrap() == 512.0)
+    const bad = line_value("x = 1 / (2 - 2)", mut vars)
+    assert(bad is Err(.DivByZero(_)))
+    assert(evaluate("x", vars).unwrap() == 512.0)
+    assert(evaluate("(x", vars).is_err())
+    assert(evaluate("unknown", vars).is_err())
+    assert(evaluate("5 % 2", vars).unwrap() == 1.0)
 }
