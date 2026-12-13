@@ -1,0 +1,15 @@
+// Inspired by Goose's 03_strings sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/03_strings.goose. Independently written Andlang; no Goose code copied.
+fn main() {
+    var text = String.new()
+    text.push_str("hola")
+    text.push(' ')
+    text.push_str("mundo")
+    println("{text}")
+    println("prefix: {text[..4]}")
+    var result = String.new()
+    for c in "café".chars() {
+        result.push(c)
+    }
+    println("{result}")
+    println("bytes={result.len()}")
+}
