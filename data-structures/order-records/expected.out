@@ -1,2 +1,5 @@
-Ada: 1300 cents
-Grace: 700 cents
+Ada: 2 lines, first=tea, cents=1095
+Grace: 1 lines, first=rice, cents=700
+Ada: 1 lines, first=tea, cents=300
+Ada: 13.95
+Grace: 7.00
