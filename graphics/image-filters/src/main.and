@@ -1,25 +1,110 @@
 // Inspired by Goose's 22_image_filters sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/22_image_filters.goose. Independently written Andlang; no Goose code copied.
-fn blur(src: [i64], width: usize, x: usize, y: usize) -> i64
-    requires width >= 3 && src.len() % width == 0
-    requires x > 0 && x + 1 < width && y > 0 && y + 1 < src.len() / width
+
+import std.env
+
+// A destination row never aliases any input row. Keep the original
+// border during smoothing and leave a black border on the gradient.
+fn row(top: [u8], mid: [u8], bot: [u8], mut dst: [u8], edges: bool)
+    requires mid.len() >= 3 && mid.len() == top.len()
+    requires mid.len() == bot.len() && mid.len() == dst.len()
 {
-    var sum: i64 = 0
-    for dy in 0..3 {
-        for dx in 0..3 { sum += src[(y + dy - 1) * width + x + dx - 1] }
+    const last = mid.len() - 1
+    dst[0] = if edges { 0 } else { mid[0] }
+    dst[last] = if edges { 0 } else { mid[last] }
+    for x in 1..last {
+        const a = top[x-1] as i32
+        const b = top[x] as i32
+        const c = top[x+1] as i32
+        const d = mid[x-1] as i32
+        const e = mid[x] as i32
+        const f = mid[x+1] as i32
+        const g = bot[x-1] as i32
+        const h = bot[x] as i32
+        const i = bot[x+1] as i32
+        if edges {
+            const gx = c + 2*f + i - a - 2*d - g
+            const gy = g + 2*h + i - a - 2*b - c
+            const strength = gx.abs() + gy.abs()
+            dst[x] = if strength > 255 { 255 } else { strength as! u8 }
+        } else {
+            dst[x] = ((a+b+c+d+e+f+g+h+i) / 9) as! u8
+        }
     }
-    sum / 9
 }
-fn sobel_x(src: [i64], width: usize, x: usize, y: usize) -> i64
-    requires width >= 3 && src.len() % width == 0
-    requires x > 0 && x + 1 < width && y > 0 && y + 1 < src.len() / width
+
+fn filter(src: [u8], mut dst: [u8], w: usize, edges: bool)
+    requires w >= 3 && src.len() % w == 0 && src.len() / w >= 3
+    requires dst.len() == src.len()
 {
-    const at = y * width + x
-    src[at - width + 1] - src[at - width - 1] +
-        2 * (src[at + 1] - src[at - 1]) +
-        src[at + width + 1] - src[at + width - 1]
+    const last = src.len() - w
+    for x in 0..w {
+        dst[x] = if edges { 0 } else { src[x] }
+        dst[last+x] = if edges { 0 } else { src[last+x] }
+    }
+    for y in 1..(src.len()/w - 1) {
+        const p = y*w
+        row(src[p-w..p],src[p..p+w],src[p+w..p+2*w],mut dst[p..p+w],edges)
+    }
 }
+
+fn report(label: str, image: [u8]) {
+    var hist: [usize; 8] = [0; 8]
+    var strong = 0
+    for v in image {
+        hist[(v as usize)/32] += 1
+        if v > 128 { strong += 1 }
+    }
+    print("{label}")
+    for count in hist { print(" {count}") }
+    println(" (>128: {strong})")
+}
+
 fn main() {
-    const image = [0,10,20,0,10,20,0,10,20]
-    println("blur={blur(image[..], 3, 1, 1)}")
-    println("sobel-x={sobel_x(image[..], 3, 1, 1)}")
+    const w: usize = 160
+    const h: usize = 100
+    var img: List[u8] = List.new()
+    var tmp: List[u8] = List.new()
+    for y in 0..h {
+        for x in 0..w {
+            const dx = x as! i32 - 58
+            const dy = y as! i32 - 50
+            const inside = dx*dx + dy*dy < 35*35
+            const bg: u8 = if (x/20 + y/20) % 2 == 0 { 20 } else { 160 }
+            img.push(if inside { 255 } else { bg })
+            tmp.push(0)
+        }
+    }
+    for _ in 0..4 {
+        filter(img[..],mut tmp[..],w,false)
+        filter(tmp[..],mut img[..],w,false)
+    }
+    filter(img[..],mut tmp[..],w,true)
+    const args = env.args()
+    if args.len() == 2 && (args[1] == "--edges" || args[1] == "--blur") {
+        println("P2\n{w} {h}\n255")
+        const edges = args[1] == "--edges"
+        for i in 0..img.len() {
+            const pixel = if edges { tmp[i] } else { img[i] }
+            println("{pixel}")
+        }
+    } else {
+        report("blur",img[..])
+        report("edges",tmp[..])
+    }
+}
+
+@test
+fn gradients_and_borders() {
+    const x: [u8; 9] = [0,10,20,0,10,20,0,10,20]
+    const y: [u8; 9] = [0,0,0,10,10,10,20,20,20]
+    var dst: [u8; 9] = [0; 9]
+    filter(x[..],mut dst[..],3,false)
+    assert(dst[4] == 10 && dst[2] == 20)
+    filter(x[..],mut dst[..],3,true)
+    assert(dst[4] == 80 && dst[2] == 0)
+    filter(y[..],mut dst[..],3,true)
+    assert(dst[4] == 80)
+    const white: [u8; 9] = [255; 9]
+    filter(white[..],mut dst[..],3,true)
+    for v in dst { assert(v == 0) }
 }
