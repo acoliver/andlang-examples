@@ -9,28 +9,70 @@ fn legal(board: [u8], at: usize, value: u8) -> bool {
     }
     true
 }
-fn solve(mut board: [u8]) -> bool {
-    for at in 0..81 {
-        if board[at] != 0 { continue }
-        for n in 1..10 {
-            const value = n as u8
-            if legal(board, at, value) {
-                board[at] = value
-                if solve(mut board) { return true }
-                board[at] = 0
-            }
-        }
-        return false
-    }
-    true
+
+// The three masks share the same digit bit. Removing a trial restores
+// precisely the three masks it touched.
+struct Board {
+    cells: [u8; 81], rows: [u16; 9], cols: [u16; 9], boxes: [u16; 9]
 }
+
+fn box_id(i: usize) -> usize { i / 27 * 3 + i % 9 / 3 }
+
+impl Board {
+    fn mask(self, i: usize) -> u16 {
+        1022 & ~(self.rows[i / 9] | self.cols[i % 9] | self.boxes[box_id(i)])
+    }
+
+    fn toggle(mut self, i: usize, digit: u8) {
+        const bit = 1u16 << digit
+        self.rows[i / 9] ^= bit
+        self.cols[i % 9] ^= bit
+        self.boxes[box_id(i)] ^= bit
+        self.cells[i] = if self.cells[i] == 0 { digit } else { 0 }
+    }
+
+    fn solve(mut self) -> bool {
+        var best: usize = 81
+        var fewest = 10
+        for i in 0..81 {
+            if self.cells[i] != 0 { continue }
+            const mask = self.mask(i)
+            if mask == 0 { return false }
+            var count = 0
+            for d in 1..10 { if mask & (1u16 << d) != 0 { count += 1 } }
+            if count < fewest { best = i; fewest = count }
+        }
+        if best == 81 { return true }
+        const choices = self.mask(best)
+        for d in 1u8..10 {
+            if choices & (1u16 << d) == 0 { continue }
+            self.toggle(best, d)
+            if self.solve() { return true }
+            self.toggle(best, d)
+        }
+        false
+    }
+}
+
+fn parse(text: str) -> Board? {
+    if text.len() != 81 { return None }
+    var board = Board { cells: [0; 81], rows: [0; 9], cols: [0; 9], boxes: [0; 9] }
+    for (i,b) in text.bytes().enumerate() {
+        if b == b'.' || b == b'0' { continue }
+        if b < b'1' || b > b'9' { return None }
+        const digit = b - b'0'
+        if board.mask(i) & (1u16 << digit) == 0 { return None }
+        board.toggle(i, digit)
+    }
+    Some(board)
+}
+
+const PUZZLE: str = "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
+
 fn main() {
-    var b: [u8; 81] = [
-        5,3,0,0,7,0,0,0,0, 6,0,0,1,9,5,0,0,0, 0,9,8,0,0,0,0,6,0,
-        8,0,0,0,6,0,0,0,3, 4,0,0,8,0,3,0,0,1, 7,0,0,0,2,0,0,0,6,
-        0,6,0,0,0,0,2,8,0, 0,0,0,4,1,9,0,0,5, 0,0,0,0,8,0,0,7,9
-    ]
-    if !solve(mut b[..]) { panic("no solution") }
+    var board = parse(PUZZLE).unwrap()
+    if !board.solve() { panic("no solution") }
+    var b = board.cells
     for i in 0..81 {
         const v = b[i]
         b[i] = 0
@@ -41,4 +83,14 @@ fn main() {
         for col in 0..9 { print("{b[row * 9 + col]}") }
         println("")
     }
+}
+
+@test
+fn reject_bad_clues() {
+    assert(parse("...").is_none())
+    assert(parse("55{PUZZLE[2..]}").is_none())
+    assert(parse("x{PUZZLE[1..]}").is_none())
+    var hard = parse("100007090030020008009600500005300900010080002600004000300000010040000007007000300").unwrap()
+    const solved = hard.solve()
+    assert(solved && hard.rows[0] == 1022)
 }
