@@ -1,22 +1,53 @@
 // Inspired by Goose's 19_vm example by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/19_vm.goose. Independent Andlang implementation; no Goose code copied.
-copy enum Op { Push(i64), Add, Mul, Dup, Halt }
+@derive(Debug)
+copy enum Op { Push(i64), Add, Mul, Dup, Load(usize), Store(usize), Jump(usize), Zero(usize), Halt }
+
+fn listing(code: [Op]) {
+    for (pc, op) in code.enumerate() { println("{pc:02} {op:?}") }
+}
 fn execute(code: [Op], budget: usize) -> Result[i64, str] {
     var stack: List[i64] = List.new()
-    for (pc, op) in code.enumerate() {
-        if pc >= budget { return Err("instruction limit") }
+    var registers = [0; 2]
+    var pc: usize = 0
+    // Charge a step even for a backward jump. Checking pc alone would
+    // let a loop run forever.
+    for _ in 0..budget {
+        if pc >= code.len() { return Err("missing halt") }
+        const op = code[pc]
+        pc += 1
         match op {
+            .Load(i) => {
+                if i >= registers.len() { return Err("invalid register") }
+                stack.push(registers[i])
+            },
+            .Store(i) => {
+                if i >= registers.len() { return Err("invalid register") }
+                const Some(x) = stack.pop() else { return Err("stack underflow") }
+                registers[i] = x
+            },
+            .Jump(target) => {
+                if target >= code.len() { return Err("bad jump") }
+                pc = target
+            },
+            .Zero(target) => {
+                const Some(x) = stack.pop() else { return Err("stack underflow") }
+                if target >= code.len() { return Err("bad jump") }
+                if x == 0 { pc = target }
+            },
             .Push(n) => stack.push(n),
             .Add => {
                 const b = stack.pop()
                 const a = stack.pop()
                 const Some(x) = a else { return Err("stack underflow") }
                 const Some(y) = b else { return Err("stack underflow") }
-                stack.push(x + y)
+                const Some(value) = x.checked_add(y) else { return Err("overflow") }
+                stack.push(value)
             },
             .Mul => {
                 const Some(y) = stack.pop() else { return Err("stack underflow") }
                 const Some(x) = stack.pop() else { return Err("stack underflow") }
-                stack.push(x * y)
+                const Some(value) = x.checked_mul(y) else { return Err("overflow") }
+                stack.push(value)
             },
             .Dup => {
                 const Some(x) = stack.last() else { return Err("stack underflow") }
@@ -29,8 +60,19 @@ fn execute(code: [Op], budget: usize) -> Result[i64, str] {
             },
         }
     }
-    Err("missing halt")
+    if pc == code.len() { Err("missing halt") } else { Err("instruction limit") }
 }
+// Register 0 counts down. Register 1 holds the product so far.
+fn factorial(n: i64) -> [Op; 17] {
+    [
+        .Push(n), .Store(0), .Push(1), .Store(1),
+        .Load(0), .Zero(15),
+        .Load(1), .Load(0), .Mul, .Store(1),
+        .Load(0), .Push(-1), .Add, .Store(0), .Jump(4),
+        .Load(1), .Halt,
+    ]
+}
+
 fn main() {
     const a: [Op; 6] = [.Push(2), .Push(3), .Add, .Dup, .Mul, .Halt]
     const b: [Op; 2] = [.Add, .Halt]
@@ -43,4 +85,21 @@ fn main() {
         Err(e) => println("{e}"),
         Ok(_) => panic("invalid program accepted"),
     }
+    const code = factorial(6)
+    listing(code[..])
+    println("6! = {execute(code[..], 100).unwrap()}")
+    const countdown: [Op; 7] = [.Push(4), .Dup, .Zero(6), .Push(-1), .Add, .Jump(1), .Halt]
+    println("countdown={execute(countdown[..], 30).unwrap()}")
+}
+
+@test
+fn branches() {
+    const spin: [Op; 1] = [.Jump(0)]
+    const bad: [Op; 1] = [.Jump(1)]
+    assert(execute(spin[..], 5) is Err("instruction limit"))
+    assert(execute(bad[..], 5) is Err("bad jump"))
+    const zero = factorial(0)
+    const big = factorial(21)
+    assert(execute(zero[..], 10).unwrap() == 1)
+    assert(execute(big[..], 300) is Err("overflow"))
 }
