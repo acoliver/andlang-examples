@@ -3,9 +3,9 @@ fn encode(values: [u32]) -> List[u8]
     requires values.len() <= 255
 {
     var out: List[u8] = List.new()
-    out.push(values.len() as u8)
+    out.push(values.len() as! u8)
     for n in values {
-        for i in 0..4 { out.push(((n >> (8 * i)) & 255) as u8) }
+        for i in 0..4 { out.push(((n >> (8 * i)) & 255) as! u8) }
     }
     out
 }
@@ -24,6 +24,10 @@ fn decode(bytes: [u8]) -> Result[List[u32], str] {
 fn main() {
     const values: [u32; 3] = [0, 65536, 4294967295]
     var bytes = encode(values[..])
+    // Verify the wire format separately so matching encoder/decoder bugs fail.
+    const wire: [u8; 13] = [3, 0,0,0,0, 0,0,1,0, 255,255,255,255]
+    assert(bytes == wire[..].to_list())
+    assert(decode(bytes[..0]).is_err())
     const decoded = decode(bytes[..]).unwrap()
     assert(decoded == values[..].to_list())
     println("round trip: {decoded.len()} values")
