@@ -1,4 +1,7 @@
 // Inspired by Goose's 25_serialize sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/25_serialize.goose. Independently written Andlang; no Goose code copied.
+import std.env
+import std.fs
+
 fn encode(values: [u32]) -> List[u8]
     requires values.len() <= 255
 {
@@ -21,6 +24,81 @@ fn decode(bytes: [u8]) -> Result[List[u32], str] {
     }
     Ok(take out)
 }
+// Compact word index: one count byte, one forward displacement per
+// distinct word, then (frequency, length, letters) records. Each link
+// is relative to its own byte, so a copy needs no pointer adjustment.
+// Seven-bit fields let std.fs.write_file store the exact bytes as UTF-8.
+fn pack(text: str) -> Result[String, str] {
+    var words: Map[String, usize] = Map.new()
+    for word in text.split(" ") {
+        if word.is_empty() { continue }
+        for c in word.chars() {
+            if c < 'a' || c > 'z' { return Err("expected lowercase words") }
+        }
+        words.entry_or_insert(word.to_string(), 0) += 1
+    }
+    if words.len() > 127 { return Err("too many words") }
+    var table = String.new()
+    table.push((words.len() as! u8) as char)
+    var records = String.new()
+    for (word, count) in words.iter() {
+        const delta = 1 + words.len() + records.len() - table.len()
+        if delta > 127 || word.len() > 127 || count > 127 { return Err("field too large") }
+        table.push((delta as! u8) as char)
+        records.push((count as! u8) as char)
+        records.push((word.len() as! u8) as char)
+        records.push_str(word.as_str())
+    }
+    table.push_str(records.as_str())
+    Ok(take table)
+}
+
+// Require the next link to land exactly at the end of the previous
+// record. This also rejects overlaps, gaps and links into the table.
+fn valid(data: [u8]) -> bool {
+    if data.is_empty() || data[0] > 127 { return false }
+    var pos = 1 + data[0] as usize
+    if pos > data.len() { return false }
+    const stop = pos
+    for i in 1..stop {
+        if data[i] > 127 || i + data[i] as usize != pos || data.len()-pos < 2 { return false }
+        const size = data[pos+1] as usize
+        if data[pos] == 0 || data[pos] > 127 || size == 0 || size > 127 { return false }
+        pos += 2
+        if size > data.len()-pos { return false }
+        for b in data[pos..pos+size] { if b < b'a' || b > b'z' { return false } }
+        pos += size
+    }
+    pos == data.len()
+}
+
+fn lookup(data: [u8], word: str) -> Result[u8,str] {
+    if !valid(data) { return Err("broken index") }
+    for i in 1..(1 + data[0] as usize) {
+        const start = i + data[i] as usize
+        if data[start+1] as usize != word.len() { continue }
+        var same = true
+        for j in 0..word.len() {
+            if data[start+2+j] != word.byte_at(j) { same = false; break }
+        }
+        if same { return Ok(data[start]) }
+    }
+    Ok(0)
+}
+
+fn query(data: [u8]) {
+    for word in ["river","wind","stone","rain"] {
+        const count = lookup(data,word).unwrap()
+        println("{word} {count}")
+    }
+}
+
+fn octets(text: str) -> List[u8] {
+    var out: List[u8] = List.with_capacity(text.len())
+    for b in text.bytes() { out.push(b) }
+    out
+}
+
 fn main() {
     const values: [u32; 3] = [0, 65536, 4294967295]
     var bytes = encode(values[..])
@@ -35,4 +113,42 @@ fn main() {
     bytes.push(0)
     assert(decode(bytes[..]).is_err())
     println("truncated and extended frames rejected")
+
+    const index = pack("wind river river stone wind river").unwrap()
+    println("index bytes={index.len()}")
+    const packed = octets(index.as_str())
+    query(packed[..])
+    const args = env.args()
+    if args.len() == 2 && args[1] == "--save" {
+        fs.write_file("target/words.idx",index.as_str()).unwrap()
+        const loaded = fs.read("target/words.idx").unwrap()
+        assert(loaded == packed[..].to_list())
+        println("loaded")
+        query(loaded[..])
+    }
+    var tampered = packed[..].to_list()
+    tampered[1] += 1
+    assert(lookup(tampered[..],"wind").is_err())
+    println("interior link rejected")
+}
+
+@test
+fn offsets_and_framing() {
+    const image = pack("a b a").unwrap()
+    const wire: [u8; 9] = [2,2,4,2,1,97,1,1,98]
+    assert(octets(image.as_str()) == wire[..].to_list())
+    assert(lookup(wire[..],"a") == Ok(2))
+    assert(lookup(wire[..],"b") == Ok(1))
+    assert(lookup(wire[..],"c") == Ok(0))
+    for i in 0..wire.len() { assert(!valid(wire[..i])) }
+    var bad = wire
+    bad[2] = 1
+    assert(!valid(bad[..]))
+    bad = wire
+    bad[7] = 127
+    assert(!valid(bad[..]))
+    bad = wire
+    bad[8] = 255
+    assert(!valid(bad[..]))
+    assert(pack("a B").is_err())
 }
