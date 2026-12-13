@@ -1,0 +1,25 @@
+// Inspired by Goose's 22_image_filters sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/22_image_filters.goose. Independently written Andlang; no Goose code copied.
+fn blur(src: [i64], width: usize, x: usize, y: usize) -> i64
+    requires width >= 3 && src.len() % width == 0
+    requires x > 0 && x + 1 < width && y > 0 && y + 1 < src.len() / width
+{
+    var sum: i64 = 0
+    for dy in 0..3 {
+        for dx in 0..3 { sum += src[(y + dy - 1) * width + x + dx - 1] }
+    }
+    sum / 9
+}
+fn sobel_x(src: [i64], width: usize, x: usize, y: usize) -> i64
+    requires width >= 3 && src.len() % width == 0
+    requires x > 0 && x + 1 < width && y > 0 && y + 1 < src.len() / width
+{
+    const at = y * width + x
+    src[at - width + 1] - src[at - width - 1] +
+        2 * (src[at + 1] - src[at - 1]) +
+        src[at + width + 1] - src[at + width - 1]
+}
+fn main() {
+    const image = [0,10,20,0,10,20,0,10,20]
+    println("blur={blur(image[..], 3, 1, 1)}")
+    println("sobel-x={sobel_x(image[..], 3, 1, 1)}")
+}
