@@ -4,7 +4,14 @@ fn main() {
     text.push_str("hola")
     text.push(' ')
     text.push_str("mundo")
-    println("{text}")
+    var words: List[String] = List.new()
+    for part in text.split(" ") {
+        words.push(String.from(part))
+    }
+    assert(words.len() == 2)
+    const joined = words.join(" ")
+    assert(joined == text)
+    println("{joined}")
     println("prefix: {text[..4]}")
     var result = String.new()
     for c in "café".chars() {
