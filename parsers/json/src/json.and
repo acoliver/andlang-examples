@@ -1,12 +1,10 @@
 // Reused independently implemented acoliver/andlang/tests/maturity/json_parse/src/json.and (blob 040cd9e6eedbf01a2f04a0bb2e06ed34f171eb3a)
-// A strict JSON parser into the v0.07 value tree. Numbers are integers
-// (the tree stores `i64`); fractions and exponents are rejected. Errors
-// name the byte offset where parsing stopped.
-
+// Adapted to preserve a validated number token verbatim, including any
+// fractional part, exponent, trailing zeros and negative zero.
 pub enum Json {
     Null
     Bool(bool)
-    Num(i64)
+    Num(String)
     Str(String)
     Arr(List[Json])
     Obj(List[Member])
@@ -18,7 +16,7 @@ pub struct Member { pub key: String, pub value: Json }
 /// stack.
 const MAX_DEPTH: usize = 256
 
-const I64_MAX: i64 = 9223372036854775807
+
 
 /// A parser over the bytes of borrowed text.
 scoped struct Parser {
@@ -152,34 +150,30 @@ impl Parser {
         }
     }
 
+    fn digits(mut self) -> Result[(), String] {
+        const start = self.pos
+        while self.peek() is b'0'..=b'9' { self.pos += 1 }
+        if self.pos == start { return Err(self.fail("expected a digit")) }
+        Ok(())
+    }
+
     fn number(mut self) -> Result[Json, String] {
-        var neg = false
-        if self.peek() == b'-' {
-            neg = true
+        const start = self.pos
+        if self.peek() == b'-' { self.pos += 1 }
+        if self.peek() == b'0' {
             self.pos += 1
-        }
-        if self.peek() < b'0' || self.peek() > b'9' {
-            return Err(self.fail("expected a digit"))
-        }
-        if self.peek() == b'0' && self.pos + 1 < self.text.len() {
-            const next = self.text.byte_at(self.pos + 1)
-            if next >= b'0' && next <= b'9' {
-                return Err(self.fail("leading zero"))
-            }
-        }
-        var n: i64 = 0
-        while self.peek() >= b'0' && self.peek() <= b'9' {
-            const d = (self.peek() - b'0') as i64
-            if n > (I64_MAX - d) / 10 {
-                return Err(self.fail("number out of range"))
-            }
-            n = n * 10 + d
+            if self.peek() is b'0'..=b'9' { return Err(self.fail("leading zero")) }
+        } else { self.digits()? }
+        if self.peek() == b'.' {
             self.pos += 1
+            self.digits()?
         }
-        if self.peek() == b'.' || self.peek() == b'e' || self.peek() == b'E' {
-            return Err(self.fail("fractions and exponents are not supported"))
+        if self.peek() == b'e' || self.peek() == b'E' {
+            self.pos += 1
+            if self.peek() == b'+' || self.peek() == b'-' { self.pos += 1 }
+            self.digits()?
         }
-        Ok(Json.Num(if neg { -n } else { n }))
+        Ok(Json.Num(self.text[start..self.pos].to_string()))
     }
 
     fn enter(mut self) -> Result[(), String] {

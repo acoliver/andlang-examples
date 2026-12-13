@@ -9,13 +9,89 @@ fn count(v: Json) -> usize {
     }
     n
 }
+
+fn quote(mut out: String, text: str) {
+    out.push('"')
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            _ if (c as u32) < 32 => out.push_str("\\u{c as u32:04x}"),
+            _ => out.push(c),
+        }
+    }
+    out.push('"')
+}
+
+fn indent(mut out: String, depth: usize) {
+    out.push('\n')
+    for _ in 0..depth { out.push_str("  ") }
+}
+
+fn write(mut out: String, v: Json, depth: usize) {
+    match v {
+        .Null => out.push_str("null"),
+        .Bool(b) => out.push_str("{b}"),
+        .Num(n) => out.push_str(n.as_str()),
+        .Str(s) => quote(mut out, s.as_str()),
+        .Arr(items) => {
+            out.push('[')
+            for (i,item) in items.enumerate() {
+                if i > 0 { out.push(',') }
+                indent(mut out, depth+1)
+                write(mut out, item, depth+1)
+            }
+            if !items.is_empty() { indent(mut out, depth) }
+            out.push(']')
+        },
+        .Obj(items) => {
+            out.push('{')
+            for (i,item) in items.enumerate() {
+                if i > 0 { out.push(',') }
+                indent(mut out, depth+1)
+                quote(mut out, item.key.as_str())
+                out.push_str(": ")
+                write(mut out, item.value, depth+1)
+            }
+            if !items.is_empty() { indent(mut out, depth) }
+            out.push('}')
+        },
+    }
+}
+
+fn pretty(v: Json) -> String {
+    var out = String.new()
+    write(mut out, v, 0)
+    out
+}
+
+// Return a borrowed numeric token, preserving spelling and precision.
+fn sample(v: Json, name: str, index: usize) -> str? {
+    if v is .Obj(entries) {
+        for e in entries {
+            if e.key == name && e.value is .Arr(values) {
+                if index < values.len() && values[index] is .Num(text) { return Some(text.as_str()) }
+            }
+        }
+    }
+    None
+}
+
 fn main() {
-    match parse(r#"{"items":[1,2,true,null]}"#) {
-        Ok(value) => println("values={count(value)}"),
-        Err(e) => panic("valid input rejected: {e}"),
-    }
-    match parse("[1,]") {
-        Ok(_) => panic("invalid input accepted"),
-        Err(_) => println("invalid input rejected"),
-    }
+    const v = parse(r#"{"city":"Córdoba","items":[1,-2.50e+3,true,null],"more":{}}"#).unwrap()
+    println(pretty(v))
+    const token = sample(v, "items", 1).unwrap()
+    println("values={count(v)} second={token}")
+    if parse("[1,]") is Err(e) { println("rejected: {e}") }
+}
+
+@test
+fn round_trip() {
+    const v = parse(r#"{"quote\"":"a\nb\\c","n":[-0,5.00,1e-2,123456789012345678901]}"#).unwrap()
+    const text = pretty(v)
+    const again = parse(text.as_str()).unwrap()
+    assert(pretty(again) == text)
+    assert(sample(again, "n", 1).unwrap() == "5.00")
+    assert(sample(again, "n", 9).is_none())
+    for bad in ["1.", "1e", "1e+", "01", "-", "[1,]", "true false"] { assert(parse(bad).is_err()) }
 }
