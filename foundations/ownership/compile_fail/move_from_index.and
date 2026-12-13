@@ -1,0 +1,7 @@
+// The list still owns every initialized element. Borrow or remove it.
+fn main() {
+    var names = List[String].new()
+    names.push(String.from("alpha"))
+    const first = names[0]
+    println("{first}")
+}

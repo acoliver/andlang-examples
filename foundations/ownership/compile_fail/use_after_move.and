@@ -1,0 +1,8 @@
+// After the handoff, the caller has no owner left to read.
+fn send(take text: String) { println("{text}") }
+
+fn main() {
+    const name = String.from("alpha")
+    send(take name)
+    println("{name}")
+}

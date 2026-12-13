@@ -1,0 +1,8 @@
+// Growth could move the storage that first points into.
+fn main() {
+    var samples = List[i64].new()
+    samples.push(10)
+    mut ref first = samples[0]
+    samples.push(20)
+    first += 5
+}
