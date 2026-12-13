@@ -1,0 +1,5 @@
+arena: 101 root
+owned: move
+scope 1 2
+drop 2
+drop 1
