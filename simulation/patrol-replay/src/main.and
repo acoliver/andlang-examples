@@ -1,0 +1,36 @@
+// Inspired by Goose's 34_coro_patrol sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/34_coro_patrol.goose. Independently written Andlang; no Goose code copied.
+copy enum Mode { Patrol, Chase, Rest }
+copy struct Guard { x: i64, direction: i64, mode: Mode }
+copy struct Sense { visible: bool, target: i64 }
+fn tick(g: Guard, sense: Sense) -> Guard {
+    var next = g
+    if sense.visible {
+        next.mode = .Chase
+        if sense.target > g.x { next.x += 1 }
+        else if sense.target < g.x { next.x -= 1 }
+    } else {
+        match g.mode {
+            .Chase => { next.mode = .Rest },
+            .Rest => { next.mode = .Patrol },
+            .Patrol => {
+                if g.x == 0 { next.direction = 1 }
+                if g.x == 4 { next.direction = -1 }
+                next.x += next.direction
+            },
+        }
+    }
+    next
+}
+fn replay(start: Guard, input: [Sense]) -> Guard {
+    var g = start
+    for sense in input { g = tick(g, sense) }
+    g
+}
+fn main() {
+    const checkpoint = Guard { x: 0, direction: 1, mode: .Patrol }
+    const script = [Sense { visible: false, target: 0 }, Sense { visible: true, target: 4 }, Sense { visible: false, target: 0 }]
+    const a = replay(checkpoint, script[..])
+    const b = replay(checkpoint, script[..])
+    assert(a.x == b.x && a.direction == b.direction && a.mode is .Rest && b.mode is .Rest)
+    println("checkpoint={checkpoint.x}, replay={a.x}")
+}
