@@ -1,0 +1,33 @@
+// Inspired by Goose's 33_linear_handles sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/33_linear_handles.goose. Independently written Andlang; no Goose code copied.
+struct Buffer {
+    id: i64
+    data: List[u8]
+}
+impl Drop for Buffer {
+    fn drop(mut self) { println("release buffer {self.id}") }
+}
+struct Connection {
+    id: i64
+    buffer: Buffer
+}
+impl Connection {
+    fn open(id: i64) -> Connection {
+        Connection { id, buffer: Buffer { id, data: List.new() } }
+    }
+    fn feed(mut self, bytes: [u8]) {
+        for b in bytes { self.buffer.data.push(b) }
+    }
+    fn close(take self) { println("close {self.id}: {self.buffer.data.len()} bytes") }
+}
+fn session(id: i64, cancel: bool) {
+    var c = Connection.open(id)
+    defer { println("session {id} ended") }
+    if cancel { return }
+    const data: [u8; 3] = [1,2,3]
+    c.feed(data[..])
+    c.close()
+}
+fn main() {
+    session(1, false)
+    session(2, true)
+}
