@@ -4,10 +4,17 @@ struct Big { limbs: List[u64] }
 impl Big {
     fn small(n: u64) -> Big {
         var v: List[u64] = List.new()
-        v.push(n)
+        var rest = n
+        loop {
+            v.push(rest % BASE)
+            rest /= BASE
+            if rest == 0 { break }
+        }
         Big { limbs: take v }
     }
-    fn mul_small(mut self, factor: u64) {
+    fn mul_small(mut self, factor: u64)
+        requires factor < BASE
+    {
         var carry: u64 = 0
         for i in 0..self.limbs.len() {
             const n = self.limbs[i] * factor + carry
@@ -43,16 +50,81 @@ fn add(a: Big, b: Big) -> Big {
     if carry > 0 { out.push(carry) }
     Big { limbs: take out }
 }
+// Normalize each output limb before the next product is added. The
+// intermediate stays below BASE squared, which fits in a u64.
+fn multiply(a: Big, b: Big) -> Big {
+    var limbs = List[u64].new()
+    for _ in 0..a.limbs.len() + b.limbs.len() { limbs.push(0) }
+    for (i, x) in a.limbs.enumerate() {
+        var carry: u64 = 0
+        for (j, y) in b.limbs.enumerate() {
+            const value = limbs[i+j] + x*y + carry
+            limbs[i+j] = value % BASE
+            carry = value / BASE
+        }
+        limbs[i + b.limbs.len()] = carry
+    }
+    var product = Big { limbs: take limbs }
+    trim(mut product)
+    product
+}
+
+fn trim(mut a: Big) {
+    while a.limbs.len() > 1 && a.limbs.last().unwrap() == 0 {
+        a.limbs.pop()
+    }
+}
+
+// Long division visits the most significant digit first.
+fn divide(mut a: Big, divisor: u64) -> u64
+    requires divisor > 0 && divisor < BASE
+    ensures result < divisor
+{
+    var r: u64 = 0
+    var i = a.limbs.len()
+    while i > 0 {
+        i -= 1
+        const v = r * BASE + a.limbs[i]
+        a.limbs[i] = v / divisor
+        r = v % divisor
+    }
+    trim(mut a)
+    r
+}
+
+fn pow2(exponent: usize) -> Big {
+    if exponent == 0 { return Big.small(1) }
+    const half = pow2(exponent / 2)
+    var answer = multiply(half, half)
+    if exponent % 2 == 1 { answer.mul_small(2) }
+    answer
+}
+
 fn main() {
     var fact = Big.small(1)
     for n in 2..101 { fact.mul_small(n as u64) }
     fact.show()
     var a = Big.small(0)
     var b = Big.small(1)
-    for _ in 0..100 {
+    for _ in 0..500 {
         const next = add(a, b)
         a = take b
         b = take next
     }
     a.show()
+    var power = pow2(1000)
+    power.show()
+    const remainder = divide(mut power, 97)
+    println("2^1000 mod 97 = {remainder}")
+}
+
+@test
+fn carries() {
+    const a = Big.small(BASE + 1)
+    var square = multiply(a, a)
+    assert(square.limbs.len() == 3 && square.limbs[1] == 2)
+    const rem = divide(mut square, 2)
+    assert(rem == 1 && square.limbs[0] == 0 && square.limbs[1] == BASE / 2 + 1)
+    assert(multiply(a, Big.small(0)).limbs.len() == 1)
+    assert(pow2(10).limbs[0] == 1024)
 }
