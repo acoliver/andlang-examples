@@ -55,6 +55,71 @@ impl[T] Queue[T] {
     }
 }
 
+// A min-heap stores (priority, index). Comparing the pair breaks ties
+// deterministically. Only a path to the root or a leaf needs repair.
+struct Heap { items: List[(usize, usize)] }
+
+impl Heap {
+    fn push(mut self, cost: usize, index: usize) {
+        var i = self.items.len()
+        self.items.push((cost, index))
+        while i > 0 {
+            const p = (i - 1) / 2
+            if self.items[p] <= self.items[i] { break }
+            self.items.swap(i, p)
+            i = p
+        }
+    }
+
+    fn pop(mut self) -> (usize, usize)? {
+        if self.items.is_empty() { return None }
+        const low = self.items.swap_remove(0)
+        var i: usize = 0
+        const n = self.items.len()
+        while 2*i + 1 < n {
+            var child = 2*i + 1
+            if child + 1 < n && self.items[child+1] < self.items[child] { child += 1 }
+            if self.items[i] <= self.items[child] { break }
+            self.items.swap(i, child)
+            i = child
+        }
+        Some(low)
+    }
+}
+
+// Run Dijkstra on the same graph. The queued indices refer to ids in
+// arena insertion order. A later improvement makes older entries stale.
+fn cheapest(cells: Arena[Cell], ids: [Id[Cell]], costs: [usize], start: usize, goal: usize) -> (usize, usize)? {
+    var distance = List[usize].new()
+    var previous = List[usize].new()
+    for _ in ids { distance.push(usize.MAX); previous.push(usize.MAX) }
+    var queue = Heap { items: List.new() }
+    distance[start] = 0
+    queue.push(0, start)
+    while queue.pop() is Some(entry) {
+        const (cost, i) = entry
+        if cost != distance[i] { continue }
+        if i == goal {
+            var at = goal
+            var length: usize = 0
+            while at != start { at = previous[at]; length += 1 }
+            return Some((cost, length))
+        }
+        const key = ids[i]
+        const adjacent = cells[key].neighbors.clone()
+        for other in adjacent {
+            const j = other.index()
+            const next = cost + costs[j]
+            if next < distance[j] {
+                distance[j] = next
+                previous[j] = i
+                queue.push(next, j)
+            }
+        }
+    }
+    None
+}
+
 fn main() {
     var rows: List[String] = List.new()
     for line in MAZE.lines() {
@@ -160,4 +225,29 @@ fn main() {
         println(line)
     }
     println("path cells {steps}")
+
+    var cost = List[usize].new()
+    for _ in ids { cost.push(1) }
+    const unit = cheapest(cells, ids[..], cost[..], s.index(), g.index()).unwrap()
+    assert(unit.0 == cells[g].dist as! usize)
+    // Flood the interior of the shortest route. The goal stays dry.
+    var walk = cells[g].prev
+    while walk is Some(id) {
+        if id != s { cost[id.index()] = 4 }
+        walk = cells[id].prev
+    }
+    const best = cheapest(cells, ids[..], cost[..], s.index(), g.index()).unwrap()
+    println("BFS cost={steps*4 + 1}, Dijkstra cost={best.0} steps={best.1}")
+}
+
+@test
+fn disconnected() {
+    var cells = Arena[Cell].new()
+    var ids = List[Id[Cell]].new()
+    for i in 0..2 {
+        ids.push(cells.add(Cell { row: 0, col: i, neighbors: List.new(), dist: -1, prev: None }))
+    }
+    const costs: [usize; 2] = [1, 4]
+    assert(cheapest(cells, ids[..], costs[..], 0, 1).is_none())
+    assert(cheapest(cells, ids[..], costs[..], 0, 0).unwrap().0 == 0)
 }

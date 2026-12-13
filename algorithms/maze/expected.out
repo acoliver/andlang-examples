@@ -16,3 +16,4 @@ farthest (9, 1) at 64
 #...........#......G#
 #####################
 path cells 39
+BFS cost=157, Dijkstra cost=64 steps=40
