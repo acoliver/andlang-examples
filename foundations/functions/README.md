@@ -4,4 +4,10 @@ Generic functions, traits and nonescaping closures.
 
 Inspired by Goose's 06_functions sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/06_functions.goose. Independently written Andlang; no Goose code copied.
 
-Run `andlang build --release` from this directory using [andlang-build](https://github.com/acoliver/andlang-build); run the executable and compare stdout to expected.out. Golden output is hand-derived, not yet executed. Reviewer should run andlang test/build and correct any compiler dialect drift.
+From this directory, use [andlang-build](https://github.com/acoliver/andlang-build) to build and compare the program’s output byte for byte.
+
+```sh
+andlang build --release &&
+  ./target/andl/release/functions > target/actual.out &&
+  diff -u expected.out target/actual.out
+```
