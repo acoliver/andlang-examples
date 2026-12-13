@@ -1,4 +1,7 @@
 // Inspired by Goose's 15_word_freq example (Wouter van Oortmerssen and contributors): https://github.com/aardappel/goose/blob/master/samples/15_word_freq.goose. Independent implementation from acoliver/andlang tests/maturity/word_frequency/main.and, blob 4a810fed9e002b668a1f921053597c7d4916800f; no Goose code copied.
+import std.env
+import std.fs
+import std.process
 // spec: mem.collections, std.determinism, types.string, trait.iter
 // since: v0.07
 // stdout-file: expected.out
@@ -27,19 +30,31 @@ fn is_word_char(c: char) -> bool {
     c.is_alphabetic() || c == '\''
 }
 
-fn main() {
+fn counts_for(text: str) -> (Map[String, i64], i64) {
     var counts: Map[String, i64] = Map.new()
     var word = String.new()
     var total = 0
-    for c in TEXT.chars() {
+    for c in text.chars() {
         if is_word_char(c) {
-            word.push(c.to_ascii_lowercase())
+            word.push(c)
         } else if !word.is_empty() {
             const n = counts.entry_or_insert(std.mem.take_out(mut word), 0)
             n += 1
             total += 1
         }
     }
+    // EOF is a word boundary even when the file lacks a final newline.
+    if !word.is_empty() {
+        counts.entry_or_insert(take word, 0) += 1
+        total += 1
+    }
+    (take counts, total)
+}
+
+fn report(source: str) {
+    const folded = source.to_lower()
+    const text = folded.as_str()
+    const (counts, total) = counts_for(text)
     println("words={total} distinct={counts.len()}")
 
     // The entries in order of first appearance, then a stable sort by
@@ -65,7 +80,7 @@ fn main() {
     println("long words seen once: {joined}")
 
     var letters: Map[char, i64] = Map.new()
-    for c in TEXT.chars() {
+    for c in text.chars() {
         if c.is_alphabetic() {
             letters.entry_or_insert(c.to_ascii_lowercase(), 0) += 1
         }
@@ -76,10 +91,39 @@ fn main() {
     }
     top.sort_by((a, b) => b.1.cmp(a.1))
     var line = String.new()
-    for e in top[..5] {
-        line.push_str("{e.0}={e.1} ")
+    for (i, e) in top.enumerate() {
+        if i == 5 { break }
+        if i > 0 { line.push(' ') }
+        line.push_str("{e.0}={e.1}")
     }
     println("letters={letters.len()} top: {line}")
     const (the, of, it, name) = ("the", "of", "it", "dickens")
-    println("the={counts[the]} of={counts[of]} it={counts[it]} ({counts.contains_key(name)})")
+    println("the={frequency(counts, the)} of={frequency(counts, of)} it={frequency(counts, it)} ({counts.contains_key(name)})")
+}
+
+fn main() {
+    const args = env.args()
+    if args.len() == 1 {
+        report(TEXT)
+    } else {
+        match fs.read_to_string(args[1].as_str()) {
+            Ok(text) => report(text.as_str()),
+            Err(e) => { eprintln("read failed: {e}"); process.exit(1); },
+        }
+    }
+}
+
+@test
+fn end_of_file() {
+    const (counts, n) = counts_for("café, café solo")
+    assert(n == 3 && counts.len() == 2)
+    assert(frequency(counts, "solo") == 1)
+    const (empty, total) = counts_for("")
+    assert(total == 0 && empty.is_empty())
+}
+
+fn frequency(counts: Map[String, i64], word: str) -> i64 {
+    const key = word.to_string()
+    if counts.contains_key(key) { return counts[key] }
+    0
 }
