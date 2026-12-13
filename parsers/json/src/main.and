@@ -1,0 +1,21 @@
+// Inspired by Goose's 18_json example by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/18_json.goose. Independent Andlang implementation; no Goose code copied.
+import self.json.{Json, parse}
+fn count(v: Json) -> usize {
+    var n: usize = 1
+    match v {
+        .Arr(items) => { for item in items { n += count(item) } },
+        .Obj(items) => { for item in items { n += count(item.value) } },
+        _ => {},
+    }
+    n
+}
+fn main() {
+    match parse("""{"items":[1,2,true,null]}""") {
+        Ok(value) => println("values={count(value)}"),
+        Err(e) => panic("valid input rejected: {e}"),
+    }
+    match parse("[1,]") {
+        Ok(_) => panic("invalid input accepted"),
+        Err(_) => println("invalid input rejected"),
+    }
+}
