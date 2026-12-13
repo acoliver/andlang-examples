@@ -1,0 +1,25 @@
+// Inspired by Goose's 16_records sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/16_records.goose. Independently written Andlang; no Goose code copied.
+struct Item { qty: i64, price_cents: i64 }
+struct Order { customer: String, items: List[Item] }
+fn order(customer: str, qty: i64, price: i64) -> Order {
+    var items: List[Item] = List.new()
+    items.push(Item { qty, price_cents: price })
+    Order { customer: String.from(customer), items: take items }
+}
+fn total(o: Order) -> i64 {
+    var sum: i64 = 0
+    for item in o.items.iter() { sum += item.qty * item.price_cents }
+    sum
+}
+fn main() {
+    var orders: List[Order] = List.new()
+    orders.push(order("Ada", 2, 500))
+    orders.push(order("Grace", 1, 700))
+    orders.push(order("Ada", 3, 100))
+    var totals: Map[String, i64] = Map.new()
+    for o in orders.iter() {
+        const amount = total(o)
+        totals.entry_or_insert(o.customer.clone(), 0) += amount
+    }
+    for (name, amount) in totals.iter() { println("{name}: {amount} cents") }
+}
