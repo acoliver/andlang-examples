@@ -1,22 +1,245 @@
-// Inspired by Goose's 02_memory sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/02_memory.goose. Independently written Andlang; no Goose code copied.
-struct Node { name: String, next: Id[Node]? }
+// Inspired by Wouter van Oortmerssen and contributors' Goose memory tour.
+// https://github.com/aardappel/goose/blob/master/samples/02_memory.goose
+// Each section asks who owns a value, who can change it and when it goes away.
+
+// 1. Assignment copies this small record. A List owns a heap buffer, so
+// making a second, independent list is an explicit operation.
+copy struct Reading { value: i64 }
+
+fn send(take text: String) { println("received {text}") }
+
+fn transfers() {
+    const original = Reading { value: 10 }
+    var copy_of_reading = original
+    copy_of_reading.value += 5
+    println("copy: {original.value} -> {copy_of_reading.value}")
+
+    var samples = List[i64].new()
+    samples.push(original.value)
+    var other = samples.clone()
+    other.push(20)
+    println("clone: {samples:?} and {other:?}")
+
+    const name = String.from("alpha")
+    send(take name)
+    // Reading name again would be a use after move. See compile_fail/.
+}
+
+// 2. A view can borrow both a label and a slice. The caller owns the
+// storage behind each field. Returning a subslice keeps that dependency.
+scoped struct Window { label: str, data: [i64] }
+
+fn prefix(data: [i64], n: usize) -> [i64]
+    requires n <= data.len()
+    ensures result.len() == n
+{
+    data[..n]
+}
+
+fn views() {
+    var samples = List[i64].new()
+    samples.push(10)
+    samples.push(20)
+    const label = String.from("before")
+    {
+        const w = Window { label: label.as_str(), data: prefix(samples[..], 2) }
+        ref first = samples[0]
+        println("{w.label}: {w.data:?}, first={first}")
+    }
+    // The shared readers are done. Give one writer exclusive access.
+    {
+        mut ref first = samples[0]
+        first += 5
+    }
+    // Growing a list can relocate its buffer. Finish using first beforehand.
+    samples.push(30)
+    println("after: {samples:?}")
+}
+
+// 3. A typed ID can be kept through growth. Resolve it against the same
+// arena each time to get a short-lived borrow, even after many additions.
+struct Node { value: i64, parent: Id[Node]? }
+
+fn handles() {
+    var nodes = Arena[Node].new()
+    const root = nodes.add(Node { value: 1, parent: None })
+    for i in 0..1000 {
+        nodes.add(Node { value: i, parent: Some(root) })
+    }
+    const leaf = nodes.add(Node { value: 7, parent: Some(root) })
+    const parent = nodes[leaf].parent.unwrap()
+    assert(parent == root)
+    nodes[parent].value += 1
+    println("arena: {nodes.len()} nodes, root={nodes[root].value}")
+}
+
+// 4. Compare a fresh owner per iteration with one buffer kept across rounds.
+// clear drops the old elements and keeps the list's reserved storage.
+fn reset(mut scratch: List[u8])
+    ensures scratch.is_empty()
+{
+    scratch.clear()
+}
+
+fn buffers() {
+    var reusable = List[u8].with_capacity(64)
+    for round in 1..4 {
+        var fresh = List[u8].new()
+        reset(mut reusable)
+        for i in 0..round * 16 {
+            const byte = (i % 256) as! u8
+            fresh.push(byte)
+            reusable.push(byte)
+        }
+        assert(fresh == reusable)
+        println("round {round}: {reusable.len()} bytes")
+    }
+}
+
+// 5. Here the samples live inside the record. Only the first used cells
+// are visible through view(). The contract relates both sides of a write.
+struct Batch { cells: [i64; 3], used: usize }
+
+impl Batch {
+    fn append(mut self, value: i64)
+        requires self.used < self.cells.len()
+        ensures self.used == old(self.used) + 1
+        ensures self.cells[self.used - 1] == value
+    {
+        self.cells[self.used] = value
+        self.used += 1
+    }
+
+    fn view(self) -> [i64] { self.cells[..self.used] }
+}
+
+fn inline_storage() {
+    var batch = Batch { cells: [0; 3], used: 0 }
+    batch.append(10)
+    batch.append(20)
+    println("inline: {batch.view():?}, {batch.used}/{batch.cells.len()} cells")
+}
+
+// 6. A List[String] owns separate strings. For a flat representation,
+// concatenate UTF-8 bytes in one String and keep a table of byte offsets.
+// Appending whole words guarantees that each offset is a character boundary.
+fn packed_words() {
+    var words = List[String].new()
+    words.push(String.from("sol"))
+    words.push(String.from("café"))
+    words.push(String.from("luz"))
+    var text = String.new()
+    var offsets = List[usize].new()
+    offsets.push(0)
+    for word in words.iter() {
+        text.push_str(word.as_str())
+        offsets.push(text.len())
+    }
+    for i in 0..words.len() {
+        const view = text[offsets[i]..offsets[i + 1]]
+        assert(view == words[i].as_str())
+    }
+    println("packed: {text.len()} bytes, offsets={offsets:?}")
+}
+
+// 7. pop transfers ownership out of the stack. Clearing the remaining
+// elements leaves the popped value alive. An empty pop returns None.
+fn stack() {
+    var names = List[String].new()
+    names.push(String.from("alpha"))
+    names.push(String.from("beta"))
+    const last = names.pop().unwrap()
+    names.clear()
+    assert(names.pop().is_none())
+    println("popped {last}, remaining={names.len()}")
+}
+
+// 8. When slots have independent lifetimes, keep a free list. An old key
+// must fail both immediately after removal and after its slot is reused.
+// Keys here belong to one pool. They carry no cross-pool identity.
+copy struct Key { index: usize, generation: u64 }
+struct Slot { value: i64?, generation: u64 }
+struct Pool { slots: List[Slot], free: List[usize] }
+
+impl Pool {
+    fn insert(mut self, value: i64) -> Key {
+        if self.free.pop() is Some(i) {
+            self.slots[i].value = Some(value)
+            return Key { index: i, generation: self.slots[i].generation }
+        }
+        const index = self.slots.len()
+        self.slots.push(Slot { value: Some(value), generation: 0 })
+        Key { index, generation: 0 }
+    }
+
+    fn get(self, key: Key) -> i64? {
+        if key.index >= self.slots.len() { return None }
+        ref slot = self.slots[key.index]
+        if slot.generation != key.generation { return None }
+        slot.value
+    }
+
+    fn remove(mut self, key: Key) -> bool {
+        if self.get(key).is_none() { return false }
+        self.slots[key.index].value = None
+        // Retire an exhausted slot so the generation can never wrap.
+        if key.generation < u64.MAX {
+            self.slots[key.index].generation += 1
+            self.free.push(key.index)
+        }
+        true
+    }
+}
+
+fn reuse() {
+    var pool = Pool { slots: List.new(), free: List.new() }
+    const old_key = pool.insert(10)
+    const kept = pool.insert(20)
+    const removed = pool.remove(old_key)
+    assert(removed && pool.get(old_key).is_none())
+    const again = pool.remove(old_key)
+    assert(!again)
+    const next = pool.insert(30)
+    assert(next.index == old_key.index && pool.slots.len() == 2)
+    assert(pool.get(old_key).is_none() && pool.get(kept) == Some(20))
+    const stale = pool.remove(old_key)
+    assert(!stale && pool.get(next) == Some(30))
+    println("slot {next.index}: generation {old_key.generation} -> {next.generation}, value={pool.get(next).unwrap()}")
+}
+
+// 9. Watch both exits. Defers run in reverse order before local owners
+// drop. A struct's own drop runs while its fields are still alive.
 struct Trace { id: i64 }
 impl Drop for Trace {
     fn drop(mut self) { println("drop {self.id}") }
 }
-fn consume(take value: String) { println("owned: {value}") }
+
+struct Pair { left: Trace, right: Trace }
+impl Drop for Pair {
+    fn drop(mut self) { println("drop pair {self.left.id}+{self.right.id}") }
+}
+
+fn cleanup(early: bool) {
+    const a = Trace { id: 1 }
+    defer { println("defer first") }
+    const b = Pair { left: Trace { id: 2 }, right: Trace { id: 3 } }
+    defer { println("defer second") }
+    println("using {a.id} and {b.left.id}+{b.right.id}")
+    if early { return }
+    println("finished")
+}
+
 fn main() {
-    var nodes = Arena[Node].new()
-    const first = nodes.add(Node { name: String.from("root"), next: None })
-    for i in 0..100 {
-        nodes.add(Node { name: String.from("child {i}"), next: Some(first) })
-    }
-    println("arena: {nodes.len()} {nodes[first].name}")
-    var name = String.from("move")
-    consume(take name)
-    {
-        const a = Trace { id: 1 }
-        const b = Trace { id: 2 }
-        println("scope {a.id} {b.id}")
-    }
+    transfers()
+    views()
+    handles()
+    buffers()
+    inline_storage()
+    packed_words()
+    stack()
+    reuse()
+    println("normal exit")
+    cleanup(false)
+    println("early return")
+    cleanup(true)
 }

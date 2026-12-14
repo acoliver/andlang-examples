@@ -1,5 +1,30 @@
-arena: 101 root
-owned: move
-scope 1 2
+copy: 10 -> 15
+clone: [10] and [10, 20]
+received alpha
+before: [10, 20], first=10
+after: [15, 20, 30]
+arena: 1002 nodes, root=2
+round 1: 16 bytes
+round 2: 32 bytes
+round 3: 48 bytes
+inline: [10, 20], 2/3 cells
+packed: 11 bytes, offsets=[0, 3, 8, 11]
+popped beta, remaining=0
+slot 0: generation 0 -> 1, value=30
+normal exit
+using 1 and 2+3
+finished
+defer second
+defer first
+drop pair 2+3
 drop 2
+drop 3
+drop 1
+early return
+using 1 and 2+3
+defer second
+defer first
+drop pair 2+3
+drop 2
+drop 3
 drop 1

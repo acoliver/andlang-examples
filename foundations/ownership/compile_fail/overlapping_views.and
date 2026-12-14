@@ -1,0 +1,7 @@
+// The shared view is still needed after the attempted write.
+fn main() {
+    var samples = [10, 20, 30]
+    const view = samples[..2]
+    samples[0] = 15
+    println("{view[0]}")
+}

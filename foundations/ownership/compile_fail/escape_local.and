@@ -1,0 +1,8 @@
+// The local owner would be destroyed before the caller could use the slice.
+fn readings() -> [i64] {
+    var samples = List[i64].new()
+    samples.push(10)
+    samples[..]
+}
+
+fn main() { println("{readings().len()}") }
