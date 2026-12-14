@@ -1,0 +1,140 @@
+// Inspired by Goose's 34_coro_patrol sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/34_coro_patrol.goose. Independently written Andlang; no Goose code copied.
+
+@derive(PartialEq)
+copy struct Point { x: i64, y: i64 }
+fn at(x: i64, y: i64) -> Point { Point { x, y } }
+
+@derive(PartialEq)
+copy enum Mode { Patrol, Look, Chase, Return }
+@derive(PartialEq)
+copy struct Script {
+    mode: Mode
+    goal: usize
+    wait: i64
+    last_seen: Point
+}
+@derive(PartialEq)
+copy struct Guard { pos: Point, alerts: i64, script: Script }
+@derive(PartialEq)
+copy struct World { a: Guard, b: Guard, intruder: Point, tick: i64 }
+copy struct Sense { pos: Point, target: Point, seen: bool }
+copy enum Act { Idle, Shout, Step(Point) }
+
+fn guard(pos: Point) -> Guard {
+    Guard { pos, alerts: 0, script: Script { mode: .Patrol, goal: 0, wait: 0, last_seen: pos } }
+}
+fn start() -> World {
+    World { a: guard(at(1,1)), b: guard(at(13,3)), intruder: at(7,2), tick: 0 }
+}
+fn sense(pos: Point, target: Point) -> Sense {
+    Sense { pos, target, seen: (target.x-pos.x).abs() <= 2 && (target.y-pos.y).abs() <= 1 }
+}
+
+fn towards(p: Point, q: Point) -> Act {
+    if p.x < q.x { return .Step(at(1,0)) }
+    if p.x > q.x { return .Step(at(-1,0)) }
+    if p.y < q.y { return .Step(at(0,1)) }
+    if p.y > q.y { return .Step(at(0,-1)) }
+    .Idle
+}
+
+// The script owns only its continuation. A lost target stays at its
+// last observed position for two ticks, then the original route resumes.
+fn resume(mut s: Script, input: Sense, route: [Point], pause: i64) -> Act {
+    if input.seen {
+        s.last_seen = input.target
+        s.wait = 2
+        if !(s.mode is .Chase) {
+            s.mode = .Chase
+            return .Shout
+        }
+    }
+    if s.mode is .Chase {
+        if s.wait > 0 {
+            if !input.seen { s.wait -= 1 }
+            return towards(input.pos,s.last_seen)
+        }
+        s.mode = .Return
+    }
+    if s.mode is .Look {
+        if s.wait > 0 { s.wait -= 1; return .Idle }
+        s.goal = (s.goal + 1) % route.len()
+        s.mode = .Patrol
+    }
+    if input.pos == route[s.goal] {
+        s.mode = .Look
+        s.wait = pause
+        return .Idle
+    }
+    towards(input.pos,route[s.goal])
+}
+
+fn apply(mut g: Guard, action: Act) {
+    match action {
+        .Idle => {},
+        .Shout => { g.alerts += 1 },
+        .Step(d) => { g.pos.x += d.x; g.pos.y += d.y },
+    }
+}
+
+fn tick(mut world: World, target: Point) {
+    const left = [at(5,1),at(5,3),at(1,3),at(1,1)]
+    const right = [at(9,3),at(13,3)]
+    world.intruder = target
+    const a = sense(world.a.pos,target)
+    const b = sense(world.b.pos,target)
+    const first = resume(mut world.a.script,a,left[..],1)
+    const second = resume(mut world.b.script,b,right[..],2)
+    apply(mut world.a,first)
+    apply(mut world.b,second)
+    world.tick += 1
+}
+
+fn run(initial: World, path: [Point]) -> World {
+    var w = initial
+    for target in path { tick(mut w,target) }
+    w
+}
+
+fn draw(w: World) {
+    println("tick {w.tick}, alerts A={w.a.alerts} B={w.b.alerts}")
+    for y in 0..5 {
+        for x in 0..15 {
+            const p = at(x,y)
+            if p == w.intruder && (p == w.a.pos || p == w.b.pos) { print("*") }
+            else if p == w.a.pos { print("A") }
+            else if p == w.b.pos { print("B") }
+            else if p == w.intruder { print("@") }
+            else { print(".") }
+        }
+        println("")
+    }
+}
+
+fn main() {
+    const approach = [at(7,2); 3]
+    const saved = run(start(),approach[..])
+    const west = [at(6,2),at(5,2),at(4,2),at(3,2),at(2,2),at(1,2)]
+    const east = [at(8,2),at(9,2),at(10,2),at(11,2),at(12,2),at(13,2)]
+    draw(saved)
+    const first = run(saved,west[..])
+    draw(first)
+    assert(first == run(saved,west[..]))
+    println("alternate path from tick {saved.tick}")
+    const other = run(saved,east[..])
+    draw(other)
+    assert(first.a.alerts == 1 && other.b.alerts == 1)
+}
+
+@test
+fn snapshot_mid_chase() {
+    var w = start()
+    tick(mut w,at(2,1))
+    assert(w.a.alerts == 1 && w.a.script.mode is .Chase)
+    const away = [at(14,4); 3]
+    const after = run(w,away[..])
+    assert(after.a.script.mode is .Return)
+    assert(after == run(w,away[..]))
+    assert(w.tick == 1 && w.a.pos == at(1,1))
+    assert(after.a.pos == at(3,1))
+}
