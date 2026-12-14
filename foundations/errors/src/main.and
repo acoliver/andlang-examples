@@ -140,6 +140,7 @@ fn show_option(label: str, v: i64?) {
 }
 
 fn main() -> Result[(), str] {
+    import_demo()
     run("84", "2")
     run("-7", "2")
     run("7", "-2")
@@ -184,4 +185,53 @@ fn main() -> Result[(), str] {
     }
     println("self-check {checked.unwrap()}")
     Ok(())
+}
+
+// Attach the row number at the boundary between parsing and reporting.
+// A missing lookup is ordinary absence. A malformed row stops the import.
+struct Account { name: String, age: i64 }
+copy enum RowError { Missing(usize), Invalid(usize), Range(usize) }
+
+fn load_row(line: str, row: usize) -> Result[Account, RowError] {
+    const Some(at) = line.find(",") else { return Err(.Missing(row)) }
+    const name = line[..at].trim()
+    if name.is_empty() { return Err(.Missing(row)) }
+    const Ok(age) = parse_int(line[at + 1..].trim()) else { return Err(.Invalid(row)) }
+    if age < 0 || age > 130 { return Err(.Range(row)) }
+    Ok(Account { name: name.to_string(), age })
+}
+
+fn load(text: str) -> Result[List[Account], RowError] {
+    var rows = List[Account].new()
+    var row: usize = 0
+    for line in text.lines() {
+        row += 1
+        rows.push(load_row(line, row)?)
+    }
+    Ok(take rows)
+}
+
+fn lookup(rows: [Account], name: str) -> i64? {
+    for r in rows { if r.name == name { return Some(r.age) } }
+    None
+}
+
+fn import_demo() {
+    if load("Ana,31\nSol,29") is Ok(rows) {
+        const age = lookup(rows[..], "Sol").unwrap()
+        const absent = lookup(rows[..], "Luz").is_none()
+        println("age={age} missing={absent}")
+    }
+    match load("Ana,31\nSol,200") {
+        Err(.Range(i)) => println("age out of range on row {i}"),
+        _ => panic("expected an age error"),
+    }
+}
+
+@test
+fn reported_row() {
+    assert(load("A,1\nB,no") is Err(.Invalid(2)))
+    assert(load(",3") is Err(.Missing(1)))
+    assert(load("A,-1") is Err(.Range(1)))
+    assert(safe_div(I64_MIN, -1) is Err(.Overflow))
 }
