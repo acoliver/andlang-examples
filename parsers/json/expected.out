@@ -1,0 +1,12 @@
+{
+  "city": "Córdoba",
+  "items": [
+    1,
+    -2.50e+3,
+    true,
+    null
+  ],
+  "more": {}
+}
+values=8 second=-2.50e+3
+rejected: unexpected character at byte 3
