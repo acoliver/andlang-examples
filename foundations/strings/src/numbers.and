@@ -1,0 +1,60 @@
+// A small, explicit grammar for the strings tour. All input must be used.
+// Checked arithmetic reports overflow in both debug and release builds.
+pub fn unsigned(text: str, base: u32) -> u32? {
+    if text.is_empty() || base < 2 || base > 36 { return None }
+    var n: u32 = 0
+    for ch in text.chars() {
+        const digit = ch.to_digit(base)?
+        const shifted = n.checked_mul(base)?
+        n = shifted.checked_add(digit)?
+    }
+    Some(n)
+}
+
+// The sign is ASCII, so a one-byte slice always lands on a boundary.
+fn magnitude(text: str) -> str {
+    if text.starts_with("-") || text.starts_with("+") { text[1..] } else { text }
+}
+
+fn exponent(text: str) -> i64? {
+    const n = unsigned(magnitude(text), 10)?
+    if n > 9 { return None }
+    Some(if text.starts_with("-") { -(n as i64) } else { n as i64 })
+}
+
+// Read a signed measurement with up to nine digits and exponent -9..9.
+// For -2.5e3 the digits give 25 and the decimal point costs one power
+// of ten, so the result is -(25 * 10^2). Ordinary f64 rounding applies.
+pub fn decimal(text: str) -> f64? {
+    const body = magnitude(text)
+    var end = body.len()
+    var power: i64 = 0
+    for (i, ch) in body.char_indices() {
+        if ch == 'e' || ch == 'E' {
+            end = i
+            power = exponent(body[i + 1..])?
+            break
+        }
+    }
+
+    var digits = 0
+    var value = 0.0
+    var fraction = false
+    for (i, ch) in body[..end].char_indices() {
+        if ch == '.' {
+            if fraction || i == 0 || i + 1 == end { return None }
+            fraction = true
+            continue
+        }
+        if digits == 9 { return None }
+        value = value * 10.0 + (ch.to_digit(10)? as f64)
+        digits += 1
+        if fraction { power -= 1 }
+    }
+    if digits == 0 { return None }
+
+    var scale = 1.0
+    for _ in 0..power.abs() { scale *= 10.0 }
+    const scaled = if power < 0 { value / scale } else { value * scale }
+    Some(if text.starts_with("-") { -scaled } else { scaled })
+}

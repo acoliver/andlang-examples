@@ -1,4 +1,19 @@
-hola mundo
-prefix: hola
-café
-bytes=5
+Línea B · 4 paradas
+code=002A bits=00101010 km=2.333
+destino -> Plaza de Mayo
+prefix=true suffix=true missing=true
+platform 12
+empty column 3
+4 columns, route Retiro → Tigre
+BUENOS-AIRES
+line=42 offset=-2500.0 invalid=true
+index: 1=Belgrano 2=Retiro 0=Tigre
+first departure: Tigre
+Avenida Norte / Avenida Sur
+STRASSE / straße
+bytes: 63 61 66 C3 A9
+byte 3: é
+café: 5 bytes, 4 scalars
+next letters: βγδ
+Núñez · andén 03 / Núñez · andén 04
+inline: 5/8 scalars
