@@ -1,0 +1,9 @@
+1 + 2 * 3 -> 7
+(1 + 2) * 3 -> 9
+x = 2.5 -> 2.5
+x * 4 -> 10
+2^3^2 -> 512
+x = 1/0 : error at 2: division by zero
+x -> 2.5
+missing : unknown variable at 0
+(2+3 : error at 4: unexpected end of input
