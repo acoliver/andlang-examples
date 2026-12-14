@@ -1,0 +1,21 @@
+result=25
+stack underflow
+00 Push(6)
+01 Store(0)
+02 Push(1)
+03 Store(1)
+04 Load(0)
+05 Zero(15)
+06 Load(1)
+07 Load(0)
+08 Mul
+09 Store(1)
+10 Load(0)
+11 Push(-1)
+12 Add
+13 Store(0)
+14 Jump(4)
+15 Load(1)
+16 Halt
+6! = 720
+countdown=0
