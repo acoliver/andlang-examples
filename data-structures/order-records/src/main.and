@@ -1,0 +1,79 @@
+// Inspired by Goose's 16_records sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/16_records.goose. Independently written Andlang; no Goose code copied.
+
+// Each order names a contiguous span in one item list. Append-only
+// positions remain valid when the underlying buffer grows.
+struct Line { sku: String, qty: u32, cents: u32 }
+struct Order { buyer: String, start: usize, end: usize }
+struct Book { orders: List[Order], items: List[Line] }
+
+fn number(s: str) -> u32? {
+    if s.is_empty() { return None }
+    var value: u32 = 0
+    for c in s.chars() {
+        const high = value.checked_mul(10)?
+        value = high.checked_add(c.to_digit(10)?)?
+    }
+    Some(value)
+}
+
+fn parse_line(s: str) -> Line? {
+    const colon = s.find(":")?
+    const rest = s[colon+1..]
+    const at = rest.find("@")?
+    const qty = number(rest[..at])?
+    const cents = number(rest[at+1..])?
+    if colon == 0 || qty == 0 { return None }
+    Some(Line { sku: s[..colon].to_string(), qty, cents })
+}
+
+impl Book {
+    fn new() -> Book { Book { orders: List.new(), items: List.new() } }
+
+    fn add(mut self, row: str) -> bool {
+        const Some(i) = row.find("|") else { return false }
+        if i == 0 || i+1 == row.len() { return false }
+        const start = self.items.len()
+        for part in row[i+1..].split(",") {
+            const Some(line) = parse_line(part) else {
+                // Roll back a partially parsed order.
+                self.items.truncate(start)
+                return false
+            }
+            self.items.push(take line)
+        }
+        self.orders.push(Order { buyer: row[..i].to_string(), start, end: self.items.len() })
+        true
+    }
+}
+
+fn total(lines: [Line]) -> u64? {
+    var sum: u64 = 0
+    for item in lines {
+        sum = sum.checked_add((item.qty as u64) * (item.cents as u64))?
+    }
+    Some(sum)
+}
+
+fn main() {
+    var book = Book.new()
+    for row in ["Ada|tea:2@500,pear:1@95", "Grace|rice:1@700", "Ada|tea:3@100"] {
+        if !book.add(row) { panic("invalid order") }
+    }
+    var totals = Map[String, u64].new()
+    for order in book.orders.iter() {
+        const lines = book.items[order.start..order.end]
+        const amount = total(lines).unwrap()
+        println("{order.buyer}: {lines.len()} lines, first={lines[0].sku}, cents={amount}")
+        const balance = totals.entry_or_insert(order.buyer.clone(), 0)
+        balance = balance.checked_add(amount).unwrap()
+    }
+    for (name, amount) in totals.iter() { println("{name}: {amount/100}.{amount%100:02}") }
+}
+
+@test
+fn rollback() {
+    var b = Book.new()
+    const accepted = b.add("A|x:1@20,y:0@2")
+    assert(!accepted && b.orders.is_empty() && b.items.is_empty())
+    assert(number("4294967296").is_none())
+}
