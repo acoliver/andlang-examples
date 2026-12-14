@@ -1,1 +1,4 @@
 distance squared=25, reading=17, count=2
+sensor 0C: [0, 10, 18, 26, 0] range=10..26 wide
+alarm=26, peak=26
+volts=3.0 count=5
