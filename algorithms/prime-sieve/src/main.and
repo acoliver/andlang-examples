@@ -10,10 +10,11 @@ const ROUNDS: usize = 20
 
 fn sieve(mut s: [bool]) -> usize {
     s.fill(true)
+    if s.len() < 2 { s.fill(false); return 0 }
     s[0] = false
     s[1] = false
     var i: usize = 2
-    while i * i < s.len() {
+    while i <= (s.len() - 1) / i {
         if s[i] {
             var j = i * i
             while j < s.len() {
@@ -58,4 +59,28 @@ fn main() {
         }
     }
     println("")
+
+    var last: usize = 0
+    var twins: usize = 0
+    var buckets: [usize; 10] = [0; 10]
+    var hash: u32 = 0
+    for (n, prime) in flags.enumerate() {
+        if !prime { continue }
+        if last > 0 && n - last == 2 { twins += 1 }
+        last = n
+        buckets[n % 10] += 1
+        hash = hash.wrapping_mul(31).wrapping_add(n as! u32)
+    }
+    println("twins={twins} endings={buckets:?} checksum={hash}")
+}
+
+@test
+fn exclusive_upper_bound() {
+    var flags = [false; 101]
+    assert(sieve(mut flags[..0]) == 0)
+    assert(sieve(mut flags[..1]) == 0)
+    assert(sieve(mut flags[..2]) == 0)
+    assert(sieve(mut flags[..3]) == 1)
+    assert(sieve(mut flags[..]) == 25)
+    assert(flags[97] && !flags[49] && !flags[100])
 }
