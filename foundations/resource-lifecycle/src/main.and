@@ -1,0 +1,105 @@
+// Inspired by Goose's 33_linear_handles sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/33_linear_handles.goose. Independently written Andlang; no Goose code copied.
+struct Buffer {
+    id: i64
+    data: List[u8]
+}
+impl Drop for Buffer {
+    fn drop(mut self) { println("release buffer {self.id}") }
+}
+struct Connection {
+    id: i64
+    buffer: Buffer
+}
+impl Connection {
+    fn open(id: i64) -> Connection {
+        Connection { id, buffer: Buffer { id, data: List.new() } }
+    }
+    // Keep an unfinished ASCII line across packets. Stop immediately on a
+    // protocol error. The caller then consumes the whole connection.
+    fn feed(mut self, packet: str, mut replies: String) -> bool {
+        for b in packet.bytes() {
+            if b > 127 { return false }
+            if b != b'\n' {
+                self.buffer.data.push(b)
+                continue
+            }
+            if self.buffer.data.is_empty() { return false }
+            replies.push_str("{self.id}> ")
+            while self.buffer.data.pop() is Some(c) { replies.push(c as char) }
+            replies.push('\n')
+        }
+        true
+    }
+    fn close(take self) { println("close {self.id}: {self.buffer.data.len()} unread bytes") }
+}
+
+struct Sessions { active: List[Connection] }
+impl Sessions {
+    fn find(self, id: i64) -> usize? {
+        for (i,c) in self.active.enumerate() {
+            if c.id == id { return Some(i) }
+        }
+        None
+    }
+
+    fn open(mut self, id: i64) -> bool {
+        if self.find(id) is Some(_) { return false }
+        self.active.push(Connection.open(id))
+        true
+    }
+
+    fn end(mut self, id: i64) -> bool {
+        const Some(i) = self.find(id) else { return false }
+        const owned = self.active.swap_remove(i)
+        owned.close()
+        true
+    }
+
+    fn receive(mut self, id: i64, packet: str, mut replies: String) -> bool {
+        const Some(i) = self.find(id) else { return false }
+        if self.active[i].feed(packet,mut replies) { return true }
+        println("protocol error on {id}")
+        self.end(id)
+        false
+    }
+}
+
+fn session(cancel: bool) {
+    var table = Sessions { active: List.new() }
+    defer { println("leaving session table") }
+    assert(table.open(10))
+    if cancel { return }
+    assert(table.open(20))
+    assert(table.open(30))
+    var replies = String.new()
+    assert(table.receive(10,"And",mut replies))
+    assert(table.receive(20,"one\ntwo\n",mut replies))
+    assert(table.receive(30,"hel",mut replies))
+    assert(!table.receive(20,"\n",mut replies))
+    assert(table.receive(30,"lo\n",mut replies))
+    assert(table.receive(10,"lang\nlast",mut replies))
+    print(replies)
+    assert(table.end(10))
+    assert(table.end(30))
+}
+
+fn main() {
+    session(false)
+    println("cancel before first packet")
+    session(true)
+}
+
+@test
+fn close_middle_and_resume_moved_peer() {
+    var table = Sessions { active: List.new() }
+    var out = String.new()
+    for id in 1..4 { assert(table.open(id)) }
+    assert(!table.open(1))
+    assert(table.receive(3,"frag",mut out))
+    assert(!table.receive(2,"\n",mut out))
+    assert(!table.end(2))
+    assert(table.receive(3,"ment\na\n",mut out))
+    assert(out == "3> tnemgarf\n3> a\n")
+    assert(!table.receive(1,"é",mut out))
+    assert(table.end(3) && table.active.is_empty())
+}
