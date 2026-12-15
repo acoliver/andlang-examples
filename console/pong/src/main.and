@@ -1,11 +1,11 @@
 // Console Pong in Andlang: you (left, up/down arrows) vs the computer
 // (right). First to 2 points wins. The terminal layer (raw mode, keys,
-// size, sleep) lives in `term.and`, written in Andlang and talking to
-// libc through FFI. Everything else is Andlang too.
+// size, sleep) lives in `term.and`, which calls libc or the Windows
+// console API through FFI.
 //
 // Build and run from this directory:
-//   ./build.sh        (or: andlang build . -o pong)
-//   ./pong
+//   andlang build --locked --release
+//   ./target/andl/release/pong
 
 import self.term.{init, restore, key as read_key, size, resized, sleep, write}
 
@@ -437,6 +437,7 @@ fn main() {
     if cols < MIN_COLS + 2 || rows < MIN_ROWS + 3 {
         // Too small to play: say so and leave, rather than draw a clipped mess.
         write_frame("\u{1b}[?25h\u{1b}[2J\u{1b}[H")
+        restore(mut term)
         eprintln("pong: terminal too small (need at least {MIN_COLS + 2}x{MIN_ROWS + 3}, got {cols}x{rows})")
         std.process.exit(1)
     }
@@ -445,17 +446,11 @@ fn main() {
     var won = false
 
     while running {
-        // Read one key. Holding an arrow repeats via the terminal's own
-        // key-repeat, so a single read per tick is enough; draining in a
-        // loop spun forever once a stray byte arrived between reads.
-        var key: i32 = 0
-        key = read_key()
-        // 3 is Ctrl-C: the process is killed by SIGINT in canonical mode,
-        // so this only fires in raw mode, where ISIG is off.
+        const key = read_key()
         if key == 'q' as u32 as! i32 || key == 3 {
             running = false
         }
-        if key != 0 { move_player(mut game, key) }
+        if key != -1 { move_player(mut game, key) }
 
         // A resize rebuilds the board at the new size, rescaling the
         // ball and paddles proportionally so the game continues.

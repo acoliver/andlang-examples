@@ -9,19 +9,23 @@ the AI is beatable but hard.
 - `src/main.and` - the game, in Andlang.
 - `src/term.and` - the terminal layer, also in Andlang: raw mode,
   non-blocking key reads, window size, sleep, and terminal restore on
-  exit. Andlang has no terminal or timing stdlib, so this module talks to
-  libc directly through `extern "C"` FFI. There is no C in this package.
+  exit. It uses libc on Linux and macOS. The experimental Windows backend
+  uses native console input events and requires a console that supports
+  virtual terminal output. It has not been tested on Windows.
+  There is no C in this package.
 
 ## Build and run
 
 This is an Andlang package (`andlang.toml` + `src/`):
 
 ```sh
-./build.sh   # or: andlang build . -o pong
-./pong
+andlang build --locked --release
+./target/andl/release/pong
 ```
 
-No C compiler, no static library, no `LIBRARY_PATH` juggling.
+On Linux and macOS, `./build.sh` also creates a `./pong` shortcut to the
+release binary. After building, run `python3 tools/check-serve.py` to check
+that the ball moves without keyboard input and quitting restores the terminal.
 
 ## Controls
 

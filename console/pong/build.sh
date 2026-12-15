@@ -5,5 +5,6 @@
 set -e
 cd "$(dirname "$0")"
 ANDLANG="${ANDLANG:-andlang}"
-"$ANDLANG" build . -o pong
+"$ANDLANG" build --locked --release
+ln -sf target/andl/release/pong pong
 echo "built: $(pwd)/pong"
