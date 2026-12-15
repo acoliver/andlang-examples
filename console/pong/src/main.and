@@ -445,14 +445,16 @@ fn main() {
     var won = false
 
     while running {
-        // Drain pending keys so held arrows move continuously.
+        // Read one key. Holding an arrow repeats via the terminal's own
+        // key-repeat, so a single read per tick is enough; draining in a
+        // loop spun forever once a stray byte arrived between reads.
         var key: i32 = 0
-        loop {
-            const k = read_key()
-            if k == -1 { break }
-            key = k
+        key = read_key()
+        // 3 is Ctrl-C: the process is killed by SIGINT in canonical mode,
+        // so this only fires in raw mode, where ISIG is off.
+        if key == 'q' as u32 as! i32 || key == 3 {
+            running = false
         }
-        if key == 'q' as u32 as! i32 || key == 3 { running = false }
         if key != 0 { move_player(mut game, key) }
 
         // A resize rebuilds the board at the new size, rescaling the
@@ -460,7 +462,7 @@ fn main() {
         if resized(mut term) {
             var (new_cols, new_rows) = term_cols_rows()
             if new_cols >= MIN_COLS + 2 && new_rows >= MIN_ROWS + 3 {
-                game = resize_game(game, new_cols, new_rows)
+                game = resize_game(take game, new_cols, new_rows)
                 cols = new_cols
                 rows = new_rows
             }
