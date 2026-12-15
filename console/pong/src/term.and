@@ -9,16 +9,27 @@
 // 101) skips `defer`, so the terminal is left in raw mode on a panic; the
 // C shim's atexit handler did not have that gap.
 //
+// Platform layouts are selected with @cfg and share the API below.
+//
 // macOS 64-bit ABI, verified by probe: tcflag_t and speed_t are 8 bytes,
 // cc_t is 1, NCCS is 20, struct termios is 72 bytes with c_cc at offset 32
-// and c_ispeed/c_ospeed at 56/64. The `@repr(C)` layouts below reproduce
-// those offsets exactly (C aligns the trailing u64 fields to 56 and 64).
+// and c_ispeed/c_ospeed at 56/64. The `@repr(C)` layouts reproduce those
+// offsets exactly (C aligns the trailing u64 fields to 56 and 64).
+//
+// Linux x86-64 glibc ABI, verified by probe: tcflag_t and speed_t are 4
+// bytes, cc_t is 1, NCCS is 32, struct termios is 60 bytes with c_cc at
+// offset 17 and c_ispeed/c_ospeed at 52/56. VMIN is cc6 and VTIME is cc5.
+// The line discipline byte at offset 16 precedes the control characters.
+//
+// Windows (experimental): read native console events and enable ANSI
+// processing on the output handle only.
 
 import std.io.{stdout}
 
 // ------------------------------------------------------------- C layouts
 
-/// `struct winsize` (sys/ioctl.h): 8 bytes, four u16 fields.
+/// `struct winsize` (sys/ioctl.h): 8 bytes, four u16 fields. Identical on
+/// macOS and Linux.
 @repr(C)
 pkg copy struct Winsize {
     ws_row: u16 = 0,
@@ -34,10 +45,12 @@ pkg copy struct Timespec {
     tv_nsec: i64 = 0,
 }
 
-/// `struct termios` (termios.h) as 26 fields: four u64 flags, the twenty
-/// control characters as individual u8 (arrays are not FFI-safe), then the
-/// two speed_t fields. C's default alignment puts c_ispeed at 56 and
-/// c_ospeed at 64, matching the real struct. cc16 is VMIN, cc17 is VTIME.
+/// `struct termios` (termios.h), macOS layout: four 8-byte flags, the
+/// twenty control characters as individual u8 (arrays are not FFI-safe),
+/// then the two speed_t fields. C's default alignment puts c_ispeed at 56
+/// and c_ospeed at 64, matching the real struct. cc16 is VMIN, cc17 is
+/// VTIME.
+@cfg(target_os = "macos")
 @repr(C)
 pkg copy struct Termios {
     c_iflag: u64 = 0,
@@ -60,19 +73,106 @@ pkg copy struct Termios {
     cc13: u8 = 0,
     cc14: u8 = 0,
     cc15: u8 = 0,
-    cc16: u8 = 0, // VMIN
-    cc17: u8 = 0, // VTIME
+    vmin: u8 = 0,  // c_cc[16]
+    vtime: u8 = 0, // c_cc[17]
     cc18: u8 = 0,
     cc19: u8 = 0,
     c_ispeed: u64 = 0,
     c_ospeed: u64 = 0,
 }
 
-/// Everything the terminal layer needs to remember between calls. `main`
-/// owns one of these and passes it by value (or by `mut` reference when a
-/// call updates it).
+/// `struct termios` (termios.h), Linux glibc layout: four 4-byte flags at
+/// offsets 0/4/8/12, c_cc[32] at 17, c_ispeed/c_ospeed at 52/56. cc6 is
+/// VMIN and cc5 is VTIME. The slots past cc19 pad the array to its real
+/// size so the trailing u32 fields keep their offsets.
+@cfg(target_os = "linux")
+@repr(C)
+pkg copy struct Termios {
+    c_iflag: u32 = 0,
+    c_oflag: u32 = 0,
+    c_cflag: u32 = 0,
+    c_lflag: u32 = 0,
+    c_line: u8 = 0,
+    cc0: u8 = 0,
+    cc1: u8 = 0,
+    cc2: u8 = 0,
+    cc3: u8 = 0,
+    cc4: u8 = 0,
+    vtime: u8 = 0, // c_cc[5]
+    vmin: u8 = 0,  // c_cc[6]
+    cc7: u8 = 0,
+    cc8: u8 = 0,
+    cc9: u8 = 0,
+    cc10: u8 = 0,
+    cc11: u8 = 0,
+    cc12: u8 = 0,
+    cc13: u8 = 0,
+    cc14: u8 = 0,
+    cc15: u8 = 0,
+    cc16: u8 = 0,
+    cc17: u8 = 0,
+    cc18: u8 = 0,
+    cc19: u8 = 0,
+    cc20: u8 = 0,
+    cc21: u8 = 0,
+    cc22: u8 = 0,
+    cc23: u8 = 0,
+    cc24: u8 = 0,
+    cc25: u8 = 0,
+    cc26: u8 = 0,
+    cc27: u8 = 0,
+    cc28: u8 = 0,
+    cc29: u8 = 0,
+    cc30: u8 = 0,
+    cc31: u8 = 0,
+    c_ispeed: u32 = 0,
+    c_ospeed: u32 = 0,
+}
+
+/// CONSOLE_SCREEN_BUFFER_INFO: two COORDs, attributes, the visible
+/// SMALL_RECT and the maximum window size (22 bytes in total).
+@cfg(target_os = "windows")
+@repr(C)
+pkg copy struct Csbi {
+    width: i16 = 0,
+    height: i16 = 0,
+    cursor_x: i16 = 0,
+    cursor_y: i16 = 0,
+    attributes: u16 = 0,
+    left: i16 = 0,
+    top: i16 = 0,
+    right: i16 = 0,
+    bottom: i16 = 0,
+    max_width: i16 = 0,
+    max_height: i16 = 0,
+}
+
+/// INPUT_RECORD: C alignment puts the 16-byte event union at offset 4.
+/// Only interpret the union as KEY_EVENT_RECORD when event_type is KEY_EVENT.
+@cfg(target_os = "windows")
+@repr(C)
+pkg copy struct InputRecord {
+    event_type: u16 = 0,
+    key_down: i32 = 0,
+    repeat_count: u16 = 0,
+    virtual_key: u16 = 0,
+    scan_code: u16 = 0,
+    unicode_char: u16 = 0,
+    control_key_state: u32 = 0,
+}
+
+@cfg(any(target_os = "linux", target_os = "macos"))
 pkg copy struct TermState {
     pkg saved: Termios,
+    pkg raw: bool,
+    pkg last_cols: i32,
+    pkg last_rows: i32,
+}
+
+@cfg(target_os = "windows")
+pkg copy struct TermState {
+    pkg saved_input: u32,
+    pkg saved_output: u32,
     pkg raw: bool,
     pkg last_cols: i32,
     pkg last_rows: i32,
@@ -83,31 +183,86 @@ pkg copy struct TermState {
 const STDIN_FD: i32 = 0
 const STDOUT_FD: i32 = 1
 
+// ------------------------------------------------------------ macOS ABI
+
 // ioctl request codes and tcsetattr actions (macOS).
+@cfg(target_os = "macos")
 const TIOCGWINSZ: u64 = 0x40087468
+@cfg(target_os = "macos")
 const TCSADRAIN: i32 = 1
 
 // Input flags to clear for raw mode.
+@cfg(target_os = "macos")
 const IXON: u64 = 512
+@cfg(target_os = "macos")
 const ICRNL: u64 = 256
+@cfg(target_os = "macos")
 const INLCR: u64 = 64
+@cfg(target_os = "macos")
 const IGNCR: u64 = 128
+@cfg(target_os = "macos")
 const ISTRIP: u64 = 32
+@cfg(target_os = "macos")
 const INPCK: u64 = 16
 
 // Output flags to force on. ONLCR must stay set or every line starts where
 // the previous one ended and the board renders as a diagonal smear.
+@cfg(target_os = "macos")
 const OPOST: u64 = 1
+@cfg(target_os = "macos")
 const ONLCR: u64 = 2
 
 // Local flags to clear for raw mode.
+@cfg(target_os = "macos")
 const ECHO: u64 = 8
+@cfg(target_os = "macos")
 const ICANON: u64 = 256
+@cfg(target_os = "macos")
 const IEXTEN: u64 = 1024
+@cfg(target_os = "macos")
 const ISIG: u64 = 128
+
+// ------------------------------------------------------------ Linux ABI
+
+// ioctl request codes and tcsetattr actions (Linux glibc).
+@cfg(target_os = "linux")
+const TIOCGWINSZ: u64 = 0x5413
+@cfg(target_os = "linux")
+const TCSADRAIN: i32 = 1
+
+// Input flags to clear for raw mode.
+@cfg(target_os = "linux")
+const IXON: u32 = 1024
+@cfg(target_os = "linux")
+const ICRNL: u32 = 256
+@cfg(target_os = "linux")
+const INLCR: u32 = 64
+@cfg(target_os = "linux")
+const IGNCR: u32 = 128
+@cfg(target_os = "linux")
+const ISTRIP: u32 = 32
+@cfg(target_os = "linux")
+const INPCK: u32 = 16
+
+// Output flags to force on.
+@cfg(target_os = "linux")
+const OPOST: u32 = 1
+@cfg(target_os = "linux")
+const ONLCR: u32 = 4
+
+// Local flags to clear for raw mode.
+@cfg(target_os = "linux")
+const ECHO: u32 = 8
+@cfg(target_os = "linux")
+const ICANON: u32 = 2
+@cfg(target_os = "linux")
+const IEXTEN: u32 = 32768
+@cfg(target_os = "linux")
+const ISIG: u32 = 1
 
 // ------------------------------------------------------------- libc FFI
 
+@cfg(any(target_os = "linux", target_os = "macos"))
 extern "C" {
     @safe fn isatty(fd: i32) -> i32
     fn tcgetattr(fd: i32, t: *mut Termios) -> i32
@@ -117,11 +272,51 @@ extern "C" {
     fn nanosleep(req: *mut Timespec, rem: *mut Timespec) -> i32
 }
 
+// Windows console API (kernel32.dll, linked automatically by the MSVC
+// toolchain's default libraries; @link is noted here for the record).
+@cfg(target_os = "windows")
+@link("kernel32")
+extern "C" {
+    fn GetStdHandle(which: i32) -> *mut u8
+    fn GetConsoleMode(handle: *mut u8, mode: *mut u32) -> i32
+    fn SetConsoleMode(handle: *mut u8, mode: u32) -> i32
+    fn GetConsoleScreenBufferInfo(handle: *mut u8, info: *mut Csbi) -> i32
+    fn GetNumberOfConsoleInputEvents(handle: *mut u8, pending: *mut u32) -> i32
+    fn ReadConsoleInputW(handle: *mut u8, records: *mut InputRecord, count: u32, read: *mut u32) -> i32
+    fn Sleep(ms: u32)
+}
+
+@cfg(target_os = "windows")
+const VK_UP: u16 = 38
+@cfg(target_os = "windows")
+const VK_DOWN: u16 = 40
+
+// Console mode bits: clear for raw mode, set again on restore.
+@cfg(target_os = "windows")
+const ENABLE_PROCESSED_INPUT: u32 = 1
+@cfg(target_os = "windows")
+const ENABLE_LINE_INPUT: u32 = 2
+@cfg(target_os = "windows")
+const ENABLE_ECHO_INPUT: u32 = 4
+@cfg(target_os = "windows")
+const ENABLE_PROCESSED_OUTPUT: u32 = 1
+@cfg(target_os = "windows")
+const ENABLE_VIRTUAL_TERMINAL_INPUT: u32 = 512
+@cfg(target_os = "windows")
+const ENABLE_VIRTUAL_TERMINAL_PROCESSING: u32 = 4
+
+// Standard handle ids for stdin and stdout.
+@cfg(target_os = "windows")
+const STD_INPUT_HANDLE: i32 = -10
+@cfg(target_os = "windows")
+const STD_OUTPUT_HANDLE: i32 = -11
+
 // ------------------------------------------------------------- public API
 
 /// Enter raw mode and record the terminal's original settings. Returns the
 /// state to thread through the other calls, or a state with `raw == false`
-/// if stdin is not a terminal or termios failed.
+/// if stdin is not a terminal or the mode calls failed.
+@cfg(any(target_os = "linux", target_os = "macos"))
 pkg fn init() -> TermState {
     var state = TermState { saved: Termios {}, raw: false, last_cols: 0, last_rows: 0 }
     if isatty(STDIN_FD) != 1 {
@@ -135,12 +330,9 @@ pkg fn init() -> TermState {
     raw.c_iflag &= ~(IXON | ICRNL | INLCR | IGNCR | ISTRIP | INPCK)
     raw.c_oflag |= (OPOST | ONLCR)
     raw.c_lflag &= ~(ECHO | ICANON | IEXTEN | ISIG)
-    // cc16/cc17 ARE the VMIN/VTIME slots. Both must be 0: VMIN=0/VTIME=0 is
-    // the combination that makes read(2) return immediately with 0 bytes
-    // when no input is pending. (Writing the slot indices 16/17 as the
-    // values, as an earlier version did, made read block forever.)
-    raw.cc16 = 0
-    raw.cc17 = 0
+    // Poll without waiting: the game clock must advance even on idle frames.
+    raw.vmin = 0
+    raw.vtime = 0
     if unsafe { tcsetattr(STDIN_FD, TCSADRAIN, std.ptr.addr_of_mut(mut raw)) } != 0 {
         return state
     }
@@ -151,10 +343,45 @@ pkg fn init() -> TermState {
     state
 }
 
+@cfg(target_os = "windows")
+pkg fn init() -> TermState {
+    var state = TermState { saved_input: 0, saved_output: 0, raw: false, last_cols: 0, last_rows: 0 }
+    const input = unsafe { GetStdHandle(STD_INPUT_HANDLE) }
+    const output = unsafe { GetStdHandle(STD_OUTPUT_HANDLE) }
+    if unsafe { GetConsoleMode(input, std.ptr.addr_of_mut(mut state.saved_input)) } == 0 {
+        return state
+    }
+    if unsafe { GetConsoleMode(output, std.ptr.addr_of_mut(mut state.saved_output)) } == 0 {
+        return state
+    }
+    const raw = state.saved_input & ~(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT | ENABLE_PROCESSED_INPUT | ENABLE_VIRTUAL_TERMINAL_INPUT)
+    const ansi = state.saved_output | ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING
+    if unsafe { SetConsoleMode(input, raw) } == 0 {
+        return state
+    }
+    if unsafe { SetConsoleMode(output, ansi) } == 0 {
+        unsafe { SetConsoleMode(input, state.saved_input) }
+        return state
+    }
+    state.raw = true
+    resized(mut state)
+    state
+}
+
 /// Leave raw mode. Idempotent: does nothing if `raw` is not set.
+@cfg(any(target_os = "linux", target_os = "macos"))
 pkg fn restore(mut state: TermState) {
     if state.raw {
         unsafe { tcsetattr(STDIN_FD, TCSADRAIN, std.ptr.addr_of_mut(mut state.saved)) }
+        state.raw = false
+    }
+}
+
+@cfg(target_os = "windows")
+pkg fn restore(mut state: TermState) {
+    if state.raw {
+        unsafe { SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), state.saved_input) }
+        unsafe { SetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), state.saved_output) }
         state.raw = false
     }
 }
@@ -163,22 +390,27 @@ pkg fn restore(mut state: TermState) {
 /// (ESC [ A/B/C/D); the first two are consumed and the letter is returned
 /// as 'w'/'s'/'a'/'d' for up/down/left/right. Reads fd 0 directly, never
 /// the buffered stdio stream.
+@cfg(any(target_os = "linux", target_os = "macos"))
 pkg fn key() -> i32 {
-    var c: u8 = 0
-    const n = unsafe { read(STDIN_FD, std.ptr.addr_of_mut(mut c), 1) }
+    // The buffer must outlive the read call, so it is a local the read
+    // borrows mutably rather than a temporary whose address is taken.
+    var buf = [0u8; 1]
+    const n = unsafe { read(STDIN_FD, std.ptr.addr_of_mut(mut buf) as *mut u8, 1) }
     if n != 1 {
         return -1
     }
-    if c != 0x1b {
-        return c as u32 as! i32
+    if buf[0] != 0x1b {
+        return buf[0] as u32 as! i32
     }
-    // Escape sequence: drain whatever follows immediately.
+    // Escape sequence: read the two bytes that follow. A lone ESC (or a
+    // short sequence) must not wedge the drain loop, so a partial read
+    // ends the key rather than blocking for the rest.
     var seq = [0u8; 2]
     const m = unsafe { read(STDIN_FD, std.ptr.addr_of_mut(mut seq) as *mut u8, 2) }
-    if m != 2 {
+    if m < 1 {
         return -1
     }
-    if seq[0] != b'[' {
+    if m == 1 || seq[0] != b'[' {
         return -1
     }
     match seq[1] {
@@ -190,7 +422,28 @@ pkg fn key() -> i32 {
     }
 }
 
+@cfg(target_os = "windows")
+pkg fn key() -> i32 {
+    const input = unsafe { GetStdHandle(STD_INPUT_HANDLE) }
+    var pending: u32 = 0
+    if unsafe { GetNumberOfConsoleInputEvents(input, std.ptr.addr_of_mut(mut pending)) } == 0 || pending == 0 {
+        return -1
+    }
+    var rec = InputRecord {}
+    var count: u32 = 0
+    if unsafe { ReadConsoleInputW(input, std.ptr.addr_of_mut(mut rec), 1, std.ptr.addr_of_mut(mut count)) } == 0 {
+        return -1
+    }
+    if count != 1 || rec.event_type != 1 || rec.key_down == 0 {
+        return -1
+    }
+    if rec.virtual_key == VK_UP { return 'w' as u32 as! i32 }
+    if rec.virtual_key == VK_DOWN { return 's' as u32 as! i32 }
+    rec.unicode_char as i32
+}
+
 /// Terminal size in columns and rows, or (0, 0) if it cannot be measured.
+@cfg(any(target_os = "linux", target_os = "macos"))
 pkg fn size() -> (i32, i32) {
     var ws = Winsize {}
     if unsafe { ioctl(STDOUT_FD, TIOCGWINSZ, std.ptr.addr_of_mut(mut ws) as *mut u8) } != 0 {
@@ -202,16 +455,30 @@ pkg fn size() -> (i32, i32) {
     (ws.ws_col as i32, ws.ws_row as i32)
 }
 
-/// True if the window was resized since the last call, and updates the
-/// state's recorded size. The game reads the new size and rebuilds its
-/// board when this is true.
+@cfg(target_os = "windows")
+pkg fn size() -> (i32, i32) {
+    var stdout = unsafe { GetStdHandle(STD_OUTPUT_HANDLE) }
+    if stdout.is_null() {
+        return (0, 0)
+    }
+    var info = Csbi {}
+    if unsafe { GetConsoleScreenBufferInfo(stdout, std.ptr.addr_of_mut(mut info)) } == 0 {
+        return (0, 0)
+    }
+    const cols = (info.right as i32) - (info.left as i32) + 1
+    const rows = (info.bottom as i32) - (info.top as i32) + 1
+    if cols <= 0 || rows <= 0 {
+        return (0, 0)
+    }
+    (cols, rows)
+}
+
+/// Ignore failed measurements and record only actual size changes.
 pkg fn resized(mut state: TermState) -> bool {
-    var ws = Winsize {}
-    if unsafe { ioctl(STDOUT_FD, TIOCGWINSZ, std.ptr.addr_of_mut(mut ws) as *mut u8) } != 0 {
+    const (cols, rows) = size()
+    if cols == 0 || rows == 0 {
         return false
     }
-    const cols = ws.ws_col as i32
-    const rows = ws.ws_row as i32
     if cols != state.last_cols || rows != state.last_rows {
         state.last_cols = cols
         state.last_rows = rows
@@ -221,6 +488,7 @@ pkg fn resized(mut state: TermState) -> bool {
 }
 
 /// Sleep for `ms` milliseconds.
+@cfg(any(target_os = "linux", target_os = "macos"))
 pkg fn sleep(ms: i32) {
     if ms <= 0 {
         return
@@ -229,6 +497,14 @@ pkg fn sleep(ms: i32) {
     req.tv_sec = (ms / 1000) as i64
     req.tv_nsec = ((ms % 1000) as i64) * 1000000
     unsafe { nanosleep(std.ptr.addr_of_mut(mut req), std.ptr.null[Timespec]()); }
+}
+
+@cfg(target_os = "windows")
+pkg fn sleep(ms: i32) {
+    if ms <= 0 {
+        return
+    }
+    unsafe { Sleep(ms as! u32) }
 }
 
 /// Write `text` to stdout and flush, so each frame appears immediately.
