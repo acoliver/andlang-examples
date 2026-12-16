@@ -1,0 +1,26 @@
+# Start tick, hold duration, key. Five points with timed sweeps.
+0 1 enter
+134 9 up
+253 1 space
+253 1 up
+333 5 down
+516 1 space
+516 1 up
+672 10 down
+732 1 space
+732 1 down
+953 14 up
+1072 1 space
+1072 1 up
+1152 5 down
+1335 1 space
+1335 1 up
+1491 10 down
+1551 1 space
+1551 1 down
+1772 14 up
+1891 1 space
+1891 1 up
+1971 5 down
+2154 1 space
+2154 1 up
