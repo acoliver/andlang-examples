@@ -1,0 +1,167 @@
+import desktop.{pcm, play, stop}
+import self.model.{Game}
+
+const SAMPLE_RATE: i32 = 24000
+const BAR_SAMPLES: i32 = SAMPLE_RATE * 2
+const BAR_TICKS: i32 = 120
+
+fn sine(phase: i32) -> f64 {
+    var x = 0.0
+    var polarity = 1.0
+    if phase < SAMPLE_RATE / 2 {
+        x = phase as f64 / (SAMPLE_RATE / 2) as f64
+    } else {
+        x = (phase - SAMPLE_RATE / 2) as f64 / (SAMPLE_RATE / 2) as f64
+        polarity = -1.0
+    }
+    const curve = x * (1.0 - x)
+    polarity * 16.0 * curve / (5.0 - 4.0 * curve)
+}
+
+fn oscillator(hz: i32, sample: i32) -> f64 {
+    sine((sample * hz) % SAMPLE_RATE)
+}
+
+fn chord_tone(bar: i32, voice: i32) -> i32 {
+    if bar == 0 {
+        if voice == 0 { return 147 }
+        if voice == 1 { return 185 }
+        return 220
+    }
+    if bar == 1 {
+        if voice == 0 { return 123 }
+        if voice == 1 { return 147 }
+        return 185
+    }
+    if bar == 2 {
+        if voice == 0 { return 98 }
+        if voice == 1 { return 123 }
+        return 147
+    }
+    if voice == 0 { return 110 }
+    if voice == 1 { return 139 }
+    165
+}
+
+fn bass_tone(bar: i32) -> i32 {
+    if bar == 0 { return 73 }
+    if bar == 1 { return 62 }
+    if bar == 2 { return 49 }
+    55
+}
+
+fn melody_tone(bar: i32, step: i32) -> i32 {
+    if bar == 0 {
+        const notes = [294, 370, 440, 370, 330, 370, 494, 440]
+        return notes[step as! usize]
+    }
+    if bar == 1 {
+        const notes = [294, 370, 440, 494, 587, 494, 440, 370]
+        return notes[step as! usize]
+    }
+    if bar == 2 {
+        const notes = [294, 392, 494, 587, 494, 440, 392, 440]
+        return notes[step as! usize]
+    }
+    const notes = [330, 440, 554, 659, 554, 494, 440, 370]
+    notes[step as! usize]
+}
+
+fn pluck(hz: i32, age: i32, length: i32) -> f64 {
+    if age < 0 || age >= length { return 0.0 }
+    var attack = 1.0
+    if age < 100 { attack = age as f64 / 100.0 }
+    const decay = (length - age) as f64 / length as f64
+    const body = oscillator(hz, age) + 0.22 * oscillator(hz * 2, age) + 0.07 * oscillator(hz * 3, age)
+    body * attack * decay * decay
+}
+
+fn pcm_sample(value: f64) -> i16 {
+    // The clipped signal stays within i16 after scaling.
+    (value.max(-0.92).min(0.92) * 30000.0) as! i16
+}
+
+fn render_bar(bar: i32) -> List[i16] {
+    var samples: List[i16] = List.new()
+    const root = chord_tone(bar, 0)
+    const third = chord_tone(bar, 1)
+    const fifth = chord_tone(bar, 2)
+    const bass = bass_tone(bar)
+    for i in 0..BAR_SAMPLES {
+        var pad_fade = 1.0
+        if i < 6000 { pad_fade = i as f64 / 6000.0 }
+        if i > BAR_SAMPLES - 7200 { pad_fade = (BAR_SAMPLES - i) as f64 / 7200.0 }
+        const pad = (0.14 * oscillator(root, i) + 0.105 * oscillator(third, i) + 0.09 * oscillator(fifth, i)) * pad_fade
+        const bass_note = pluck(bass, i % 12000, 10000) * 0.23
+        const step = i / 6000
+        const arpeggio = pluck(melody_tone(bar, step), i % 6000, 5300) * 0.37
+        const airy = 0.025 * oscillator(melody_tone(bar, step) * 2, i)
+        const mixed = pad + bass_note + arpeggio + airy
+        samples.push(pcm_sample(mixed))
+    }
+    samples
+}
+
+fn effect_length(sound: i32) -> i32 {
+    if sound == 3 { return 18000 }
+    if sound == 4 { return 36000 }
+    if sound == 5 { return 30000 }
+    if sound == 7 { return 9000 }
+    if sound == 2 { return 4800 }
+    if sound == 6 { return 2400 }
+    4200
+}
+
+fn render_effect(sound: i32) -> List[i16] {
+    const length = effect_length(sound)
+    var samples: List[i16] = List.new()
+    for i in 0..length {
+        var mixed = 0.0
+        if sound == 1 {
+            const env = (length - i) as f64 / length as f64
+            mixed = (0.72 * oscillator(330, i) + 0.24 * oscillator(660, i) + 0.08 * oscillator(990, i)) * env * env
+        } else if sound == 2 {
+            const env = (length - i) as f64 / length as f64
+            mixed = (0.52 * oscillator(784, i) + 0.28 * oscillator(1175, i) + 0.17 * oscillator(1568, i)) * env * env
+        } else if sound == 3 {
+            mixed = pluck(659, i, 12000) * 0.52 + pluck(880, i - 3000, 12000) * 0.46 + pluck(1175, i - 6000, 12000) * 0.40
+        } else if sound == 4 {
+            mixed = pluck(523, i, 21000) * 0.40 + pluck(659, i - 3000, 21000) * 0.36 + pluck(784, i - 6000, 21000) * 0.32 + pluck(1047, i - 9000, 21000) * 0.28
+        } else if sound == 5 {
+            mixed = pluck(440, i, 16000) * 0.45 + pluck(370, i - 6000, 16000) * 0.40 + pluck(294, i - 12000, 16000) * 0.36
+        } else if sound == 6 {
+            const env = (length - i) as f64 / length as f64
+            mixed = (0.6 * oscillator(988, i) + 0.22 * oscillator(1482, i)) * env * env
+        } else {
+            const phase = (i * 240 + i * i / 90) % SAMPLE_RATE
+            const env = (length - i) as f64 / length as f64
+            mixed = (0.6 * sine(phase) + 0.18 * oscillator(1320, i)) * env * env
+        }
+        samples.push(pcm_sample(mixed))
+    }
+    samples
+}
+
+pkg fn load() {
+    for bar in 0..4 {
+        const samples = render_bar(bar)
+        pcm(bar, samples[..])
+    }
+    for sound in 1..8 {
+        const samples = render_effect(sound)
+        pcm(9 + sound, samples[..])
+    }
+}
+
+pkg fn update(g: Game) {
+    if g.mode == 5 {
+        stop()
+        return
+    }
+    if g.music > 0 && g.tick % BAR_TICKS == 0 {
+        play((g.tick / BAR_TICKS) % 4, g.music * 9)
+    }
+    if g.effects > 0 && g.sound >= 1 && g.sound <= 7 {
+        play(9 + g.sound, g.effects * 20)
+    }
+}

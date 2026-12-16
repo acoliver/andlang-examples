@@ -1,0 +1,401 @@
+const MODE_TITLE: i32 = 0
+const MODE_PLAY: i32 = 1
+const MODE_PAUSE: i32 = 2
+const MODE_SETTINGS: i32 = 3
+const MODE_FINISHED: i32 = 4
+const MODE_QUIT: i32 = 5
+
+const KEY_UP: i32 = 1
+const KEY_DOWN: i32 = 2
+const KEY_LEFT: i32 = 4
+const KEY_RIGHT: i32 = 8
+const KEY_ENTER: i32 = 16
+const KEY_ESCAPE: i32 = 32
+const KEY_SPACE: i32 = 64
+const KEY_W: i32 = 128
+const KEY_S: i32 = 256
+const KEY_P: i32 = 512
+const KEY_Q: i32 = 1024
+const KEY_R: i32 = 4096
+
+const FIELD_X: i32 = 8000
+const FIELD_Y: i32 = 4500
+const BALL_RADIUS: i32 = 225
+const WALL_Y: i32 = FIELD_Y - BALL_RADIUS
+const PADDLE_X: i32 = 7200
+const PADDLE_FACE: i32 = PADDLE_X - 190 - BALL_RADIUS
+const PADDLE_REACH: i32 = 1050 + BALL_RADIUS
+const PADDLE_LIMIT: i32 = 3450
+const SERVE_TICKS: i32 = 72
+
+pkg copy struct Game {
+    pkg mode: i32 = 0,
+    pkg choice: i32 = 0,
+    pkg level: i32 = 0,
+    pkg music: i32 = 3,
+    pkg effects: i32 = 4,
+    pkg view: i32 = 0,
+    pkg tick: i32 = 0,
+    pkg x: i32 = 0,
+    pkg y: i32 = 0,
+    pkg vx: i32 = 0,
+    pkg vy: i32 = 0,
+    pkg left: i32 = 0,
+    pkg right: i32 = 0,
+    pkg you: i32 = 0,
+    pkg cpu: i32 = 0,
+    pkg rally: i32 = 0,
+    pkg serve: i32 = 0,
+    pkg flash: i32 = 0,
+    pkg sound: i32 = 0,
+    pkg serve_dir: i32 = 1,
+    pkg settings_return: i32 = 0,
+    pkg window: i32 = 0,
+    pkg charge: i32 = 0,
+    pkg swerve: i32 = 0,
+}
+
+fn bound(value: i32, low: i32, high: i32) -> i32 {
+    if value < low { return low }
+    if value > high { return high }
+    value
+}
+
+fn move_toward(position: i32, target: i32, speed: i32) -> i32 {
+    if target > position { return bound(position + speed, position, target) }
+    if target < position { return bound(position - speed, target, position) }
+    position
+}
+
+fn project_y(y: i32, vy: i32, frames: i32) -> i32 {
+    var at = y
+    var velocity = vy
+    for _ in 0..frames {
+        at += velocity
+        if at > WALL_Y {
+            at = WALL_Y - (at - WALL_Y)
+            velocity = -velocity
+        } else if at < -WALL_Y {
+            at = -WALL_Y - (at + WALL_Y)
+            velocity = -velocity
+        }
+    }
+    bound(at, -WALL_Y, WALL_Y)
+}
+
+fn paddle_speed(level: i32) -> i32 {
+    if level == 0 { return 88 }
+    if level == 1 { return 118 }
+    142
+}
+
+fn steer_paddle(position: i32, target: i32, speed: i32) -> i32 {
+    bound(move_toward(position, target, speed), -PADDLE_LIMIT, PADDLE_LIMIT)
+}
+
+fn magnitude(value: i32) -> i32 {
+    if value < 0 { -value } else { value }
+}
+
+fn cpu_target(g: Game) -> i32 {
+    if g.serve > 0 || g.vx <= 0 || g.x >= PADDLE_FACE {
+        return 0
+    }
+    if g.level == 1 && g.x < 2900 { return 0 }
+    if g.level == 2 && g.x < 2350 { return 0 }
+    const distance = PADDLE_FACE - g.x
+    const frames = (distance + g.vx - 1) / g.vx
+    const predicted = project_y(g.y, g.vy, frames)
+    if g.level == 0 && g.rally >= 2 && g.rally % 5 == 2 &&
+        magnitude(predicted) < 900 {
+        return if predicted >= g.right { -PADDLE_LIMIT } else { PADDLE_LIMIT }
+    }
+    if g.level == 0 { return predicted }
+    var aim = 520
+    if g.level == 1 {
+        if (g.rally + g.cpu) % 2 != 0 { aim = -520 }
+    } else if g.left > 250 {
+        aim = -900
+    } else if g.left < -250 {
+        aim = 900
+    } else if (g.rally + g.cpu) % 2 != 0 {
+        aim = -760
+    } else {
+        aim = 760
+    }
+    predicted - aim
+}
+
+fn move_player(mut g: Game, held: i32, speed: i32) {
+    var direction = 0
+    if ((held & KEY_UP) != 0) || ((held & KEY_W) != 0) { direction += 1 }
+    if ((held & KEY_DOWN) != 0) || ((held & KEY_S) != 0) { direction -= 1 }
+    g.left = bound(g.left + direction * speed, -PADDLE_LIMIT, PADDLE_LIMIT)
+}
+
+fn move_cpu(mut g: Game, speed: i32) {
+    g.right = steer_paddle(g.right, cpu_target(g), speed)
+}
+
+fn launch(mut g: Game) {
+    g.x = 0
+    g.y = 0
+    g.vx = g.serve_dir * 112
+    g.vy = if (g.you + g.cpu) % 2 == 0 { 19 } else { -19 }
+    g.serve = 0
+    g.sound = 7
+}
+
+fn begin_serve(mut g: Game) {
+    g.mode = MODE_PLAY
+    g.x = 0
+    g.y = 0
+    g.vx = 0
+    g.vy = 0
+    g.serve = SERVE_TICKS
+    g.flash = 0
+    g.rally = 0
+    g.window = 0
+    g.charge = 0
+    g.swerve = 0
+    g.sound = 7
+}
+
+fn restart_match(mut g: Game) {
+    g.choice = 0
+    g.you = 0
+    g.cpu = 0
+    g.left = 0
+    g.right = 0
+    g.serve_dir = 1
+    begin_serve(mut g)
+}
+
+fn point(mut g: Game, player_scored: bool) {
+    if player_scored { g.you += 1 } else { g.cpu += 1 }
+    g.x = 0
+    g.y = 0
+    g.vx = 0
+    g.vy = 0
+    g.rally = 0
+    g.window = 0
+    g.charge = 0
+    g.swerve = 0
+    g.serve_dir = -g.serve_dir
+    if g.you >= 5 {
+        g.you = 5
+        g.mode = MODE_FINISHED
+        g.sound = 4
+    } else if g.cpu >= 5 {
+        g.cpu = 5
+        g.mode = MODE_FINISHED
+        g.sound = 5
+    } else {
+        g.serve = SERVE_TICKS
+        g.sound = 3
+    }
+    g.flash = 28
+}
+
+fn paddle_hit(mut g: Game, is_player: bool, paddle_motion: i32, skill_pressed: bool) {
+    const paddle = if is_player { g.left } else { g.right }
+    const offset = bound(g.y - paddle, -1000, 1000)
+    const speed = 115 + bound(g.rally, 0, 15) * 3
+    var outgoing_y = offset / 7 + paddle_motion / 3 + g.vy / 3
+    var charged = false
+    if is_player && skill_pressed && magnitude(paddle_motion) >= 120 && magnitude(offset) <= 900 {
+        outgoing_y += if paddle_motion > 0 { 75 } else { -75 }
+        charged = true
+    }
+    outgoing_y = bound(outgoing_y, -142, 142)
+    var horizontal = speed - magnitude(outgoing_y) / 3
+    if charged { horizontal = speed + 55 }
+    if is_player {
+        g.x = -PADDLE_FACE + 12
+        g.vx = bound(horizontal, 72, if charged { 220 } else { 180 })
+        g.vy = outgoing_y
+    } else {
+        g.x = PADDLE_FACE - 12
+        g.vx = -bound(horizontal, 72, 180)
+        g.vy = outgoing_y
+    }
+    g.rally += 1
+    g.charge = if charged { 1 } else { 0 }
+    g.swerve = if charged { 1 } else { 0 }
+    g.flash = 7
+    g.sound = 1
+}
+
+fn play_step(mut g: Game, held: i32, skill_pressed: bool) {
+    const old_x = g.x
+    const old_left = g.left
+    const old_right = g.right
+    const cpu_speed = paddle_speed(g.level)
+    move_player(mut g, held, 150)
+    move_cpu(mut g, cpu_speed)
+    if g.serve > 0 {
+        g.serve -= 1
+        if g.serve == 0 { launch(mut g) }
+        return
+    }
+    if g.swerve != 0 && g.vx > 0 && g.x >= PADDLE_FACE - magnitude(g.vx) * 10 {
+        // The late break rewards a timed sweep by arriving after the CPU commits to its read.
+        g.vy = -g.vy
+        g.swerve = 0
+    }
+    g.x += g.vx
+    g.y += g.vy
+    if g.y > WALL_Y {
+        g.y = WALL_Y - (g.y - WALL_Y)
+        g.vy = -g.vy
+        g.sound = 2
+        g.flash = 4
+    } else if g.y < -WALL_Y {
+        g.y = -WALL_Y - (g.y + WALL_Y)
+        g.vy = -g.vy
+        g.sound = 2
+        g.flash = 4
+    }
+    if g.vx < 0 && old_x > -PADDLE_FACE && g.x <= -PADDLE_FACE {
+        if magnitude(g.y - g.left) < PADDLE_REACH {
+            const paddle_motion = g.left - old_left
+            paddle_hit(mut g, true, paddle_motion, skill_pressed)
+        }
+    } else if g.vx > 0 && old_x < PADDLE_FACE && g.x >= PADDLE_FACE {
+        if magnitude(g.y - g.right) < PADDLE_REACH {
+            const paddle_motion = g.right - old_right
+            paddle_hit(mut g, false, paddle_motion, false)
+        }
+    }
+    if g.x < -FIELD_X {
+        point(mut g, false)
+    } else if g.x > FIELD_X {
+        point(mut g, true)
+    }
+}
+
+fn menu_move(mut g: Game, pressed: i32, rows: i32) -> bool {
+    var moved = false
+    if ((pressed & KEY_UP) != 0) || ((pressed & KEY_W) != 0) {
+        g.choice = (g.choice + rows - 1) % rows
+        moved = true
+    } else if ((pressed & KEY_DOWN) != 0) || ((pressed & KEY_S) != 0) {
+        g.choice = (g.choice + 1) % rows
+        moved = true
+    }
+    moved
+}
+
+fn change_setting(mut g: Game, direction: i32) -> bool {
+    if g.choice == 0 {
+        g.level = bound(g.level + direction, 0, 2)
+    } else if g.choice == 1 {
+        g.music = bound(g.music + direction, 0, 5)
+    } else if g.choice == 2 {
+        g.effects = bound(g.effects + direction, 0, 5)
+    } else if g.choice == 3 {
+        g.view = bound(g.view + direction, 0, 1)
+    } else {
+        return false
+    }
+    true
+}
+
+pkg fn tick(mut g: Game, held: i32, pressed: i32) {
+    g.tick += 1
+    g.sound = 0
+    if g.flash > 0 { g.flash -= 1 }
+    if ((pressed & KEY_Q) != 0) {
+        g.mode = MODE_QUIT
+        g.sound = 6
+        return
+    }
+    if g.mode == MODE_TITLE {
+        if menu_move(mut g, pressed, 3) { g.sound = 6 }
+        if (pressed & KEY_ENTER) != 0 {
+            if g.choice == 0 {
+                restart_match(mut g)
+            } else if g.choice == 1 {
+                g.settings_return = MODE_TITLE
+                g.mode = MODE_SETTINGS
+                g.choice = 0
+                g.sound = 6
+            } else {
+                g.mode = MODE_QUIT
+                g.sound = 6
+            }
+        }
+        return
+    }
+    if g.mode == MODE_SETTINGS {
+        if menu_move(mut g, pressed, 5) { g.sound = 6 }
+        var direction = 0
+        if (pressed & KEY_LEFT) != 0 { direction = -1 }
+        if (pressed & KEY_RIGHT) != 0 { direction = 1 }
+        if direction != 0 && change_setting(mut g, direction) { g.sound = 6 }
+        if (pressed & KEY_ENTER) != 0 {
+            if g.choice == 4 {
+                g.mode = g.settings_return
+                g.choice = 0
+            } else {
+                g.sound = 6
+            }
+        }
+        if (pressed & KEY_ESCAPE) != 0 {
+            g.mode = g.settings_return
+            g.choice = 0
+            g.sound = 6
+        }
+        return
+    }
+    if g.mode == MODE_PAUSE {
+        if menu_move(mut g, pressed, 3) { g.sound = 6 }
+        if ((pressed & KEY_ESCAPE) != 0) || ((pressed & KEY_P) != 0) {
+            g.mode = MODE_PLAY
+            g.sound = 6
+        } else if (pressed & KEY_ENTER) != 0 {
+            if g.choice == 0 {
+                g.mode = MODE_PLAY
+                g.sound = 6
+            } else if g.choice == 1 {
+                g.settings_return = MODE_PAUSE
+                g.mode = MODE_SETTINGS
+                g.choice = 0
+                g.sound = 6
+            } else {
+                g.mode = MODE_TITLE
+                g.choice = 0
+                g.sound = 6
+            }
+        }
+        return
+    }
+    if g.mode == MODE_PLAY {
+        if ((pressed & KEY_ESCAPE) != 0) || ((pressed & KEY_P) != 0) {
+            g.mode = MODE_PAUSE
+            g.choice = 0
+            g.sound = 6
+            return
+        }
+        if (pressed & KEY_R) != 0 {
+            restart_match(mut g)
+            return
+        }
+        // A short input buffer lets players time a sweep without frame-perfect input.
+        if (pressed & KEY_SPACE) != 0 { g.window = 9 }
+        const armed = g.window > 0
+        play_step(mut g, held, armed)
+        if g.window > 0 { g.window -= 1 }
+        return
+    }
+    if g.mode == MODE_FINISHED {
+        if menu_move(mut g, pressed, 2) { g.sound = 6 }
+        if (pressed & KEY_ENTER) != 0 && g.choice == 0 {
+            restart_match(mut g)
+        } else if (pressed & (KEY_ESCAPE | KEY_ENTER)) != 0 {
+            g.mode = MODE_TITLE
+            g.choice = 0
+            g.sound = 6
+        }
+    }
+}

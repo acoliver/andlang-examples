@@ -27,6 +27,7 @@ To check selected examples, pass their directories as arguments. For example, `.
 | Directory | Description |
 |---|---|
 | [console/pong](console/pong) | Console Pong |
+| [graphics/real-disunity/rd-pong](graphics/real-disunity/rd-pong) | Meridian — desktop 3D tabletop game with scripted matches and offline rendering |
 | [console/gwbasic](console/gwbasic) | GW-BASIC interpreter with a PC-BASIC golden corpus |
 | [console/webserver](console/webserver) | Web server |
 | [console/codegen-probe](console/codegen-probe) | Code-generation probe |

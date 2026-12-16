@@ -1,0 +1,98 @@
+import desktop.{shape, camera}
+import self.model.{Game}
+
+fn court_dot(x: i32, y: i32) {
+    shape(2, [x, y, 62], [56, 56, 18], 0xCDAC66, 1)
+}
+
+pkg fn draw(g: Game) {
+    if g.view == 1 {
+        camera(-3400, 18000, 0, 44)
+    } else {
+        camera(-9700, 15500, 0, 39)
+    }
+
+    // A dark lacquer plinth and a single emerald marble playing surface.
+    shape(0, [0, 0, -900], [34000, 24000, 500], 0x080B0D, 1)
+    shape(3, [0, 0, -430], [17400, 10200, 700], 0x101316, 2)
+    shape(0, [0, 0, -80], [17000, 9800, 170], 0x251B11, 2)
+    shape(0, [0, 0, 0], [16000, 9000, 70], 0x073B2D, 3)
+
+    // Continuous brass rails frame the play area without changing layout.
+    shape(3, [0, -4660, 145], [16500, 220, 230], 0xC69A55, 2)
+    shape(3, [0, 4660, 145], [16500, 220, 230], 0xC69A55, 2)
+    shape(3, [-8260, 0, 145], [220, 9520, 230], 0xC69A55, 2)
+    shape(3, [8260, 0, 145], [220, 9520, 230], 0xC69A55, 2)
+
+    // Inlaid boundary and the dotted meridian.
+    shape(0, [0, -4210, 48], [15400, 26, 16], 0xE2C27C, 2)
+    shape(0, [0, 4210, 48], [15400, 26, 16], 0xE2C27C, 2)
+    shape(0, [-7680, 0, 48], [26, 8380, 16], 0xE2C27C, 2)
+    shape(0, [7680, 0, 48], [26, 8380, 16], 0xE2C27C, 2)
+    for y in -10..11 {
+        court_dot(0, y * 400)
+    }
+
+    // Center ring and the mirrored aiming crescents around each paddle lane.
+    court_dot(650, 0)
+    court_dot(562, 325)
+    court_dot(325, 562)
+    court_dot(0, 650)
+    court_dot(-325, 562)
+    court_dot(-562, 325)
+    court_dot(-650, 0)
+    court_dot(-562, -325)
+    court_dot(-325, -562)
+    court_dot(0, -650)
+    court_dot(325, -562)
+    court_dot(562, -325)
+
+    court_dot(-6500, -1080)
+    court_dot(-5940, -930)
+    court_dot(-5540, -560)
+    court_dot(-5350, 0)
+    court_dot(-5540, 560)
+    court_dot(-5940, 930)
+    court_dot(-6500, 1080)
+    court_dot(6500, -1080)
+    court_dot(5940, -930)
+    court_dot(5540, -560)
+    court_dot(5350, 0)
+    court_dot(5540, 560)
+    court_dot(5940, 930)
+    court_dot(6500, 1080)
+
+    // Brass rail pins, five along each long edge.
+    shape(2, [-6200, -4660, 285], [110, 110, 130], 0xE3C17B, 2)
+    shape(2, [-3100, -4660, 285], [110, 110, 130], 0xE3C17B, 2)
+    shape(2, [0, -4660, 285], [110, 110, 130], 0xE3C17B, 2)
+    shape(2, [3100, -4660, 285], [110, 110, 130], 0xE3C17B, 2)
+    shape(2, [6200, -4660, 285], [110, 110, 130], 0xE3C17B, 2)
+    shape(2, [-6200, 4660, 285], [110, 110, 130], 0xE3C17B, 2)
+    shape(2, [-3100, 4660, 285], [110, 110, 130], 0xE3C17B, 2)
+    shape(2, [0, 4660, 285], [110, 110, 130], 0xE3C17B, 2)
+    shape(2, [3100, 4660, 285], [110, 110, 130], 0xE3C17B, 2)
+    shape(2, [6200, 4660, 285], [110, 110, 130], 0xE3C17B, 2)
+
+    // Score beads sit at the ends of the table; unearned beads sink below it.
+    for i in 0..5 {
+        const left_z = if g.you > i { 274 } else { -260 }
+        const right_z = if g.cpu > i { 274 } else { -260 }
+        shape(2, [-8260, -1600 + i * 800, left_z], [150, 150, 80], 0x55E4C0, 4)
+        shape(2, [8260, -1600 + i * 800, right_z], [150, 150, 80], 0xF06450, 4)
+    }
+
+    // Paddles use fixed shell and luminous inlay geometry; only their lanes move.
+    shape(3, [-7200, g.left, 300], [380, 2100, 460], 0xC59A58, 2)
+    shape(3, [-7200, g.left, 545], [250, 1570, 390], 0x55E4C0, 4)
+    shape(3, [7200, g.right, 300], [380, 2100, 460], 0xC59A58, 2)
+    shape(3, [7200, g.right, 545], [250, 1570, 390], 0xF06450, 4)
+
+    // A short, polished wake keeps fast shots legible while preserving the ball's silhouette.
+    shape(1, [g.x - g.vx * 10, g.y - g.vy * 10, 225], [85, 85, 85], 0xD5B77D, 4)
+    shape(1, [g.x - g.vx * 8, g.y - g.vy * 8, 225], [115, 115, 115], 0xE4C994, 4)
+    shape(1, [g.x - g.vx * 6, g.y - g.vy * 6, 225], [155, 155, 155], 0xF0DFB8, 4)
+    shape(1, [g.x - g.vx * 4, g.y - g.vy * 4, 225], [195, 195, 195], 0xFFF1D1, 4)
+    shape(1, [g.x - g.vx * 2, g.y - g.vy * 2, 225], [245, 245, 245], 0xFFF8E6, 4)
+    shape(1, [g.x, g.y, 225], [450, 450, 450], 0xFFF4D6, 4)
+}
