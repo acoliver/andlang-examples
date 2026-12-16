@@ -18,7 +18,7 @@ cd graphics/real-disunity/rd-pong
 ./play.sh
 ```
 
-The first build downloads a pinned [Real Disunity SDK revision](https://github.com/acoliver/real-disunity/commit/b5604aa78bba2582fb7f906fa749a07b303e8277)
+The first build downloads a pinned [Real Disunity SDK revision](https://github.com/acoliver/real-disunity/commit/8530609253391a861383f552ae602eb38f0116ba)
 and builds the shared library. This can take several minutes. Later builds reuse
 `target/`. Set `RD_DIR` to an absolute checkout of that exact revision to skip
 fetching it. `ANDLANG` can point to the installed CLI. The launcher supplies the
@@ -59,10 +59,13 @@ frame, not a video. Pixel output may differ by GPU.
    settings in `src/model.and`. Test return timing, intentional misses, pause and
    match outcomes from the entry module `src/main.and`.
 2. Compose the [original concept](art/concept.png) as a retained 3D table in
-   `src/court.and`, draw menus and scores in `src/hud.and` and synthesize the
-   music and effects in `src/music.and`. No external sound assets are needed.
-3. Use the engine's experimental `desktop` binding for the window, rendering,
-   key events, mixer and capture. This is a handwritten binding, not automatic
+   `src/court.and`. It sets the camera, lights and geometry. `src/finishes.and`
+   generates the marble textures and material palette. `src/lettering.and` draws
+   the game font for `src/hud.and`. `src/music.and` synthesizes the soundtrack
+   and effects. The game registers its own controls in `src/main.and`.
+3. Use the engine's public `scene::plan::primitives` and `scene::viewer::desktop`
+   APIs through the Andlang `desktop` package. The engine owns retained updates,
+   input events, playback and capture. This is a handwritten binding, not automatic
    Rust API projection. The example contains no Rust or C source.
 4. Check the same executable with deterministic inputs and inspect the frames.
    In a desktop session check title → settings → camera → play → move → pause →

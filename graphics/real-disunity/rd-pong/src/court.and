@@ -1,39 +1,85 @@
-import desktop.{shape, camera}
+import desktop.{BOX, SPHERE, CYLINDER, BEVEL_BOX, camera, environment, light, object, primitive, shadows}
+import self.finishes
+import self.finishes.{MAT_BRASS_PIN, MAT_BRASS_RAIL, MAT_BOUNDARY_INLAY, MAT_COURT_DOT, MAT_EMERALD_INLAY, MAT_EMERALD_SCORE, MAT_HOUSE_INLAY, MAT_HOUSE_SCORE, MAT_MARBLE_COURT, MAT_PADDLE_SHELL, MAT_TABLE_LACQUER, MAT_TABLE_PLINTH, MAT_TABLE_WOOD, MAT_WAKE_BALL, MAT_WAKE_ONE, MAT_WAKE_TWO, MAT_WAKE_THREE, MAT_WAKE_FOUR, MAT_WAKE_FIVE}
 import self.model.{Game}
 
+const MESH_PLINTH: i32 = 0
+const MESH_TRAY: i32 = 1
+const MESH_WOOD_DECK: i32 = 2
+const MESH_MARBLE_DECK: i32 = 3
+const MESH_LONG_RAIL: i32 = 4
+const MESH_END_RAIL: i32 = 5
+const MESH_LONG_INLAY: i32 = 6
+const MESH_END_INLAY: i32 = 7
+const MESH_COURT_DOT: i32 = 8
+const MESH_RAIL_PIN: i32 = 9
+const MESH_SCORE_BEAD: i32 = 10
+const MESH_PADDLE_SHELL: i32 = 11
+const MESH_PADDLE_INLAY: i32 = 12
+const MESH_WAKE_ONE: i32 = 13
+const MESH_WAKE_TWO: i32 = 14
+const MESH_WAKE_THREE: i32 = 15
+const MESH_WAKE_FOUR: i32 = 16
+const MESH_WAKE_FIVE: i32 = 17
+const MESH_BALL: i32 = 18
+
 fn court_dot(x: i32, y: i32) {
-    shape(2, [x, y, 62], [56, 56, 18], 0xCDAC66, 1)
+    object(MESH_COURT_DOT, MAT_COURT_DOT, [x, y, 62])
 }
 
-pkg fn draw(g: Game) {
-    if g.view == 1 {
-        camera(-3400, 18000, 0, 44)
-    } else {
-        camera(-9700, 15500, 0, 39)
-    }
+fn register_meshes() {
+    primitive(MESH_PLINTH, BOX, [34000, 24000, 500])
+    primitive(MESH_TRAY, BEVEL_BOX, [17400, 10200, 700])
+    primitive(MESH_WOOD_DECK, BOX, [17000, 9800, 170])
+    primitive(MESH_MARBLE_DECK, BOX, [16000, 9000, 70])
+    primitive(MESH_LONG_RAIL, BEVEL_BOX, [16500, 220, 230])
+    primitive(MESH_END_RAIL, BEVEL_BOX, [220, 9520, 230])
+    primitive(MESH_LONG_INLAY, BOX, [15400, 26, 16])
+    primitive(MESH_END_INLAY, BOX, [26, 8380, 16])
+    primitive(MESH_COURT_DOT, CYLINDER, [56, 56, 18])
+    primitive(MESH_RAIL_PIN, CYLINDER, [110, 110, 130])
+    primitive(MESH_SCORE_BEAD, CYLINDER, [150, 150, 80])
+    primitive(MESH_PADDLE_SHELL, BEVEL_BOX, [380, 2100, 460])
+    primitive(MESH_PADDLE_INLAY, BEVEL_BOX, [250, 1570, 390])
+    primitive(MESH_WAKE_ONE, SPHERE, [85, 85, 85])
+    primitive(MESH_WAKE_TWO, SPHERE, [115, 115, 115])
+    primitive(MESH_WAKE_THREE, SPHERE, [155, 155, 155])
+    primitive(MESH_WAKE_FOUR, SPHERE, [195, 195, 195])
+    primitive(MESH_WAKE_FIVE, SPHERE, [245, 245, 245])
+    primitive(MESH_BALL, SPHERE, [450, 450, 450])
+}
 
-    // A dark lacquer plinth and a single emerald marble playing surface.
-    shape(0, [0, 0, -900], [34000, 24000, 500], 0x080B0D, 1)
-    shape(3, [0, 0, -430], [17400, 10200, 700], 0x101316, 2)
-    shape(0, [0, 0, -80], [17000, 9800, 170], 0x251B11, 2)
-    shape(0, [0, 0, 0], [16000, 9000, 70], 0x073B2D, 3)
+fn register_lighting() {
+    light([-5500, -3000, 6500], [1000000, 760000, 510000], 16000000, 20000, 450000)
+    light([6000, 3000, 5500], [1000000, 880000, 680000], 9000000, 18000, 450000)
+    environment(0x97B4D2, 0x586778, [0, -600000, 800000], 2100000, 620000, 500000)
+    shadows(36000, 500000, 650)
+}
 
-    // Continuous brass rails frame the play area without changing layout.
-    shape(3, [0, -4660, 145], [16500, 220, 230], 0xC69A55, 2)
-    shape(3, [0, 4660, 145], [16500, 220, 230], 0xC69A55, 2)
-    shape(3, [-8260, 0, 145], [220, 9520, 230], 0xC69A55, 2)
-    shape(3, [8260, 0, 145], [220, 9520, 230], 0xC69A55, 2)
+pkg fn load() {
+    register_meshes()
+    finishes.load()
+    register_lighting()
+}
 
-    // Inlaid boundary and the dotted meridian.
-    shape(0, [0, -4210, 48], [15400, 26, 16], 0xE2C27C, 2)
-    shape(0, [0, 4210, 48], [15400, 26, 16], 0xE2C27C, 2)
-    shape(0, [-7680, 0, 48], [26, 8380, 16], 0xE2C27C, 2)
-    shape(0, [7680, 0, 48], [26, 8380, 16], 0xE2C27C, 2)
-    for y in -10..11 {
-        court_dot(0, y * 400)
-    }
+fn draw_table() {
+    object(MESH_PLINTH, MAT_TABLE_PLINTH, [0, 0, -900])
+    object(MESH_TRAY, MAT_TABLE_LACQUER, [0, 0, -430])
+    object(MESH_WOOD_DECK, MAT_TABLE_WOOD, [0, 0, -80])
+    object(MESH_MARBLE_DECK, MAT_MARBLE_COURT, [0, 0, 0])
+    object(MESH_LONG_RAIL, MAT_BRASS_RAIL, [0, -4660, 145])
+    object(MESH_LONG_RAIL, MAT_BRASS_RAIL, [0, 4660, 145])
+    object(MESH_END_RAIL, MAT_BRASS_RAIL, [-8260, 0, 145])
+    object(MESH_END_RAIL, MAT_BRASS_RAIL, [8260, 0, 145])
+}
 
-    // Center ring and the mirrored aiming crescents around each paddle lane.
+fn draw_inlays() {
+    object(MESH_LONG_INLAY, MAT_BOUNDARY_INLAY, [0, -4210, 48])
+    object(MESH_LONG_INLAY, MAT_BOUNDARY_INLAY, [0, 4210, 48])
+    object(MESH_END_INLAY, MAT_BOUNDARY_INLAY, [-7680, 0, 48])
+    object(MESH_END_INLAY, MAT_BOUNDARY_INLAY, [7680, 0, 48])
+    for y in -10..11 { court_dot(0, y * 400) }
+
     court_dot(650, 0)
     court_dot(562, 325)
     court_dot(325, 562)
@@ -47,52 +93,58 @@ pkg fn draw(g: Game) {
     court_dot(325, -562)
     court_dot(562, -325)
 
-    court_dot(-6500, -1080)
-    court_dot(-5940, -930)
-    court_dot(-5540, -560)
-    court_dot(-5350, 0)
-    court_dot(-5540, 560)
-    court_dot(-5940, 930)
-    court_dot(-6500, 1080)
-    court_dot(6500, -1080)
-    court_dot(5940, -930)
-    court_dot(5540, -560)
-    court_dot(5350, 0)
-    court_dot(5540, 560)
-    court_dot(5940, 930)
-    court_dot(6500, 1080)
-
-    // Brass rail pins, five along each long edge.
-    shape(2, [-6200, -4660, 285], [110, 110, 130], 0xE3C17B, 2)
-    shape(2, [-3100, -4660, 285], [110, 110, 130], 0xE3C17B, 2)
-    shape(2, [0, -4660, 285], [110, 110, 130], 0xE3C17B, 2)
-    shape(2, [3100, -4660, 285], [110, 110, 130], 0xE3C17B, 2)
-    shape(2, [6200, -4660, 285], [110, 110, 130], 0xE3C17B, 2)
-    shape(2, [-6200, 4660, 285], [110, 110, 130], 0xE3C17B, 2)
-    shape(2, [-3100, 4660, 285], [110, 110, 130], 0xE3C17B, 2)
-    shape(2, [0, 4660, 285], [110, 110, 130], 0xE3C17B, 2)
-    shape(2, [3100, 4660, 285], [110, 110, 130], 0xE3C17B, 2)
-    shape(2, [6200, 4660, 285], [110, 110, 130], 0xE3C17B, 2)
-
-    // Score beads sit at the ends of the table; unearned beads sink below it.
-    for i in 0..5 {
-        const left_z = if g.you > i { 274 } else { -260 }
-        const right_z = if g.cpu > i { 274 } else { -260 }
-        shape(2, [-8260, -1600 + i * 800, left_z], [150, 150, 80], 0x55E4C0, 4)
-        shape(2, [8260, -1600 + i * 800, right_z], [150, 150, 80], 0xF06450, 4)
+    const crescent_x = [6500, 5940, 5540, 5350, 5540, 5940, 6500]
+    const crescent_y = [-1080, -930, -560, 0, 560, 930, 1080]
+    for i in 0..7 {
+        const index = i as! usize
+        court_dot(-crescent_x[index], crescent_y[index])
+        court_dot(crescent_x[index], crescent_y[index])
     }
+}
 
-    // Paddles use fixed shell and luminous inlay geometry; only their lanes move.
-    shape(3, [-7200, g.left, 300], [380, 2100, 460], 0xC59A58, 2)
-    shape(3, [-7200, g.left, 545], [250, 1570, 390], 0x55E4C0, 4)
-    shape(3, [7200, g.right, 300], [380, 2100, 460], 0xC59A58, 2)
-    shape(3, [7200, g.right, 545], [250, 1570, 390], 0xF06450, 4)
+fn draw_rail_pins() {
+    for i in 0..5 {
+        const x = -6200 + i * 3100
+        object(MESH_RAIL_PIN, MAT_BRASS_PIN, [x, -4660, 285])
+        object(MESH_RAIL_PIN, MAT_BRASS_PIN, [x, 4660, 285])
+    }
+}
 
-    // A short, polished wake keeps fast shots legible while preserving the ball's silhouette.
-    shape(1, [g.x - g.vx * 10, g.y - g.vy * 10, 225], [85, 85, 85], 0xD5B77D, 4)
-    shape(1, [g.x - g.vx * 8, g.y - g.vy * 8, 225], [115, 115, 115], 0xE4C994, 4)
-    shape(1, [g.x - g.vx * 6, g.y - g.vy * 6, 225], [155, 155, 155], 0xF0DFB8, 4)
-    shape(1, [g.x - g.vx * 4, g.y - g.vy * 4, 225], [195, 195, 195], 0xFFF1D1, 4)
-    shape(1, [g.x - g.vx * 2, g.y - g.vy * 2, 225], [245, 245, 245], 0xFFF8E6, 4)
-    shape(1, [g.x, g.y, 225], [450, 450, 450], 0xFFF4D6, 4)
+fn draw_score(g: Game) {
+    for i in 0..g.you {
+        object(MESH_SCORE_BEAD, MAT_EMERALD_SCORE, [-8260, -1600 + i * 800, 274])
+    }
+    for i in 0..g.cpu {
+        object(MESH_SCORE_BEAD, MAT_HOUSE_SCORE, [8260, -1600 + i * 800, 274])
+    }
+}
+
+fn draw_paddles(g: Game) {
+    object(MESH_PADDLE_SHELL, MAT_PADDLE_SHELL, [-7200, g.left, 300])
+    object(MESH_PADDLE_INLAY, MAT_EMERALD_INLAY, [-7200, g.left, 545])
+    object(MESH_PADDLE_SHELL, MAT_PADDLE_SHELL, [7200, g.right, 300])
+    object(MESH_PADDLE_INLAY, MAT_HOUSE_INLAY, [7200, g.right, 545])
+}
+
+fn draw_ball(g: Game) {
+    object(MESH_WAKE_ONE, MAT_WAKE_ONE, [g.x - g.vx * 10, g.y - g.vy * 10, 225])
+    object(MESH_WAKE_TWO, MAT_WAKE_TWO, [g.x - g.vx * 8, g.y - g.vy * 8, 225])
+    object(MESH_WAKE_THREE, MAT_WAKE_THREE, [g.x - g.vx * 6, g.y - g.vy * 6, 225])
+    object(MESH_WAKE_FOUR, MAT_WAKE_FOUR, [g.x - g.vx * 4, g.y - g.vy * 4, 225])
+    object(MESH_WAKE_FIVE, MAT_WAKE_FIVE, [g.x - g.vx * 2, g.y - g.vy * 2, 225])
+    object(MESH_BALL, MAT_WAKE_BALL, [g.x, g.y, 225])
+}
+
+pkg fn draw(g: Game) {
+    if g.view == 1 {
+        camera([0, -3400, 18000], [0, 0, 0], 44)
+    } else {
+        camera([0, -9700, 15500], [0, 0, 0], 39)
+    }
+    draw_table()
+    draw_inlays()
+    draw_rail_pins()
+    draw_score(g)
+    draw_paddles(g)
+    draw_ball(g)
 }

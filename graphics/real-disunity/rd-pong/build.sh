@@ -2,7 +2,7 @@
 # Build both sides of the Linux desktop binding at the same revision.
 set -eu
 cd "$(dirname "$0")"
-revision=b5604aa78bba2582fb7f906fa749a07b303e8277
+revision=8530609253391a861383f552ae602eb38f0116ba
 engine=${RD_DIR:-$PWD/target/engine-$revision}
 if [ -z "${RD_DIR:-}" ] && [ ! -d "$engine/.git" ]; then
     git init -q "$engine"

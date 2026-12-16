@@ -1,5 +1,5 @@
-import desktop.{run, stop}
-import self.model.{Game, tick}
+import desktop.{canvas, key, run, stop}
+import self.model.{Game, tick, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_ENTER, KEY_ESCAPE, KEY_SPACE, KEY_W, KEY_S, KEY_P, KEY_Q, KEY_R}
 import self.court
 import self.hud
 import self.music
@@ -15,6 +15,9 @@ extern "C" fn frame(context: *mut u8, steps: i32, held: i32, pressed: i32) -> i3
     const ptr = context as *mut Session
     var session = unsafe { std.ptr.read(ptr) }
     if !session.loaded {
+        canvas(1280, 720)
+        controls()
+        court.load()
         music.load()
         music.update(session.game)
         session.loaded = true
@@ -35,22 +38,31 @@ extern "C" fn frame(context: *mut u8, steps: i32, held: i32, pressed: i32) -> i3
     0
 }
 
+fn controls() {
+    key("up", KEY_UP)
+    key("down", KEY_DOWN)
+    key("left", KEY_LEFT)
+    key("right", KEY_RIGHT)
+    key("enter", KEY_ENTER)
+    key("escape", KEY_ESCAPE)
+    key("space", KEY_SPACE)
+    key("w", KEY_W)
+    key("s", KEY_S)
+    key("p", KEY_P)
+    key("q", KEY_Q)
+    key("r", KEY_R)
+}
+
 fn main() {
     var session = Session { game: Game {} }
     const context = unsafe { std.ptr.addr_of_mut(mut session) as *mut u8 }
-    const status = run("Meridian", context, frame)
+    const status = run("Meridian", context, frame, true)
     if status != 0 { std.process.exit(status) }
 }
 
 const MODE_PLAY: i32 = 1
 const MODE_SETTINGS: i32 = 3
 const MODE_FINISHED: i32 = 4
-const KEY_UP: i32 = 1
-const KEY_DOWN: i32 = 2
-const KEY_ENTER: i32 = 16
-const KEY_ESCAPE: i32 = 32
-const KEY_SPACE: i32 = 64
-const KEY_P: i32 = 512
 
 @test
 fn enter_starts_a_serve() {

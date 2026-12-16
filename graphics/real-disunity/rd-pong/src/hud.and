@@ -1,4 +1,4 @@
-import desktop.{label, rect}
+import self.lettering.{label, rect}
 import self.model.{Game}
 
 const GOLD: i32 = 0xE2BF7A
