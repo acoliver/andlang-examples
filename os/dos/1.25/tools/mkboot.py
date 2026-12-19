@@ -86,6 +86,9 @@ def build(kernel_path, out_path):
 
     config = b"DEVICE=\r\nSHELL=A:\\COMMAND.COM\r\nFILES=20\r\nBUFFERS=20\r\n"
     autoexec = b"@ECHO OFF\r\nDOS125.COM\r\n"
+    # A minimal COM test program for the Phase 2d loader: print '!' through
+    # INT 21h AH=02 (console out), then terminate with INT 20h.
+    hello = bytes([0xB4, 0x02, 0xB2, 0x21, 0xCD, 0x21, 0xCD, 0x20])
 
     def cluster_data(size):
         n = (size + SECTOR * SECTORS_PER_CLUSTER - 1) // (SECTOR * SECTORS_PER_CLUSTER)
@@ -119,6 +122,8 @@ def build(kernel_path, out_path):
     aex_clus, aex_n = alloc(len(autoexec))
     chain(fat, cfg_clus, cfg_n)
     chain(fat, aex_clus, aex_n)
+    hello_clus, hello_n = alloc(len(hello))
+    chain(fat, hello_clus, hello_n)
     fat2 = bytes(fat)
 
     root = bytearray()
@@ -126,15 +131,20 @@ def build(kernel_path, out_path):
     root += dir_entry("COMMAND", "COM", 0x20, 0, 0)
     root += dir_entry("CONFIG", "SYS", 0x20, len(config), cfg_clus)
     root += dir_entry("AUTOEXEC", "BAT", 0x20, len(autoexec), aex_clus)
+    root += dir_entry("HELLO", "COM", 0x20, len(hello), hello_clus)
     root += b"\x00" * (ROOT_SECTORS * SECTOR - len(root))
 
     data = bytearray(DATA_SECTORS * SECTOR)
-    off = 0
-    data[off : off + len(kernel)] = kernel
-    off += kernel_clusters * SECTOR * SECTORS_PER_CLUSTER
-    data[off : off + len(config)] = config
-    off += cfg_n * SECTOR * SECTORS_PER_CLUSTER
-    data[off : off + len(autoexec)] = autoexec
+    # Data offset for a cluster is (clus - 2) * bytes_per_cluster. alloc()
+    # aligns files to even clusters, so compute each file's offset from its
+    # cluster number (not from a cumulative `off`, which drifts when alloc()
+    # skips an odd cluster).
+    def coff(clus):
+        return (clus - 2) * SECTOR * SECTORS_PER_CLUSTER
+    data[coff(2) : coff(2) + len(kernel)] = kernel
+    data[coff(cfg_clus) : coff(cfg_clus) + len(config)] = config
+    data[coff(aex_clus) : coff(aex_clus) + len(autoexec)] = autoexec
+    data[coff(hello_clus) : coff(hello_clus) + len(hello)] = hello
 
     # --- boot sector ---
     boot_path = os.path.join(os.path.dirname(__file__), "..", "build", "boot.bin")

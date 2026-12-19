@@ -173,7 +173,7 @@ engine:
     mov ax, 0F00h
     mov es, ax
     mov word [es:0], 0424Dh   ; BM flag at linear 0xF000
-    mov ax, 1ad9h
+    mov ax, 1af4h
     mov ds, ax                ; DGROUP data base (kernel DGROUP=0xa4e + load base 0x1000)
     mov es, ax                ; ES=DS. The andlang int-dispatch trampoline loads
                               ; DS from the caller's ES (captured by segread into
@@ -187,7 +187,7 @@ engine:
     ; grows down through free memory and never reaches the DGROUP statics
     ; (which end ~DGROUP+0x4200). cstart's `mov ss,cx` is NOPed in the flatten
     ; step so it cannot reset SS back to the raw DGROUP.
-    mov ax, 1ad9h
+    mov ax, 1af4h
     mov ss, ax
     mov sp, 0f000h
     jmp 1000h:0000            ; CS=0x1000, IP=0 -> kernel entry (jmp main_)

@@ -258,6 +258,12 @@ static mut ENDMEM: u16 = 0
 // allocate a PSP at TPA_TOP and bump it, so successive COM loads stack upward.
 static mut TPA_TOP: u16 = 0
 
+// The PSP segment of the COM program currently being loaded. Held in a
+// DGROUP static (DS-relative) rather than a stack local so the loader can
+// still read it after set_ss_sp switches SS to the program's segment:
+// stack locals are addressed through SS:BP and would read the new stack.
+static mut COM_PSP: u16 = 0
+
 // The console column counter (the original's CARPOS).
 static mut CARPOS: u8 = 0
 
@@ -2383,7 +2389,7 @@ fn fcb_stage_out(r: Intpack) {
 // Allocate a program base at the given segment (the original's NEWBASE/SETMEM,
 // INT 21h AH=26h). Builds a minimal PSP header at `psp`:
 //   [0]      = CD 20        (INT 20h: terminate program)
-//   [2..3]   = ENDMEM       (first segment above the TPA)
+//   [2..3]   = size in paragraphs (the SETMEM input AX)
 //   [5]      = 9A           (LONGCALL opcode for the far entry stub)
 //   [6..7]   = size in bytes (AX << 4, clamped to MAXDIF)
 //   [8..9]   = ENTRYPOINTSEG (the segment a far call jumps to after the stub)
@@ -2409,12 +2415,13 @@ fn setmem(psp: u16, size_paras: u16) -> u16 {
         // 10-byte header in a LOCAL stack array (setmem is called from main,
         // out-of-line, so the array lives in setmem's own frame and does not
         // grow the @interrupt handler frame or the DGROUP BSS).
-        const em = ENDMEM as! u16
         var hdr: [u8; 10] = [0; 10]
         hdr[0] = 0xCD
         hdr[1] = 0x20
-        hdr[2] = (em & 0xFF) as! u8
-        hdr[3] = ((em >> 8) & 0xFF) as! u8
+        // [2..3] = size in paragraphs (the SETMEM input AX, written before the
+        // subtraction in the original), not ENDMEM.
+        hdr[2] = (size_paras & 0xFF) as! u8
+        hdr[3] = ((size_paras >> 8) & 0xFF) as! u8
         hdr[4] = 0
         hdr[5] = LONGCALL
         hdr[6] = (bytes as! u16 & 0xFF) as! u8
@@ -2425,6 +2432,67 @@ fn setmem(psp: u16, size_paras: u16) -> u16 {
         // Bump the TPA so the next allocation starts above this one.
         TPA_TOP = psp + size_paras
         psp
+    }
+}
+
+// Load and run a COM program from the boot disk (Phase 2d). Builds an FCB
+// for `name` (11-byte 8.3), opens it, allocates a PSP via setmem, reads the
+// program body into PSP:100h, sets SS:SP to the program's segment/size, and
+// far-returns into PSP:100h (COMMAND.ASM COMLOAD: CLI / MOV SS,BX / MOV SP,CX
+// / STI / SUB CX,100H / PUSH 0 / PUSH PSP / PUSH 100H / far RET). The FCB
+// lives in this function's stack frame
+// (load_com is out-of-line, called from main), so it grows neither the BSS
+// nor the @interrupt handler frame.
+@unchecked
+fn load_com(name: *mut u8) -> u16 {
+    unsafe {
+        // Build a 37-byte FCB: drive 0, name at [1..11], rest zeroed.
+        var fcb: [u8; 37] = [0; 37]
+        fcb[0] = 0
+        var i: u8 = 0
+        while i < 11 {
+            fcb[(i + 1) as usize] = std.ptr.read(name.offset(i as isize))
+            i = i + 1
+        }
+        const fcbp = fcb.as_mut_ptr()
+        const st = fcb_open(0, fcbp)
+        if st != 0 {
+            return st as! u16
+        }
+        // Allocate a PSP above the current TPA top. Size the program to its
+        // file size rounded up to paragraphs plus the 100h PSP header.
+        const fsize = (std.ptr.read(fcbp.offset(16)) as! u32) |
+            ((std.ptr.read(fcbp.offset(17)) as! u32) << 8) |
+            ((std.ptr.read(fcbp.offset(18)) as! u32) << 16) |
+            ((std.ptr.read(fcbp.offset(19)) as! u32) << 24)
+        const paras = ((fsize as! u32) + 0xFF) >> 4
+        const psp = setmem(TPA_TOP, paras as! u16)
+        // Read the program body into PSP:100h (one 128-byte record).
+        const rst = fcb_read_seq_far(0, fcbp, psp, 0x100)
+        if rst != 0 && rst != 3 {
+            return rst as! u16
+        }
+        // Hand the program the stack COMMAND.ASM's COMLOAD gives it: SS =
+        // PSP, SP = the allocation size in bytes (paras << 4, the value
+        // setmem stored at PSP:0006), with interrupts off while SS:SP move.
+        // Then lay down the return frame (0 / PSP / 100h) on the new stack
+        // and far-return into PSP:100h. The PSP is copied into the COM_PSP
+        // static first: after set_ss_sp, stack locals are addressed through
+        // the new SS and would read the program's stack, not this frame.
+        const sp = (paras as! u32) << 4
+        COM_PSP = psp
+        std.x86.cli()
+        std.x86.set_ss_sp(psp, sp as! u16)
+        std.x86.sti()
+        // Lay down the return frame (0 / PSP / 100h) on the new stack and
+        // far-return into PSP:100h. The PSP is read from the COM_PSP static
+        // (DS-relative) because stack locals are addressed through SS:BP and
+        // would read the program's stack after set_ss_sp.
+        std.x86.push_word(0)
+        std.x86.push_word(COM_PSP)
+        std.x86.push_word(0x100)
+        std.x86.far_ret()
+        0
     }
 }
 
@@ -2443,6 +2511,11 @@ fn int21_handler(r: Intpack) -> u16 {
             // Console output (CONOUT): DL = character.
             con_out((r.dx & 0xFF) as! u8)
             return 0
+        } else if fn_num == 0x3D {
+            // Handle open (used by the Watcom exit path): return a fake
+            // handle so __exit_ can write its message. A real kernel would
+            // open DS:DX; bare-metal has no host DOS to delegate to.
+            return 1
         } else if fn_num == 9 {
             // String output (PRTBUF): DS:DX points to '$'-terminated string.
             str_out(r.ds, r.dx)
@@ -2597,8 +2670,12 @@ fn int21_handler(r: Intpack) -> u16 {
 @interrupt
 @unchecked
 fn int20_handler(r: Intpack) -> u16 {
-    // INT 20h: terminate program. Return 0 so the host DOS terminates cleanly.
-    0
+    // INT 20h: terminate program. A COM program that ends here must not
+    // resume past its last byte (the bytes after it are zeros, which would
+    // run wild). Halt in the handler until a real ABORT (Phase 2e) restores
+    // the shell's SS:SP and far-returns to it.
+    con_out(0x54)  // 'T' marks the terminate
+    loop {}
 }
 
 // ---- validation probe -------------------------------------------------------
@@ -3564,16 +3641,28 @@ fn main() {
             }
 
             // Print the banner one character at a time through INT 10h.
-            // Walk the DGROUP static directly (no stack-local array, no
-            // bounds-checked index codegen) so the output path is the same
-            // simple byte-at-a-time loop the rest of the kernel uses.
+            // Walk a pointer over the DGROUP static rather than indexing it:
+            // the indexed form emits a disp16 against DGROUP that wlink
+            // resolves one byte off once load_com's body is linked in, so
+            // the loop printed garbage. A pointer walk takes the address
+            // once and increments it, which is layout-independent.
+            var bp = BANNER.as_ptr()
             var bi = 0 as! usize
             while bi < 28 {
-                con_out(BANNER[bi])
+                con_out(std.ptr.read(bp))
+                bp = bp.offset(1)
                 bi = bi + 1
             }
             con_out(0x0D)
             con_out(0x0A)
+
+            // Phase 2d: load and run HELLO.COM from the boot disk. The name
+            // is built in this stack frame (main is out-of-line, so the array
+            // grows neither the BSS nor the handler frame).
+            var hname: [u8; 11] = [0x48, 0x45, 0x4C, 0x4C, 0x4F, 0x20, 0x20, 0x20, 0x43, 0x4F, 0x4D]
+            const lc = load_com(hname.as_mut_ptr())
+            con_out(0x4C)  // 'L' if we return (load failed); HELLO prints '!' otherwise
+            con_out(0x43)  // 'C'
 
             // Hang: in a real kernel this would be the idle task.
             loop {}
