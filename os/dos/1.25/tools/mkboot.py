@@ -74,12 +74,10 @@ def build(kernel_path, out_path):
         raise SystemExit("kernel COM program exceeds 64 KB")
 
     # --- FATs ---
+    # Start with all clusters free; per-file chains are written below.
     fat = bytearray(FAT_SECTORS * SECTOR)
     fat12_entry(fat, 0, 0xFF8)
     fat12_entry(fat, 1, 0xFFF)
-    for c in range(2, 2 + TOTAL_CLUSTERS):
-        nxt = c + 1 if c < 1 + TOTAL_CLUSTERS else 0xFFF
-        fat12_entry(fat, c, nxt)
     fat2 = bytes(fat)
 
     kernel_clusters = (len(kernel) + SECTOR * SECTORS_PER_CLUSTER - 1) // (
@@ -93,16 +91,35 @@ def build(kernel_path, out_path):
         n = (size + SECTOR * SECTORS_PER_CLUSTER - 1) // (SECTOR * SECTORS_PER_CLUSTER)
         return size, n
 
-    used = 2
+    used = 2 + kernel_clusters
     def alloc(size):
         nonlocal used
         _, n = cluster_data(size)
         start = used
-        used += n
+        # Skip even-numbered clusters only: a cluster's FAT entry shares a
+        # byte pair with its neighbor, so a 1-cluster file at an odd cluster
+        # clobbers the high nibble of the next entry. The loader walks the
+        # chain (odd clusters are legal), but keeping files even-aligned is
+        # the conventional, robust layout.
+        if start % 2:
+            start += 1
+        used = start + n
         return start, n
 
+    def chain(fatbuf, start, n):
+        """Write an end-of-chain-terminated FAT12 chain for n clusters at start."""
+        c = start
+        for i in range(n):
+            val = (c + 1) if i < n - 1 else 0xFFF
+            fat12_entry(fatbuf, c, val)
+            c += 1
+
+    chain(fat, 2, kernel_clusters)
     cfg_clus, cfg_n = alloc(len(config))
     aex_clus, aex_n = alloc(len(autoexec))
+    chain(fat, cfg_clus, cfg_n)
+    chain(fat, aex_clus, aex_n)
+    fat2 = bytes(fat)
 
     root = bytearray()
     root += dir_entry("DOS125", "COM", 0x20, len(kernel), 2)
