@@ -1,0 +1,130 @@
+import self.lettering.{label, rect}
+import self.model.{Game}
+
+const GOLD: i32 = 0xE2BF7A
+const IVORY: i32 = 0xF5E8CF
+const MUTED: i32 = 0x9B9B88
+const TEAL: i32 = 0x55E4C0
+const CORAL: i32 = 0xF06450
+const PANEL: i32 = 0x091713
+
+fn frame(x: i32, y: i32, w: i32, h: i32) {
+    rect(x, y, w, h, PANEL)
+    rect(x, y, w, 2, GOLD)
+    rect(x, y + h - 2, w, 2, GOLD)
+    rect(x, y, 2, h, GOLD)
+    rect(x + w - 2, y, 2, h, GOLD)
+}
+
+fn menu_row(text: str, y: i32, selected: bool) {
+    const color = if selected { GOLD } else { IVORY }
+    if selected {
+        rect(455, y - 5, 370, 38, 0x16352D)
+        rect(455, y - 5, 3, 38, TEAL)
+        label(">", 475, y, 18, TEAL, 0)
+    }
+    label(text, 640, y, 19, color, 1)
+}
+
+fn settings_row(name: str, y: i32, selected: bool) {
+    if selected {
+        rect(390, y - 6, 500, 38, 0x16352D)
+        rect(390, y - 6, 3, 38, TEAL)
+    }
+    const color = if selected { GOLD } else { IVORY }
+    label(name, 425, y, 17, color, 0)
+}
+
+fn masthead() {
+    rect(300, 36, 155, 2, GOLD)
+    rect(825, 36, 155, 2, GOLD)
+    label("M E R I D I A N", 640, 23, 28, GOLD, 1)
+}
+
+pkg fn draw(g: Game) {
+    if g.mode == 1 {
+        masthead()
+        label("YOU", 550, 82, 12, TEAL, 2)
+        label("{g.you}", 590, 73, 34, IVORY, 1)
+        label(":", 640, 82, 24, GOLD, 1)
+        label("{g.cpu}", 690, 73, 34, IVORY, 1)
+        label("HOUSE", 730, 82, 12, CORAL, 0)
+        rect(510, 116, 260, 1, 0x80633C)
+        label("RALLY  {g.rally}", 640, 123, 13, MUTED, 1)
+
+        if g.serve > 0 {
+            label("READY   FIRST TO 5", 640, 640, 17, GOLD, 1)
+        } else {
+            if g.charge == 1 {
+                label("SWERVE!", 640, 640, 15, TEAL, 1)
+            } else {
+                label("MOVE AND TAP SPACE AT CONTACT TO SWERVE", 640, 640, 14, GOLD, 1)
+            }
+        }
+        label("W/S OR UP/DOWN  MOVE", 640, 664, 13, IVORY, 1)
+        label("P OR ESC  PAUSE     R  RESTART", 640, 686, 12, MUTED, 1)
+    } else if g.mode == 0 {
+        frame(390, 179, 500, 365)
+        label("M E R I D I A N", 640, 207, 31, GOLD, 1)
+        label("THE GAME OF ANGLES AND POISE", 640, 252, 13, MUTED, 1)
+        rect(485, 282, 310, 1, 0x80633C)
+        menu_row("PLAY", 310, g.choice == 0)
+        menu_row("SETTINGS", 359, g.choice == 1)
+        menu_row("QUIT", 408, g.choice == 2)
+        label("W/S OR UP/DOWN SELECT   ENTER CHOOSE", 640, 483, 12, IVORY, 1)
+        label("FIRST TO FIVE", 640, 510, 10, MUTED, 1)
+    } else if g.mode == 2 {
+        frame(400, 213, 480, 306)
+        label("MATCH PAUSED", 640, 244, 24, GOLD, 1)
+        label("{g.you}  :  {g.cpu}", 640, 281, 17, IVORY, 1)
+        menu_row("RESUME", 325, g.choice == 0)
+        menu_row("SETTINGS", 371, g.choice == 1)
+        menu_row("MAIN MENU", 417, g.choice == 2)
+        label("ENTER SELECT   ESC RETURN TO MATCH", 640, 476, 12, MUTED, 1)
+    } else if g.mode == 3 {
+        frame(340, 143, 600, 438)
+        label("TABLE SETTINGS", 640, 169, 24, GOLD, 1)
+        rect(430, 207, 420, 1, 0x80633C)
+
+        settings_row("DIFFICULTY", 229, g.choice == 0)
+        if g.level == 0 {
+            label("NOVICE", 855, 229, 16, TEAL, 2)
+        } else if g.level == 1 {
+            label("CLUB", 855, 229, 16, TEAL, 2)
+        } else {
+            label("EXPERT", 855, 229, 16, TEAL, 2)
+        }
+
+        settings_row("MUSIC", 279, g.choice == 1)
+        label("{g.music}/5", 855, 279, 16, GOLD, 2)
+        settings_row("EFFECTS", 329, g.choice == 2)
+        label("{g.effects}/5", 855, 329, 16, GOLD, 2)
+        settings_row("CAMERA", 379, g.choice == 3)
+        if g.view == 0 {
+            label("ANGLED", 855, 379, 16, TEAL, 2)
+        } else {
+            label("OVERHEAD", 855, 379, 16, TEAL, 2)
+        }
+        settings_row("BACK", 429, g.choice == 4)
+
+        label("LEFT/RIGHT CHANGE   ENTER SELECT", 640, 506, 12, IVORY, 1)
+        label("ESC BACK", 640, 533, 11, MUTED, 1)
+    } else if g.mode == 4 {
+        frame(400, 215, 480, 300)
+        if g.you >= 5 {
+            label("VICTORY", 640, 245, 28, TEAL, 1)
+            label("THE TABLE IS YOURS", 640, 283, 13, GOLD, 1)
+        } else {
+            label("HOUSE WINS", 640, 245, 28, CORAL, 1)
+            label("A FINELY PLAYED MATCH", 640, 283, 13, GOLD, 1)
+        }
+        label("{g.you}  :  {g.cpu}", 640, 328, 25, IVORY, 1)
+        menu_row("REMATCH", 385, g.choice == 0)
+        menu_row("TITLE", 431, g.choice == 1)
+        label("ENTER SELECT   ESC TITLE", 640, 475, 12, MUTED, 1)
+    } else if g.mode == 5 {
+        frame(420, 255, 440, 210)
+        label("THANK YOU FOR PLAYING", 640, 303, 19, GOLD, 1)
+        label("M E R I D I A N", 640, 357, 23, IVORY, 1)
+    }
+}
