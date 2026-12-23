@@ -3779,15 +3779,15 @@ fn device_id(name: *mut u8) -> u8 {
     }
 }
 
-// Initialize a device FCB the way OPENDEV does: clear the fields
-// after the name, set RECSIZ to 128, FILSIZ to zero, stamp the
-// current date/time, and store the device id in DEVID. The name and
-// drive byte are left as the caller supplied them.
+// Initialize only the fields OPENDEV writes: clear the high extent
+// byte and file size, set RECSIZ to 128, stamp the current date/time,
+// and store the device id in DEVID. The name, low extent byte, cluster
+// state, and NR/RR cursors remain as supplied by the caller.
 @unchecked
 fn open_device(fcb: *mut u8, id: u8) {
     unsafe {
-        var i: u16 = 12
-        while i < 37 {
+        var i: u16 = 13
+        while i < 25 {
             std.ptr.write(fcb.offset(i as! isize), 0)
             i = i + 1
         }

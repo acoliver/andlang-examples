@@ -1,4 +1,4 @@
-; FCB transfer-boundary fixture for DOS 1.25 AH=27h/28h.
+; FCB transfer-boundary fixture for DOS 1.25 AH=0Fh/10h and AH=27h/28h.
 ;
 ; Runs against a disposable copy of build/dos125.img where the injector
 ; has pre-created BND.DAT (2048 bytes of 0xCC, clusters 85 and 87) and
@@ -95,7 +95,7 @@
 ;  30. RECSIZ 3000, AH=28h CX=1 at RR=1 ('N'), then read back.
 ;      AL 0, CX 1, RR 2, first and last bytes 'N'. Print '3'.
 ;
-; Success prints 'ABCDEFGHIJKL MNOPQRSTUVWXYZ0123' in order and
+; Success prints 'KABCDEFGHIJKL MNOPQRSTUVWXYZ0123' in order and
 ; returns to the shell prompt. Any failure prints 'X' and
 ; terminates.
 
@@ -106,6 +106,46 @@
         mov     sp, 0xF000
 
 start:
+        ; K07. OPENDEV resets ordinary FCB state but preserves NR/RR.
+        ; Check both initial open and reopen after close with new cursors.
+        mov     byte [nul_fcb+12], 0xA5
+        mov     byte [nul_fcb+32], 0xA5
+        mov     word [nul_fcb+33], 0x5A3C
+        mov     word [nul_fcb+14], 0x4321
+        mov     word [nul_fcb+16], 0x8765
+        mov     word [nul_fcb+18], 0x2468
+        mov     word [nul_fcb+20], 0x1357
+        mov     byte [nul_fcb+24], 0
+        mov     word [nul_fcb+25], 0x1111
+        mov     word [nul_fcb+27], 0x2222
+        mov     word [nul_fcb+29], 0x3333
+        mov     byte [nul_fcb+31], 0x44
+        mov     dx, nul_fcb
+        mov     ah, 0x0F
+        int     0x21
+        test    al, al
+        jnz     fail
+        call    check_nul_open
+        mov     dx, nul_fcb
+        mov     ah, 0x10
+        int     0x21
+        test    al, al
+        jnz     fail
+        mov     byte [nul_fcb+32], 0x69
+        mov     word [nul_fcb+33], 0xC247
+        mov     word [nul_fcb+14], 0x1111
+        mov     word [nul_fcb+16], 0x2222
+        mov     byte [nul_fcb+24], 0
+        mov     dx, nul_fcb
+        mov     ah, 0x0F
+        int     0x21
+        test    al, al
+        jnz     fail
+        call    check_nul_reopen
+        mov     ah, 0x02
+        mov     dl, 'K'
+        int     0x21
+
         ; Open BND.DAT through the FCB (drive byte 1 = A:). The
         ; open resets RECSIZ to 128, so the tests set RECSIZ after it.
         mov     dx, fcb
@@ -113,6 +153,24 @@ start:
         int     0x21
         test    al, al
         jnz     fail
+        ; Reopening an existing FCB preserves the caller's sequential
+        ; and random record cursors in both the reference and the port.
+        mov     byte [fcb+32], 0x35
+        mov     word [fcb+33], 0x1234
+        mov     dx, fcb
+        mov     ah, 0x10
+        int     0x21
+        test    al, al
+        jnz     fail
+        mov     dx, fcb
+        mov     ah, 0x0F
+        int     0x21
+        test    al, al
+        jnz     fail
+        cmp     byte [fcb+32], 0x35
+        jne     fail
+        cmp     word [fcb+33], 0x1234
+        jne     fail
         mov     word [fcb+33], 0
         mov     word [fcb+35], 0
         mov     byte [fcb+36], 0
@@ -1311,7 +1369,7 @@ start:
         cmp     word [fcb+16], 5376
         jne     fail
         ; Emit a space so the harness line matches the expected
-        ; 'ABCDEFGHIJKL MNOPQRSTUVWXYZ0123 A>dir' form.
+        ; 'KABCDEFGHIJKL MNOPQRSTUVWXYZ0123 A>dir' form.
         mov     ah, 0x02
         mov     dl, ' '
         int     0x21
@@ -1806,6 +1864,50 @@ fail30_last:
         mov     ah, 0x00
         int     0x21
 .hang_g2: jmp     .hang_g2
+
+check_nul_open:
+        cmp     byte [nul_fcb+12], 0xA5
+        jne     fail
+        cmp     byte [nul_fcb+13], 0
+        jne     fail
+        cmp     word [nul_fcb+14], 128
+        jne     fail
+        cmp     word [nul_fcb+16], 0
+        jne     fail
+        cmp     word [nul_fcb+18], 0
+        jne     fail
+        cmp     byte [nul_fcb+24], 0xFD
+        jne     fail
+        cmp     byte [nul_fcb+32], 0xA5
+        jne     fail
+        cmp     word [nul_fcb+25], 0x1111
+        jne     fail
+        cmp     word [nul_fcb+27], 0x2222
+        jne     fail
+        cmp     word [nul_fcb+29], 0x3333
+        jne     fail
+        cmp     byte [nul_fcb+31], 0x44
+        jne     fail
+        cmp     word [nul_fcb+33], 0x5A3C
+        jne     fail
+        ret
+
+check_nul_reopen:
+        cmp     byte [nul_fcb+32], 0x69
+        jne     fail
+        cmp     word [nul_fcb+33], 0xC247
+        jne     fail
+        cmp     word [nul_fcb+14], 128
+        jne     fail
+        cmp     word [nul_fcb+16], 0
+        jne     fail
+        cmp     byte [nul_fcb+24], 0xFD
+        jne     fail
+        ret
+
+nul_fcb:
+        db      0, 'NUL        '
+        times   25 db 0
 
 fcb:
         db      1, 'BND     DAT'

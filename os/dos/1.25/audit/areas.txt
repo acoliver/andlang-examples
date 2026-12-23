@@ -137,14 +137,14 @@
 116 T01 is_delim,out_put,inb - Delimiter, buffering, record refill and EOF
 204 T02 translate_line,split_first_comma - Labels, operand limits, quotes, brackets and identifiers
 316 T02 emit_register,emit_operand - Reserved words, IX or IY displacement and substitution
-408 T02 find_opcode,translate_line work Mnemonic lookup, length and failure
+408 T02 find_opcode,translate_line work,scp-guest Mnemonic lookup, length and failure; guest test checks selected dispatch results
 485 T02 translate_line,emit_op_operand work LD special cases, two, one and zero operands
 546 T02 emit_io,emit_dx_setup - Port and accumulator choices, warnings and temporary registers
 624 T02 emit_operand,emit_push_pop_af - Indirect pair transfers, token expansion and AF preservation
 691 T02 emit_block,emit_dad,emit_incdec_pair - Direction, arithmetic and flag preservation
-741 T02 cond_code,emit_cond_ret,emit_cond_call,emit_label_id - Jump, parity warning, return, call and label carry
+741 T02 cond_code,emit_cond_ret,emit_cond_call,emit_label_id scp-guest Jump, parity warning, return, call and label carry; guest JP P/M checks require JNS POS and JS NEG
 821 T02 emit_ex_special,is_directive - Stack exchange and pseudo operations
-845 T02 emit_bit_op,parse_bit,translate_line - Bit range, byte size, masks and shifts
+845 T02 emit_bit_op,parse_bit,translate_line scp-guest Bit range, byte size, masks and shifts; guest BIT and SET checks assert full output operands
 918 T02 find_opcode,is_directive work Letter buckets and handler pairs (tables.tsv)
 1095 T02 opcode_name,emit_block,emit_exx,emit_register - Expansion templates, warnings, tokens and reserved registers
 1171 T01 main,write_output - Messages, label seed, buffers, stack and scratch
@@ -167,7 +167,7 @@
 1700 A03 do_push,do_pop,do_xchg,do_in_out - Stack, exchange, port and fixed forms
 1800 A02 dispatch,do_ds,process_line - Location, ALIGN, reservation, EQU and ORG
 1860 A03 do_alu,do_neg_not,do_inc_dec,do_shift,do_mul_div,do_test - Arithmetic, unary, shifts, implied operands and widths
-2001 A03 do_jmp,do_call,do_cond_jmp,emit_rel8 - Direct, indirect, long, return and short range
+2001 A03 do_jmp,do_call,do_cond_jmp,emit_rel8 scp-guest Direct, indirect, long, return and short range; guest checks JP/JPE bytes and JP P/M output
 2158 A03 do_int,dispatch - INT, ESC, string, prefix and register restrictions
 2263 A02 do_data - Initialisers and list errors
 2288 A02 do_if,do_else,do_endif - Nested skip, ENDIF and imbalance

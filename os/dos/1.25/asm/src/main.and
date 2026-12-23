@@ -550,7 +550,7 @@ fn mnemonic_id() -> u16 {
     if tok_eq4(74, 78, 66, 69) { return 107 }
     if tok_eq2(74, 83) { return 108 }
     if tok_eq3(74, 78, 83) { return 109 }
-    if tok_eq2(74, 80) { return 110 }
+    if tok_eq2(74, 80) { return 116 }
     if tok_eq3(74, 80, 69) { return 110 }
     if tok_eq3(74, 78, 80) { return 111 }
     if tok_eq3(74, 80, 79) { return 111 }
@@ -1697,6 +1697,19 @@ fn do_pop() {
 }
 
 @unchecked
+fn do_jp() {
+    unsafe {
+        if !parse_one() { return }
+        if OP1_KIND == 4 {
+            emit_byte(0xEB)
+            emit_rel8(OP1_VAL)
+        } else {
+            report_error(ERR_OP.as_mut_ptr())
+        }
+    }
+}
+
+@unchecked
 fn do_jmp() {
     unsafe {
         if !parse_one() { return }
@@ -2124,6 +2137,7 @@ fn dispatch(id: u16) {
         else if id == 23 { do_push() }
         else if id == 24 { do_pop() }
         else if id == 25 { do_jmp() }
+        else if id == 116 { do_jp() }
         else if id == 26 { do_call() }
         else if id == 27 { do_single(0xC3) }
         else if id == 28 { do_single(0xCB) }

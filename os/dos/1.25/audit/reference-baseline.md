@@ -1,95 +1,103 @@
-# Source-built comparison baseline
+# Source-built MSVER comparison baseline
 
-Status: **blocked before assembly**. There is no reference executable or
-behavioural comparison result in this record. Do not use the source-rewriting
-`tools/build-reference-kernel.sh` or `tools/build-reference-command.sh`
-experiments as an MSVER baseline: they transform the assembly input and the
-kernel script's `pc` mode changes the STDDOS switches.
+## Pinned source and build
 
-## Pinned inputs
-
-The source checkout is `msdos-ref` at commit
-`2d04cacc5322951f187bb17e017c12920ac8ebe2`; its `v1.25/source` tree is
-`47a0729616c1e9b5280968ca44d657d1e63a8adb`. The checkout was clean for
-`v1.25/source`. The audit verifier reproduced the pinned inventory:
+The unchanged upstream inputs are from `msdos-ref` commit
+`2d04cacc5322951f187bb17e017c12920ac8ebe2`, source-tree revision
+`47a0729616c1e9b5280968ca44d657d1e63a8adb`.
 
 | Input | SHA-256 |
 | --- | --- |
 | `STDDOS.ASM` | `fccc3509ffac1e3bf9d363fc8b33db947fece172ebb2e69f4bcb3c2793424e9f` |
 | `MSDOS.ASM` | `a89742e6549854cf64b5d8f4644f076034b7693c7051feb348d5b2d6157fa7ec` |
-| `IO.ASM` | `9fdd708eea4373c94ccf91ac3590fc0e73426e90518eef29700b5f6eb34897fd` |
-| `COMMAND.ASM` | `9f72c977dc3a3f8d34b0ea51d91617de72a3266a5cbe9661ba86c0fc68243617` |
 
-`STDDOS.ASM` selects `MSVER=TRUE`, `IBM=FALSE`, `HIGHMEM=FALSE` and
-includes `MSDOS.ASM`. It does not include the board-specific `IO.ASM`; that
-file's SCP I/O ABI cannot be treated as PC BIOS support. The required
-independent PC BIOS shim and source-built caller have not yet been supplied.
+`STDDOS.ASM` remains on `MSVER=TRUE`, `IBM=FALSE`, and `HIGHMEM=FALSE`.
+`tools/ref125/assemble.pl` verifies the pinned hashes and switches before
+writing generated inputs under ignored `build/ref125/adapted`. It also verifies
+the expected source syntax sites before applying its dialect lowering.
 
-## Reproduction of the build blocker
+The source declares `BIOSSEG=40H` in the selected MSVER branch. Segment
+`0040h` is the PC BIOS data area, so the adapter changes only the generated
+copy's absolute `BIOSSEG` definition to `60H`, requiring exactly one matching
+source definition. This is a harness relocation: the pinned upstream source
+remains unchanged, while `boot.asm` loads `bios.asm` at `0060:0000`, matching
+the generated kernel's absolute interface. The BIOS termination vector's
+segment is also `0060h`. The original MSVER constant itself is `40H`, not
+`60H`.
 
-From the pyland workspace root, with Docker and the local `dos-port` OpenWatcom
-tree available, run the direct assembler invocation below. The source mount
-is read-only, and output is confined to the disposable container:
+Other adapter changes are assembler-dialect only: remove the empty
+`SEGBIOS SEGMENT` / `SEGBIOS ENDS` pair before its absolute declaration, rename
+whole-word `IN`, `OUT`, and `FSAVE`, rename the `IRET` label and qualified
+references, add explicit `WORD PTR` for the listed direct-memory operations,
+remove unsupported `NEAR PTR` local-branch decoration, strip only terminal
+DOS Ctrl-Z, and normalize CRLF. These preserve the original input files.
 
-```sh
-docker run --rm --platform linux/amd64 \
-  -v "$PWD/dos-port:/ow:ro" \
-  -v "$PWD/msdos-ref/v1.25/source:/src:ro" \
-  -w /tmp ubuntu:22.04 bash -ec '
-    export WATCOM=/ow PATH=/ow/binl:$PATH
-    wasm -0 -zcm=masm -zq -fo=kernel.obj /src/STDDOS.ASM
-  '
-```
+The generated raw kernel group is `DOSGROUP` at offset zero. The link map
+reports `CODE` at `0000:0000` size `1581h`, `CONSTANTS` at `0000:1581` size
+`4dh`, `DATA` at `0000:15ce` size `25eh`, and absolute `SEGBIOS` at `0000:0060`
+size `2dh`. The generated kernel SHA-256 is
+`0bb6892855e4c892144b9bb07e643f05db922f0ef26edca79adee5e6a180438f`.
 
-Observed result: the direct OpenWatcom `wasm` build exits 1. Its diagnostics
-include `MSDOS.ASM(175) E204` (segment definition changed), `(193) E207`
-(ending an unopened segment), `(208) E225` (data emitted without a segment),
-CPU/operand errors at 284, 609, 775, 776 and 967, and invalid operands at
-1780, 1801, 1855, 1952, 2040, 2159, 2733, 2764, 2768, followed by the
-assembler's too-many-errors stop. `wasm` also reports the `/src/STDDOS.ASM`
-include chain. These diagnostics establish incompatibility with this
-assembler invocation, not incompatibility with all MASM assemblers.
+## Comparison command and evidence
 
-No generated source, binary patch, alternative switch build, or reference
-image was used to turn this failure into a result. The pinned checks can be
-rerun independently from the project directory:
+From `andlang-examples/os/dos/1.25`, run:
 
 ```sh
-perl -c os/dos/1.25/audit/verify.pl
-perl os/dos/1.25/audit/verify.pl "$PWD/msdos-ref/v1.25/source"
+bash tools/ref125/compare.sh
 ```
 
-## Port-only control
+The command builds the source-derived reference with `tools/ref125/build.sh`,
+runs the shared `tools/tests/boundary.asm` fixture against that kernel in a
+disposable QEMU disk, then runs `bash tools/test-boundary.sh` against the
+existing port build. Each runner fails if the fixture's complete marker is
+missing. The comparison script extracts and compares the real marker from
+both runs, requiring the exact value:
 
-The AndLang build and a separate standalone guest test did pass. This is an
-independent port result, not a comparison with the original. From
-`andlang-examples/os/dos/1.25`:
-
-```sh
-sh build.sh
-bash tools/test-command.sh standalone
-sha256sum build/dos125.com build/dos125.img build/command/COMMAND.COM
+```text
+KABCDEFGHIJKL MNOPQRSTUVWXYZ0123
 ```
 
-The test booted the generated image under QEMU, observed the kernel and
-COMMAND banners, two complete five-file DIR listings, TYPE output for
-`CONFIG.SYS`, and the final `A>` prompt. The built artifacts were:
+The shared fixture now starts with K07: it opens a NUL FCB twice, with a close
+between opens. Each open checks that NR and all three RR bytes survive, while
+OPENDEV-written fields reset (high extent byte, RECSIZ, FILSIZ and DEVID). It
+also checks representative fields outside OPENDEV's write range remain
+unchanged. The ordinary BND.DAT close/reopen cursor check and transfer-boundary
+cases then run as before.
 
-| Artifact | SHA-256 |
-| --- | --- |
-| `build/dos125.com` | `ddc938cf0ca0bcc9cd6546a29b1a3afac30ae2b704b7e35ffa7506a032caee75` |
-| `build/dos125.img` | `e3336800151f4af26633ff9f9921966765137318167ce479cddded4c365ec043` |
-| `build/command/COMMAND.COM` | `cec3a3bebf422e75d87bc5845e8e06cd6ce3a8f0ebc27d698952f5bf9367f97e` |
+The compatibility defect was in the port's prior `open_device` loop, which
+zeroed offsets 12 through 36 before filling selected fields. Upstream
+`MSDOS.ASM` OPENDEV instead starts at offset 13 and writes through offset 24;
+this leaves NR/RR and other later FCB bytes alone. The K07 sentinels make the
+previous implementation fail on NR/RR and the unchanged post-DEVID fields.
+The fix narrows clearing to offsets 13 through 24, matching OPENDEV's field
+range, and the generated code then explicitly supplies the same record size,
+file size, date/time, and device id.
 
-## Gate not yet entered
+Observed final comparison: the source-built reference printed
+`KABCDEFGHIJKL MNOPQRSTUVWXYZ0123`; the AndLang port printed the same marker,
+and `tools/ref125/compare.sh` ended with
+`PASS: source-built reference and AndLang port produced identical FCB
+boundary/reopen marker`. The reference run printed the K07 marker before the
+existing FCB marker sequence, establishing expected behavior from the pinned
+source-built kernel. The source build emitted OpenWatcom warnings W249, W1014,
+and W1023 (missing end directive, stack segment, and start address); QEMU
+exited by the harness timeout as expected for the idle reference BIOS harness.
+Each run used a newly created reference disk and a disposable copy of the port
+image. The port runner injected fixtures only into that disposable copy.
 
-Before a differential run can be claimed, supply and pin a source-built
-assembler/linker that accepts the unchanged 1.25 source, validate its
-segment/group/relocation output against listings and maps, and implement an
-independent minimal PC BIOS shim for the original kernel's I/O boundary.
-Then build the original MSVER configuration and its COMMAND counterpart in a
-separate output tree. Derive a caller and test cases from the audit contracts,
-run identical inputs and schedules on the reference and AndLang port, and
-retain raw outputs and image hashes. Until those prerequisites pass, all
-reference comparisons remain blocked; the standalone port tests are not
-substitutes for those results.
+## Verification limits
+
+This is a focused FCB differential, not proof of complete DOS 1.25 parity. The
+shared fixture covers the listed open/reopen cursor-preservation and FCB
+transfer boundary cases; it does not exercise every kernel service, device,
+disk geometry, or startup/error path. The reference harness uses adapted
+assembler syntax and relocates its generated BIOS interface from the upstream
+`40H` constant to `60H`; it is not an untouched stock bootable release image.
+
+No assembler listing or QEMU monitor transcript was captured. There are no
+source-symbol breakpoints, register snapshots, or data watchpoints for
+`FATSIZTAB`/`DRVCNT`, and no initialized-versus-uninitialized runtime
+inspection is claimed. The link map establishes raw `DOSGROUP` offsets and the
+absolute `SEGBIOS` placement, but not emitted addresses for `BADINIT`,
+`FATSIZTAB`, or `DRVCNT`. The marker comparison is evidence for the executed
+fixture only.

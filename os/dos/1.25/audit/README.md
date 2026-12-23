@@ -2,9 +2,11 @@
 
 The full port remains open. This is a static comparison of the seven published assembly files with [the examples tree at cbfddfd](https://github.com/acoliver/andlang-examples/tree/cbfddfd3f76dfdd29b56c0e39a4b55e03fb7f8c2/os/dos/1.25). Start with the [gap analysis](gaps.md) for differences that can change data or execution. The [implementation and validation plan](plan.md) lists prerequisites and acceptance checks for each ID.
 
-The attempted source-built reference baseline is recorded in
-[reference-baseline.md](reference-baseline.md). OpenWatcom `wasm` currently
-rejects the unchanged MSVER/STDDOS input, so no source comparison is claimed.
+A focused source-built MS-DOS reference comparison is recorded in
+[reference-baseline.md](reference-baseline.md). The pinned source is adapted
+only in generated build copies for the OpenWatcom dialect and harness BIOS
+relocation; the shared FCB fixture produced the same marker on both kernels.
+This is a narrow K07 compatibility result, not a full DOS parity claim.
 
 ## Which release?
 
@@ -26,7 +28,7 @@ Use `(source, first)` to identify a range. `definition` includes repeated labels
 
 `area` points to the starting line under the corresponding file in [areas.txt](areas.txt). That file gives the guest source path and behaviour to inspect. `guest_candidates` identifies functions and declaration lines **for that area**, not proof that each label, data byte or exit has an equivalent. A dash means no candidate assigned. The [gaps](gaps.md) distinguish known omissions from unknowns and PC adaptations. `nearby_tests` gives `tools/test-NAME.sh` by stem. A dash means no test assigned. Even a named script leaves that particular path unverified unless its assertion is checked separately.
 
-[tables.tsv](tables.tsv) adds 47 INT 21h slots, 11 COMMAND words, 15 board slots and the original spelling and route for each tool table entry. Exact guest lookup misses are 42 of 149 8086 entries including directives, 70 of 70 8087 descriptors and 6 of 59 Z80 entries. The check reads literal comparisons in the guest token functions only. It does not expand prefixes, prove an entry reachable, check operands or count alternate syntax as a match. [services.txt](services.txt) records each AH value, guest branch, test lead and remaining check. For example, to follow a failed disk write from the DOS handler to COMMAND:
+[tables.tsv](tables.tsv) adds 47 INT 21h slots, 11 COMMAND words, 15 board slots and the original spelling and route for each tool table entry. Exact guest lookup misses are 42 of 149 8086 entries including directives, 70 of 70 8087 descriptors and 3 of 59 Z80 entries. The check reads literal comparisons in the guest token functions only. It does not expand prefixes, prove an entry reachable, check operands or count alternate syntax as a match. [services.txt](services.txt) records each AH value, guest branch, test lead and remaining check. For example, to follow a failed disk write from the DOS handler to COMMAND:
 
 ```sh
 awk -F '\t' '$9 == "K02" && ($5 == "edge" || $4 != "-")' audit/ledger.tsv
@@ -51,7 +53,7 @@ The kernel installs vectors at [main](../src/main.and#L6492). The [startup assem
 
 [build.sh](../build.sh#L29) removes HOSTED sections before emitting the bare kernel, links [kernel startup](../src/kernel_startup.asm) first, and compiles the hosted EXE separately. The hosted FCB probes are excluded from guest candidates. The [boot sector](../boot/boot.asm) loads a relocatable kernel. [mkboot.and](../tools/mkboot.and) builds the empty-COMMAND fallback image and the standalone image using [build-command.sh](../tools/build-command.sh). [build-work.sh](../tools/build-work.sh) builds and installs four guest tools. EDLIN is an addition with no original listing here. The binary distribution and utilities without assembly listings are outside this seven-file inventory.
 
-[inputs.tsv](inputs.tsv) pins the tracked AndLang, assembly, shell and Perl inputs below the project, excluding this audit. [test-asm](../tools/test-asm.sh), [test-trans](../tools/test-trans.sh) and [test-hex2bin](../tools/test-hex2bin.sh) exercise native [ASM](../tools/scp/asm.and), [TRANS](../tools/scp/trans.and) and [HEX2BIN](../tools/scp/hex2bin.and). Their results do not transfer to the guest. [test-hex2bin-guest](../tools/test-hex2bin-guest.sh) is a focused guest probe. [test-work](../tools/test-work.sh) starts with the distribution and types input. [test-image-layout](../tools/test-image-layout.sh) checks host-side disk structure. Injected caller and scripted disk checks can isolate a service, but cannot prove independent creation in the guest or equivalence to DOS. The static inventory claims no runtime results.
+[inputs.tsv](inputs.tsv) pins the tracked AndLang, assembly, shell and Perl inputs below the project, excluding this audit. [test-asm](../tools/test-asm.sh), [test-trans](../tools/test-trans.sh) and [test-hex2bin](../tools/test-hex2bin.sh) exercise native [ASM](../tools/scp/asm.and), [TRANS](../tools/scp/trans.and) and [HEX2BIN](../tools/scp/hex2bin.and). Their results do not transfer to the guest. [test-hex2bin-guest](../tools/test-hex2bin-guest.sh) and [test-scp-guest](../tools/test-scp-guest.sh) are focused guest probes; the latter uses the already-built project kernel, boot sector, COMMAND, ASM and TRANS binaries and checks SCP JP/JPE encodings plus selected TRANS output and diagnostics. [test-work](../tools/test-work.sh) starts with the distribution and types input. [test-image-layout](../tools/test-image-layout.sh) checks host-side disk structure. Injected caller and scripted disk checks can isolate a service, but cannot prove independent creation in the guest or equivalence to DOS. The static inventory claims no runtime results.
 
 ## Reproduce the checks
 

@@ -7,11 +7,11 @@ Most of them have no test that reproduces them yet.
 
 ## Test status
 
-On 2026-12-23, all 44 checks passed in one run of
+On 2026-12-23, all 45 checks passed in one run of
 [`bash tools/check-standalone.sh`](tools/check-standalone.sh). The runner
 rebuilt the disks and verified that their SHA-256 hashes and the hashes of
 the kernel and shell were unchanged after testing. The working disk hash was
-`48b2948265100f48669ce039e02281cb44fcf8c7ea567b71496743181cd54acf`.
+`bfe8a0a062b2a48233f48a67523947f5401d17eaacf010e245f32d7204323168`.
 The run used the AndLang compiler on `dos-kernel` at `93edb5d7`.
 
 The suite uses generated media. Some tests install source-built probes
@@ -34,12 +34,13 @@ for readback.
 | Disk formats and errors | `drive-geometry`, `fat-recovery`, `critical`, `crit-media`, `shell-critical` |
 | COPY limits and failures | `copy-full`, `copy-many`, `copy-con` |
 | Shell | `batch`, `batch-args`, `datetime`, `dir`, `dir-switches`, `type`, `copy`, `copy-concat`, `copy-modes`, `copy-omitted`, `copy-wild` |
-| Guest programs | `editor`, `hex2bin-guest`, `work` |
+| Guest programs | `editor`, `hex2bin-guest`, `work`, `scp-guest` |
 | Host builds of `tools/scp/` | `asm`, `trans`, `hex2bin` |
 
 The last row compiles separate host programs. It says nothing about the
 guest `ASM.COM`, `TRANS.COM` or `HEX2BIN.COM`. In this list, guest `ASM`
-and `TRANS` run only on the small example in `work`.
+and `TRANS` run on the small example in `work` and on the focused probes in
+`scp-guest`.
 
 ### Cold boot proof
 

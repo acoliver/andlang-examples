@@ -241,7 +241,7 @@ static mut MSG_NOFILE: [u8; 17] = [70,105,108,101,32,110,111,116,32,102,111,117,
 static mut MSG_CREATE: [u8; 22] = [70,105,108,101,32,99,114,101,97,116,105,111,110,32,101,114,114,111,114,36,0,0] // "File creation error$"
 static mut MSG_END: [u8; 22] = [84,114,97,110,115,108,97,116,105,111,110,32,99,111,109,112,108,101,116,101,36,0] // "Translation complete$"
 static mut MSG_TOO_BIG: [u8; 32] = [70,105,108,101,32,116,111,111,32,108,97,114,103,101,32,102,111,114,32,116,114,97,110,115,108,97,116,105,111,110,36,0] // "File too large for translation$"
-static mut WARN_DJNZ: [u8; 56] = [59,32,42,42,42,32,87,65,82,78,73,78,72,58,32,68,74,78,90,32,100,111,101,115,32,110,111,116,32,97,102,102,101,99,116,32,102,108,97,103,115,32,45,32,68,69,67,32,100,111,101,115,46,0,0,0] // "; *** WARNING: DJNZ does not affect flags - DEC does."
+static mut WARN_DJNZ: [u8; 56] = [59,32,42,42,42,32,87,65,82,78,73,78,71,58,32,68,74,78,90,32,100,111,101,115,32,110,111,116,32,97,102,102,101,99,116,32,102,108,97,103,115,32,45,32,68,69,67,32,100,111,101,115,46,0,0,0] // "; *** WARNING: DJNZ does not affect flags - DEC does."
 static mut WARN_PAR: [u8; 52] = [59,32,42,42,42,32,87,65,82,78,73,78,72,58,32,80,97,114,105,116,121,32,102,108,97,103,32,110,111,116,32,97,108,119,97,121,115,32,115,97,109,101,32,97,115,32,90,56,48,46,0,0] // "; *** WARNING: Parity flag not always same as Z80."
 static mut ERR_BIT: [u8; 44] = [59,32,42,42,42,32,69,82,82,79,82,58,32,67,97,110,110,111,116,32,100,101,116,101,114,109,105,110,101,32,98,105,116,32,110,117,109,98,101,114,46,0,0,0] // "; *** ERROR: Cannot determine bit number."
 static mut OPERR: [u8; 19] = [42,42,42,32,79,112,99,111,100,101,32,69,114,114,111,114,32,0,0] // "*** Opcode Error "
@@ -344,11 +344,11 @@ fn find_opcode(a: u16, b: u16) -> u16 {
     if word_is(a, b, 0x4C44, 2) { return 1 }      // LD -> MOV
     if word_is(a, b, 0x4A50, 2) { return 2 }      // JP -> JMP
     if word_is(a, b, 0x4A52, 2) { return 3 }      // JR -> JMPS
-    if word_is(a, b, 0x444E5A, 4) { return 4 }    // DJNZ
+    if word_is(a, b, 0x444A4E5A, 4) { return 4 }  // DJNZ
     if word_is(a, b, 0x414443, 3) { return 5 }    // ADC
     if word_is(a, b, 0x414444, 3) { return 6 }    // ADD
     if word_is(a, b, 0x414E44, 3) { return 7 }    // AND
-    if word_is(a, b, 0x42495354, 4) { return 8 }  // BIT -> TEST
+    if word_is(a, b, 0x424954, 3) { return 8 }    // BIT -> TEST
     if word_is(a, b, 0x43414C4C, 4) { return 9 }  // CALL
     if word_is(a, b, 0x434346, 3) { return 10 }   // CCF -> CMC
     if word_is(a, b, 0x4350, 2) { return 11 }     // CP -> CMP
@@ -400,7 +400,7 @@ fn find_opcode(a: u16, b: u16) -> u16 {
     if word_is(a, b, 0x525354, 3) { return 47 }   // RST -> CALL
     if word_is(a, b, 0x534243, 3) { return 48 }   // SBC -> SBB
     if word_is(a, b, 0x534346, 3) { return 49 }   // SCF -> STC
-    if word_is(a, b, 0x53454C, 3) { return 50 }   // SET -> OR
+    if word_is(a, b, 0x534554, 3) { return 50 }   // SET -> OR
     if word_is(a, b, 0x534C41, 3) { return 51 }   // SLA -> SAL
     if word_is(a, b, 0x535241, 3) { return 52 }   // SRA -> SAR
     if word_is(a, b, 0x53524C, 3) { return 53 }   // SRL -> SHR
@@ -493,8 +493,8 @@ fn cond_jmp_name(code: u16) -> (u32, u16) {
     if code == 4 { return (0x4A43, 2) }    // JC
     if code == 5 { return (0x4A504F, 3) }  // JPO
     if code == 6 { return (0x4A5045, 3) }  // JPE
-    if code == 7 { return (0x4A50, 2) }    // JP
-    if code == 8 { return (0x4A4D, 2) }    // JM
+    if code == 7 { return (0x4A4E53, 3) }  // JNS
+    if code == 8 { return (0x4A53, 2) }    // JS
     (0, 0)
 }
 
@@ -908,7 +908,7 @@ fn emit_bit_op(os: u16, oe: u16, a1: u16, b1: u16, a2: u16, b2: u16) {
         return
     }
     const mask: u8 = (1 << bit) as! u8
-    if word_is(os, oe, 0x53454C, 3) {
+    if word_is(os, oe, 0x534554, 3) {
         emit_word(0x4C414846, 4) // LAHF
         out_crlf_tab()
         emit_word(0x4F52, 2) // OR
@@ -1338,7 +1338,7 @@ fn translate_line(start: u16, end: u16) -> bool {
         } else if word_is(op_start, op_end, 0x455858, 3) {
             emit_exx()
             handled = true
-        } else if word_is(op_start, op_end, 0x42495354, 4) || word_is(op_start, op_end, 0x53454C, 3) || word_is(op_start, op_end, 0x524553, 3) {
+        } else if word_is(op_start, op_end, 0x424954, 3) || word_is(op_start, op_end, 0x534554, 3) || word_is(op_start, op_end, 0x524553, 3) {
             emit_bit_op(op_start, op_end, o1a, o1b, o2a, o2b)
             handled = true
         } else if word_is(op_start, op_end, 0x494E, 2) || word_is(op_start, op_end, 0x4F5554, 3) {
@@ -1379,7 +1379,7 @@ fn translate_line(start: u16, end: u16) -> bool {
                 handled = true
             }
         }
-        if !handled && word_is(op_start, op_end, 0x444E5A, 4) {
+        if !handled && word_is(op_start, op_end, 0x444A4E5A, 4) {
             emit_word(0x444543, 3) // DEC
             out_put(9)
             emit_word(0x4348, 2) // CH

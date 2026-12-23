@@ -8,7 +8,7 @@
 # pre-filled BND.DAT/BND2.DAT into the copy only, boots the copy,
 # launches BNDRY, and asserts on the VGA text screen. Expectations
 # follow MSDOS.ASM SETUP/PARTSEG as observed on the released
-# source. The fixture must print 'ABCDEFGHIJKL MNOPQRSTUVWXYZ0123' and
+# source. The fixture must print 'KABCDEFGHIJKL MNOPQRSTUVWXYZ0123' and
 # return to the prompt; 'X' marks a failed check. The test then
 # reads BND.DAT from the disposable copy (see the end of this file).
 set -eu
@@ -88,7 +88,7 @@ cat screen.txt
 grep -Fq 'DOS 1.25 kernel (bare-metal)' screen.txt || { echo 'Missing kernel banner' >&2; exit 1; }
 grep -q '^AndLang COMMAND$' screen.txt || { echo 'Missing shell banner' >&2; exit 1; }
 grep -Fxq 'A>bndry' screen.txt || { echo 'BNDRY did not launch' >&2; exit 1; }
-grep -Fxq 'ABCDEFGHIJKL MNOPQRSTUVWXYZ0123 A>dir' screen.txt || { echo 'BNDRY marker sequence wrong (expected ABCDEFGHIJKL MNOPQRSTUVWXYZ0123 then prompt)' >&2; exit 1; }
+grep -Fxq 'KABCDEFGHIJKL MNOPQRSTUVWXYZ0123 A>dir' screen.txt || { echo 'BNDRY marker sequence wrong (expected KABCDEFGHIJKL MNOPQRSTUVWXYZ0123 then prompt)' >&2; exit 1; }
 grep -Fxq 'X' screen.txt && { echo 'BNDRY printed fail marker' >&2; exit 1; }
 grep -Eq '^BND\.DAT 5376([[:space:]]|$)' screen.txt || { echo 'BND.DAT size line missing (expected 5376 after beyond-EOF write)' >&2; exit 1; }
 
