@@ -35,7 +35,7 @@ docker run --rm -i --platform linux/amd64 \
     -v "$PWD/build/copy-wild-test:/results" -w /results qemutest:x86 bash -eu <<'EOF'
 # Never let a scrape or poll file from an earlier run stand in for
 # this run's VGA memory.
-rm -f poll-*.bin screen.bin screen.txt monitor.log test.img
+rm -f poll-*.bin date-*.bin time-*.bin prompt-*.bin screen.bin screen.txt monitor.log test.img
 # Build the temporary test image inside the container.
 bash /tools/tests/inject-copy-wild.sh /source.img /tmp/test.img
 cp /tmp/test.img ./test.img
@@ -69,19 +69,19 @@ cp /tmp/test.img ./test.img
     echo 'sendkey ret'
     wait_for_screen 'A>' prompt
     for key in d i r spc shift-8 dot t x t ret; do echo "sendkey $key"; sleep .2; done
-    sleep 1
+    wait_for_screen '2 File(s)' poll-first
     for key in c o p y spc shift-8 dot t x t spc c shift-8 dot t x t ret; do echo "sendkey $key"; sleep .2; done
-    sleep 1
+    wait_for_screen '2 File(s) copied' poll-copy
     for key in d i r ret; do echo "sendkey $key"; sleep .2; done
-    sleep 1
+    wait_for_screen '9 File(s)' poll-listed
     for key in c o p y spc shift-8 dot t x t spc shift-8 dot t x t ret; do echo "sendkey $key"; sleep .2; done
-    sleep 1
+    wait_for_screen 'File cannot be copied onto itself' poll-self
     for key in c o p y spc shift-slash dot t x t spc shift-slash shift-slash dot t x t ret; do echo "sendkey $key"; sleep .2; done
-    sleep 1
+    wait_for_screen 'File not found' poll-missing
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit
-} | timeout 45 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
+} | timeout 150 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
     -drive file=test.img,if=floppy,format=raw -monitor stdio >monitor.log
 od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' >screen.txt
 cat screen.txt

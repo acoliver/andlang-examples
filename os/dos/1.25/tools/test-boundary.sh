@@ -6,14 +6,11 @@
 #
 # Builds a temporary copy of build/dos125.img, injects BNDRY.COM and
 # pre-filled BND.DAT/BND2.DAT into the copy only, boots the copy,
-# launches BNDRY, and asserts on the VGA text screen. The fixture must
-# print the marker sequence ABCDEFGHIJKL in order (601-byte write,
-# 1024-byte read, zero-size WRTEOF default, DTA FF80h partial write,
-# readback, FFE0h no-fit, FF80h trimmed read, beyond-EOF write,
-# readback, gap zero-fill, 1024-byte write, extended-FCB block
-# round-trip), then terminate back to the shell prompt. After the run,
-# the test reads BND.DAT from the disposable copy to prove the
-# beyond-EOF write landed at byte 5120 and the gap was zero-filled.
+# launches BNDRY, and asserts on the VGA text screen. Expectations
+# follow MSDOS.ASM SETUP/PARTSEG as observed on the released
+# source. The fixture must print 'ABCDEFGHIJKL MNOPQRSTUVWXYZ0123' and
+# return to the prompt; 'X' marks a failed check. The test then
+# reads BND.DAT from the disposable copy (see the end of this file).
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -33,7 +30,7 @@ docker run --rm -i --platform linux/amd64 \
     -v "$PWD/build/boundary-test:/results" -w /results qemutest:x86 bash -eu <<'EOF'
 bash /tools/tests/inject-boundary.sh /disk.img /tmp/test.img
 cp /tmp/test.img ./test.img
-rm -f poll-*.bin startup-*.bin screen.bin screen.txt monitor.log
+rm -f poll-*.bin startup-*.bin done-*.bin screen.bin screen.txt monitor.log
 {
     found=0
     for attempt in {1..30}; do
@@ -71,13 +68,19 @@ rm -f poll-*.bin startup-*.bin screen.bin screen.txt monitor.log
     done
 
     for key in b n d r y ret; do echo "sendkey $key"; sleep .2; done
-    sleep 2
+    # The fixture moves about 64 KiB each way on floppy, so wait for
+    # the shell prompt that follows its marker line.
+    for attempt in {1..150}; do
+        echo "pmemsave 0xb8000 4000 done-$attempt.bin"
+        sleep .3
+        if [[ -s done-$attempt.bin ]] && od -An -v -tu1 "done-$attempt.bin" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' | grep -q '^ABCD.*A>$'; then break; fi
+    done
     for key in d i r ret; do echo "sendkey $key"; sleep .2; done
     sleep 1
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit
-} | timeout 40 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
+} | timeout 90 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
     -drive file=test.img,if=floppy,format=raw -monitor stdio >monitor.log
 od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' >screen.txt
 cat screen.txt
@@ -85,43 +88,33 @@ cat screen.txt
 grep -Fq 'DOS 1.25 kernel (bare-metal)' screen.txt || { echo 'Missing kernel banner' >&2; exit 1; }
 grep -q '^AndLang COMMAND$' screen.txt || { echo 'Missing shell banner' >&2; exit 1; }
 grep -Fxq 'A>bndry' screen.txt || { echo 'BNDRY did not launch' >&2; exit 1; }
-grep -Fxq 'ABCDEFGHIJKL A>dir' screen.txt || grep -Fxq 'ABCDEFGHIJKL A>dir' screen.txt || { echo 'BNDRY marker sequence wrong (expected ABCDEFGHIJKL then prompt)' >&2; exit 1; }
-grep -Fq 'X' screen.txt && { echo 'BNDRY printed fail marker' >&2; exit 1; }
+grep -Fxq 'ABCDEFGHIJKL MNOPQRSTUVWXYZ0123 A>dir' screen.txt || { echo 'BNDRY marker sequence wrong (expected ABCDEFGHIJKL MNOPQRSTUVWXYZ0123 then prompt)' >&2; exit 1; }
+grep -Fxq 'X' screen.txt && { echo 'BNDRY printed fail marker' >&2; exit 1; }
 grep -Eq '^BND\.DAT 5376([[:space:]]|$)' screen.txt || { echo 'BND.DAT size line missing (expected 5376 after beyond-EOF write)' >&2; exit 1; }
 
-# The beyond-EOF write at RR=40 (byte 5120) must have extended the
-# file to 5376 bytes and zero-filled the 2048..5120 gap. Read BND.DAT
-# from the disposable copy: the first cluster is 82 (sector 193), the
-# second is 86 (sector 201), and subsequent cluster numbers are followed
-# from the FAT because the image's free-cluster layout can change. Record
-# 40 must start with 'I', record 41 with 'J', and the first gap byte must
-# be zero.
+# The fixture's last step truncates BND.DAT to 2048 bytes and writes
+# two records at RR=40, so the persisted file is 5376 bytes with a
+# zero-filled 2048..5119 gap over clusters that held earlier data.
+# Walk the chain in both FATs; allocation picks the free clusters.
 read -r entry < <(od -An -tu2 -j$((19 * 512 + 192 + 26)) -N2 test.img)
-[[ $entry == 82 ]] || { echo "BND.DAT first cluster is $entry, expected 82" >&2; exit 1; }
-# The third cluster begins at file offset 2048, the first byte of the gap.
-read -r word < <(od -An -tu2 -j$((512 + 82 * 3 / 2)) -N2 test.img)
-next=$(( (word >> (4 * (82 % 2))) & 4095 ))
-[[ $next == 86 ]] || { echo "BND.DAT chain second cluster is $next, expected 86" >&2; exit 1; }
-# Follow the file chain to its sixth cluster (file offset 5120). Check
-# the zero-filled gap at the third cluster and both record heads at the
-# sixth; the allocation scan can select different free cluster numbers.
+[[ $entry == 85 ]] || { echo "BND.DAT first cluster is $entry, expected 85" >&2; exit 1; }
 fat_value() {
     local cluster=$1 off word
     off=$((512 + cluster * 3 / 2))
     read -r word < <(od -An -tu2 -j"$off" -N2 test.img)
     echo $(( (word >> (4 * (cluster % 2))) & 4095 ))
 }
-third=$(fat_value 86)
-[[ $third -ge 2 && $third -lt 0xFF8 ]] || { echo "BND.DAT chain third cluster is invalid: $third" >&2; exit 1; }
-sixth=$third
-for step in 4 5 6; do
-    sixth=$(fat_value "$sixth")
-    [[ $sixth -ge 2 && $sixth -lt 0xFF8 ]] || { echo "BND.DAT chain ended before cluster $step" >&2; exit 1; }
+cluster=$entry
+: >bnd.dat
+for step in 1 2 3 4 5 6; do
+    [[ $cluster -ge 2 && $cluster -lt 0xFF8 ]] || { echo "BND.DAT chain ended before cluster $step" >&2; exit 1; }
+    dd if=test.img bs=512 skip=$((33 + (cluster - 2) * 2)) count=2 status=none >>bnd.dat
+    [[ $step != 2 || $cluster == 87 ]] || { echo "BND.DAT second cluster is $cluster, expected 87" >&2; exit 1; }
+    cluster=$(fat_value "$cluster")
 done
-third_sector=$((33 + (third - 2) * 2))
-sixth_sector=$((33 + (sixth - 2) * 2))
-dd if=test.img bs=1 skip=$((third_sector * 512)) count=1 status=none | od -An -tu1 | grep -q ' 0$' || { echo 'Gap byte at file offset 2048 is not zero' >&2; exit 1; }
-dd if=test.img bs=1 skip=$((sixth_sector * 512)) count=1 status=none | od -An -tu1 | grep -q ' 73$' || { echo 'Record 40 first byte is not 0x49' >&2; exit 1; }
-dd if=test.img bs=1 skip=$((sixth_sector * 512 + 128)) count=1 status=none | od -An -tu1 | grep -q ' 74$' || { echo 'Record 41 first byte is not 0x4A' >&2; exit 1; }
-echo 'PASS: 601/1024 segment-fit records, zero-size WRTEOF default, DTA wrap partial counts, beyond-EOF gap zero-fill, extended-FCB block I/O'
+[[ $cluster -ge 0xFF8 ]] || { echo "BND.DAT chain continues past six clusters: $cluster" >&2; exit 1; }
+cmp <(dd if=test.img bs=512 skip=1 count=9 status=none) <(dd if=test.img bs=512 skip=10 count=9 status=none) || { echo 'FAT copies differ' >&2; exit 1; }
+cmp -n 3072 <(tail -c +2049 bnd.dat) /dev/zero || { echo 'Gap 2048..5119 is not zero-filled' >&2; exit 1; }
+cmp <(dd if=bnd.dat bs=128 skip=40 count=2 status=none) <(head -c 128 /dev/zero | tr '\0' I; head -c 128 /dev/zero | tr '\0' J) || { echo 'Records 40/41 are not I/J' >&2; exit 1; }
+echo 'PASS: whole-record SETUP fit (status 2 at an exact segment end, NOROOM cursor reset, 511 records at offset zero), ordinary and extended FCBs, multi-piece records across EOF and cluster ends, zero-count WRTEOF, beyond-EOF gap write'
 EOF

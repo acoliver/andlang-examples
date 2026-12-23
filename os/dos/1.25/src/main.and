@@ -131,10 +131,9 @@ const MAXDIF: u16 = 0x0FFF
 const SAVEXIT: u16 = 10
 
 // Fatal error codes (from the original FATAL/FATAL1 handlers).
-const ERR_RETRY: u8 = 0
-const ERR_FAIL: u8 = 1
+const ERR_IGNORE: u8 = 0
+const ERR_RETRY: u8 = 1
 const ERR_ABORT: u8 = 2
-const ERR_FAIL_RETRY: u8 = 3
 
 // Disk error sector flags.
 const SECFLAG_RESERVED: u8 = 0
@@ -332,7 +331,7 @@ static mut USER_DX: u16 = 0
 // segment) when the kernel default is still installed; CRIT24_INSTALLED
 // distinguishes a program-installed handler (1) from the kernel
 // default (0). CRIT24_RESULT records the AL the last handler returned
-// (0 = retry, 1 = fail/ignore, 2 = abort), so a caller-side test or
+// (0 = ignore, 1 = retry, 2 = abort), so a caller-side test or
 // disk layer can see what was decided without re-dispatching.
 static mut CRIT24_DRIVE: u8 = 0
 static mut CRIT24_CLASS: u8 = 0
@@ -1552,7 +1551,7 @@ fn get_geometry(drive: u8) -> u8 {
 // into `buf`, converting the logical block address to the CHS address int 13h
 // uses. The geometry comes from `get_geometry`. A failed int 13h read
 // dispatches through INT 24h (critical_error): RETRY re-attempts the same
-// sector, FAIL returns the int 13h status, and ABORT ends the program.
+// sector, IGNORE skips it, and ABORT ends the program.
 @unchecked
 fn disk_read_lba(drv: u8, lba: u16, count: u8, buf: *mut u8) -> u8 {
     unsafe {
@@ -1568,52 +1567,46 @@ fn disk_read_lba(drv: u8, lba: u16, count: u8, buf: *mut u8) -> u8 {
         const rem = lba - cyl * per_cyl
         const head = rem / spt as! u16
         const sec = (rem - head * spt as! u16) + 1
-        var st = disk_read(drv, head as! u8, cyl, sec as! u8, count, buf)
-        if st != 0 {
-            const decision = critical_error(drv, lba, false)
-            if decision == ERR_RETRY {
-                st = disk_read(drv, head as! u8, cyl, sec as! u8, count, buf)
-                if st == 0 { return 0 }
-            }
-            if decision == ERR_ABORT { const _ = abort_to_shell(); }
-            return st
+        loop {
+            const st = disk_read(drv, head as! u8, cyl, sec as! u8, count, buf)
+            if st == 0 { return 0 }
+            const decision = critical_error(drv, lba, false, st)
+            if decision == ERR_IGNORE { return 0 }
+            if decision != ERR_RETRY { return st }
         }
-        0
     }
 }
 
-// INT 24h dispatch: the kernel's HARDERR/FATAL equivalent. The disk layer
-// calls this when an int 13h read/write fails. It records the error class
-// (the AH FATAL would pass: sector region shifted left, read/write bit
-// in bit 0, 0x80 for a bad-FAT failure) and the drive (AL), then invokes
-// the handler currently installed in the INT 24h vector: the kernel
-// default when no program has installed one, otherwise the program's
-// handler. The handler returns AL: 0 = RETRY (re-attempt the transfer),
-// 1 = FAIL/ignore (abandon this transfer, keep the program running),
-// 2 = ABORT (terminate the program through the normal abort path).
-// The kernel default returns 2 (ABORT), as the original's IRET default
-// plus COMMAND's DSKERR prompt would only ever see when no handler is
-// installed. A non-default handler is invoked with AH=24h and the
-// drive/class pair in AL/AH preserved, so it sees exactly what a real
-// INT 24h would deliver.
-//
-// The handler is invoked through std.x86.interrupt(0x24), which is the
-// only register-passing route available inside a non-interrupt context:
-// the @interrupt epilogue writes the handler's u16 return into the saved
-// AX slot at [bp+22], so interrupt() recovers AL from the frame. This
-// is the same call the kernel makes for BIOS services, and it does not
-// re-enter the dispatch that raised the error. AH=24h is preserved in
-// the frame because the handler is called with AX = (class << 8) | drive
-// and the handler's return replaces only AX's value, not the class.
-// Callers that receive 2 abort; callers that receive 0 retry the same
-// transfer exactly once per invocation (the disk loop below bounds the
-// total retries by the number of sectors still to go).
+// Do not reflush a failed transfer on abort. Resume COMMAND for an
+// internal command or restore the child PSP vectors on normal termination.
 @unchecked
-fn critical_error(drv: u8, lba: u16, writing: bool) -> u8 {
+fn disk_abort(drv: u8) {
     unsafe {
-        const dpb = get_dpb(drv)
+        if BUFSECDRV == drv { BUFDIRTY = 0 }
+        if FATDRV == drv {
+            FATDRV = 0xFF
+            if drv == 0 { FATDIRTY0 = 0 } else if drv == 1 { FATDIRTY1 = 0 } else if drv == 2 { FATDIRTY2 = 0 } else { FATDIRTY3 = 0 }
+        }
+        const target = std.x86.read_vector(0x22)
+        if CHILD_VIA_26 == 0 && (target >> 16) == COM_PSP as u32 {
+            DMA_SEG = COM_PSP
+            DMA_OFF = 0x80
+            std.x86.far_jump(COM_PSP, target as! u16)
+            loop {}
+        }
+        const _ = abort_to_shell()
+    }
+}
+
+// HARDERR passes the hardware code in DI. Avoid get_dpb here because
+// a failed boot sector read during DPB initialization would recurse.
+@unchecked
+fn critical_error(drv: u8, lba: u16, writing: bool, status: u8) -> u8 {
+    unsafe {
+        if COM_PSP == 0 { return 0xFF }
+        const dpb = if drv == 0 { std.ptr.addr_of_mut(mut DPB0) } else if drv == 1 { std.ptr.addr_of_mut(mut DPB1) } else if drv == 2 { std.ptr.addr_of_mut(mut DPB2) } else { std.ptr.addr_of_mut(mut DPB3) }
         var class: u8 = 0
-        if !dpb.is_null() {
+        if (*dpb).firrec != 0 {
             if lba >= (*dpb).firfat {
                 class = 1
                 if lba >= (*dpb).firdir {
@@ -1631,7 +1624,7 @@ fn critical_error(drv: u8, lba: u16, writing: bool) -> u8 {
             cx: 0,
             dx: lba,
             si: 0,
-            di: 0,
+            di: status as! u16,
             bp: 0,
             sp: 0,
         }
@@ -1639,6 +1632,7 @@ fn critical_error(drv: u8, lba: u16, writing: bool) -> u8 {
         const _ = std.x86.interrupt(0x24, rp)
         const result = (r.ax & 0xFF) as! u8
         CRIT24_RESULT = result
+        if result == ERR_ABORT { disk_abort(drv) }
         result
     }
 }
@@ -1669,19 +1663,13 @@ fn disk_write_lba(drv: u8, lba: u16, count: u8, buf: *mut u8) -> u8 {
             const track_left = (spt as! u16) - sec0
             const chunk = if (remaining as! u16) < track_left { remaining } else { track_left as! u8 }
             var st = disk_write(drv, head as! u8, cyl, (sec0 + 1) as! u8, chunk, buf.offset(offset as! isize))
-            if st != 0 {
-                const decision = critical_error(drv, current, true)
-                if decision == ERR_RETRY {
-                    st = disk_write(drv, head as! u8, cyl, (sec0 + 1) as! u8, chunk, buf.offset(offset as! isize))
-                    if st == 0 { /* fall through to verification below */ } else { return st }
-                } else if decision == ERR_ABORT {
-                    const _ = abort_to_shell();
-                } else {
-                    return st
-                }
+            if st == 0 && VERFLG != 0 && !verify_lba(drv, current, chunk, buf.offset(offset as! isize)) {
+                st = 0x10
             }
-            if VERFLG != 0 && !verify_lba(drv, current, chunk, buf.offset(offset as! isize)) {
-                return 0xFF
+            if st != 0 {
+                const decision = critical_error(drv, current, true, st)
+                if decision == ERR_RETRY { continue }
+                if decision != ERR_IGNORE { return st }
             }
             current = current + chunk as! u16
             remaining = remaining - chunk
@@ -2599,13 +2587,10 @@ fn open_ent(drv: u8, fcb: *mut u8, ent: u16) -> u8 {
             i = i + 1
         }
 
-        // DOOPEN preserves the caller's name and fills the standard FCB fields.
+        // MSVER DOOPEN leaves the CP/M extent low byte and both record
+        // cursors intact. COMMAND reopens batch files at the saved RR.
         std.ptr.write(fcb, drv + 1)
-        i = 12
-        while i < 37 {
-            std.ptr.write(fcb.offset(i as! isize), 0)
-            i = i + 1
-        }
+        std.ptr.write(fcb.offset(13), 0)
         std.ptr.write(fcb.offset(14), 128)
         std.ptr.write(fcb.offset(15), 0)
         i = 0
@@ -2855,9 +2840,9 @@ fn fcb_read_random_block(drv: u8, fcb: *mut u8, dta: *mut u8, dta_capacity: u32,
 // a full record, 3 for a zero-padded partial final record, 1 at EOF, 0xFF on
 // disk/chain errors. The caller supplies a DTA at least RECSIZ bytes long.
 // Segmented DTA bridges copy through kernel-local storage, keeping DS intact
-// for generated C accesses, and copy only the bytes that fit in the DTA
-// segment (SETUP's segment-fit rule, see fcb_fit_bytes): a record that
-// crosses the 64-KiB offset boundary is truncated, never wrapped. The
+// for generated C accesses, and move only whole records that fit in the
+// DTA segment (SETUP rule, see fcb_fit_count): a record that would cross
+// the 64-KiB offset boundary is not transferred, never wrapped. The
 // staging buffer is a file-scope static: a stack local of this size
 // overflowed the guest stack in the deep mode-G call chain (the guest died
 // between the call and its first get_dpb checkpoint). The far bridges
@@ -2868,61 +2853,62 @@ static mut DTASTAGE: [u8; 2048] = [0; 2048]
 static mut BM_STAGE: [u16; 1] = [0]
 
 // SETUP's segment-fit rule, shared by the single-record bridges and the
-// block workhorses: the number of records of `recsize` bytes that fit from
-// `dta_off` to the end of the segment. A request that already fits returns
-// `requested` unchanged; a request that does not fit returns only the
-// records that fit (callers report DSKERR=2 when any record was trimmed).
-// The result is capped at `requested` so a full-segment request (offset 0)
-// is never overshot, and zero when not even one record fits.
+// block workhorses: the number of whole records of `recsize` bytes that
+// fit from `dta_off` to the end of the segment. SETUP computes the room
+// in a 16-bit NEG AX, so an offset of zero yields 65,535 bytes of room
+// (MSDOS.ASM SETUP, the DEC AX below the JNZ PARTSEG check), and it
+// divides that room by the record size and multiplies back, so a
+// transfer never keeps a fraction of a record. A request that already
+// fits returns `requested` unchanged; a request that does not fit
+// returns only the whole records that fit, including zero. DSKERR is a
+// separate question, answered by fcb_fit_trims.
 @unchecked
 fn fcb_fit_count(dta_off: u16, recsize: u16, requested: u16) -> u16 {
     unsafe {
         if recsize == 0 || requested == 0 { return 0 }
-        const room = 65536u32 - dta_off as u32
-        if room == 0 { return 0 }
+        const room = if dta_off == 0 { 65535u32 } else { 65536u32 - dta_off as u32 }
         const fit = room / recsize as u32
         if fit > requested as u32 { requested } else { fit as! u16 }
     }
 }
 
-// Bytes of a `recsize`-byte record that fit from `dta_off` to the end of
-// the segment: the single-record form of SETUP's fit rule. A record that
-// crosses the boundary is truncated to the room left (MSDOS.ASM SETUP's
-// PARTSEG path: CX becomes the number of bytes that fit), and the caller
-// reports status 2 when the record was trimmed, not 0xFF.
+// SETUP trims (and sets DSKERR=2) whenever the 16-bit add of the DTA
+// offset and the transfer length carries, so a transfer ending exactly at
+// the segment end is flagged even though every record still moves.
 @unchecked
-fn fcb_fit_bytes(dta_off: u16, recsize: u16) -> u16 {
+fn fcb_fit_trims(dta_off: u16, recsize: u16, requested: u16) -> bool {
+    unsafe { dta_off as u32 + requested as u32 * recsize as u32 > 0xFFFF }
+}
+
+// SETUP's NOROOM exit leaves DX:AX zero, and FINSEQ/FINRND/FINBLK still
+// store it: the sequential cursor is reset to record zero.
+@unchecked
+fn fcb_reset_cursor(fcb: *mut u8) {
     unsafe {
-        const room = 65536u32 - dta_off as u32
-        if room == 0 { 0 } else if (recsize as u32) <= room { recsize } else { room as! u16 }
+        std.ptr.write(fcb.offset(12), 0)
+        std.ptr.write(fcb.offset(13), 0)
+        std.ptr.write(fcb.offset(32), 0)
     }
 }
 
-// Publish `size` bytes from DTASTAGE to the DTA in 2048-byte
-// pieces. The piece engines stage one piece at a time, so this
-// publishes exactly one piece; records larger than 2048 bytes
-// move piece by piece through the same buffer.
+// Publish `size` bytes from the start of DTASTAGE to the DTA.
+// The piece engines stage one piece at a time at the stage
+// base, so this publishes exactly one piece; records larger
+// than 2048 bytes move piece by piece through the same buffer.
 @unchecked
 fn fcb_piece_out(dta_seg: u16, dta_off: u16, size: u16) {
     unsafe {
-        var sent: u16 = 0
-        while sent < size {
-            const chunk = if size - sent > 2048 { 2048 } else { size - sent }
-            std.x86.far_copy_to_seg(dta_seg, (dta_off as u32 + sent as u32) as! u16, DTASTAGE.as_ptr().offset(sent as! isize), chunk)
-            sent = sent + chunk
-        }
+        std.x86.far_copy_to_seg(dta_seg, dta_off, DTASTAGE.as_ptr(), size)
     }
 }
 
+// Fetch `size` bytes from the DTA into the start of DTASTAGE.
+// The piece engines consume one piece at a time from the stage
+// base, so this fetches exactly one piece.
 @unchecked
 fn fcb_piece_in(dta_seg: u16, dta_off: u16, size: u16) {
     unsafe {
-        var read: u16 = 0
-        while read < size {
-            const chunk = if size - read > 2048 { 2048 } else { size - read }
-            std.x86.far_copy_from_seg(dta_seg, (dta_off as u32 + read as u32) as! u16, DTASTAGE.as_mut_ptr().offset(read as! isize), chunk)
-            read = read + chunk
-        }
+        std.x86.far_copy_from_seg(dta_seg, dta_off, DTASTAGE.as_mut_ptr(), size)
     }
 }
 
@@ -2949,22 +2935,44 @@ fn fcb_read_seq_far(drv: u8, fcb: *mut u8, dta_seg: u16, dta_off: u16) -> u8 {
             std.ptr.write(fcb.offset(14), 128)
             std.ptr.write(fcb.offset(15), 0)
         }
-        const fit = fcb_fit_bytes(dta_off, size)
-        if fit == 0 { return 2 }
-        // Read one piece at a time, publishing only the bytes that
-        // fit in the segment. A piece that hits EOF stops the
-        // record; a piece that is partial is the final one.
+        // A record that does not fit whole in the segment is not
+        // transferred at all (SETUP's whole-record rule).
+        if fcb_fit_count(dta_off, size, 1) == 0 {
+            fcb_reset_cursor(fcb)
+            return 2
+        }
+        // Read one piece at a time, publishing each piece as it
+        // completes. A piece that hits EOF (status 3) is the final
+        // one and already holds the zero padding to the end of
+        // the record; status 1 (at EOF before any byte) breaks
+        // without publishing.
         var status: u8 = 0
         var done: u16 = 0
-        while done < fit {
-            const piece_len = if fit - done > 2048 { 2048 } else { fit - done }
+        while done < size {
+            const piece_len = if size - done > 2048 { 2048 } else { size - done }
             status = fcb_read_seq_piece(drv, fcb, DTASTAGE.as_mut_ptr(), done, size, piece_len)
-            if status != 0 && status != 3 { break }
+            if status == 1 || status == 0xFF { break }
             fcb_piece_out(dta_seg, (dta_off as u32 + done as u32) as! u16, piece_len)
             done = done + piece_len
             if status == 3 { break }
         }
-        if status == 0 && fit < size { fcb_advance_cursor(fcb); 2 } else { status }
+        // LOAD zero-pads a partial final record through the end of
+        // the record: when a piece reports status 3 before the last
+        // piece, the remaining pieces are unpublished zero pages.
+        // Publish them so the DTA holds zeros past the file end.
+        if status == 3 {
+            while done < size {
+                const piece_len = if size - done > 2048 { 2048 } else { size - done }
+                var i: u16 = 0
+                while i < piece_len {
+                    std.ptr.write(DTASTAGE.as_mut_ptr().offset(i as! isize), 0)
+                    i = i + 1
+                }
+                fcb_piece_out(dta_seg, (dta_off as u32 + done as u32) as! u16, piece_len)
+                done = done + piece_len
+            }
+        }
+        if status == 0 && fcb_fit_trims(dta_off, size, 1) { 2 } else { status }
     }
 }
 
@@ -2977,37 +2985,25 @@ fn fcb_write_seq_far(drv: u8, fcb: *mut u8, dta_seg: u16, dta_off: u16) -> u8 {
             std.ptr.write(fcb.offset(14), 128)
             std.ptr.write(fcb.offset(15), 0)
         }
-        const fit = fcb_fit_bytes(dta_off, size)
-        if fit == 0 { return 2 }
-        // Write one piece at a time, fetching only the bytes that
-        // fit; the bytes past the segment fit are zero-filled in
-        // the stage so the file bytes stay defined while the
-        // cursor advances by the full record.
+        // A record that does not fit whole in the segment is not
+        // transferred at all (SETUP's whole-record rule).
+        if fcb_fit_count(dta_off, size, 1) == 0 {
+            fcb_reset_cursor(fcb)
+            return 2
+        }
+        // Write one piece at a time, fetching each piece from the
+        // DTA before writing it. The final piece's is_final path
+        // advances the cursor and extends FILSIZ.
         var status: u8 = 0
         var done: u16 = 0
-        while done < fit {
-            const piece_len = if fit - done > 2048 { 2048 } else { fit - done }
+        while done < size {
+            const piece_len = if size - done > 2048 { 2048 } else { size - done }
             fcb_piece_in(dta_seg, (dta_off as u32 + done as u32) as! u16, piece_len)
             status = fcb_write_seq_piece(drv, fcb, DTASTAGE.as_mut_ptr(), done, size, piece_len)
             if status != 0 { break }
             done = done + piece_len
         }
-        if done < fit { status } else if fit < size {
-            // Trimmed write: the final piece never ran, so extend
-            // FILSIZ by the bytes actually written and advance the
-            // sequential cursor by one record (STORE/SETNREX).
-            const extent = (std.ptr.read(fcb.offset(12)) as! u16) | ((std.ptr.read(fcb.offset(13)) as! u16) << 8)
-            const record = extent * 128 + (std.ptr.read(fcb.offset(32)) as! u16)
-            const bytepos = record as u32 * size as u32
-            var fsize = (std.ptr.read(fcb.offset(16)) as! u32) | ((std.ptr.read(fcb.offset(17)) as! u32) << 8) | ((std.ptr.read(fcb.offset(18)) as! u32) << 16) | ((std.ptr.read(fcb.offset(19)) as! u32) << 24)
-            if bytepos + fit as u32 > fsize { fsize = bytepos + fit as u32 }
-            std.ptr.write(fcb.offset(16), fsize as! u8)
-            std.ptr.write(fcb.offset(17), (fsize >> 8) as! u8)
-            std.ptr.write(fcb.offset(18), (fsize >> 16) as! u8)
-            std.ptr.write(fcb.offset(19), (fsize >> 24) as! u8)
-            fcb_advance_cursor(fcb)
-            2
-        } else { 0 }
+        if status == 0 && fcb_fit_trims(dta_off, size, 1) { 2 } else { status }
     }
 }
 
@@ -3019,20 +3015,50 @@ fn fcb_write_seq_far(drv: u8, fcb: *mut u8, dta_seg: u16, dta_off: u16) -> u8 {
 fn fcb_read_random_far(drv: u8, fcb: *mut u8, dta_seg: u16, dta_off: u16) -> u8 {
     unsafe {
         var size = (std.ptr.read(fcb.offset(14)) as! u16) | ((std.ptr.read(fcb.offset(15)) as! u16) << 8)
-        if size == 0 { size = 128 }
-        const fit = fcb_fit_bytes(dta_off, size)
-        if fit == 0 { return 2 }
+        if size == 0 {
+            size = 128
+            std.ptr.write(fcb.offset(14), 128)
+            std.ptr.write(fcb.offset(15), 0)
+        }
+        // A record that does not fit whole in the segment is not
+        // transferred at all, and FINRND stores record zero as RR.
+        if fcb_fit_count(dta_off, size, 1) == 0 {
+            fcb_store_rr(fcb, 0, size as! u32)
+            return 2
+        }
+        // Publish each piece as it completes. A piece that hits EOF
+        // (status 3) is the final one and already holds the zero
+        // padding to the end of the record; status 1 (at EOF before
+        // any byte) breaks without publishing. The piece engine
+        // writes into DTASTAGE at offset 0, not at `done`, so the
+        // piece must be published from the stage base.
         var status: u8 = 0
         var done: u16 = 0
-        while done < fit {
-            const piece_len = if fit - done > 2048 { 2048 } else { fit - done }
+        while done < size {
+            const piece_len = if size - done > 2048 { 2048 } else { size - done }
             status = fcb_read_random_piece(drv, fcb, DTASTAGE.as_mut_ptr(), done, size, piece_len)
-            if status != 0 && status != 3 { break }
+            if status == 1 || status == 0xFF { break }
             fcb_piece_out(dta_seg, (dta_off as u32 + done as u32) as! u16, piece_len)
             done = done + piece_len
             if status == 3 { break }
         }
-        if status == 0 && fit < size { 2 } else { status }
+        // LOAD zero-pads a partial final record through the end of
+        // the record: when a piece reports status 3 before the last
+        // piece, the remaining pieces are unpublished zero pages.
+        // Publish them so the DTA holds zeros past the file end.
+        if status == 3 {
+            while done < size {
+                const piece_len = if size - done > 2048 { 2048 } else { size - done }
+                var i: u16 = 0
+                while i < piece_len {
+                    std.ptr.write(DTASTAGE.as_mut_ptr().offset(i as! isize), 0)
+                    i = i + 1
+                }
+                fcb_piece_out(dta_seg, (dta_off as u32 + done as u32) as! u16, piece_len)
+                done = done + piece_len
+            }
+        }
+        if status == 0 && fcb_fit_trims(dta_off, size, 1) { 2 } else { status }
     }
 }
 
@@ -3043,19 +3069,30 @@ fn fcb_read_random_far(drv: u8, fcb: *mut u8, dta_seg: u16, dta_off: u16) -> u8 
 fn fcb_write_random_far(drv: u8, fcb: *mut u8, dta_seg: u16, dta_off: u16) -> u8 {
     unsafe {
         var size = (std.ptr.read(fcb.offset(14)) as! u16) | ((std.ptr.read(fcb.offset(15)) as! u16) << 8)
-        if size == 0 { size = 128 }
-        const fit = fcb_fit_bytes(dta_off, size)
-        if fit == 0 { return 2 }
+        if size == 0 {
+            size = 128
+            std.ptr.write(fcb.offset(14), 128)
+            std.ptr.write(fcb.offset(15), 0)
+        }
+        // A record that does not fit whole in the segment is not
+        // transferred at all, and FINRND stores record zero as RR.
+        if fcb_fit_count(dta_off, size, 1) == 0 {
+            fcb_store_rr(fcb, 0, size as! u32)
+            return 2
+        }
+        // Write one piece at a time, fetching each piece from the
+        // DTA before writing it. The final piece restores RR /
+        // extent / NR through fcb_write_random_piece.
         var status: u8 = 0
         var done: u16 = 0
-        while done < fit {
-            const piece_len = if fit - done > 2048 { 2048 } else { fit - done }
+        while done < size {
+            const piece_len = if size - done > 2048 { 2048 } else { size - done }
             fcb_piece_in(dta_seg, (dta_off as u32 + done as u32) as! u16, piece_len)
             status = fcb_write_random_piece(drv, fcb, DTASTAGE.as_mut_ptr(), done, size, piece_len)
             if status != 0 { break }
             done = done + piece_len
         }
-        if done < fit { status } else if fit < size { 2 } else { 0 }
+        if status == 0 && fcb_fit_trims(dta_off, size, 1) { 2 } else { status }
     }
 }
 
@@ -3110,7 +3147,11 @@ fn fcb_read_seq_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recsi
         if first < 2 || (FATDRV != drv && load_fat(drv) != 0) { return 0xFF }
         const fat = FATIMG.as_mut_ptr()
         const cluster_bytes = ((*dpb).secsize as u32) * ((1 << (*dpb).clushft) as u32)
-        var cluster_index = (bytepos + piece_off as u32) / cluster_bytes
+        // Readable span clamped to FILSIZ; tail is zero-padded. A piece
+        // wholly past EOF has no cluster to walk to.
+        const avail = if size > bytepos + piece_off as u32 { size - bytepos - piece_off as u32 } else { 0 }
+        const count = if (piece_len as u32) <= avail { piece_len } else { avail as! u16 }
+        var cluster_index = if count == 0 { 0u32 } else { (bytepos + piece_off as u32) / cluster_bytes }
         var cursor_cluster_index = cluster_index as! u16
         var cluster = first
         if first > (*dpb).maxclus || cluster_index > (*dpb).maxclus as u32 { return 0xFF }
@@ -3121,18 +3162,20 @@ fn fcb_read_seq_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recsi
             cluster_index = cluster_index - 1
         }
         var offset = ((bytepos + piece_off as u32) % cluster_bytes) as! u16
-        // Readable span clamped to FILSIZ; tail is zero-padded.
-        const avail = if size > bytepos + piece_off as u32 { size - bytepos - piece_off as u32 } else { 0 }
-        const count = if (piece_len as u32) <= avail { piece_len } else { avail as! u16 }
         var copied: u16 = 0
         while copied < count {
             const sector_index = offset / (*dpb).secsize
             const in_sector = offset % (*dpb).secsize
-            if BUFDIRTY != 0 {
+            const lba = cluster_sector(dpb, cluster) + sector_index
+            if BUFDIRTY != 0 && (BUFSECDRV != drv || BUFSECNUM != lba) {
                 const flush_status = flush_dirty()
                 if flush_status != 0 { return flush_status }
             }
-            if disk_read_lba(drv, cluster_sector(dpb, cluster) + sector_index, 1, SECTBUF.as_mut_ptr()) != 0 { return 0xFF }
+            if BUFDIRTY == 0 || BUFSECDRV != drv || BUFSECNUM != lba {
+                if disk_read_lba(drv, lba, 1, SECTBUF.as_mut_ptr()) != 0 { return 0xFF }
+                BUFSECDRV = drv
+                BUFSECNUM = lba
+            }
             var chunk = (*dpb).secsize - in_sector
             if chunk > count - copied { chunk = count - copied }
             var i: u16 = 0
@@ -3155,7 +3198,9 @@ fn fcb_read_seq_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recsi
             std.ptr.write(dta.offset(i as! isize), 0)
             i = i + 1
         }
-        if piece_off + piece_len < rsize { return if count < piece_len { 3 } else { 0 } }
+        // EOF ends the record: the first short piece is the last one the
+        // caller asks for, so it advances the cursor.
+        if count == piece_len && piece_off + piece_len < rsize { return 0 }
         {
             const nextrec = (std.ptr.read(fcb.offset(32)) as! u16) + 1
             if nextrec == 128 {
@@ -3211,7 +3256,7 @@ fn fcb_write_random_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, r
         std.ptr.write(fcb.offset(13), (extent >> 8) as! u8)
         std.ptr.write(fcb.offset(32), (record % 128) as! u8)
         const status = fcb_write_seq_piece(drv, fcb, dta, piece_off, recsize, piece_len)
-        // FINRND derives NR and extent from the requested RR, not the
+        // FINRND restores extent/NR from the requested RR, not the
         // sequential cursor and not STORE's post-write cursor increment.
         std.ptr.write(fcb.offset(12), extent as! u8)
         std.ptr.write(fcb.offset(13), (extent >> 8) as! u8)
@@ -3335,7 +3380,9 @@ fn fcb_write_seq_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recs
         var walked: u16 = 0
         while walked < cluster_index {
             var next = fat_get(fat, cluster)
-            if is_first && next >= 0xFF8 && bytepos >= size {
+            // A later piece may start in the cluster after the one the
+            // previous piece filled.
+            if next >= 0xFF8 && (!is_first || bytepos >= size) {
                 next = alloc_cluster(drv)
                 if next == 0 { return 0xFF }
                 fat_set(fat, cluster, next)
@@ -4453,9 +4500,14 @@ fn fcb_read_random_block27() {
             std.ptr.write(fcb.offset(15), 0)
         }
         // No record-size limit: SETUP trims only the count that fits
-        // the segment (DSKERR=2, see fcb_fit_count); a zero count
-        // transfers nothing and leaves DSKERR clear.
+        // the segment (DSKERR=2, see fcb_fit_count). A zero CX is a
+        // distinct no-op (SETUP's CX=0 fast path: no transfer, RR
+        // rederived by FINBLK, DSKERR clear), not a segment trim, so
+        // a segment-fit zero is kept distinct below by CX != 0.
         var remaining: u16 = if BLOCK27_CX == 0 { 0 } else { fcb_trim_count(DMA_OFF, recsize, BLOCK27_CX) }
+        // A request trimmed to zero still reaches FINRND with record
+        // zero.
+        if BLOCK27_CX != 0 && remaining == 0 { fcb_store_rr(fcb, 0, recsize as! u32) }
         // Records dropped by the segment trim are untransferred
         // from the start; `remaining` below only tracks records
         // the loop itself still owes, so the final accounting
@@ -4463,6 +4515,16 @@ fn fcb_read_random_block27() {
         const dropped: u16 = BLOCK27_CX - remaining
         var written: u32 = 0
         var status: u8 = 0
+        // LOAD runs its EOF check for a zero count too, and FINRND
+        // rederives NR/extent from the unchanged RR.
+        if BLOCK27_CX == 0 {
+            const rr = (std.ptr.read(fcb.offset(33)) as! u32) | ((std.ptr.read(fcb.offset(34)) as! u32) << 8) | ((std.ptr.read(fcb.offset(35)) as! u32) << 16) | (if recsize < 64 { (std.ptr.read(fcb.offset(36)) as! u32) << 24 } else { 0 })
+            fcb_store_rr(fcb, rr, recsize as! u32)
+            if (std.ptr.read(fcb.offset(24)) & 0x80) == 0 {
+                const size = (std.ptr.read(fcb.offset(16)) as! u32) | ((std.ptr.read(fcb.offset(17)) as! u32) << 8) | ((std.ptr.read(fcb.offset(18)) as! u32) << 16) | ((std.ptr.read(fcb.offset(19)) as! u32) << 24)
+                if rr > 0xFFFFFFFF / recsize as! u32 || rr * recsize as! u32 >= size { status = 1 }
+            }
+        }
         while remaining > 0 && status == 0 {
             // A record larger than the stage still moves one record
             // at a time: the engine reads the record into a DGROUP
@@ -4485,11 +4547,28 @@ fn fcb_read_random_block27() {
                     done = done + piece_len
                     if st == 3 { break }
                 }
+                // A partial final record (status 3) that ended
+                // before the last piece is zero-padded through the
+                // end of the record: publish the remaining pieces
+                // as zeros so the DTA is fully defined.
+                while st == 3 && done < recsize {
+                    const piece_len = if recsize - done > 2048 { 2048 } else { recsize - done }
+                    var i: u16 = 0
+                    while i < piece_len {
+                        std.ptr.write(DTASTAGE.as_mut_ptr().offset(i as! isize), 0)
+                        i = i + 1
+                    }
+                    fcb_piece_out(DMA_SEG, (DMA_OFF as! u32 + written + done as u32) as! u16, piece_len)
+                    done = done + piece_len
+                }
+                // FINBLK advances RR by the records actually read,
+                // including a partial final record (status 3, which
+                // still counts in CX and is zero-padded through the
+                // end of the record by the piece engine).
                 if st == 0 || st == 3 { actual = 1 }
                 if actual == 1 {
                     const cur_rr = (std.ptr.read(fcb.offset(33)) as! u32) | ((std.ptr.read(fcb.offset(34)) as! u32) << 8) | ((std.ptr.read(fcb.offset(35)) as! u32) << 16) | (if recsize < 64 { (std.ptr.read(fcb.offset(36)) as! u32) << 24 } else { 0 })
-                    const next_rr = cur_rr + 1
-                    fcb_store_rr(fcb, next_rr, recsize as! u32)
+                    fcb_store_rr(fcb, cur_rr + 1, recsize as! u32)
                 }
                 if actual == 1 { written = written + recsize as u32 }
                 remaining = remaining - actual
@@ -4507,7 +4586,9 @@ fn fcb_read_random_block27() {
                 status = st
             }
         }
-        BLOCK27_STATUS = if (dropped + remaining) > 0 && status == 0 { 2 } else { status }
+        // The status from the transfer itself (1 at EOF, 3 for a
+        // partial final record) takes precedence over the trim flag.
+        BLOCK27_STATUS = if status == 0 && fcb_fit_trims(DMA_OFF, recsize, BLOCK27_CX) { 2 } else { status }
         BLOCK27_ACTUAL = BLOCK27_CX - dropped - remaining
         fcb_stage_out(regs)
     }
@@ -4548,9 +4629,13 @@ fn fcb_write_random_block28() {
             std.ptr.write(fcb.offset(15), 0)
         }
         // No record-size limit: SETUP trims only the count that fits
-        // the segment (DSKERR=2, see fcb_fit_count); a zero count is
-        // WRTEOF and transfers nothing.
+        // the segment (DSKERR=2, see fcb_fit_count). A zero CX is the
+        // distinct WRTEOF form, not a segment trim, so a segment-fit
+        // zero is kept distinct below by CX != 0.
         var remaining: u16 = if BLOCK28_CX == 0 { 0 } else { fcb_trim_count(DMA_OFF, recsize, BLOCK28_CX) }
+        // A request trimmed to zero still reaches FINRND with record
+        // zero.
+        if BLOCK28_CX != 0 && remaining == 0 { fcb_store_rr(fcb, 0, recsize as! u32) }
         // Records dropped by the segment trim are untransferred
         // from the start; `remaining` below only tracks records
         // the loop itself still owes, so the final accounting
@@ -4581,14 +4666,13 @@ fn fcb_write_random_block28() {
                     const piece_len = if recsize - done > 2048 { 2048 } else { recsize - done }
                     fcb_piece_in(DMA_SEG, (DMA_OFF as! u32 + read + done as u32) as! u16, piece_len)
                     st = fcb_write_random_piece(drv, fcb, DTASTAGE.as_mut_ptr(), done, recsize, piece_len)
-                    if st == 0xFF || st == 1 { break }
+                    if st != 0 { break }
                     done = done + piece_len
                 }
-                if st == 0 { actual = 1 }
+                if st == 0 && done >= recsize { actual = 1 }
                 if actual == 1 {
                     const cur_rr = (std.ptr.read(fcb.offset(33)) as! u32) | ((std.ptr.read(fcb.offset(34)) as! u32) << 8) | ((std.ptr.read(fcb.offset(35)) as! u32) << 16) | (if recsize < 64 { (std.ptr.read(fcb.offset(36)) as! u32) << 24 } else { 0 })
-                    const next_rr = cur_rr + 1
-                    fcb_store_rr(fcb, next_rr, recsize as! u32)
+                    fcb_store_rr(fcb, cur_rr + 1, recsize as! u32)
                 }
                 if actual == 1 { read = read + recsize as u32 }
                 remaining = remaining - actual
@@ -4604,7 +4688,10 @@ fn fcb_write_random_block28() {
                 status = st
             }
         }
-        BLOCK28_STATUS = if (dropped + remaining) > 0 && status == 0 { 2 } else { status }
+        // The status from the transfer itself takes precedence over
+        // the trim flag. A request trimmed to zero writes nothing and
+        // does not run WRTEOF.
+        BLOCK28_STATUS = if status == 0 && fcb_fit_trims(DMA_OFF, recsize, BLOCK28_CX) { 2 } else { status }
         BLOCK28_ACTUAL = BLOCK28_CX - dropped - remaining
         fcb_stage_out(regs)
     }
@@ -5033,11 +5120,19 @@ fn int20_handler(r: Intpack) -> u16 {
 fn divov_handler(r: Intpack) -> u16 {
     unsafe {
         if COM_PSP != 0 { std.x86.set_ss_sp(SHELL_SS, SHELL_SP) }
+        divide_overflow()
+    }
+}
+
+static mut DIVMSG: [u8; 15] = [68, 105, 118, 105, 100, 101, 32, 111, 118, 101, 114, 102, 108, 111, 119]
+
+@unchecked
+fn divide_overflow() -> u16 {
+    unsafe {
         nl_pad(0)
-        const divmsg: [u8; 15] = [68, 105, 118, 105, 100, 101, 32, 111, 118, 101, 114, 102, 108, 111, 119]
         var i: u8 = 0
         while i < 15 {
-            con_out(divmsg[i as usize])
+            con_out(DIVMSG[i as usize])
             i = i + 1
         }
         con_out(13)
@@ -5103,19 +5198,7 @@ fn int23_handler(r: Intpack) -> u16 {
     0
 }
 
-// INT 24h: critical error. The kernel's FATAL path restores the user's
-// stack and calls this with the error class in AH and the drive in AL.
-// Returning 2 (ABORT) ends the program; returning 0 (RETRY) or 1 (FAIL)
-// lets the caller retry or fail. The kernel's default handler aborts,
-// matching the original's behavior when no program handler is installed.
-//
-// AH=24h is preserved for a custom handler: when a program installed
-// its own handler through INT 21h AH=25h AL=24h, this handler is no
-// longer in the vector, so the program's handler receives the raw
-// int 24h frame (AH=class, AL=drive) and returns its own AL. When
-// this default handler is reached, it records the class/drive pair
-// in CRIT24_* and returns 2. The record is what a test can check
-// without re-entering the vector.
+// Default until COMMAND installs its own critical error prompt.
 @interrupt
 @unchecked
 fn int24_handler(r: Intpack) -> u16 {
@@ -5321,6 +5404,8 @@ fn shell_read_line(buf: *mut u8) -> u16 {
         std.ptr.write(linebuf.as_mut_ptr(), 32)
         std.ptr.write(linebuf.as_mut_ptr().offset(1), 0)
         buffered_input(std.x86.get_ds(), (linebuf.as_ptr() as usize) as! u16)
+        // BUFIN echoes CR. The resident caller supplies LF, as COMMAND does.
+        con_out(10)
         var len = std.ptr.read(linebuf.as_mut_ptr().offset(1)) as! u16
         var i: u16 = 0
         while i < len {
@@ -5952,12 +6037,13 @@ fn run_fcb_probe() {
             std.x86.set_es(original_es)
             // A 601-byte record (0x0259) at 0x0101 now fits: the
             // flat read returns 0 and the cursor advances to NR 2.
-            // A 1024-byte record (0x0400) at 0xFF00 crosses the
-            // segment end: SETUP trims it to the 256 bytes that fit
-            // and reports status 2, not 0xFF. The 0x0258 record at
-            // 0xFF00 would fit 128 bytes; keep the wrap probe on
-            // the same 1024-byte size so both checks exercise the
-            // trim path.
+            // A 1024-byte record (0x0400) at 0xFF00 does not fit
+            // whole in the segment: SETUP's whole-record rule
+            // transfers nothing and reports status 2, not 0xFF,
+            // and the cursor is left unchanged. The 0x0258
+            // record at 0xFF00 would fit 128 bytes; keep the
+            // wrap probe on the same 1024-byte size so both
+            // checks exercise the whole-record trim path.
             std.ptr.write(PROBEFCB.as_mut_ptr().offset(14), 0x59)
             std.ptr.write(PROBEFCB.as_mut_ptr().offset(15), 0x02)
             const invalid_large = fcb_read_seq_far(0, PROBEFCB.as_mut_ptr(), data_seg, 0x0101)

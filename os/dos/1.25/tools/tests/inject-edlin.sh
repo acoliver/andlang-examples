@@ -1,7 +1,11 @@
 #!/bin/bash
 # Inject EDLIN.COM and an EDLIN fixture file into a temporary copy
 # of the DOS 1.25 boot image. Runs inside the qemutest container
-# (dd available). Usage: inject-edlin.sh <source-image> <edlin-com> <dest-image>
+# (dd available). Usage: inject-edlin.sh <source-image> <edlin-com> <dest-image> [safety]
+#
+# With "safety" the load-safety fixtures (KEEP, LONG, MANY, BIG,
+# BROKEN and MAX .TXT) are added at clusters 96..118 and 150..166;
+# their contents stay in /tmp for the caller to compare against.
 #
 # Layout of the shipped image (verified against FAT1/root directory):
 #   kernel chain 2..49, CONFIG.SYS at 50, STARTUP.BAT at 52,
@@ -28,18 +32,17 @@ cp "$src" "$dst"
 
 # Read a FAT12 entry from FAT1 (sector 1, file offset 512) and print its
 # 12-bit value in decimal. Even clusters: b0 | ((b1 & 0x0F) << 8);
-# odd clusters: (b1 >> 4) | (b2 << 4) -- decode via the 16-bit word.
+# odd clusters: (b0 >> 4) | (b1 << 4) -- decode via the 16-bit word.
 fat_value() {
     local n=$1
     local off=$((512 + n * 3 / 2))
-    local b0 b1 b2
+    local b0 b1
     b0=$(dd if="$dst" bs=1 skip="$off" count=1 status=none | od -An -tu1 | tr -d ' ')
     b1=$(dd if="$dst" bs=1 skip=$((off + 1)) count=1 status=none | od -An -tu1 | tr -d ' ')
-    b2=$(dd if="$dst" bs=1 skip=$((off + 2)) count=1 status=none | od -An -tu1 | tr -d ' ')
     if (( n % 2 == 0 )); then
         echo $(( b0 | ((b1 & 0x0F) << 8) ))
     else
-        echo $(( (b1 >> 4) | (b2 << 4) ))
+        echo $(( (b0 >> 4) | (b1 << 4) ))
     fi
 }
 
@@ -120,3 +123,44 @@ make_entry EDLIN COM "$edlin_size" 80 | dd of="$dst" bs=1 seek=$((19 * 512 + 160
 make_entry SEED TXT "$seed_size" 90 | dd of="$dst" bs=1 seek=$((19 * 512 + 192)) conv=notrunc status=none
 
 echo "injected EDLIN.COM ($edlin_size bytes @ clusters 80..88) and SEED.TXT ($seed_size bytes @ cluster 90) into $dst"
+
+if [[ ${4:-} == safety ]]; then
+    # repeat <char> <count>
+    repeat() { printf '%*s' "$2" '' | tr ' ' "$1"; }
+    # KEEP holds a line of exactly 255; LONG is one over that limit,
+    # MANY one over 511 lines, BIG one over 16383 buffered bytes.
+    # MAX sits exactly on both: 511 lines holding 16383 bytes.
+    { printf 'first\r\n'; repeat k 255; printf '\r\nlast\r\n\x1a'; } > /tmp/KEEP.TXT
+    { printf 'before\r\n'; repeat l 256; printf '\r\nafter\r\n\x1a'; } > /tmp/LONG.TXT
+    { for i in {1..512}; do printf 'm\r\n'; done; printf '\x1a'; } > /tmp/MANY.TXT
+    { for i in {1..64}; do repeat b 255; printf '\r\n'; done; repeat b 64; printf '\r\n\x1a'; } > /tmp/BIG.TXT
+    for i in {1..200}; do printf 'broken %03d\r\n' "$i"; done > /tmp/BROKEN.TXT
+    { for i in {1..510}; do repeat a 32; printf '\r\n'; done; repeat z 63; printf '\r\n\x1a'; } > /tmp/MAX.TXT
+
+    # add_file <name> <first-cluster> <root-slot> [chain-length]:
+    # a chain shorter than the directory size is a read error.
+    add_file() {
+        local name=$1 first=$2 slot=$3 size clusters c next v
+        size=$(wc -c < "/tmp/$name.TXT" | tr -d ' ')
+        clusters=${4:-$(((size + 1023) / 1024))}
+        for ((c = first; c < first + clusters; c++)); do
+            v=$(fat_value "$c")
+            if [[ $v -ne 0 ]]; then
+                echo "inject-edlin: cluster $c not free (FAT entry $v)" >&2
+                exit 1
+            fi
+            next=$((c + 1))
+            if (( next == first + clusters )); then next=$((0xFFF)); fi
+            fat_set "$c" "$next" 512
+            fat_set "$c" "$next" 5120
+        done
+        dd if="/tmp/$name.TXT" ibs=1024 count="$clusters" of="$dst" obs=512 seek=$((33 + (first - 2) * 2)) conv=notrunc status=none
+        make_entry "$name" TXT "$size" "$first" | dd of="$dst" bs=1 seek=$((19 * 512 + slot * 32)) conv=notrunc status=none
+    }
+    add_file KEEP 96 7
+    add_file LONG 97 8
+    add_file MANY 98 9
+    add_file BROKEN 100 10 1
+    add_file BIG 102 11
+    add_file MAX 150 12
+fi

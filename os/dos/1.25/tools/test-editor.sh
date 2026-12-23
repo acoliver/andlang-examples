@@ -28,6 +28,13 @@
 #      without saving.
 #   4. DIR *.TXT / DIR *.BAK after the edits, then a fresh A>
 #      prompt.
+# A second boot on its own generated copy checks load safety:
+# over-long lines, too many lines or bytes and a broken FAT chain
+# are rejected at startup and by T, a missing T file is reported,
+# the rejected files stay byte-identical, and the buffer and save
+# target that T left alone still edit and save. A file exactly at
+# the line and byte limits loads, and a successful T moves the save
+# target.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -48,13 +55,14 @@ mkdir -p build/editor-test
 rm -rf build/editor-test/wait-* build/editor-test/poll-*.bin build/editor-test/startup-*.bin \
     build/editor-test/screen.bin build/editor-test/screen.txt build/editor-test/monitor.log \
     build/editor-test/test.img build/editor-test/before-g.bin build/editor-test/after-g.bin \
-    build/editor-test/after-l.bin
+    build/editor-test/after-l.bin build/editor-test/safety.img build/editor-test/safety-monitor.log
 docker run --rm -i --platform linux/amd64 \
     -v "$PWD/build/dos125.img:/source.img:ro" \
     -v "$PWD/build/edlin/EDLIN.COM:/edlin.com:ro" \
     -v "$PWD/tools:/tools:ro" \
     -v "$PWD/build/editor-test:/results" -w /results qemutest:x86 bash -eu <<'EOF'
 rm -rf wait-* poll-*.bin startup-*.bin screen.bin screen.txt monitor.log test.img before-g.bin after-g.bin after-l.bin
+rm -f safety.img safety-monitor.log
 bash /tools/tests/inject-edlin.sh /source.img /edlin.com /tmp/test.img
 cp /tmp/test.img ./test.img
 
@@ -71,12 +79,16 @@ type_keys() {
     local key
     for key in "$@"; do echo "sendkey $key"; sleep .25; done
 }
-# wait_for <pattern> <max-attempts>: issue pmemsave + check until
-# the pattern appears on the screen. Each call uses a dedicated
+screen_text() {
+    od -An -v -tu1 "$1" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//'
+}
+# wait_screen <max-attempts> <matcher...>: issue pmemsave + check
+# until the matcher accepts the screen text. Each call uses a dedicated
 # sub-directory so a stale file from a previous wait cannot
 # satisfy the next one.
-wait_for() {
-    local pattern=$1 max=$2 attempt file
+wait_screen() {
+    local max=$1 attempt file
+    shift
     local idx
     idx=$(( ${WAIT_CALL:-0} + 1 ))
     WAIT_CALL=$idx
@@ -88,13 +100,21 @@ wait_for() {
         echo "pmemsave 0xb8000 4000 wait-$idx/flush.bin"
         sleep .3
         if [[ -s $file ]]; then
-            if od -An -v -tu1 "$file" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' | grep -q -- "$pattern"; then
+            if screen_text "$file" | "$@"; then
                 return 0
             fi
         fi
     done
-    echo "timed out waiting for VGA pattern: $pattern" >&2
+    echo "timed out waiting for VGA: $*" >&2
     return 1
+}
+# wait_for <pattern> <max-attempts>
+wait_for() { wait_screen "$2" grep -q -- "$1"; }
+# wait_reply <command-line> <reply-line>: the reply must appear below
+# the echoed command, so an earlier copy of the same message cannot
+# satisfy the wait.
+wait_reply() {
+    wait_screen 60 awk -v cmd="$1" -v reply="$2" '$0==cmd{seen=1;found=0;next} seen&&$0==reply{found=1} END{exit !found}'
 }
 {
     wait_for 'AndLang COMMAND' 60 || exit 1
@@ -206,10 +226,11 @@ awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt
 
 # Check the saved files byte-for-byte in the image. The root
 # directory starts at sector 19; scan the first 224 entries.
+img=test.img
 find_entry() {
     local want=$1 entry
     for ((entry=19*512; entry<33*512; entry+=32)); do
-        if dd if=test.img bs=1 skip=$entry count=11 status=none | grep -Fxq "$want"; then
+        if dd if="$img" bs=1 skip=$entry count=11 status=none | grep -Fxq "$want"; then
             echo $entry
             return 0
         fi
@@ -222,24 +243,23 @@ read_file_bytes() {
     # time so multi-cluster files are read in order.
     local entry cluster size next
     entry=$(find_entry "$1") || return 1
-    cluster=$(od -An -tu2 -j$((entry+26)) -N2 test.img | tr -d ' ')
-    size=$(od -An -tu4 -j$((entry+28)) -N4 test.img | tr -d ' ')
+    cluster=$(od -An -tu2 -j$((entry+26)) -N2 "$img" | tr -d ' ')
+    size=$(od -An -tu4 -j$((entry+28)) -N4 "$img" | tr -d ' ')
     : > "$2"
     local remaining=$size
     while [[ $remaining -gt 0 && $cluster -lt 4088 ]]; do
         local take=$remaining
         if [[ $take -gt 1024 ]]; then take=1024; fi
-        dd if=test.img bs=1 skip=$(((33 + (cluster-2)*2) * 512)) count=$take >> "$2" status=none
+        dd if="$img" bs=1 skip=$(((33 + (cluster-2)*2) * 512)) count=$take >> "$2" status=none
         remaining=$((remaining - take))
         local off=$((512 + cluster * 3 / 2))
-        local b0 b1 b2
-        b0=$(dd if=test.img bs=1 skip=$off count=1 status=none | od -An -tu1 | tr -d ' ')
-        b1=$(dd if=test.img bs=1 skip=$((off + 1)) count=1 status=none | od -An -tu1 | tr -d ' ')
-        b2=$(dd if=test.img bs=1 skip=$((off + 2)) count=1 status=none | od -An -tu1 | tr -d ' ')
+        local b0 b1
+        b0=$(dd if="$img" bs=1 skip=$off count=1 status=none | od -An -tu1 | tr -d ' ')
+        b1=$(dd if="$img" bs=1 skip=$((off + 1)) count=1 status=none | od -An -tu1 | tr -d ' ')
         if (( cluster % 2 == 0 )); then
             next=$(( b0 | ((b1 & 0x0F) << 8) ))
         else
-            next=$(( (b1 >> 4) | (b2 << 4) ))
+            next=$(( (b0 >> 4) | (b1 << 4) ))
         fi
         cluster=$next
     done
@@ -255,4 +275,96 @@ if find_entry 'NOTE    BAK' >/dev/null 2>&1; then
     exit 1
 fi
 echo 'PASS: EDLIN listed/replaced/deleted and saved SEED.TXT with .BAK backup, created NOTE.TXT with global replace, searched and aborted cleanly'
+
+# Load safety, on a fresh generated copy.
+rm -rf wait-*
+WAIT_CALL=0
+bash /tools/tests/inject-edlin.sh /source.img /edlin.com /tmp/safety.img safety
+cp /tmp/safety.img ./safety.img
+
+# type_line <text>: type a command (letters, digits, space, dot) and Enter.
+type_line() {
+    local text=$1 i c
+    for ((i=0; i<${#text}; i++)); do
+        c=${text:i:1}
+        case $c in
+            ' ') type_keys spc ;;
+            .) type_keys dot ;;
+            *) type_keys "$c" ;;
+        esac
+    done
+    type_keys ret
+}
+long_msg='Line over 255 characters, file not loaded'
+large_msg='File too large, file not loaded'
+read_msg='Read error, file not loaded'
+{
+    wait_for 'AndLang COMMAND' 60 || exit 1
+    wait_for 'Enter new date:' 60 || exit 1
+    type_keys ret
+    wait_for 'Enter new time:' 60 || exit 1
+    type_keys ret
+    wait_for '^A>$' 60 || exit 1
+
+    for case in "long:$long_msg" "many:$large_msg" "big:$large_msg" "broken:$read_msg"; do
+        command="edlin ${case%%:*}.txt"
+        type_line "$command"
+        wait_reply "A>$command" "${case#*:}" || exit 1
+        wait_reply "A>$command" 'A>' || exit 1
+    done
+
+    # A file exactly at the line and byte limits still loads.
+    type_line 'edlin max.txt'
+    wait_reply 'A>edlin max.txt' 'End of input file' || exit 1
+    type_line 511
+    wait_reply '*511' "511:$(printf '%63s' '' | tr ' ' z)" || exit 1
+    type_line q
+    wait_reply '*q' 'A>' || exit 1
+
+    type_line 'edlin keep.txt'
+    wait_reply 'A>edlin keep.txt' 'End of input file' || exit 1
+    # The longest line AH=0Ah accepts (capacity 255, CR included).
+    type_line 1i
+    wait_reply '*1i' '1:' || exit 1
+    for ((i=0; i<254; i++)); do type_keys x; done
+    type_keys ret
+    wait_for '^2:$' 60 || exit 1
+    # Second Enter for the same reason as in scenario 2.
+    type_keys ret ret
+    for case in "long:$long_msg" "many:$large_msg" "big:$large_msg" "broken:$read_msg" 'nofile:File not found'; do
+        command="t ${case%%:*}.txt"
+        type_line "$command"
+        wait_reply "*$command" "${case#*:}" || exit 1
+    done
+    type_line w
+    wait_for '^\*w$' 60 || exit 1
+    # A successful T moves the save target to the new file.
+    type_line 't seed.txt'
+    wait_reply '*t seed.txt' 'End of input file' || exit 1
+    type_line 1d
+    type_line w
+    wait_reply '*w' '*' || exit 1
+    type_line q
+    wait_reply '*q' 'A>' || exit 1
+    echo stop
+    echo quit
+} | timeout 420 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
+    -drive file=safety.img,if=floppy,format=raw -monitor stdio >safety-monitor.log
+
+img=safety.img
+for name in LONG MANY BIG BROKEN; do
+    read_file_bytes "$(printf '%-8sTXT' "$name")" /tmp/kept.out || { echo "$name.TXT missing" >&2; exit 1; }
+    # BROKEN.TXT's chain holds only its first cluster.
+    if [[ $name == BROKEN ]]; then head -c 1024 /tmp/BROKEN.TXT; else cat "/tmp/$name.TXT"; fi |
+        cmp - /tmp/kept.out || { echo "$name.TXT changed" >&2; exit 1; }
+    if find_entry "$(printf '%-8sBAK' "$name")" >/dev/null; then echo "$name.BAK must not exist" >&2; exit 1; fi
+done
+if find_entry 'NOFILE  TXT' >/dev/null; then echo 'NOFILE.TXT must not exist' >&2; exit 1; fi
+read_file_bytes 'KEEP    TXT' /tmp/keep.out || { echo 'KEEP.TXT missing' >&2; exit 1; }
+{ printf '%254s\r\n' '' | tr ' ' x; cat /tmp/KEEP.TXT; } | cmp - /tmp/keep.out || { echo 'KEEP.TXT contents wrong' >&2; exit 1; }
+read_file_bytes 'KEEP    BAK' /tmp/keepbak.out || { echo 'KEEP.BAK missing' >&2; exit 1; }
+cmp /tmp/KEEP.TXT /tmp/keepbak.out || { echo 'KEEP.BAK contents wrong' >&2; exit 1; }
+read_file_bytes 'SEED    TXT' /tmp/seed.out || { echo 'SEED.TXT missing' >&2; exit 1; }
+tail -n +2 /tmp/SEED.TXT | cmp - /tmp/seed.out || { echo 'SEED.TXT contents wrong after T' >&2; exit 1; }
+echo 'PASS: EDLIN rejected unloadable files at startup and in T without changing them, and saved a 254-character insert to the original target'
 EOF

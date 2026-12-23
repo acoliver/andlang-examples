@@ -1,11 +1,21 @@
 ; FCB transfer-boundary fixture for DOS 1.25 AH=27h/28h.
 ;
 ; Runs against a disposable copy of build/dos125.img where the injector
-; has pre-created BND.DAT (2048 bytes of 0xCC, one cluster at 82) and
-; BND2.DAT (1024 bytes of 0xCC, cluster 84). The program reports one
+; has pre-created BND.DAT (2048 bytes of 0xCC, clusters 85 and 87) and
+; BND2.DAT (1024 bytes of 0xCC, cluster 86). The program reports one
 ; marker per check through INT 21h AH=02h, so the QEMU scrape can
 ; distinguish exactly which boundary broke. A second data file
 ; prevents any test from destroying another test's fixture.
+;
+; Expected values follow the released MSDOS.ASM SETUP/PARTSEG:
+;   * A transfer whose DTA offset plus length reaches 64 KiB reports 2,
+;     even when every record still moves (steps 14, 15 and 12b).
+;   * A request trimmed to zero records reports 2 and stores record zero
+;     in NR/extent (sequential) or RR/NR/extent (random and block).
+;   * Added steps: 12b (exact segment end), 18b (EOF inside the first
+;     piece), 31 (512 records at
+;     offset zero), 31b/31c (piece and cluster boundaries), 31d (extended
+;     FCB), 32 (persisted gap evidence).
 ;
 ; Sequence:
 ;   1. Open BND.DAT (drive byte 1).
@@ -28,7 +38,7 @@
 ;      first record fits. Print 'G' with AL==2 and CX==1.
 ;   9. RECSIZ 128, AH=28h CX=2 at RR=40 (byte 5120, beyond the
 ;      2048-byte EOF): AL 0, CX 2. Print 'H'. The gap 2048..5120
-;      must be zero-filled (verified by the host-side test).
+;      must be zero-filled.
 ;  10. RECSIZ 128, AH=27h CX=2 at RR=40: AL 0, CX 2. Then verify
 ;      record 41 starts with 'J' and record 32 (the first gap
 ;      byte) is 0. Print 'I' then 'J'.
@@ -37,9 +47,57 @@
 ;      follows on BND2.DAT.
 ;  12. Extended-FCB block I/O on BND2.DAT: AH=28h CX=1 then
 ;      AH=27h CX=1 read back. Print 'L'.
+;  13. DTA at FFC0h, RECSIZ 128, AH=14h sequential read: no whole
+;      record fits. AL 2, NR/extent reset to 0, DTA bytes untouched.
+;      Print 'M'.
+;  14. DTA at FF80h, RECSIZ 128, AH=14h sequential read: exactly
+;      one record fits. AL 2, NR advances, byte 'A'. Print 'N'.
+;  15. DTA at FF80h, AH=15h sequential write of record 1 ('Z'),
+;      then read it back. AL 2 both, byte 'Z'. Print 'O'.
+;  16. DTA at FFC0h, AH=15h sequential write of record 2: no whole
+;      record fits. AL 2, NR reset to 0, DTA and PSP intact;
+;      record 2 still reads 'A'. Print 'P'.
+;  17. RECSIZ 2048, AH=21h random read at RR=1: full large record,
+;      RR/extent/NR unchanged, first and last bytes zero (gap).
+;      Print 'Q'.
+;  18. RECSIZ 3000, AH=21h random read at RR=1: partial final
+;      record (2376 bytes available). AL 3, data through the
+;      'I'/'J' records, zero padding to the end of the record,
+;      RR unchanged. Print 'R'.
+;  19. DTA at FFC0h, RECSIZ 128, AH=21h random read at RR=2: no
+;      whole record fits. AL 2, RR reset to 0, DTA untouched.
+;      Print 'S'.
+;  20. DTA at FFC0h, RECSIZ 128, AH=22h random write at RR=2: no
+;      whole record fits. AL 2, RR reset to 0, DTA untouched.
+;      record 2 still reads 'A'. Print 'T'.
+;  21. RECSIZ 3000, AH=22h random write at RR=1 ('C'), read back,
+;      then AH=28h CX=0 at RR=42 restores size 5376. Print 'U'.
+;  22. RECSIZ 3000, AH=22h random write at RR=2 ('D', beyond EOF),
+;      read back, then AH=28h CX=0 at RR=42 restores size 5376.
+;      Print 'V'.
+;  23. RECSIZ 128, AH=27h CX=0 at RR=5: no transfer. AL 0,
+;      CX 0, RR and size unchanged, NR/extent derived from RR; at
+;      RR=42 (EOF) AL is 1. Print 'W'.
+;  24. RECSIZ 128, AH=28h CX=0 at RR=42: WRTEOF at current size.
+;      AL 0, CX 0, RR and size unchanged. Print 'X'.
+;  25. DTA at FFC0h, RECSIZ 128, AH=27h CX=2 at RR=2: trimmed to
+;      zero. AL 2, CX 0, RR reset to 0, DTA untouched. Print 'Y'.
+;  26. DTA at FFC0h, RECSIZ 128, AH=28h CX=2 at RR=2: trimmed to
+;      zero. AL 2, CX 0, RR reset to 0; record 2 still reads 'A'.
+;      Print 'Z'.
+;  27. DTA at FFC0h, RECSIZ 128, AH=27h CX=512 at RR=0: trimmed
+;      to zero. AL 2, CX 0, RR reset from 7 to 0. Print '0'.
+;  28. DTA at dta, RECSIZ 128, AH=28h CX=512 at RR=0: only the
+;      whole records that fit transfer. AL 2, CX and RR equal
+;      (65536 - dta) / 128; record 0 still reads 'M'. Print '1'.
+;  29. RECSIZ 3000, AH=27h CX=1 at RR=1: large record through the
+;      block path. AL 0, CX 1, RR advances to 2. Print '2'.
+;  30. RECSIZ 3000, AH=28h CX=1 at RR=1 ('N'), then read back.
+;      AL 0, CX 1, RR 2, first and last bytes 'N'. Print '3'.
 ;
-; Success prints 'ABCDEFGHIJKL' in order and returns to the shell
-; prompt. Any failure prints 'X' and terminates.
+; Success prints 'ABCDEFGHIJKL MNOPQRSTUVWXYZ0123' in order and
+; returns to the shell prompt. Any failure prints 'X' and
+; terminates.
 
         org     0x100
         ; Keep the COM call stack below the high-DTA boundary. The FF80h
@@ -382,8 +440,878 @@ start:
         mov     ah, 0x02
         mov     dl, 'L'
         int     0x21
-        ; Step 12 complete: emit a space so the harness line
-        ; matches the expected 'ABCDEFGHIJKL A>dir' form.
+        mov     dl, ' '
+        int     0x21
+        ; 12b. A transfer ending exactly at the segment end moves every
+        ; record, but SETUP's 16-bit add carries, so AL is 2. Check
+        ; AH=21h/22h/27h/28h on record 0 (all 'A').
+        mov     dx, 0xFF80
+        mov     ah, 0x1A
+        int     0x21
+        mov     word [fcb+14], 128
+        mov     word [fcb+33], 0
+        mov     word [fcb+35], 0
+        mov     byte [0xFF80], 0
+        mov     byte [0xFFFF], 0
+        mov     dx, fcb
+        mov     ah, 0x21
+        int     0x21
+        cmp     al, 2
+        jne     fail
+        cmp     byte [0xFF80], 'A'
+        jne     fail
+        cmp     byte [0xFFFF], 'A'
+        jne     fail
+        cmp     word [fcb+33], 0
+        jne     fail
+        mov     dx, fcb
+        mov     ah, 0x22
+        int     0x21
+        cmp     al, 2
+        jne     fail
+        cmp     word [fcb+33], 0
+        jne     fail
+        mov     dx, fcb
+        mov     cx, 1
+        mov     ah, 0x27
+        int     0x21
+        cmp     al, 2
+        jne     fail
+        cmp     cx, 1
+        jne     fail
+        cmp     word [fcb+33], 1
+        jne     fail
+        mov     word [fcb+33], 0
+        mov     dx, fcb
+        mov     cx, 1
+        mov     ah, 0x28
+        int     0x21
+        cmp     al, 2
+        jne     fail
+        cmp     cx, 1
+        jne     fail
+        cmp     word [fcb+33], 1
+        jne     fail
+        ; Step 13. Sequential read at FFC0h: no 128-byte record
+        ; fits. AL 2, NR/extent reset to 0, DTA byte untouched.
+        mov     dx, 0xFFC0
+        mov     ah, 0x1A
+        int     0x21
+        mov     byte [0xFFC0], 0x5A
+        mov     word [fcb+14], 128
+        mov     word [fcb+33], 0
+        mov     byte [fcb+12], 1
+        mov     byte [fcb+13], 0
+        mov     byte [fcb+32], 5
+        mov     dx, fcb
+        mov     ah, 0x14
+        int     0x21
+        cmp     al, 2
+        jne     fail
+        cmp     byte [fcb+32], 0
+        jne     fail
+        cmp     byte [fcb+12], 0
+        jne     fail
+        cmp     byte [fcb+13], 0
+        jne     fail
+        cmp     byte [0xFFC0], 0x5A
+        jne     fail
+        mov     ah, 0x02
+        mov     dl, 'M'
+        int     0x21
+
+        ; Step 14. Sequential read at FF80h: exactly one record
+        ; fits. AL 2, NR advances to 1, byte 'A' (record 0 was
+        ; written by step 1). The cursor is reset explicitly so
+        ; the read starts at record 0 regardless of which cursor
+        ; bytes earlier block calls left in the staged FCB.
+        mov     dx, 0xFF80
+        mov     ah, 0x1A
+        int     0x21
+        mov     byte [fcb+12], 0
+        mov     byte [fcb+13], 0
+        mov     byte [fcb+32], 0
+        mov     byte [fcb+33], 0
+        mov     dx, fcb
+        mov     ah, 0x14
+        int     0x21
+        cmp     al, 2
+        jne     fail14_al
+        cmp     byte [fcb+32], 1
+        jne     fail14_nr
+        cmp     byte [0xFF80], 'A'
+        jne     fail14_byte
+        mov     ah, 0x02
+        mov     dl, 'N'
+        int     0x21
+
+        ; Step 15. Sequential write of record 1 ('Z') at FF80h,
+        ; then read it back. AL 2 both, byte 'Z'. The read-back
+        ; first resets the cursor to record 1: the write advanced
+        ; NR to 2, and the read-back must start at record 1.
+        mov     di, 0xFF80
+        mov     cx, 128
+        mov     al, 'Z'
+.fill_z: stosb
+        loop    .fill_z
+        mov     dx, fcb
+        mov     ah, 0x15
+        int     0x21
+        cmp     al, 2
+        jne     fail15_al
+        cmp     byte [fcb+32], 2
+        jne     fail15_nr
+        mov     byte [fcb+32], 1
+        mov     dx, fcb
+        mov     ah, 0x14
+        int     0x21
+        cmp     al, 2
+        jne     fail15_rdal
+        cmp     byte [0xFF80], 'Z'
+        jne     fail15_byte
+        mov     ah, 0x02
+        mov     dl, 'O'
+        int     0x21
+
+        ; Step 16. Sequential write of record 2 at FFC0h: no
+        ; whole record fits. AL 2, NR reset to 0, DTA byte
+        ; untouched; record 2 still reads 'A'. The cursor is
+        ; set to record 2 first so the reset is observable.
+        mov     dx, 0xFFC0
+        mov     ah, 0x1A
+        int     0x21
+        mov     byte [0xFFC0], 0x5A
+        mov     byte [fcb+12], 0
+        mov     byte [fcb+13], 0
+        mov     byte [fcb+32], 2
+        mov     dx, fcb
+        mov     ah, 0x15
+        int     0x21
+        cmp     al, 2
+        jne     fail16_al
+        cmp     byte [fcb+32], 0
+        jne     fail16_nr
+        cmp     byte [fcb+12], 0
+        jne     fail16_ext
+        cmp     byte [fcb+13], 0
+        jne     fail16_ext
+        cmp     byte [0xFFC0], 0x5A
+        jne     fail16_byte
+        mov     dx, dta
+        mov     ah, 0x1A
+        int     0x21
+        mov     byte [fcb+32], 2
+        mov     dx, fcb
+        mov     ah, 0x14
+        int     0x21
+        test    al, al
+        jnz     fail16_rdal
+        cmp     byte [dta], 'A'
+        jne     fail16_rdb
+        mov     ah, 0x02
+        mov     dl, 'P'
+        int     0x21
+
+        ; Step 17. Random read RECSIZ 2048 at RR=1: the record
+        ; starts at byte 2048, inside the file (size 5376, so
+        ; 2048..4095 is the zero-filled gap). AL 0, RR unchanged,
+        ; first and last bytes zero.
+        mov     dx, dta
+        mov     ah, 0x1A
+        int     0x21
+        mov     word [fcb+14], 2048
+        mov     word [fcb+33], 1
+        mov     byte [fcb+35], 0
+        mov     byte [fcb+36], 0
+        mov     dx, fcb
+        mov     ah, 0x21
+        int     0x21
+        test    al, al
+        jnz     fail
+        cmp     word [fcb+33], 1
+        jne     fail
+        cmp     byte [dta], 0
+        jne     fail
+        cmp     byte [dta+2047], 0
+        jne     fail
+        mov     ah, 0x02
+        mov     dl, 'Q'
+        int     0x21
+
+        ; Step 18. Random read RECSIZ 3000 at RR=1: the record
+        ; starts at byte 3000, 2376 bytes remain (5376-3000).
+        ; AL 3, 'I' head at offset 5120-3000=2120, 'J' at
+        ; 5248-3000=2248, byte 2047 is zero (file byte 5047,
+        ; gap), byte 2999 is zero padding, RR unchanged. Seed
+        ; the record area with 'Q' first so a short read
+        ; leaves a recognizable byte instead of a stale one.
+        mov     dx, dta
+        mov     ah, 0x1A
+        int     0x21
+        mov     di, dta
+        mov     cx, 3000
+        mov     al, 'Q'
+.fill_q18: stosb
+        loop    .fill_q18
+        mov     word [fcb+14], 3000
+        mov     word [fcb+33], 1
+        mov     byte [fcb+35], 0
+        mov     byte [fcb+36], 0
+        mov     dx, fcb
+        mov     ah, 0x21
+        int     0x21
+        cmp     al, 3
+        jne     fail18_al
+        cmp     word [fcb+33], 1
+        jne     fail18_rr
+        cmp     byte [dta+2120], 'I'
+        jne     fail18_i
+        cmp     byte [dta+2248], 'J'
+        jne     fail18_j
+        cmp     byte [dta+2047], 0
+        jne     fail18_gap
+        cmp     byte [dta+2999], 0
+        jne     fail18_pad
+        mov     ah, 0x02
+        mov     dl, 'R'
+        int     0x21
+
+        ; Step 18b. RECSIZ 5000 over the 376 bytes left at record 1:
+        ; EOF falls inside the first 2,048-byte piece. Sequential,
+        ; random and block reads report 3, zero the whole tail and
+        ; keep their own cursor rules.
+        call    fill_q5000
+        mov     word [fcb+14], 5000
+        mov     word [fcb+12], 0
+        mov     byte [fcb+32], 1
+        mov     dx, fcb
+        mov     ah, 0x14
+        int     0x21
+        cmp     al, 3
+        jne     fail
+        cmp     byte [fcb+32], 2
+        jne     fail
+        call    check_tail
+        call    fill_q5000
+        mov     word [fcb+33], 1
+        mov     word [fcb+35], 0
+        mov     dx, fcb
+        mov     ah, 0x21
+        int     0x21
+        cmp     al, 3
+        jne     fail
+        cmp     word [fcb+33], 1
+        jne     fail
+        cmp     byte [fcb+32], 1
+        jne     fail
+        call    check_tail
+        call    fill_q5000
+        mov     dx, fcb
+        mov     cx, 2
+        mov     ah, 0x27
+        int     0x21
+        cmp     al, 3
+        jne     fail
+        cmp     cx, 1
+        jne     fail
+        cmp     word [fcb+33], 2
+        jne     fail
+        call    check_tail
+
+        ; Step 19. Random read at FFC0h: no 128-byte record
+        ; fits. AL 2, RR reset to 0, DTA byte untouched.
+        mov     dx, 0xFFC0
+        mov     ah, 0x1A
+        int     0x21
+        mov     byte [0xFFC0], 0x5A
+        mov     word [fcb+14], 128
+        mov     word [fcb+33], 2
+        mov     byte [fcb+35], 0
+        mov     byte [fcb+36], 0
+        mov     byte [fcb+32], 2
+        mov     byte [fcb+12], 0
+        mov     byte [fcb+13], 0
+        mov     dx, fcb
+        mov     ah, 0x21
+        int     0x21
+        cmp     al, 2
+        jne     fail19_al
+        cmp     word [fcb+33], 0
+        jne     fail19_rr
+        cmp     byte [fcb+32], 0
+        jne     fail19_nr
+        cmp     byte [fcb+12], 0
+        jne     fail19_ext
+        cmp     byte [fcb+13], 0
+        jne     fail19_ext
+        cmp     byte [0xFFC0], 0x5A
+        jne     fail19_byte
+        mov     ah, 0x02
+        mov     dl, 'S'
+        int     0x21
+
+        ; Step 20. Random write at FFC0h: no 128-byte record
+        ; fits. AL 2, RR reset to 0, DTA byte untouched; record
+        ; 2 still reads 'A'.
+        mov     dx, 0xFFC0
+        mov     ah, 0x1A
+        int     0x21
+        mov     byte [0xFFC0], 0x5A
+        mov     word [fcb+14], 128
+        mov     word [fcb+33], 2
+        mov     byte [fcb+35], 0
+        mov     byte [fcb+36], 0
+        mov     byte [fcb+32], 2
+        mov     byte [fcb+12], 0
+        mov     byte [fcb+13], 0
+        mov     dx, fcb
+        mov     ah, 0x22
+        int     0x21
+        cmp     al, 2
+        jne     fail20_al
+        cmp     word [fcb+33], 0
+        jne     fail20_rr
+        cmp     byte [fcb+32], 0
+        jne     fail20_nr
+        cmp     byte [fcb+12], 0
+        jne     fail20_ext
+        cmp     byte [fcb+13], 0
+        jne     fail20_ext
+        cmp     byte [0xFFC0], 0x5A
+        jne     fail20_byte
+        ; A trimmed random write must not have changed FILSIZ either.
+        cmp     word [fcb+16], 5376
+        jne     fail20_filsiz
+        mov     dx, dta
+        mov     ah, 0x1A
+        int     0x21
+        mov     word [fcb+33], 2
+        mov     dx, fcb
+        mov     ah, 0x21
+        int     0x21
+        test    al, al
+        jnz     fail
+        cmp     byte [dta], 'A'
+        jne     fail
+        mov     ah, 0x02
+        mov     dl, 'T'
+        int     0x21
+
+        ; Step 21. Random write RECSIZ 3000 at RR=1 ('C'), read
+        ; back, then AH=28h CX=0 at RR=42 restores size 5376.
+        mov     dx, dta
+        mov     ah, 0x1A
+        int     0x21
+        mov     di, dta
+        mov     cx, 3000
+        mov     al, 'C'
+.fill_c: stosb
+        loop    .fill_c
+        mov     word [fcb+14], 3000
+        mov     word [fcb+33], 1
+        mov     byte [fcb+35], 0
+        mov     byte [fcb+36], 0
+        mov     dx, fcb
+        mov     ah, 0x22
+        int     0x21
+        test    al, al
+        jnz     fail
+        cmp     word [fcb+33], 1
+        jne     fail
+        mov     dx, fcb
+        mov     ah, 0x21
+        int     0x21
+        test    al, al
+        jnz     fail
+        cmp     byte [dta], 'C'
+        jne     fail
+        cmp     byte [dta+2999], 'C'
+        jne     fail
+        mov     word [fcb+14], 128
+        mov     word [fcb+33], 42
+        mov     byte [fcb+35], 0
+        mov     byte [fcb+36], 0
+        mov     dx, fcb
+        mov     cx, 0
+        mov     ah, 0x28
+        int     0x21
+        test    al, al
+        jnz     fail21_wrteof
+        cmp     word [fcb+16], 5376
+        jne     fail21_size
+        mov     ah, 0x02
+        mov     dl, 'U'
+        int     0x21
+
+        ; Step 22. Random write RECSIZ 3000 at RR=2 ('D', beyond
+        ; EOF), read back, then AH=28h CX=0 at RR=42 restores
+        ; size 5376.
+        mov     di, dta
+        mov     cx, 3000
+        mov     al, 'D'
+.fill_d: stosb
+        loop    .fill_d
+        mov     word [fcb+14], 3000
+        mov     word [fcb+33], 2
+        mov     byte [fcb+35], 0
+        mov     byte [fcb+36], 0
+        mov     dx, fcb
+        mov     ah, 0x22
+        int     0x21
+        test    al, al
+        jnz     fail
+        mov     dx, fcb
+        mov     ah, 0x21
+        int     0x21
+        test    al, al
+        jnz     fail
+        cmp     byte [dta], 'D'
+        jne     fail
+        cmp     byte [dta+2999], 'D'
+        jne     fail
+        mov     word [fcb+14], 128
+        mov     word [fcb+33], 42
+        mov     byte [fcb+35], 0
+        mov     byte [fcb+36], 0
+        mov     dx, fcb
+        mov     cx, 0
+        mov     ah, 0x28
+        int     0x21
+        test    al, al
+        jnz     fail22_wrteof
+        cmp     word [fcb+16], 5376
+        jne     fail22_size
+        mov     ah, 0x02
+        mov     dl, 'V'
+        int     0x21
+
+        ; Step 23. RECSIZ 128, AH=27h CX=0 at RR=5: distinct
+        ; transfer. AL 0, CX 0, RR and size unchanged.
+        mov     word [fcb+14], 128
+        mov     word [fcb+33], 5
+        mov     byte [fcb+35], 0
+        mov     byte [fcb+36], 0
+        mov     dx, fcb
+        mov     cx, 0
+        mov     ah, 0x27
+        int     0x21
+        test    al, al
+        jnz     fail
+        test    cx, cx
+        jnz     fail
+        cmp     word [fcb+33], 5
+        jne     fail
+        cmp     word [fcb+16], 5376
+        jne     fail
+        mov     ah, 0x02
+        mov     dl, 'W'
+        int     0x21
+
+        ; A zero count still rederives NR/extent from RR, and reports
+        ; 1 when RR is at or past EOF (LOAD's check).
+        mov     byte [fcb+32], 9
+        mov     word [fcb+12], 1
+        xor     cx, cx
+        mov     bl, 0x27
+        call    io
+        jne     fail
+        cmp     byte [fcb+32], 5
+        jne     fail
+        cmp     word [fcb+12], 0
+        jne     fail
+        mov     word [fcb+33], 42
+        xor     cx, cx
+        mov     bl, 0x27
+        call    io
+        cmp     al, 1
+        jne     fail
+        test    cx, cx
+        jnz     fail
+        cmp     word [fcb+33], 42
+        jne     fail
+        cmp     byte [fcb+32], 42
+        jne     fail
+
+        ; Step 24. RECSIZ 128, AH=28h CX=0 at RR=42: WRTEOF at
+        ; current size. AL 0, CX 0, RR and size unchanged.
+        mov     word [fcb+33], 42
+        mov     byte [fcb+35], 0
+        mov     byte [fcb+36], 0
+        mov     dx, fcb
+        mov     cx, 0
+        mov     ah, 0x28
+        int     0x21
+        test    al, al
+        jnz     fail
+        test    cx, cx
+        jnz     fail
+        cmp     word [fcb+33], 42
+        jne     fail
+        cmp     word [fcb+16], 5376
+        jne     fail
+        mov     ah, 0x02
+        mov     dl, 'X'
+        int     0x21
+
+        ; Step 25. DTA at FFC0h, AH=27h CX=2 at RR=2: trimmed
+        ; to zero. AL 2, CX 0, RR reset to 0, DTA byte untouched.
+        mov     dx, 0xFFC0
+        mov     ah, 0x1A
+        int     0x21
+        mov     byte [0xFFC0], 0x5A
+        mov     word [fcb+33], 2
+        mov     dx, fcb
+        mov     cx, 2
+        mov     ah, 0x27
+        int     0x21
+        cmp     al, 2
+        jne     fail
+        test    cx, cx
+        jnz     fail
+        cmp     word [fcb+33], 0
+        jne     fail
+        cmp     byte [0xFFC0], 0x5A
+        jne     fail
+        mov     ah, 0x02
+        mov     dl, 'Y'
+        int     0x21
+
+        ; Step 26. DTA at FFC0h, AH=28h CX=2 at RR=2: trimmed
+        ; to zero. AL 2, CX 0, RR reset to 0; record 2 still
+        ; reads 'A'.
+        mov     dx, 0xFFC0
+        mov     ah, 0x1A
+        int     0x21
+        mov     byte [0xFFC0], 0x5A
+        mov     dx, fcb
+        mov     cx, 2
+        mov     ah, 0x28
+        int     0x21
+        cmp     al, 2
+        jne     fail
+        test    cx, cx
+        jnz     fail
+        cmp     word [fcb+33], 0
+        jne     fail
+        mov     dx, dta
+        mov     ah, 0x1A
+        int     0x21
+        mov     word [fcb+33], 2
+        mov     dx, fcb
+        mov     ah, 0x21
+        int     0x21
+        test    al, al
+        jnz     fail
+        cmp     byte [dta], 'A'
+        jne     fail
+        mov     ah, 0x02
+        mov     dl, 'Z'
+        int     0x21
+
+        ; Step 27. DTA at FFC0h, AH=27h CX=512 at RR=0: trimmed
+        ; to zero. AL 2, CX 0, RR reset from 7 to 0.
+        mov     dx, 0xFFC0
+        mov     ah, 0x1A
+        int     0x21
+        mov     word [fcb+33], 7
+        mov     dx, fcb
+        mov     cx, 512
+        mov     ah, 0x27
+        int     0x21
+        cmp     al, 2
+        jne     fail
+        test    cx, cx
+        jnz     fail
+        cmp     word [fcb+33], 0
+        jne     fail
+        mov     ah, 0x02
+        mov     dl, '0'
+        int     0x21
+
+        ; Step 28. DTA at dta, AH=28h CX=512 at RR=0: only the
+        ; whole records that fit transfer. AL 2, CX and RR
+        ; equal (65536 - dta) / 128; record 0 still reads 'M'.
+        mov     dx, dta
+        mov     ah, 0x1A
+        int     0x21
+        mov     di, dta
+        mov     cx, 1024
+        mov     al, 'M'
+.fill_m: stosb
+        loop    .fill_m
+        mov     word [fcb+33], 0
+        mov     dx, fcb
+        mov     cx, 512
+        mov     ah, 0x28
+        int     0x21
+        cmp     al, 2
+        jne     fail28_al
+        mov     ax, 0
+        sub     ax, dta
+        shr     ax, 7
+        cmp     cx, ax
+        jne     fail28_cx
+        cmp     word [fcb+33], ax
+        jne     fail28_rr
+        mov     word [fcb+33], 0
+        mov     dx, fcb
+        mov     ah, 0x21
+        int     0x21
+        test    al, al
+        jnz     fail28_ral
+        cmp     byte [dta], 'M'
+        jne     fail28_byte
+        mov     ah, 0x02
+        mov     dl, '1'
+        int     0x21
+
+        ; Step 29. RECSIZ 3000, AH=27h CX=1 at RR=1: large
+        ; record through the block path. AL 0, CX 1, RR
+        ; advances to 2.
+        mov     word [fcb+14], 3000
+        mov     word [fcb+33], 1
+        mov     byte [fcb+35], 0
+        mov     byte [fcb+36], 0
+        mov     dx, fcb
+        mov     cx, 1
+        mov     ah, 0x27
+        int     0x21
+        test    al, al
+        jnz     fail29_al
+        cmp     cx, 1
+        jne     fail29_cx
+        cmp     word [fcb+33], 2
+        jne     fail29_rr
+        mov     ah, 0x02
+        mov     dl, '2'
+        int     0x21
+
+        ; Step 30. RECSIZ 3000, AH=28h CX=1 at RR=1 ('N'), then
+        ; read back. AL 0, CX 1, RR 2, first and last bytes 'N'.
+        mov     di, dta
+        mov     cx, 3000
+        mov     al, 'N'
+.fill_n: stosb
+        loop    .fill_n
+        mov     word [fcb+33], 1
+        mov     byte [fcb+35], 0
+        mov     byte [fcb+36], 0
+        mov     dx, fcb
+        mov     cx, 1
+        mov     ah, 0x28
+        int     0x21
+        test    al, al
+        jnz     fail30_wal
+        cmp     cx, 1
+        jne     fail30_wcx
+        cmp     word [fcb+33], 2
+        jne     fail30_wrr
+        mov     word [fcb+33], 1
+        mov     dx, fcb
+        mov     ah, 0x21
+        int     0x21
+        test    al, al
+        jnz     fail30_ral
+        cmp     byte [dta], 'N'
+        jne     fail30_first
+        cmp     byte [dta+2999], 'N'
+        jne     fail30_last
+        mov     ah, 0x02
+        mov     dl, '3'
+        int     0x21
+        ; Step 31. 512 records of 128 bytes at DTA offset zero of a
+        ; free segment: SETUP limits the room to 65,535 bytes, so 511
+        ; records move. AL 2, CX and RR 511, for write and read.
+        mov     ax, ds
+        add     ax, 0x1000
+        mov     es, ax
+        xor     di, di
+        mov     cx, 0x8000
+        mov     ax, 'OO'
+        rep     stosw
+        push    ds
+        push    es
+        pop     ds
+        xor     dx, dx
+        mov     ah, 0x1A
+        int     0x21
+        pop     ds
+        mov     word [fcb+14], 128
+        mov     word [fcb+33], 0
+        mov     word [fcb+35], 0
+        mov     dx, fcb
+        mov     cx, 512
+        mov     ah, 0x28
+        int     0x21
+        cmp     al, 2
+        jne     fail
+        cmp     cx, 511
+        jne     fail
+        cmp     word [fcb+33], 511
+        jne     fail
+        cmp     word [fcb+16], 511 * 128
+        jne     fail
+        cmp     word [fcb+18], 0
+        jne     fail
+        mov     ax, ds
+        add     ax, 0x1000
+        mov     es, ax
+        xor     di, di
+        mov     cx, 0x8000
+        xor     ax, ax
+        rep     stosw
+        mov     word [fcb+33], 0
+        mov     dx, fcb
+        mov     cx, 512
+        mov     ah, 0x27
+        int     0x21
+        cmp     al, 2
+        jne     fail
+        cmp     cx, 511
+        jne     fail
+        cmp     word [fcb+33], 511
+        jne     fail
+        mov     ax, ds
+        add     ax, 0x1000
+        mov     es, ax
+        cmp     byte [es:0], 'O'
+        jne     fail
+        cmp     byte [es:511 * 128 - 1], 'O'
+        jne     fail
+        cmp     byte [es:511 * 128], 0
+        jne     fail
+        mov     ax, ds
+        mov     es, ax
+        mov     dx, dta
+        mov     ah, 0x1A
+        int     0x21
+        ; Step 31b. EOF on both a 2,048-byte piece and a cluster
+        ; boundary: truncate to 5120, then RECSIZ 3072 at record 1
+        ; has 2048 bytes left. AL 3 and a zeroed tail.
+        mov     word [fcb+14], 128
+        mov     word [fcb+33], 40
+        xor     cx, cx
+        mov     bl, 0x28
+        call    io
+        jne     fail
+        mov     word [fcb+14], 3072
+        call    fill_q5000
+        mov     word [fcb+12], 0
+        mov     byte [fcb+32], 1
+        mov     bl, 0x14
+        call    io
+        cmp     al, 3
+        jne     fail
+        cmp     byte [fcb+32], 2
+        jne     fail
+        call    check_edge
+        call    fill_q5000
+        mov     word [fcb+33], 1
+        mov     bl, 0x21
+        call    io
+        cmp     al, 3
+        jne     fail
+        call    check_edge
+        call    fill_q5000
+        mov     cx, 1
+        mov     bl, 0x27
+        call    io
+        cmp     al, 3
+        jne     fail
+        cmp     word [fcb+33], 2
+        jne     fail
+        call    check_edge
+        ; Step 31c. RECSIZ 4096 writes beyond EOF: every first
+        ; piece ends on a cluster boundary, so the second piece has
+        ; to extend the chain.
+        mov     di, dta
+        mov     cx, 4096
+        mov     al, 'W'
+        rep     stosb
+        mov     word [fcb+14], 4096
+        mov     word [fcb+33], 2
+        mov     bl, 0x22
+        call    io
+        jne     fail
+        cmp     word [fcb+16], 12288
+        jne     fail
+        mov     cx, 1
+        mov     word [fcb+33], 3
+        mov     bl, 0x28
+        call    io
+        jne     fail
+        cmp     word [fcb+16], 16384
+        jne     fail
+        mov     byte [fcb+32], 4
+        mov     bl, 0x15
+        call    io
+        jne     fail
+        cmp     word [fcb+16], 20480
+        jne     fail
+        mov     byte [dta+4095], 0
+        mov     word [fcb+33], 4
+        mov     bl, 0x21
+        call    io
+        jne     fail
+        cmp     byte [dta+4095], 'W'
+        jne     fail
+        ; Step 31d. The same NOROOM rule through the extended FCB.
+        mov     dx, 0xFFC0
+        mov     ah, 0x1A
+        int     0x21
+        mov     word [fcb_ext+7+33], 3
+        mov     dx, fcb_ext
+        mov     ah, 0x21
+        int     0x21
+        cmp     al, 2
+        jne     fail
+        cmp     word [fcb_ext+7+33], 0
+        jne     fail
+        mov     byte [fcb_ext+7+32], 5
+        mov     dx, fcb_ext
+        mov     ah, 0x14
+        int     0x21
+        cmp     al, 2
+        jne     fail
+        cmp     byte [fcb_ext+7+32], 0
+        jne     fail
+        mov     dx, dta
+        mov     ah, 0x1A
+        int     0x21
+        ; Step 32. Leave persisted evidence for the host: truncate to
+        ; 2048 bytes, then write two records at RR=40 so the gap is
+        ; zero-filled over clusters that held earlier data.
+        mov     word [fcb+14], 128
+        mov     word [fcb+33], 16
+        mov     word [fcb+35], 0
+        mov     dx, fcb
+        mov     cx, 0
+        mov     ah, 0x28
+        int     0x21
+        test    al, al
+        jnz     fail
+        cmp     word [fcb+16], 2048
+        jne     fail
+        mov     di, dta
+        mov     cx, 128
+        mov     al, 'I'
+        rep     stosb
+        mov     cx, 128
+        mov     al, 'J'
+        rep     stosb
+        mov     word [fcb+33], 40
+        mov     dx, fcb
+        mov     cx, 2
+        mov     ah, 0x28
+        int     0x21
+        test    al, al
+        jnz     fail
+        cmp     cx, 2
+        jne     fail
+        cmp     word [fcb+16], 5376
+        jne     fail
+        ; Emit a space so the harness line matches the expected
+        ; 'ABCDEFGHIJKL MNOPQRSTUVWXYZ0123 A>dir' form.
         mov     ah, 0x02
         mov     dl, ' '
         int     0x21
@@ -401,6 +1329,43 @@ start:
         int     0x21
 .hang:  jmp     .hang
 
+fill_q5000:
+        mov     di, dta
+        mov     cx, 5000
+        mov     al, 'Q'
+        rep     stosb
+        ret
+; File bytes 5000..5375 at DTA 0..375, zeros through byte 4999.
+check_tail:
+        cmp     byte [dta+120], 'I'
+        jne     fail
+        cmp     byte [dta+248], 'J'
+        jne     fail
+        cmp     byte [dta+376], 0
+        jne     fail
+        cmp     byte [dta+2048], 0
+        jne     fail
+        cmp     byte [dta+4999], 0
+        jne     fail
+        ret
+
+; INT 21h function BL on the FCB; ZF set when AL is zero.
+io:     mov     word [fcb+35], 0
+        mov     dx, fcb
+        mov     ah, bl
+        int     0x21
+        test    al, al
+        ret
+check_edge:
+        cmp     byte [dta], 'O'
+        jne     fail
+        cmp     byte [dta+2047], 'O'
+        jne     fail
+        cmp     byte [dta+2048], 0
+        jne     fail
+        cmp     byte [dta+3071], 0
+        jne     fail
+        ret
 fail:
         mov     ah, 0x02
         mov     dl, 'X'
@@ -408,6 +1373,439 @@ fail:
         mov     ah, 0x00
         int     0x21
 .hang2: jmp     .hang2
+
+fail14_al:
+        mov     ah, 0x02
+        mov     dl, 'a'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_a: jmp     .hang_a
+fail14_nr:
+        mov     ah, 0x02
+        mov     dl, 'b'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_b: jmp     .hang_b
+fail14_byte:
+        mov     ah, 0x02
+        mov     dl, 'c'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_c: jmp     .hang_c
+fail15_al:
+        mov     ah, 0x02
+        mov     dl, 'd'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_d: jmp     .hang_d
+fail15_nr:
+        mov     ah, 0x02
+        mov     dl, 'e'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_e: jmp     .hang_e
+fail15_rdal:
+        mov     ah, 0x02
+        mov     dl, 'f'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_f: jmp     .hang_f
+fail15_byte:
+        mov     ah, 0x02
+        mov     dl, 'g'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_g: jmp     .hang_g
+fail16_al:
+        mov     ah, 0x02
+        mov     dl, 'h'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_h: jmp     .hang_h
+fail16_nr:
+        mov     ah, 0x02
+        mov     dl, 'i'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_i: jmp     .hang_i
+fail16_ext:
+        mov     ah, 0x02
+        mov     dl, 'j'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_j: jmp     .hang_j
+fail16_byte:
+        mov     ah, 0x02
+        mov     dl, 'k'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_k: jmp     .hang_k
+fail16_rdal:
+        mov     ah, 0x02
+        mov     dl, 'l'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_l: jmp     .hang_l
+fail16_rdb:
+        mov     ah, 0x02
+        mov     dl, 'm'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_m: jmp     .hang_m
+fail18_al:
+        mov     ah, 0x02
+        mov     dl, 'n'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_n: jmp     .hang_n
+fail18_rr:
+        mov     ah, 0x02
+        mov     dl, 'o'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_o: jmp     .hang_o
+fail18_i:
+        mov     ah, 0x02
+        mov     dl, 'p'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_p: jmp     .hang_p
+fail18_j:
+        mov     ah, 0x02
+        mov     dl, 'q'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_q: jmp     .hang_q
+fail18_gap:
+        mov     ah, 0x02
+        mov     dl, 'r'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_r: jmp     .hang_r
+fail18_pad:
+        mov     ah, 0x02
+        mov     dl, 's'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_s: jmp     .hang_s
+fail19_al:
+        mov     ah, 0x02
+        mov     dl, 't'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_t: jmp     .hang_t
+fail19_rr:
+        mov     ah, 0x02
+        mov     dl, 'u'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_u: jmp     .hang_u
+fail19_nr:
+        mov     ah, 0x02
+        mov     dl, 'v'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_v: jmp     .hang_v
+fail19_ext:
+        mov     ah, 0x02
+        mov     dl, 'w'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_w: jmp     .hang_w
+fail19_byte:
+        mov     ah, 0x02
+        mov     dl, 'x'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_x: jmp     .hang_x
+fail20_al:
+        mov     ah, 0x02
+        mov     dl, 'y'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_y: jmp     .hang_y
+fail20_rr:
+        mov     ah, 0x02
+        mov     dl, 'z'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_z: jmp     .hang_z
+fail20_nr:
+        mov     ah, 0x02
+        mov     dl, '0'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_0: jmp     .hang_0
+fail20_ext:
+        mov     ah, 0x02
+        mov     dl, '1'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_1: jmp     .hang_1
+fail20_byte:
+        mov     ah, 0x02
+        mov     dl, '2'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_2: jmp     .hang_2
+fail20_filsiz:
+        mov     ah, 0x02
+        mov     dl, '3'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_3: jmp     .hang_3
+fail21_wrteof:
+        mov     ah, 0x02
+        mov     dl, '4'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_4: jmp     .hang_4
+fail21_size:
+        mov     ah, 0x02
+        mov     dl, '5'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_5: jmp     .hang_5
+fail22_wrteof:
+        mov     ah, 0x02
+        mov     dl, '6'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_6: jmp     .hang_6
+fail22_size:
+        mov     ah, 0x02
+        mov     dl, '7'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_7: jmp     .hang_7
+fail28_al:
+        mov     ah, 0x02
+        mov     dl, '!'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_28a: jmp     .hang_28a
+fail28_cx:
+        mov     ah, 0x02
+        mov     dl, '@'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_28b: jmp     .hang_28b
+fail28_rr:
+        mov     ah, 0x02
+        mov     dl, '#'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_28c: jmp     .hang_28c
+fail28_ral:
+        mov     ah, 0x02
+        mov     dl, '$'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_28d: jmp     .hang_28d
+fail28_byte:
+        mov     ah, 0x02
+        mov     dl, '%'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_28e: jmp     .hang_28e
+fail29_al:
+        mov     ah, 0x02
+        mov     dl, '8'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_8: jmp     .hang_8
+fail29_cx:
+        mov     ah, 0x02
+        mov     dl, '9'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_9: jmp     .hang_9
+fail29_rr:
+        mov     ah, 0x02
+        mov     dl, 'a'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_a2: jmp     .hang_a2
+fail30_wal:
+        mov     ah, 0x02
+        mov     dl, 'b'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_b2: jmp     .hang_b2
+fail30_wcx:
+        mov     ah, 0x02
+        mov     dl, 'c'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_c2: jmp     .hang_c2
+fail30_wrr:
+        mov     ah, 0x02
+        mov     dl, 'd'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_d2: jmp     .hang_d2
+fail30_ral:
+        mov     ah, 0x02
+        mov     dl, 'e'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_e2: jmp     .hang_e2
+fail30_first:
+        mov     ah, 0x02
+        mov     dl, 'f'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_f2: jmp     .hang_f2
+fail30_last:
+        mov     ah, 0x02
+        mov     dl, 'g'
+        int     0x21
+        mov     dl, 'X'
+        int     0x21
+        mov     ah, 0x00
+        int     0x21
+.hang_g2: jmp     .hang_g2
 
 fcb:
         db      1, 'BND     DAT'

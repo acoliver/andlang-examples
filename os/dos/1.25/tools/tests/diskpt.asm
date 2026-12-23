@@ -80,7 +80,7 @@ check_fat:
         jne fail
         cmp bx, [cs:fat]
         jne fail
-        cmp word [bx], 0fff8h
+        cmp word [bx], 0fff0h       ; mkboot floppy descriptor F0h, not hard disk F8h
         jne fail
         cmp byte [bx+2], 0ffh
         jne fail

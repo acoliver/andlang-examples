@@ -1,39 +1,21 @@
 # DOS 1.25 in AndLang
 
-Boot `build/work.img` to edit, translate, assemble and run a program on a
-DOS floppy. The [build](build.sh) produces the boot sector, kernel, shell
-and [four guest programs](tools/build-work.sh) from source. It needs no
-installed DOS, donor disk or original DOS executable. The compiler and
-linker run on the host. The guest tools can build small programs like the
-one below. They cannot rebuild the operating system.
+This is a PC port of the MS-DOS 1.25 kernel and command processor, written
+in AndLang. Boot `build/work.img` and you can edit, translate, assemble and
+run a small program on a DOS floppy.
+
+[build.sh](build.sh) builds the boot sector, kernel, `COMMAND.COM` and four
+guest programs from source. You need no installed DOS, donor disk or
+original DOS executable. The compiler and linker run on the host. The guest
+tools can build small programs like the one below, but they cannot rebuild
+the operating system.
+
+The port has partial parity with DOS 1.25. [PARITY.md](PARITY.md) lists
+what has been checked, where behaviour differs and how to close each gap.
 
 ## Build and boot
 
-Run these commands from `andlang-examples/os/dos/1.25`. The default layout
-has `andlang`, `andlang-examples` and `dos-port` under the same parent.
-You need an AndLang compiler with `emit-c --kernel` and `run`, its matching
-standard library and runtime, and a 16-bit OpenWatcom installation. Install
-NASM, Bash, Perl and `sha256sum` on the host. For an interactive boot,
-install QEMU with `qemu-system-i386` and a graphical display.
-
-[build.sh](build.sh) looks for `../../../../andlang/target/debug/andlang`,
-then `andlang` on `PATH`. It defaults to `../../../../andlang/stage0/std`
-and `../../../../andlang/stage0/runtime`. For a different layout, export
-`ANDLANG`, `ANDLANG_STD_DIR`, `ANDLANG_RUNTIME_DIR` and `OW` as absolute
-paths. `ANDLANG` names the executable. `OW` names the Watcom directory
-containing `h` and `lib286/dos`.
-
-Use either a configured native Watcom environment (`wcc`, `wasm` and
-`wlink` on `PATH`, `WATCOM` and `OW` pointing to the same tree), or Docker
-with Linux amd64 support and the Linux tools in `$OW/binl`. The [shell
-build](tools/build-command.sh) and kernel build mount that tree in
-`ubuntu:22.04`. Install NASM locally to avoid the separate `qemutest:x86`
-image used when `nasm` is missing.
-
-The [build script](build.sh) strips the hosted probes from the kernel
-source, emits C and links the kernel with its own startup code. NASM builds
-the boot sector. [mkboot.and](tools/mkboot.and) creates a 1.44 MB FAT12
-floppy from those outputs and the guest programs.
+Run these commands from `andlang-examples/os/dos/1.25`:
 
 ```sh
 sh build.sh
@@ -42,34 +24,70 @@ qemu-system-i386 -m 4 -boot a -nic none -no-reboot \
   -drive file=build/session.img,if=floppy,format=raw
 ```
 
-The [boot sector](boot/boot.asm) follows the FAT12 chain for `DOS125.COM`.
-Despite the suffix, the kernel has an MZ header. The boot sector applies
-its relocations and jumps to [kernel startup](src/kernel_startup.asm).
-The [kernel](src/main.and) loads `COMMAND.COM`. On the work disk,
-[AUTOEXEC.BAT](tools/mkboot.and) runs `REM AndLang DOS 1.25` and `DIR`.
-The recorded directory contains `DOS125.COM`,
-`COMMAND.COM`, `AUTOEXEC.BAT`, `EDLIN.COM`, `TRANS.COM`, `ASM.COM` and
-`HEX2BIN.COM`, followed by the `A>` prompt.
+The disk boots, runs `AUTOEXEC.BAT` (`REM AndLang DOS 1.25`, then `DIR`)
+and stops at the `A>` prompt. `DIR` lists these files:
 
-Keep `session.img` for your files. To reopen it, exit QEMU at the DOS
+```text
+DOS125.COM 51655
+COMMAND.COM 19026
+AUTOEXEC.BAT 27
+EDLIN.COM 8896
+TRANS.COM 17558
+ASM.COM 19786
+HEX2BIN.COM 3368
+7 File(s)
+```
+
+The sizes come from the current recorded build. They change when the
+source or toolchain changes.
+
+Keep `session.img` for your own files. To reopen it, quit QEMU at the DOS
 prompt and repeat only the `qemu-system-i386` command. Copying `work.img`
-again replaces your changes.
+over it again discards your changes.
+
+### What you need
+
+- An AndLang compiler that supports `emit-c --kernel` and `run`, with its
+  standard library and runtime
+- A 16-bit OpenWatcom installation
+- NASM, Bash, Perl and `sha256sum`
+- `qemu-system-i386` with a graphical display, for interactive use
+
+The default layout has `andlang`, `andlang-examples` and `dos-port` under
+the same parent directory. `build.sh` uses
+`../../../../andlang/target/debug/andlang`, falling back to `andlang` on
+`PATH`. For another layout, export these as absolute paths:
+
+| Variable | Points to |
+| --- | --- |
+| `ANDLANG` | The compiler executable |
+| `ANDLANG_STD_DIR` | The standard library, default `andlang/stage0/std` |
+| `ANDLANG_RUNTIME_DIR` | The runtime, default `andlang/stage0/runtime` |
+| `OW` | The Watcom directory containing `h` and `lib286/dos` |
+
+Watcom can run natively or in Docker. For native use, put `wcc`, `wasm`
+and `wlink` on `PATH` and set `WATCOM` and `OW` to the same tree. Otherwise
+the build mounts `$OW` in an `ubuntu:22.04` amd64 container and uses the
+Linux tools in `$OW/binl`. If `nasm` is missing, the build also needs a
+local `qemutest:x86` Docker image.
 
 ## Make a program on the floppy
 
-Start with a fresh copy. At `A>` type `edlin proof.z80`. At the editor's
-`*` prompt type `i` and press Enter. Type these four lines, pressing Enter
-after each:
+Start with a fresh copy of the disk. At `A>`, type `edlin proof.z80`. At
+the editor's `*` prompt, type `i` and press Enter. Type these six lines,
+pressing Enter after each:
 
 ```asm
 org 100h
 ld e,41h
-db 0b4h,02h,0cdh,21h,0cdh,20h
+ld c,2
+call 5
+ret
 end
 ```
 
-Press Enter on the empty `5:` line to finish inserting. At `*` type `w`
-to write the file, then `e` to exit. Back at `A>`, enter:
+Press Enter on the empty `7:` line to finish inserting. Type `w` to write
+the file, then `e` to exit. Back at `A>`, enter:
 
 ```text
 trans proof
@@ -81,80 +99,143 @@ proof
 copy proof.z80 saved.txt
 ```
 
-[TRANS](trans/src/main.and) translates `LD E,41H` to `MOV DL,41H`.
-The `DB` line supplies the other six bytes: select character output, call
-INT 21h and exit through INT 20h. [ASM](asm/src/main.and) writes
-`PROOF.PRN` and `PROOF.HEX`. The recorded HEX
-is:
+`TRANS` turns the two `LD` instructions into `MOV DL,41H` and `MOV CL,2`.
+`CALL 5` uses DOS function 2 to print the character in `DL`. `RET` returns
+through the program segment prefix. `ASM` writes `PROOF.PRN` and `PROOF.HEX`:
 
 ```text
-:08010000B241B402CD21CD2073
+:08010000B241B102E8FEFEC3AA
 :00000001FF
 ```
 
-[HEX2BIN](hex2bin/src/main.and) turns that into `PROOF.COM`. The program
-prints `A` without a newline, so the next prompt looks like `AA>`. Quit
-QEMU, boot **the same `session.img`** again, then type `type saved.txt`
-and `proof`. The second boot shows the
-source and `AA>` again. [PARITY.md](PARITY.md) explains what the disk
-checks establish and where the implementation differs from DOS 1.25.
+`HEX2BIN` turns that into `PROOF.COM`. The program prints `A` with no
+newline, so the next prompt reads `AA>`. Quit QEMU, boot the same
+`session.img`, then run `type saved.txt` and `proof`. You see the source
+and `AA>` again.
 
-To repeat the recorded procedure automatically, run
-`bash tools/test-work.sh` after building. The [script](tools/test-work.sh)
-requires Docker with `qemutest:x86` and host Perl. It prints its working
-directory under `build/` and keeps the copy as `saved.img` there. The
-interactive QEMU command above needs no container.
+To run this whole procedure automatically, use
+`bash tools/test-work.sh` after building. It needs Docker with
+`qemutest:x86` and host Perl. It prints its working directory under
+`build/` and leaves the resulting disk there as `saved.img`.
 
 ## Commands at `A>`
 
-[COMMAND.COM](command/src/main.and) uses drive letters and 8.3 filenames in
-the root directory. Put a space between a command and its switches. Use
-`B:` only if you attached a second floppy.
+`COMMAND.COM` uses 8.3 filenames in the root directory. Put a space between
+a command and its switches. `B:` works if you attached a second floppy.
 
-| Command | Use |
+| Command | What it does |
 | --- | --- |
-| `DIR`, `DIR *.COM /W`, `DIR /P` | List files, use wide columns or pause by page. |
-| `TYPE PROOF.ASM` | Display text up to end of file or Ctrl-Z. |
-| `COPY PROOF.Z80 SAVED.TXT`, `COPY A.TXT+B.TXT ALL.TXT` | Copy or concatenate. `/A` selects text, `/B` binary and `/V` requests write verification. Wildcards and drive-only destinations are supported. |
-| `REN SAVED.TXT OLD.TXT`, `DEL OLD.TXT` | Rename or delete. `RENAME` and `ERASE` are aliases. Use a copy of your disk for wildcard deletes. |
-| `DATE`, `TIME` | Display the current value and prompt for a replacement. Press Enter to keep it. |
-| `A:`, `B:` | Select the default drive. A prefix such as `B:FILE.TXT` selects a drive for one name. |
-| `REM text`, `PAUSE` | Comment on a batch step or wait for input. |
+| `DIR`, `DIR *.COM /W`, `DIR /P` | Lists files, in wide columns (`/W`) or a page at a time (`/P`). |
+| `TYPE PROOF.ASM` | Shows a file up to its end or the first Ctrl-Z. |
+| `COPY PROOF.Z80 SAVED.TXT` | Copies one file. |
+| `COPY A.TXT+B.TXT ALL.TXT` | Joins files. |
+| `COPY *.TXT *.BAK` | Copies each match to its own destination. |
+| `REN SAVED.TXT OLD.TXT` | Renames. `RENAME` also works. |
+| `DEL OLD.TXT` | Deletes. `ERASE` also works. `*.*` asks for confirmation. |
+| `DATE`, `TIME` | Shows the value and asks for a new one. Press Enter to keep it. |
+| `A:`, `B:` | Changes the default drive. |
+| `REM text`, `PAUSE` | Comments a batch step or waits for a key. |
 
-For an external command the [loader](command/src/main.and#L1259-L1341)
-tries the same stem with `.COM`, `.EXE`, then `.BAT`, even when you type
-an extension. A second batch file replaces the first. [Batch lines](command/src/main.and#L1035-L1118)
-expand `%0` to the command word, `%1` through `%9` to arguments and `%%`
-to a percent sign. There are no subdirectories, pipes or DOS 2.x handle
-services.
+### COPY switches and limits
 
-The work disk includes these separate programs:
+`/A` treats a file as text, ending at Ctrl-Z. `/B` copies every byte. `/V`
+reads back each written sector.
 
-| Invocation | What to expect |
+- `COPY A.TXT *.BAK` is rejected. Name the destination in full.
+- Only the first 16 files are joined into one destination. Wildcard matches
+  past 16 are left out with no message.
+- `COPY CON NOTE.TXT` does not read the keyboard. Use `EDLIN`.
+- A failed write is reported as `File not found` and can leave a partial
+  destination. Check free space and use `DIR` to inspect the result.
+
+See [COPY differences](PARITY.md#copy) for the full list.
+
+### Programs and batch files
+
+For an external command, the shell tries `.COM`, `.EXE`, then `.BAT` with
+the same name, even if you typed an extension.
+
+Batch lines expand `%0` to the command word, `%1` through `%9` to arguments
+and `%%` to `%`. Starting a second batch file replaces the first. Leave the
+disk holding the batch file in its drive until the job ends, because the
+shell keeps one file control block open and never asks for the disk again.
+Ctrl-C asks `Terminate batch job (Y/N)?`.
+
+There are no subdirectories, pipes or DOS 2.x file handles.
+
+### Disk errors
+
+When a disk operation fails, the shell names the drive and the disk area:
+
+```text
+Critical A: Data area write
+Abort, Retry, Ignore?
+```
+
+| Key | Result |
 | --- | --- |
-| [`EDLIN NOTE.TXT`](edlin/src/main.and) | `H` or `?` lists commands. `I` inserts, `A` appends, `L` lists, `R` replaces lines and `D` deletes. `W` writes, `E` ends and `Q` quits with a prompt if changed. Saving an existing file attempts a `.BAK` rename first. |
-| [`TRANS NAME`](trans/src/main.and) | Reads `NAME.Z80` and writes `NAME.ASM`. Inspect warnings and translated operands before assembling. |
-| [`ASM NAME`](asm/src/main.and) | Assembles `NAME.ASM` in two passes. Inspect the `.PRN` listing and diagnostics before converting `.HEX`. |
-| [`HEX2BIN NAME`](hex2bin/src/main.and) | Reads `NAME.HEX` and writes `NAME.COM`, subtracting `100h` from record addresses. The guest also accepts `HEX2BIN input output adjustment`, with a signed hexadecimal adjustment. An error can leave partial output. |
+| `A` | Abandons the operation and returns control through the abort path. |
+| `R` | Tries the transfer again. |
+| `I` | Continues past the failed transfer. Data may be wrong or missing. |
 
-Keep sources small. [EDLIN](edlin/src/main.and#L370-L375) holds at most
-511 lines and 16,383 text bytes. [TRANS](trans/src/main.and#L1425-L1448)
-rejects input over 8,191 bytes. [ASM](asm/src/main.and) implements
-a subset of the SCP dialect. Keep the originals when editing or converting
-files near any of the [tool limits](PARITY.md#guest-tools).
+The prompt does not say why the disk failed. Check the write-protect
+setting and that the right disk is inserted before pressing `R`.
+
+## Guest programs
+
+| Command | What to expect |
+| --- | --- |
+| `EDLIN NOTE.TXT` | `H` or `?` lists commands. `I` inserts, `A` appends, `L` lists, `R` replaces and `D` deletes. `W` writes, `E` ends and `Q` quits, asking first if the text changed. Saving over a file first tries to rename it to `.BAK`. |
+| `TRANS NAME` | Reads `NAME.Z80` and writes `NAME.ASM`. Check the warnings and operands before assembling. |
+| `ASM NAME` | Assembles `NAME.ASM` into `.PRN` and `.HEX`. Read the diagnostics before converting. |
+| `HEX2BIN NAME` | Reads `NAME.HEX` and writes `NAME.COM`, subtracting `100h` from addresses. `HEX2BIN input output adjustment` takes a signed hexadecimal adjustment. Record checksums are not checked, and an error can leave partial output. |
+
+`TRANS`, `ASM` and `HEX2BIN` implement parts of the Seattle Computer
+Products tools. `EDLIN` is a new AndLang program, because the released
+source has no listing for it.
+
+`EDLIN` rejects files over 511 lines, 16,383 bytes of text or 255 characters
+on a line. You can type up to 254 characters per line. A failed `T` leaves
+the active buffer and save target unchanged. Save your edits before using
+`T` because a successful transfer replaces the buffer without asking.
+
+`TRANS` rejects input over 8,191 bytes. `ASM` rejects source over 28,671
+bytes and holds 512 symbols. See [guest tool limits](PARITY.md#guest-tools).
+
+## Run the test suite
+
+```sh
+bash tools/check-standalone.sh
+```
+
+The script rebuilds, records hashes of the built images, runs an explicit
+list of standalone tests and checks that the images are unchanged. Logs and
+a `results` file go to a new `build/standalone.*` directory. It exits
+non-zero if a test fails. Tests that need reference or OEM files are not on
+the list.
+
+You need the build requirements above, plus Docker with `ubuntu:22.04` and
+a local `qemutest:x86` image. Some tests call `md5 -q`, which is the macOS
+form. See [test status](PARITY.md#test-status) for results.
 
 ## Other build outputs
 
-[build.sh](build.sh) also makes two floppies for development. Their
-[contents](tools/mkboot.and) explain why they start differently:
-
 | File | Purpose |
 | --- | --- |
-| `build/dos125.img` | Standalone kernel and COMMAND with `CONFIG.SYS`, `STARTUP.BAT` and `HELLO.COM`. Without `AUTOEXEC.BAT`, COMMAND prompts for date and time. Press Enter twice, then try `STARTUP *.COM CONFIG.SYS`. `CONFIG.SYS` is sample text. |
-| `build/dos125_qemu.img` | Empty `COMMAND.COM` exercises the [resident fallback](src/main.and), limited to `DIR` and COM loading. |
-| `build/dos125.exe` | Separate hosted probe. The boot sector never loads it. |
+| `build/work.img` | The working disk described above. |
+| `build/dos125.img` | Kernel and `COMMAND.COM` with `CONFIG.SYS`, `STARTUP.BAT` and `HELLO.COM`. With no `AUTOEXEC.BAT`, the shell asks for date and time. Press Enter twice. `CONFIG.SYS` is sample text that nothing reads. |
+| `build/dos125_qemu.img` | Has an empty `COMMAND.COM`, which starts the kernel's small fallback shell (`DIR` and COM loading only). |
+| `build/dos125.exe` | A separate hosted probe. The boot sector never loads it. |
 
-After changing only a guest utility, `bash tools/build-work.sh` rebuilds
-the four utilities and repacks the existing kernel, boot sector and shell.
-It [checks the disk layout](tools/test-image-layout.sh) before replacing
-`build/work.img`. Use `sh build.sh` after kernel, boot or shell changes.
+After changing only a guest program, run `bash tools/build-work.sh`. It
+rebuilds the four programs, repacks the existing kernel, boot sector and
+shell, and checks the disk layout before replacing `build/work.img`. Run
+`sh build.sh` after kernel, boot or shell changes.
+
+### A note on the COMMAND build warnings
+
+The shell build prints three Watcom `W1019` segment relocation warnings.
+They come from the generated prologues of its Ctrl-C, stay-resident and
+disk error handlers. Each handler sets `DS=CS` before touching data.
+[build-command.sh](tools/build-command.sh) fails if the count is anything
+other than three.

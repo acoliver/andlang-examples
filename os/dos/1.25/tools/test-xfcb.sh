@@ -41,13 +41,20 @@ start:
     cmp al, 0
     jne fail
     mov byte [stage], '4'
-    ; Reopen and read back via the embedded normal FCB.
+    ; DOOPEN preserves caller-owned NR and RR, even on extended FCBs.
+    mov word [extfcb+7+33], 1234h
     mov dx, extfcb
     mov ah, 0Fh
     int 21h
     cmp al, 0
     jne fail
+    cmp byte [extfcb+7+32], 1
+    jne fail
+    cmp word [extfcb+7+33], 1234h
+    jne fail
     mov byte [stage], '5'
+    mov byte [extfcb+7+32], 0
+    mov byte [payload], 0
     mov dx, payload
     mov ah, 1Ah
     int 21h
@@ -179,12 +186,12 @@ dta times 41 db 0A5h
 ASM
 nasm -f bin -o XFCB.COM XFCB.ASM
 cp /source.img test.img
+rm -f date-*.bin time-*.bin screen.bin screen.txt
 size=$(wc -c <XFCB.COM)
 ((size <= 1024))
-# Cluster 80 is free in the shipped image. Add one-cluster program and
-# directory entry to the disposable image only.
+# Clusters 80 and 81 are free. Terminate cluster 80 in both FATs.
 for base in 512 5120; do
-    printf '\xff\x0f' | dd of=test.img bs=1 seek=$((base+512+80*3/2)) conv=notrunc status=none
+    printf '\xff\x0f' | dd of=test.img bs=1 seek=$((base+80*3/2)) conv=notrunc status=none
 done
 dd if=XFCB.COM of=test.img bs=512 seek=189 conv=notrunc status=none
 printf 'XFCB    COM\x20' | dd of=test.img bs=1 seek=$((19*512+160)) conv=notrunc status=none

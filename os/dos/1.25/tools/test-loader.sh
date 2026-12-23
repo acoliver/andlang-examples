@@ -68,8 +68,8 @@ grep -Fq 'DOS 1.25 kernel (bare-metal)' screen.txt || { echo 'Missing kernel ban
 
 # FRAG must have run: its echo line, then the markers L and Q printed
 # through INT 21h AH=02, then a fresh prompt from INT 20h.
-grep -Fxq 'A> FRAG' screen.txt || { echo 'FRAG did not run' >&2; exit 1; }
-grep -Eq '^LQA> DIR$' screen.txt || { echo 'FRAG marker or INT 20h prompt missing' >&2; exit 1; }
+grep -Fxq 'A> frag' screen.txt || { echo 'FRAG did not run' >&2; exit 1; }
+grep -Eq '^LQA> dir$' screen.txt || { echo 'FRAG marker or INT 20h prompt missing' >&2; exit 1; }
 
 # The shell regained control and DIR lists the injected fixture with the
 # exact partial-final-record size.

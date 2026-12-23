@@ -11,8 +11,8 @@
 #   - the installed INT 24h handler is reached through the live
 #     disk layer and sees AH=0x07 (data-area write: region 3 << 1
 #     | write) and AL=0 (drive 0) for LBA 2000;
-#   - returning AL=1 (FAIL) makes INT 26h return with CF set, with
-#     exactly one handler call (no re-attempt);
+#   - returning 1 twice then 0 makes INT 26h return with CF clear, with
+#     three calls and BIOS write-protection code 3 in DI;
 #   - returning AL=2 (ABORT) on the next write takes
 #     disk_write_lba's abort path and the program terminates, so
 #     the shell re-prompts; the fixture never prints after the
@@ -59,8 +59,8 @@ rm -f poll-*.bin prompt-*.bin screen.bin screen.txt monitor.log
     }
     wait_screen ready '^A>$'
     for key in c r i t m e d i ret; do echo "sendkey $key"; sleep .3; done
-    wait_screen failed '^F C'
-    wait_screen aborted '^F CA>$'
+    wait_screen failed '^RRI OK'
+    wait_screen aborted '^RRI OKA>$'
     for key in d i r ret; do echo "sendkey $key"; sleep .3; done
     wait_screen listing '^CRITMEDI\.COM '
     echo stop
@@ -74,12 +74,12 @@ cat screen.txt
 
 grep -Fq 'DOS 1.25 kernel (bare-metal)' screen.txt || { echo 'Missing kernel banner' >&2; exit 1; }
 grep -iqF 'A> CRITMEDI' screen.txt || { echo 'CRITMEDI did not run' >&2; exit 1; }
-grep -q '^F CA> DIR$' screen.txt || { echo 'INT 24h live FAIL markers missing or out of order (expected "F C" then a fresh prompt)' >&2; exit 1; }
+grep -q '^RRI OKA> dir$' screen.txt || { echo 'INT 24h live retry and ignore markers missing or out of order (expected "RRI OK" then a fresh prompt)' >&2; exit 1; }
 grep -Fq '!' screen.txt && { echo 'CRITMEDI printed a fail marker' >&2; exit 1; }
 grep -Fxq "CRITMEDI.COM $critmedia_size" screen.txt || { echo "DIR missing CRITMEDI.COM $critmedia_size" >&2; exit 1; }
 awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
 
-echo "PASS: live write-protected write reached INT 24h with AH=0x07/AL=0; AL=1 (FAIL) set CF with one call, AL=2 (ABORT) terminated the program"
+echo "PASS: live write-protected write reached INT 24h with AH=0x07/AL=0; DI=3, two retries and an ignore cleared CF, AL=2 (ABORT) terminated the program"
 EOF
 
 [[ $(md5 -q build/dos125_qemu.img) == "$source_md5_before" ]] || { echo 'error: build/dos125_qemu.img was modified' >&2; exit 1; }

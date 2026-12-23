@@ -44,32 +44,34 @@ docker run --rm -i --platform linux/amd64 \
 # Build the temporary test image inside the container.
 bash /tools/tests/inject-absolute.sh /source.img /tmp/test.img
 cp /tmp/test.img ./test.img
-rm -f screen.bin screen.txt monitor.log
-
-# Drive the shell: ABSOLUTE, then DIR to prove the shell regained
-# control after the fixture terminated.
+rm -f poll-*.bin screen.bin screen.txt monitor.log
+set -o pipefail
+wait_line() {
+    local phase=$1 line=$2 attempt f
+    for attempt in {1..40}; do
+        f="poll-$phase-$attempt.bin"
+        echo "pmemsave 0xb8000 4000 $f"
+        sleep .3
+        if [[ -s $f ]] && od -An -v -tu1 "$f" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' | grep -Fxq "$line"; then return; fi
+    done
+    echo "Missing $phase: $line" >&2
+    echo quit
+    exit 1
+}
 {
-    for attempt in {1..30}; do
-        echo "pmemsave 0xb8000 4000 date-$attempt.bin"
-        sleep .3
-        if [[ -s date-$attempt.bin ]] && od -An -v -tu1 date-$attempt.bin | awk '{for(i=1;i<=NF;i+=2)printf "%c",$i?$i:32}' | grep -q 'Enter new date:'; then break; fi
-    done
+    wait_line date 'Enter new date:'
     echo 'sendkey ret'
-    for attempt in {1..30}; do
-        echo "pmemsave 0xb8000 4000 time-$attempt.bin"
-        sleep .3
-        if [[ -s time-$attempt.bin ]] && od -An -v -tu1 time-$attempt.bin | awk '{for(i=1;i<=NF;i+=2)printf "%c",$i?$i:32}' | grep -q 'Enter new time:'; then break; fi
-    done
+    wait_line time 'Enter new time:'
     echo 'sendkey ret'
-    sleep 1
-    for key in a b s o l u t e ret; do echo "sendkey $key"; sleep .2; done
-    sleep 2
-    for key in d i r ret; do echo "sendkey $key"; sleep .2; done
-    sleep 2
+    wait_line ready 'A>'
+    for key in a b s o l u t e ret; do echo "sendkey $key"; sleep .3; done
+    wait_line return 'ABS OKA>'
+    for key in d i r ret; do echo "sendkey $key"; sleep .3; done
+    wait_line listing '6 File(s)'
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit
-} | timeout 25 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
+} | timeout 90 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
     -drive file=test.img,if=floppy,format=raw -monitor stdio >monitor.log
 
 od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' >screen.txt

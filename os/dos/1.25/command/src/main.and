@@ -78,7 +78,10 @@
 // size and far-jumps to the shell's INT 22h terminate address, whose
 // startup.asm stub restores the shell stack and re-enters main_,
 // which advances TPA_SEG past the kept bytes and re-prompts with the
-// kept block still live. The prompt
+// kept block still live. The shell also owns INT 24h
+// (crit24_handler): on a critical error it prints the drive and
+// operation through the BIOS and prompts "Abort, Retry, Ignore?",
+// returning AL 2/0/1 to the kernel's critical_error. The prompt
 // loop reads one line with AH=0A and dispatches it. `DIR` with
 // an optional file-spec argument and `TYPE <name>` are handled here,
 // and any other first word is launched as a .COM child (extension
@@ -591,15 +594,25 @@ fn far_word(seg: u16, off: u16) -> u16 {
 @unchecked
 fn tsr_handler(r: Intpack) -> u16 {
     unsafe {
+        // The @interrupt prologue loads DS from a DGROUP segment
+        // constant that wlink cannot relocate in a .COM (W1019),
+        // leaving DS=0. The three handler prologues are the only
+        // W1019 relocations in the image; removing them from the
+        // emitter would be a compiler change, so each handler
+        // restores DS=CS here before touching any static.
+        asm "mov ax, cs; mov ds, ax;"
         TSR_KEEP = if r.dx == 0 { 0 } else { ((r.dx as! u32 + 15) >> 4) as! u16 }
         TSR_BASE = r.cs
         // INT 22h holds the shell's terminate address (resume_shell,
-        // installed by startup.asm); read_vector returns it packed
-        // as seg<<16 | off, the same value NEWBASE snapshots into
-        // the child's PSP[10..13].
-        const v = std.x86.read_vector(0x22)
-        std.x86.cli()
-        std.x86.far_jump((v >> 16) as! u16, v as! u16)
+        // installed by startup.asm). Jump through the IVT entry
+        // directly (offset 0x88) instead of staging the far pointer
+        // through and_x86_far_jump's DGROUP array: the array's
+        // DS-defaulted `jmp dword ptr` is a segment relocation
+        // wlink cannot apply in a .COM (W1019). The asm reads the
+        // vector through ES=0 and retf's to it, so no staged
+        // pointer and no relocation is involved. The interrupt
+        // frame is discarded with the child's stack, as before.
+        asm "cli; xor ax, ax; push ax; pop es; mov bx, 0x88; push es:[bx+2]; push es:[bx]; retf;"
         loop {}
     }
 }
@@ -617,10 +630,12 @@ fn tsr_handler(r: Intpack) -> u16 {
 @unchecked
 fn ctrlc_handler(r: Intpack) -> u16 {
     unsafe {
+        // Same DS=0 prologue defect as tsr_handler (see above).
+        asm "mov ax, cs; mov ds, ax;"
         CTRL_C_PENDING = 1
-        const v = std.x86.read_vector(0x22)
-        std.x86.cli()
-        std.x86.far_jump((v >> 16) as! u16, v as! u16)
+        // Same direct-IVT jump as tsr_handler: no staged far
+        // pointer, no W1019 segment relocation.
+        asm "cli; xor ax, ax; push ax; pop es; mov bx, 0x88; push es:[bx+2]; push es:[bx]; retf;"
         loop {}
     }
 }
@@ -638,9 +653,14 @@ fn ctrlc_restore() {
         if CTRL_C_PENDING == 0 { return }
         CTRL_C_PENDING = 0
         // SETVECT: reinstall the shell vectors through the same
-        // set_vector route main_ uses on first entry.
+        // set_vector route main_ uses on first entry. INT 24h is
+        // re-installed too: a child that installed its own handler
+        // through INT 21h AH=25h leaves its handler in the vector
+        // when it exits, and the shell's prompt must answer the
+        // next critical error, not the child's stale handler.
         std.x86.set_vector(0x23, ctrlc_handler)
         std.x86.set_vector(0x27, tsr_handler)
+        std.x86.set_vector(0x24, crit24_handler)
         // DSKRESET (AH=0Dh): flush dirty buffers.
         var d: Regs = Regs { ax: 0x0D00, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
         const _ = std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut d))
@@ -658,24 +678,210 @@ fn ctrlc_restore() {
 
 static mut END_BATCH_MSG: [u8; 33] = [84,101,114,109,105,110,97,116,101,32,98,97,116,99,104,32,106,111,98,32,40,89,47,78,41,63,32,36,0,0,0,0,0] // "Terminate batch job (Y/N)? $"
 
+// INT 24h: critical error. The kernel's critical_error dispatches
+// INT 24h with AH = error class (region << 1 | write bit, 0x80 for
+// a bad FAT) and AL = drive, 0-based. This handler prompts
+// "Abort, Retry, Ignore?" on the BIOS console (INT 10h teletype,
+// INT 16h keyboard) because INT 21h is the kernel entry that
+// raised the error and must not be re-entered; the BIOS paths are
+// the only ones the kernel itself uses for console I/O while a
+// program is running. A = 2 (ABORT), R = 1 (RETRY), I = 0
+// (IGNORE); any other key re-prompts. The return writes AL
+// through the @interrupt saved-AX slot while AH is preserved, so
+// the kernel's critical_error reads the decision from AL.
+//
+// The handler runs on the interrupted program's stack with DS
+// unset (the @interrupt prologue's segment constant does not
+// relocate in a .COM; the same defect the Ctrl-C/TSR handlers
+// repair), so it restores DS=CS first and only then touches
+// statics. Its own I/O is BIOS-only, so a nested INT 24h from a
+// child that installs its own handler never reaches this code:
+// the vector is the child's, and the kernel dispatches to it.
+//
+// Residual W1019: the three @interrupt prologue loads
+// (`mov ax, DGROUP:CONST; mov ds, ax`) are emitted by the
+// compiler's interrupt signature, not by this file, and each
+// carries a segment relocation wlink cannot apply in a .COM.
+// The DS=CS fix above makes the load harmless (DS is corrected
+// before any static is touched), so the warnings are now
+// benign; eliminating them needs an emitter change (do not
+// emit the prologue segment load for --kernel tiny-model
+// builds, or place the handler in the same segment as the
+// data). tools/build-command.sh therefore reports them but
+// does not fail on them, and the two handler-body relocations
+// (the far_jump staging) are gone.
+//
+// Kernel coordination: this handler is installed on first entry
+// and re-installed by ctrlc_restore. The kernel's default
+// INT 24h handler (src/main.and int24_handler) returns AL=2; a
+// program that installs its own handler through INT 21h AH=25h
+// replaces this one for the duration of its run, and the shell
+// re-installs it on the next main_ entry after the child exits,
+// via ctrlc_restore when a Ctrl-C fired or via the first-entry
+// block when the shell re-enters. See the coordination note in
+// tools/build-command.sh.
+static mut CRIT24_LEAD: [u8; 10] = [67,114,105,116,105,99,97,108,32,36] // "Critical $"
+static mut CRIT24_DRIVE_TAIL: [u8; 4] = [58,32,36,0] // ": $"
+static mut CRIT24_PROMPT: [u8; 24] = [65,98,111,114,116,44,32,82,101,116,114,121,44,32,73,103,110,111,114,101,63,32,36,0] // "Abort, Retry, Ignore? $"
+static mut CRIT24_R0: [u8; 18] = [66,111,111,116,32,115,101,99,116,111,114,32,114,101,97,100,36,0] // "Boot sector read$"
+static mut CRIT24_R0W: [u8; 20] = [66,111,111,116,32,115,101,99,116,111,114,32,119,114,105,116,101,36,0,0] // "Boot sector write$"
+static mut CRIT24_R1: [u8; 12] = [70,65,84,32,114,101,97,100,36,0,0,0] // "FAT read$"
+static mut CRIT24_R1W: [u8; 13] = [70,65,84,32,119,114,105,116,101,36,0,0,0] // "FAT write$"
+static mut CRIT24_R2: [u8; 17] = [68,105,114,101,99,116,111,114,121,32,114,101,97,100,36,0,0] // "Directory read$"
+static mut CRIT24_R2W: [u8; 18] = [68,105,114,101,99,116,111,114,121,32,119,114,105,116,101,36,0,0] // "Directory write$"
+static mut CRIT24_R3: [u8; 17] = [68,97,116,97,32,97,114,101,97,32,114,101,97,100,36,0,0] // "Data area read$"
+static mut CRIT24_R3W: [u8; 18] = [68,97,116,97,32,97,114,101,97,32,119,114,105,116,101,36,0,0] // "Data area write$"
+static mut CRIT24_BADFAT: [u8; 20] = [66,97,100,32,70,65,84,32,114,101,97,100,32,101,114,114,111,114,36,0] // "Bad FAT read error$"
+static mut CRIT24_BADFAT_W: [u8; 21] = [66,97,100,32,70,65,84,32,119,114,105,116,101,32,101,114,114,111,114,36,0] // "Bad FAT write error$"
+static mut CRIT24_UNKNOWN: [u8; 20] = [85,110,107,110,111,119,110,32,100,105,115,107,32,101,114,114,111,114,36,0] // "Unknown disk error$"
+static mut CRIT24_NL: [u8; 3] = [13, 10, 36] // CR LF $
+static mut CRIT_AX: u16 = 0
+static mut CRIT_SS: u16 = 0
+static mut CRIT_SP: u16 = 0
+// BIOS console output, INT 10h AH=0Eh teletype. The kernel's
+// con_out path is INT 21h AH=02h, which re-enters the dispatch
+// that raised the error; the BIOS teletype is the non-reentrant
+// route the kernel itself uses for its own banner. BX is set to
+// page 0, attribute 7, as in the kernel's bios_out.
+@unchecked
+fn bios_out(c: u8) {
+    unsafe {
+        var r: Regs = Regs { ax: (0x0E << 8) | c as! u16, bx: 0x0007, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        const _ = std.x86.interrupt(0x10, rp)
+    }
+}
+
+// BIOS keyboard input, INT 16h AH=00h. Returns AL, the ASCII
+// character. The BIOS keyboard handler is not re-entered by the
+// kernel's critical_error path, so this is safe from INT 24h.
+@unchecked
+fn bios_in() -> u8 {
+    unsafe {
+        var r: Regs = Regs { ax: 0, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const _ = std.x86.interrupt(0x16, std.ptr.addr_of_mut(mut r))
+        (r.ax & 0xFF) as! u8
+    }
+}
+
+// Print a '$'-terminated string through the BIOS teletype.
+// print_str uses INT 21h AH=09h, which is re-entrant through the
+// kernel dispatch; this handler must not use it.
+@unchecked
+fn bios_print(p: *mut u8) {
+    unsafe {
+        var q = p
+        while std.ptr.read(q) != 0x24 {
+            bios_out(std.ptr.read(q))
+            q = q.offset(1)
+        }
+    }
+}
+
+// The INT 24h error text for a class byte: AH = region << 1 |
+// write bit, 0x80 = bad FAT. Regions 0/1/2/3 are boot/FAT,
+// FAT, directory and data area; the write bit selects the
+// write text. The kernel's critical_error computes the
+// region from the DPB: boot (LBA < firfat) is 0, FAT is 1,
+// directory is 2, data area is 3.
+// Unknown classes fall back to the generic text. The caller
+// prints the drive letter and the "Abort, Retry, Ignore?" prompt.
+@unchecked
+fn crit24_text(class: u8) -> *mut u8 {
+    if class == 0x80 {
+        return CRIT24_BADFAT.as_mut_ptr()
+    }
+    if class == 0x81 {
+        return CRIT24_BADFAT_W.as_mut_ptr()
+    }
+    const region = class >> 1
+    const write = class & 1
+    if region == 0 {
+        return if write != 0 { CRIT24_R0W.as_mut_ptr() } else { CRIT24_R0.as_mut_ptr() }
+    }
+    if region == 1 {
+        return if write != 0 { CRIT24_R1W.as_mut_ptr() } else { CRIT24_R1.as_mut_ptr() }
+    }
+    if region == 2 {
+        return if write != 0 { CRIT24_R2W.as_mut_ptr() } else { CRIT24_R2.as_mut_ptr() }
+    }
+    if region == 3 {
+        return if write != 0 { CRIT24_R3W.as_mut_ptr() } else { CRIT24_R3.as_mut_ptr() }
+    }
+    CRIT24_UNKNOWN.as_mut_ptr()
+}
+
+@unchecked
+fn critical_prompt() -> u16 {
+    unsafe {
+        const class = (CRIT_AX >> 8) as! u8
+        bios_print(CRIT24_NL.as_mut_ptr())
+        bios_print(CRIT24_LEAD.as_mut_ptr())
+        bios_out(65 + (CRIT_AX as! u8))
+        bios_print(CRIT24_DRIVE_TAIL.as_mut_ptr())
+        bios_print(crit24_text(class))
+        loop {
+            bios_print(CRIT24_NL.as_mut_ptr())
+            bios_print(CRIT24_PROMPT.as_mut_ptr())
+            const a = bios_in() & 0x5F
+            bios_out(a)
+            if a == 65 || a == 82 || a == 73 {
+                bios_print(CRIT24_NL.as_mut_ptr())
+                if a == 65 { return 2 }
+                if a == 82 { return 1 }
+                return 0
+            }
+        }
+    }
+}
+
+@interrupt
+@unchecked
+fn crit24_handler(r: Intpack) -> u16 {
+    unsafe {
+        asm "mov ax, cs; mov ds, ax;"
+        // Avoid BP-relative locals across the switch. Leave COMMAND's
+        // active stack at 9000h intact for Retry and Ignore.
+        CRIT_AX = r.ax
+        CRIT_SS = std.x86.get_ss()
+        CRIT_SP = std.x86.get_sp()
+        std.x86.set_ss_sp(std.x86.get_ds(), 0x7400)
+        std.x86.sti()
+        CRIT_AX = (CRIT_AX & 0xFF00) | critical_prompt()
+        std.x86.cli()
+        std.x86.set_ss_sp(CRIT_SS, CRIT_SP)
+        CRIT_AX
+    }
+}
+
 // Apply a pending INT 27h keep. Advances TPA_SEG past the kept block
-// (clamped to the child's PSP[2] top, never below the current TPA)
-// and recomputes BYTCNT from the new top, so the next launch loads
-// above the resident bytes. Called from main_ after the first-entry
-// block, so a keep survives the next prompt and the next program
-// launch. The keep flags are cleared even when the advance is
-// clamped to the current TPA, so a repeated main_ entry does not
-// re-apply a stale keep.
+// and recomputes BYTCNT from the shell's own PSP[2] top, so the
+// next launch loads above the resident bytes. The keep is NOT
+// clamped to the child's PSP[2] top: newbase26 builds the child's
+// PSP with the caller's top (the shell's PSP[2]) copied verbatim,
+// so that field is the shell's top, not a per-child limit, and
+// clamping to it would leave TPA_SEG at the shell's top. The
+// advance is clamped only against wrap and against the shell's
+// own top, and BYTCNT is recomputed from the shell's top so the
+// next set_ss_sp uses a sane stack size. Called from main_
+// after the first-entry block, so a keep survives the next
+// prompt and the next program launch. The keep flags are
+// cleared even when the advance is clamped, so a repeated
+// main_ entry does not re-apply a stale keep.
 @unchecked
 fn tsr_release() {
     unsafe {
         if TSR_KEEP == 0 || TSR_BASE == 0 { return }
-        const limit = far_word(TSR_BASE, 2)
+        // The shell's own top (its PSP[2]) is the only real limit:
+        // the child's PSP[2] is a verbatim copy of it (see the
+        // comment above), so clamping to the child's field would
+        // pin TPA_SEG at the shell's top. Clamp the advance
+        // against wrap and against the shell's top instead.
+        const top = psp_word(2)
         var next = TSR_BASE + TSR_KEEP
-        if next < TSR_BASE || next > limit { next = limit }
+        if next < TSR_BASE || next > top { next = top }
         if next < TPA_SEG { next = TPA_SEG }
         TPA_SEG = next
-        const top = psp_word(2)
         const paras = if top > TPA_SEG { top - TPA_SEG } else { 0 }
         BYTCNT = if paras >= 0x1000 { 0xFFFE } else { paras << 4 }
         TSR_KEEP = 0
@@ -1681,10 +1887,46 @@ fn write_eof_mark(df: *mut u8) -> bool {
     }
 }
 
-// Concatenate every source in COPY_LIST into COPY_DST. A source
-// naming the destination uses the original's physical-append
-// path; an existing destination unrelated to every source is
-// replaced. A new destination is created only after the first
+// Position of the first Ctrl-Z in an open file of `size` bytes, or
+// `size` when it has none: where an ASCII physical append starts.
+@unchecked
+fn logical_eof(f: *mut u8, size: u32) -> u32 {
+    unsafe {
+        reset_source(f, 64)
+        set_dta(DTA.as_mut_ptr())
+        var pos: u32 = 0
+        while pos < size {
+            const read = fcb_call(0x14, f)
+            if read != 0 && read != 3 { break }
+            const available = if size - pos < 64 { (size - pos) as! u16 } else { 64 }
+            const (n, ended) = ascii_len(available)
+            pos = pos + n as! u32
+            if ended { return pos }
+        }
+        size
+    }
+}
+
+// Cut the destination at `size`: a zero-count block write (AH=28h
+// with CX=0) sets the file size to the random record position.
+@unchecked
+fn truncate_dest(df: *mut u8, size: u32) -> bool {
+    unsafe {
+        std.ptr.write(df.offset(14), 1)
+        std.ptr.write(df.offset(15), 0)
+        std.ptr.write(df.offset(33), (size & 0xFF) as! u8)
+        std.ptr.write(df.offset(34), ((size >> 8) & 0xFF) as! u8)
+        std.ptr.write(df.offset(35), ((size >> 16) & 0xFF) as! u8)
+        std.ptr.write(df.offset(36), (size >> 24) as! u8)
+        fcb_call(0x28, df) == 0
+    }
+}
+
+// Concatenate every source in COPY_LIST into COPY_DST. A first
+// source naming the destination uses the original's physical-append
+// path; a later one, without that append, is reported lost
+// (CHECKREAD). Otherwise an existing destination is replaced.
+// A new destination is created only after the first
 // source opens, so a missing source leaves an existing file alone.
 // Each write covers exactly the bytes it holds (stream_source
 // trims a final partial record), so the committed size is exact.
@@ -1713,31 +1955,37 @@ fn copy_concat() -> i16 {
                 qi = qi + 1
             }
         }
-        // The reference appends only when a source names the
-        // destination. An unrelated existing destination is replaced.
-        var append = false
-        var first_is_destination = false
-        var s: u8 = 0
-        while s < COPY_COUNT {
-            const sf = COPY_LIST.as_mut_ptr().offset((s as usize * 37) as! isize)
-            var same: bool = std.ptr.read(sf) == std.ptr.read(df)
-            var i: u8 = 1
-            while same && i < 12 {
-                if std.ptr.read(sf.offset(i as! isize)) != std.ptr.read(df.offset(i as! isize)) { same = false }
-                i = i + 1
-            }
-            if same {
-                append = true
-                if s == 0 { first_is_destination = true }
-            }
-            s = s + 1
-        }
+        const append = COPY_COUNT > 0 && match_names(df, COPY_LIST.as_mut_ptr())
         var base_size: u32 = 0
-        if append && fcb_open(df) == 0 {
+        if append {
+            // Every later source must exist before the destination
+            // is cut at its logical EOF.
+            var a: u8 = 1
+            while a < COPY_COUNT {
+                const later = COPY_LIST.as_mut_ptr().offset((a as usize * 37) as! isize)
+                if fcb_open(later) != 0 {
+                    print_msg(NOT_FND.as_mut_ptr())
+                    return -1
+                }
+                const _ = fcb_call(0x10, later)
+                a = a + 1
+            }
+            if fcb_open(df) != 0 {
+                print_msg(NOT_FND.as_mut_ptr())
+                return -1
+            }
             base_size = (std.ptr.read(df.offset(16)) as! u32)
                 | ((std.ptr.read(df.offset(17)) as! u32) << 8)
                 | ((std.ptr.read(df.offset(18)) as! u32) << 16)
                 | ((std.ptr.read(df.offset(19)) as! u32) << 24)
+            if COPY_MODES[0] != 0 {
+                base_size = logical_eof(df, base_size)
+                if !truncate_dest(df, base_size) {
+                    const _ = fcb_call(0x10, df)
+                    print_msg(NOT_FND.as_mut_ptr())
+                    return -1
+                }
+            }
         }
         var done: u16 = 0
         var ok = true
@@ -1747,11 +1995,16 @@ fn copy_concat() -> i16 {
         while done < COPY_COUNT as u16 {
             // COMMAND.ASM handles a first-source destination match as
             // physical append, then starts at the next '+' source.
-            if done == 0 && first_is_destination {
+            if done == 0 && append {
                 done = done + 1
                 continue
             }
             const sf = COPY_LIST.as_mut_ptr().offset((done as usize * 37) as! isize)
+            if !append && match_names(df, sf) {
+                print_msg(LOST_MSG.as_mut_ptr())
+                done = done + 1
+                continue
+            }
             if !append && !created {
                 // Open the source once to prove it exists, then
                 // create the destination; stream_source reopens
@@ -1965,16 +2218,16 @@ fn do_copy_multi_wildcard() {
         if copy_pattern_has_q(probe.as_mut_ptr()) {
             do_copy_multi_ambig(saved.as_mut_ptr(), saved_modes.as_mut_ptr(), orig_count, pat.as_mut_ptr())
         } else {
-            do_copy_multi_fixed(saved.as_mut_ptr(), saved_modes.as_mut_ptr(), orig_count, pat.as_mut_ptr())
+            do_copy_multi_fixed(saved.as_mut_ptr(), saved_modes.as_mut_ptr(), orig_count, probe.as_mut_ptr())
         }
     }
 }
 
 // Fixed-destination path: expand every operand into one
 // COPY_LIST, in order, then run copy_concat once against the
-// destination pattern (the destination is already the fixed
-// name, so build_dest_name is a no-op for it). Matches or
-// '+' sources naming the destination are skipped.
+// resolved destination name. When the first source is the
+// destination, later operands naming it are skipped silently;
+// copy_concat reports every other case.
 @unchecked
 fn do_copy_multi_fixed(saved: *mut u8, saved_modes: *mut u8, orig_count: u8, pat: *mut u8) {
     unsafe {
@@ -2003,13 +2256,9 @@ fn do_copy_multi_fixed(saved: *mut u8, saved_modes: *mut u8, orig_count: u8, pat
                             src16[(t + 1) as usize] = std.ptr.read(COPY_MATCH.as_mut_ptr().offset(base + t as! isize))
                             t = t + 1
                         }
-                        if n < 16 {
-                            if match_names(pat, src16.as_mut_ptr()) {
-                                print_msg(SELF_MSG.as_mut_ptr())
-                            } else {
-                                copy_wild_store_src(n, src16.as_mut_ptr(), std.ptr.read(saved_modes.offset(op as! isize)))
-                                n = n + 1
-                            }
+                        if n < 16 && !repeats_append_target(pat, src16.as_mut_ptr(), n) {
+                            copy_wild_store_src(n, src16.as_mut_ptr(), std.ptr.read(saved_modes.offset(op as! isize)))
+                            n = n + 1
                         }
                         m = m + 1
                     }
@@ -2021,13 +2270,9 @@ fn do_copy_multi_fixed(saved: *mut u8, saved_modes: *mut u8, orig_count: u8, pat
                     src16[k as usize] = std.ptr.read(slot.offset(k as! isize))
                     k = k + 1
                 }
-                if n < 16 {
-                    if match_names(pat, src16.as_mut_ptr()) {
-                        print_msg(SELF_MSG.as_mut_ptr())
-                    } else {
-                        copy_wild_store_src(n, src16.as_mut_ptr(), std.ptr.read(saved_modes.offset(op as! isize)))
-                        n = n + 1
-                    }
+                if n < 16 && !repeats_append_target(pat, src16.as_mut_ptr(), n) {
+                    copy_wild_store_src(n, src16.as_mut_ptr(), std.ptr.read(saved_modes.offset(op as! isize)))
+                    n = n + 1
                 }
             }
             op = op + 1
@@ -2049,7 +2294,9 @@ fn do_copy_multi_fixed(saved: *mut u8, saved_modes: *mut u8, orig_count: u8, pat
         if std.ptr.read(COPY_DST.as_mut_ptr()) == 0 {
             std.ptr.write(COPY_DST.as_mut_ptr(), current_drive() + 1)
         }
-        if COPY_AB_SEEN == 0 && n > 1 {
+        // Wildcard or '+' into one name implies ASCII (GETDEST),
+        // however many files matched.
+        if COPY_AB_SEEN == 0 {
             i = 0
             while i < n {
                 std.ptr.write(COPY_MODES.as_mut_ptr().offset(i as! isize), 1)
@@ -2064,13 +2311,21 @@ fn do_copy_multi_fixed(saved: *mut u8, saved_modes: *mut u8, orig_count: u8, pat
     }
 }
 
+// True when `src16` is operand `n` of a list whose first source
+// is already the destination and `src16` names it again.
+@unchecked
+fn repeats_append_target(dest16: *mut u8, src16: *mut u8, n: u8) -> bool {
+    unsafe {
+        n > 0 && match_names(dest16, src16) && match_names(dest16, COPY_LIST.as_mut_ptr())
+    }
+}
+
 // Ambiguous-destination path: one destination per FIRST
 // operand match. The '+' sources substitute from the current
-// match (MULTAPP); a source that resolves to the destination
-// is skipped (CHECKREAD). When the destination is the
-// eleven-'?' pattern, every source including the first
-// resolves to itself, so each match is refused and no
-// destination is created. The first pattern's matches are
+// match (MULTAPP); copy_concat handles a source that resolves
+// to the destination (CHECKREAD). A match that is its own destination
+// is refused without '+' and appended to with it (the omitted
+// destination case). The first pattern's matches are
 // snapshotted once into COPY_MATCH2 before the loop:
 // a '+' operand's expansion overwrites COPY_MATCH, so
 // later matches must come from the snapshot, not a
@@ -2135,9 +2390,7 @@ fn do_copy_multi_ambig(saved: *mut u8, saved_modes: *mut u8, orig_count: u8, pat
                 }
                 t = t + 1
             }
-            // If the first match names the destination, the
-            // whole group is a self-copy: refuse once.
-            if match_names(dest16.as_mut_ptr(), match16.as_mut_ptr()) {
+            if orig_count == 1 && match_names(dest16.as_mut_ptr(), match16.as_mut_ptr()) {
                 print_msg(SELF_MSG.as_mut_ptr())
                 m = m + 1
                 continue
@@ -2178,7 +2431,7 @@ fn do_copy_multi_ambig(saved: *mut u8, saved_modes: *mut u8, orig_count: u8, pat
                                 src16[(tt + 1) as usize] = std.ptr.read(COPY_MATCH.as_mut_ptr().offset(b2 + tt as! isize))
                                 tt = tt + 1
                             }
-                            if n < 16 && !match_names(dest16.as_mut_ptr(), src16.as_mut_ptr()) {
+                            if n < 16 && !repeats_append_target(dest16.as_mut_ptr(), src16.as_mut_ptr(), n) {
                                 copy_wild_store_src(n, src16.as_mut_ptr(), std.ptr.read(saved_modes.offset(op as! isize)))
                                 n = n + 1
                             }
@@ -2204,7 +2457,7 @@ fn do_copy_multi_ambig(saved: *mut u8, saved_modes: *mut u8, orig_count: u8, pat
                         }
                         kk = kk + 1
                     }
-                    if n < 16 && !match_names(dest16.as_mut_ptr(), src16.as_mut_ptr()) {
+                    if n < 16 && !repeats_append_target(dest16.as_mut_ptr(), src16.as_mut_ptr(), n) {
                         copy_wild_store_src(n, src16.as_mut_ptr(), std.ptr.read(saved_modes.offset(op as! isize)))
                         n = n + 1
                     }
@@ -2223,7 +2476,7 @@ fn do_copy_multi_ambig(saved: *mut u8, saved_modes: *mut u8, orig_count: u8, pat
             }
             ii = 12
             while ii < 37 { std.ptr.write(COPY_DST.as_mut_ptr().offset(ii as! isize), 0); ii = ii + 1 }
-            if COPY_AB_SEEN == 0 && n > 1 {
+            if COPY_AB_SEEN == 0 && orig_count > 1 {
                 ii = 0
                 while ii < n {
                     std.ptr.write(COPY_MODES.as_mut_ptr().offset(ii as! isize), 1)
@@ -2664,6 +2917,8 @@ fn dispatch_copy(omitted: bool) {
             }
             if same {
                 print_msg(SELF_MSG.as_mut_ptr())
+                print_u32(0)
+                print_msg(COPIED_MSG.as_mut_ptr())
                 return
             }
         }
@@ -2702,6 +2957,7 @@ static mut REM_NAME: [u8; 3] = [82,69,77]
 static mut COPY_NAME: [u8; 4] = [67,79,80,89]
 static mut COPIED_MSG: [u8; 17] = [32,70,105,108,101,40,115,41,32,99,111,112,105,101,100,36,0] // " File(s) copied$"
 static mut SELF_MSG: [u8; 39] = [70,105,108,101,32,99,97,110,110,111,116,32,98,101,32,99,111,112,105,101,100,32,111,110,116,111,32,105,116,115,101,108,102,36,0,0,0,0,0] // "File cannot be copied onto itself$"
+static mut LOST_MSG: [u8; 40] = [67,111,110,116,101,110,116,32,111,102,32,100,101,115,116,105,110,97,116,105,111,110,32,108,111,115,116,32,98,101,102,111,114,101,32,99,111,112,121,36] // "Content of destination lost before copy$"
 static mut BAD_COPY: [u8; 30] = [66,97,100,32,99,111,112,121,32,99,111,109,109,97,110,100,32,111,114,32,102,105,108,101,32,110,97,109,101,36] // "Bad copy command or file name$"
 static mut BADDRV: [u8; 29] = [73,110,118,97,108,105,100,32,100,114,105,118,101,32,115,112,101,99,105,102,105,99,97,116,105,111,110,36,0] // "Invalid drive specification$"
 
@@ -3186,6 +3442,7 @@ fn main() {
             BYTCNT = if paras >= 0x1000 { 0xFFFE } else { paras << 4 }
             std.x86.set_vector(0x27, tsr_handler)
             std.x86.set_vector(0x23, ctrlc_handler)
+            std.x86.set_vector(0x24, crit24_handler)
             const _ = parse29(AUTOEXEC.as_mut_ptr(), CHILD_FCB.as_mut_ptr())
             if fcb_open(CHILD_FCB.as_mut_ptr()) == 0 {
                 start_batch(AUTOEXEC.as_mut_ptr(), 12)
@@ -3197,6 +3454,10 @@ fn main() {
         // A child that stayed resident through INT 27h has staged its
         // keep; advance the launch area past the kept bytes before the
         // next prompt, so the next launch does not overwrite them.
+        // This runs on every main_ re-entry, so a keep applied by a
+        // previous entry is not re-applied (tsr_release clears the
+        // flags), and a keep staged by the child that just returned
+        // is applied before the prompt loop launches the next one.
         tsr_release()
         // A Ctrl-C (INT 23h) re-enters here through resume_shell:
         // restore the vectors, reset disks, and run the batch
@@ -3211,3 +3472,10 @@ fn main() {
 // restores SS:SP and DS before re-entering main_. The
 // ctrlc_shell label in startup.asm aliases the same stub so a
 // future direct jump has a named target.
+//
+// INT 24h is owned by the shell on first entry (crit24_handler,
+// installed above) and re-installed by ctrlc_restore; a child
+// that installs its own INT 24h handler through INT 21h AH=25h
+// replaces the shell's for its own run. The kernel's
+// critical_error dispatches the live vector, so the shell's
+// handler answers only when the child has not replaced it.

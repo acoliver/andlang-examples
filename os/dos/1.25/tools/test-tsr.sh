@@ -3,7 +3,7 @@
 # fixtures injected, then:
 #
 #   1. types TSR, which writes the magic 'TSRK' at PSP:200h, prints
-#      'R' and stays resident through INT 27h (DX=0x200);
+#      'R' and stays resident through INT 27h (DX=0x210);
 #   2. pmemsave after the prompt returns: the magic must be present;
 #   3. types CHECK, a second program that prints 'C' and terminates;
 #   4. pmemsave again: the magic must be at the SAME linear address,

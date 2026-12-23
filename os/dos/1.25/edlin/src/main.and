@@ -31,11 +31,14 @@
 // in one 16 KiB array with a 16-bit start offset per line (up to
 // 511 lines, 255 characters each). Lines are split on CR (LF is
 // ignored); a trailing Ctrl-Z in the input file is dropped, and a
-// save writes each line as CRLF plus a final Ctrl-Z. Insert (I)
-// and replace (R) read with AH=0A, so Ctrl-Z (stored as one byte
-// and echoed "^Z") ends the session and an empty line in replace
-// keeps the existing text. Command lines are `[first]-[last]`
-// ranges followed by one letter, exactly as in DOS 1.x EDLIN:
+// save writes each line as CRLF plus a final Ctrl-Z. A file that
+// exceeds these limits or cannot be read in full is rejected
+// whole: startup exits, and T keeps the current buffer and save
+// target. Insert (I) and replace (R) read with AH=0A, so Ctrl-Z
+// (stored as one byte and echoed "^Z") ends the session and an
+// empty line in replace keeps the existing text. Command lines are
+// `[first]-[last]` ranges followed by one letter, exactly as in DOS
+// 1.x EDLIN:
 //   A append, C n copy current line after line n, D delete range,
 //   E end (save prompt when changed), G old^new^ global replace,
 //   G old^new prompted replace, H help, I insert, L list range,
@@ -256,10 +259,14 @@ fn is_space(c: u8) -> bool {
 // The packed line buffer: LINES holds every line's bytes back to
 // back (no terminators), LINE_OFF[(n) as usize] the start of 1-based line n
 // (index 0 unused). NCNT lines, LINES_USED bytes total. A line
-// never exceeds 255 bytes because AH=0A caps input at 254 chars
-// plus the CR, and the load path clamps at 255.
+// never exceeds 255 bytes: AH=0A caps input at 254 chars plus the
+// CR, replacement is capped at 255, and longer files are rejected.
 static mut LINES: [u8; 16384] = [0; 16384]
 static mut LINE_OFF: [u16; 512] = [0; 512]
+// A file is parsed here and copied over LINES only once all of it
+// has been accepted, so a failed T leaves the buffer intact.
+static mut STAGE_LINES: [u8; 16384] = [0; 16384]
+static mut STAGE_OFF: [u16; 512] = [0; 512]
 static mut NCNT: u16 = 0
 static mut LINES_USED: u16 = 0
 static mut CURRENT: u16 = 1
@@ -267,12 +274,12 @@ static mut CHANGED: u8 = 0
 static mut READONLY: u8 = 0
 static mut EXIT_FLAG: u8 = 0
 
-// 132-byte AH=0A buffers: INBUF is the command and insert input,
-// TAIL is the command-line tail from the PSP.
-static mut INBUF: [u8; 132] = [0; 132]
+// AH=0A buffer for command and insert input: capacity and length
+// bytes plus the largest capacity read_line_raw accepts.
+static mut INBUF: [u8; 257] = [0; 257]
+// The command-line tail from the PSP.
 static mut TAIL: [u8; 132] = [0; 132]
-// Load-path line assembly and replace scratch.
-static mut CUR_LINE: [u8; 256] = [0; 256]
+// Replace scratch.
 static mut SCRATCH: [u8; 512] = [0; 512]
 static mut OLD_BUF: [u8; 128] = [0; 128]
 static mut NEW_BUF: [u8; 128] = [0; 128]
@@ -283,6 +290,14 @@ static mut DTA: [u8; 64] = [0; 64]
 static mut FILE_FCB: [u8; 37] = [0; 37]
 static mut SAVE_FCB: [u8; 37] = [0; 37]
 static mut RENAME_FCB: [u8; 37] = [0; 37]
+// T's file, adopted as FILE_FCB only when it loads.
+static mut TRANSFER_FCB: [u8; 37] = [0; 37]
+
+const LOAD_OK: u8 = 0
+const LOAD_NOT_FOUND: u8 = 1
+const LOAD_LONG_LINE: u8 = 2
+const LOAD_TOO_LARGE: u8 = 3
+const LOAD_READ_ERROR: u8 = 4
 
 // Range parse staging: offsets are relative to the text start.
 static mut RANGE_FIRST: u16 = 0
@@ -303,6 +318,9 @@ static mut MSG_ABORT: [u8; 20] = [65,98,111,114,116,32,101,100,105,116,32,40,89,
 static mut MSG_SAVE: [u8; 19] = [83,97,118,101,32,101,100,105,116,32,40,89,47,78,41,63,32,36,0] // "Save edit (Y/N)? $"
 static mut MSG_READONLY: [u8; 16] = [82,101,97,100,32,111,110,108,121,32,102,105,108,101,36,0] // "Read only file$"
 static mut MSG_TOO_LARGE: [u8; 15] = [70,105,108,101,32,116,111,111,32,108,97,114,103,101,36] // "File too large$"
+static mut MSG_LOAD_LONG: [u8; 42] = [76,105,110,101,32,111,118,101,114,32,50,53,53,32,99,104,97,114,97,99,116,101,114,115,44,32,102,105,108,101,32,110,111,116,32,108,111,97,100,101,100,36] // "Line over 255 characters, file not loaded$"
+static mut MSG_LOAD_LARGE: [u8; 32] = [70,105,108,101,32,116,111,111,32,108,97,114,103,101,44,32,102,105,108,101,32,110,111,116,32,108,111,97,100,101,100,36] // "File too large, file not loaded$"
+static mut MSG_LOAD_READ: [u8; 28] = [82,101,97,100,32,101,114,114,111,114,44,32,102,105,108,101,32,110,111,116,32,108,111,97,100,101,100,36] // "Read error, file not loaded$"
 static mut MSG_CANNOT_CREATE: [u8; 19] = [67,97,110,110,111,116,32,99,114,101,97,116,101,32,102,105,108,101,36] // "Cannot create file$"
 static mut MSG_CANNOT_BACKUP: [u8; 27] = [67,97,110,110,111,116,32,99,114,101,97,116,101,32,98,97,99,107,117,112,32,102,105,108,101,36,0] // "Cannot create backup file$"
 static mut MSG_DISK_FULL: [u8; 11] = [68,105,115,107,32,102,117,108,108,36,0] // "Disk full$"
@@ -377,7 +395,7 @@ fn insert_text(pos: u16, text: *mut u8, len: u16) -> bool {
         var i: u16 = NCNT
         loop {
             if i < pos { break }
-            std.ptr.write(LINE_OFF.as_mut_ptr().add((i + 1) as usize), LINE_OFF[(i) as usize])
+            std.ptr.write(LINE_OFF.as_mut_ptr().add((i + 1) as usize), LINE_OFF[(i) as usize] + len)
             if i == 0 { break }
             i = i - 1
         }
@@ -607,24 +625,33 @@ fn parse_range(text: *mut u8) -> i16 {
     }
 }
 
-// Load the file named by FILE_FCB (parsed, 16 bytes) into the
-// buffer. Returns false when the file does not open; on success
-// the buffer holds the file's lines and CHANGED is cleared.
+// Record `start` as the offset of staged line n. Returns false past
+// the 511-line limit.
 @unchecked
-fn load_file() -> bool {
+fn stage_line(n: u16, start: u16) -> bool {
     unsafe {
-        if fcb_open(FILE_FCB.as_mut_ptr()) != 0 { return false }
-        reset_source(FILE_FCB.as_mut_ptr(), 1)
+        if n > 511 { return false }
+        std.ptr.write(STAGE_OFF.as_mut_ptr().add(n as usize), start)
+        true
+    }
+}
+
+// Load the file named by the parsed FCB into the buffer and return
+// a LOAD_* status. The buffer changes only on LOAD_OK.
+@unchecked
+fn load_file(fcb: *mut u8) -> u8 {
+    unsafe {
+        if fcb_open(fcb) != 0 { return LOAD_NOT_FOUND }
+        reset_source(fcb, 1)
         set_dta(DTA.as_mut_ptr())
-        NCNT = 0
-        LINES_USED = 0
-        CURRENT = 1
-        CHANGED = 0
+        var lines: u16 = 0
+        var used: u16 = 0
         var n: u16 = 0
         var done: bool = false
         while !done {
-            const (status, actual) = fcb_read_block(FILE_FCB.as_mut_ptr(), 64)
-            if actual == 0 { break }
+            const (status, actual) = fcb_read_block(fcb, 64)
+            // Only full block (0) and end of file (1) are good reads.
+            if status > 1 { return LOAD_READ_ERROR }
             var i: u16 = 0
             while i < actual {
                 const b = std.ptr.read(DTA.as_mut_ptr().offset(i as! isize))
@@ -633,22 +660,53 @@ fn load_file() -> bool {
                     break
                 }
                 if b == 0x0D {
-                    const _ = insert_text(NCNT + 1, CUR_LINE.as_mut_ptr(), n)
+                    if !stage_line(lines + 1, used) { return LOAD_TOO_LARGE }
+                    lines = lines + 1
+                    used = used + n
                     n = 0
-                } else if b != 0x0A && n < 255 {
-                    std.ptr.write(CUR_LINE.as_mut_ptr().offset(n as! isize), b)
+                } else if b != 0x0A {
+                    if n >= 255 { return LOAD_LONG_LINE }
+                    if used + n >= 16383 { return LOAD_TOO_LARGE }
+                    std.ptr.write(STAGE_LINES.as_mut_ptr().offset((used + n) as! isize), b)
                     n = n + 1
                 }
                 i = i + 1
             }
-            if done { break }
-            if status != 0 { break }
+            if status == 1 { done = true }
         }
         if n > 0 {
-            const _ = insert_text(NCNT + 1, CUR_LINE.as_mut_ptr(), n)
+            if !stage_line(lines + 1, used) { return LOAD_TOO_LARGE }
+            lines = lines + 1
+            used = used + n
         }
+        var k: u16 = 0
+        while k < used {
+            std.ptr.write(LINES.as_mut_ptr().offset(k as! isize), STAGE_LINES[k as usize])
+            k = k + 1
+        }
+        var line: u16 = 1
+        while line <= lines {
+            std.ptr.write(LINE_OFF.as_mut_ptr().add(line as usize), STAGE_OFF[line as usize])
+            line = line + 1
+        }
+        NCNT = lines
+        LINES_USED = used
         CURRENT = 1
-        true
+        CHANGED = 0
+        LOAD_OK
+    }
+}
+
+@unchecked
+fn print_load_error(status: u8) {
+    if status == LOAD_NOT_FOUND {
+        print_msg(MSG_FILE_NOT_FOUND.as_mut_ptr())
+    } else if status == LOAD_LONG_LINE {
+        print_msg(MSG_LOAD_LONG.as_mut_ptr())
+    } else if status == LOAD_TOO_LARGE {
+        print_msg(MSG_LOAD_LARGE.as_mut_ptr())
+    } else {
+        print_msg(MSG_LOAD_READ.as_mut_ptr())
     }
 }
 
@@ -1014,24 +1072,31 @@ fn do_move(source: u16, text: *mut u8, arg_off: u16) {
 }
 
 // T filename: load another file into the buffer, replacing the
-// current contents. The file becomes the save target.
+// current contents. The file becomes the save target only when it
+// loads; otherwise the buffer and target stay as they were.
 @unchecked
 fn do_transfer(text: *mut u8, arg_off: u16) {
     unsafe {
         const off = skip_spaces(text, arg_off)
         var i: u8 = 0
-        while i < 37 { std.ptr.write(FILE_FCB.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
-        const res = parse29(text.offset(off as! isize), FILE_FCB.as_mut_ptr())
-        if res.code == 0xFF || std.ptr.read(FILE_FCB.as_mut_ptr().offset(1)) == 32 {
+        while i < 37 { std.ptr.write(TRANSFER_FCB.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        const res = parse29(text.offset(off as! isize), TRANSFER_FCB.as_mut_ptr())
+        if res.code == 0xFF || std.ptr.read(TRANSFER_FCB.as_mut_ptr().offset(1)) == 32 {
             print_msg(MSG_FILE_NOT_FOUND.as_mut_ptr())
             return
         }
-        if load_file() {
-            READONLY = 0
-            print_msg(MSG_END_INPUT.as_mut_ptr())
-        } else {
-            print_msg(MSG_FILE_NOT_FOUND.as_mut_ptr())
+        const status = load_file(TRANSFER_FCB.as_mut_ptr())
+        if status != LOAD_OK {
+            print_load_error(status)
+            return
         }
+        i = 0
+        while i < 37 {
+            std.ptr.write(FILE_FCB.as_mut_ptr().offset(i as! isize), TRANSFER_FCB[i as usize])
+            i = i + 1
+        }
+        READONLY = 0
+        print_msg(MSG_END_INPUT.as_mut_ptr())
     }
 }
 
@@ -1210,14 +1275,14 @@ fn main() {
             print_msg(MSG_BAD_NAME.as_mut_ptr())
             return
         }
-        if load_file() {
+        const status = load_file(FILE_FCB.as_mut_ptr())
+        if status == LOAD_OK {
             print_msg(MSG_END_INPUT.as_mut_ptr())
-        } else {
-            NCNT = 0
-            LINES_USED = 0
-            CURRENT = 1
-            CHANGED = 0
+        } else if status == LOAD_NOT_FOUND {
             print_msg(MSG_NEW_FILE.as_mut_ptr())
+        } else {
+            print_load_error(status)
+            return
         }
         EXIT_FLAG = 0
         prompt_loop()

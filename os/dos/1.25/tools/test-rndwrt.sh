@@ -69,10 +69,23 @@ rm -f poll-*.bin startup-*.bin screen.bin screen.txt monitor.log
         if [[ -s startup-prompt-$attempt.bin ]] && od -An -v -tu1 "startup-prompt-$attempt.bin" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' | grep -q '^A>$'; then break; fi
     done
 
-    for key in r n d t e s t ret; do echo "sendkey $key"; sleep .2; done
-    sleep 2
-    for key in d i r ret; do echo "sendkey $key"; sleep .2; done
-    sleep 1
+    # A slow VM can still be echoing the command at a fixed deadline.
+    wait_line() {
+        local phase=$1 line=$2 attempt f
+        for attempt in {1..40}; do
+            f="poll-$phase-$attempt.bin"
+            echo "pmemsave 0xb8000 4000 $f"
+            sleep .3
+            if [[ -s $f ]] && od -An -v -tu1 "$f" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' | grep -Fxq "$line"; then return; fi
+        done
+        echo "Missing $phase: $line" >&2
+        echo quit
+        exit 1
+    }
+    for key in r n d t e s t ret; do echo "sendkey $key"; sleep .35; done
+    wait_line return 'OWRBEDA>'
+    for key in d i r ret; do echo "sendkey $key"; sleep .35; done
+    wait_line listing '7 File(s)'
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit

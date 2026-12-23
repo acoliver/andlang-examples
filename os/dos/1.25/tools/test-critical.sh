@@ -5,11 +5,11 @@
 # with COMMAND.COM) in QEMU with snapshot=on and the source image
 # opened read-only, injects tools/tests/crit24.asm, and drives the
 # shell with sendkey. The fixture proves, in one run:
-#   - the kernel default INT 24h handler returns AL=2 (ABORT) and
+#   - the shell INT 24h handler returns AL=2 (ABORT) and
 #     preserves AH (error class) and AL (drive) on entry;
 #   - a handler installed through INT 21h AH=25h AL=24h receives
-#     AH=0x02, AL=0 and its actual return (AL=1, FAIL) is honoured;
-#   - the same handler returning AL=0 (RETRY) then AL=2 (ABORT) is
+#     AH=0x02, AL=0 and its actual return (AL=1, RETRY) is honoured;
+#   - the same handler returning AL=0 (IGNORE) then AL=2 (ABORT) is
 #     honoured in order, proving the return value is not forced to
 #     the default.
 # The fixture prints "AFR" glued to the next prompt; DIR then lists
@@ -58,6 +58,8 @@ rm -f poll-*.bin prompt-*.bin screen.bin screen.txt monitor.log
     echo 'sendkey ret'
     wait_screen ready '^A>$'
     for key in c r i t 2 4 ret; do echo "sendkey $key"; sleep .3; done
+    wait_screen prompt "Abort, Retry, Ignore"
+    echo "sendkey a"
     wait_screen return '^AFRA>$'
     for key in d i r ret; do echo "sendkey $key"; sleep .3; done
     wait_screen listing '^6 File\(s\)$'
@@ -78,7 +80,7 @@ grep -Fq '!' screen.txt && { echo 'CRIT24 printed a fail marker' >&2; exit 1; }
 grep -Fxq "CRIT24.COM $crit24_size" screen.txt || { echo "DIR missing CRIT24.COM $crit24_size" >&2; exit 1; }
 awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
 
-echo "PASS: INT 24h default handler returned AL=2 with AH preserved; custom handler via INT 21h AH=25h returned AL=1 (FAIL) and AL=0 (RETRY) then AL=2 (ABORT), all honoured"
+echo "PASS: INT 24h shell handler returned AL=2 with AH preserved; custom handler via INT 21h AH=25h returned AL=1 (RETRY) and AL=0 (IGNORE) then AL=2 (ABORT), all honoured"
 EOF
 
 [[ $(md5 -q build/dos125.img) == "$source_md5_before" ]] || { echo 'error: build/dos125.img was modified' >&2; exit 1; }

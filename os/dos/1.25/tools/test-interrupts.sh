@@ -60,11 +60,11 @@ grep -Fq 'DOS 1.25 kernel (bare-metal)' screen.txt || { echo 'Missing kernel ban
 
 # INT 22h/23h/24h/AH=0: the fixture must print "234" (in order) and the
 # shell must print a fresh prompt after the terminate.
-grep -Fxq 'A> EXIT224' screen.txt || { echo 'EXIT224 did not run' >&2; exit 1; }
-grep -Eq '^234A> DIR$' screen.txt || { echo 'INT 22/23/24 markers or AH=0 prompt missing' >&2; exit 1; }
+grep -Fxq 'A> exit224' screen.txt || { echo 'EXIT224 did not run' >&2; exit 1; }
+grep -Eq '^234A> dir$' screen.txt || { echo 'INT 22/23/24 markers or AH=0 prompt missing' >&2; exit 1; }
 
 # Divide by zero: 'D' then a fresh prompt via the INT 00h abort path.
-grep -Fxq 'A> DIVZERO' screen.txt || { echo 'DIVZERO did not run' >&2; exit 1; }
+grep -Fxq 'A> divzero' screen.txt || { echo 'DIVZERO did not run' >&2; exit 1; }
 grep -Eq '^Divide overflow$' screen.txt || { echo 'Divide-by-zero abort prompt missing' >&2; exit 1; }
 
 # Shell regained control after both faults: DIR listed both fixtures.

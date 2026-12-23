@@ -36,9 +36,11 @@ boot() {
     expect insert '1:$'
     line o r g spc 1 0 0 h
     line l d spc e comma 4 1 h
-    line d b spc 0 b 4 h comma 0 2 h comma 0 c d h comma 2 1 h comma 0 c d h comma 2 0 h
+    line l d spc c comma 2
+    line c a l l spc 5
+    line r e t
     line e n d
-    expect written '5:$'
+    expect written '7:$'
     line
     expect inserted '\*$'
     line w
@@ -96,10 +98,11 @@ for my $i (0..223) {
     $files{$name} = substr($data,0,$size);
     print "$name $size bytes\n";
 }
-die 'lost source' unless $files{'PROOF   Z80'} eq "org 100h\r\nld e,41h\r\ndb 0b4h,02h,0cdh,21h,0cdh,20h\r\nend\r\n\032";
+die 'lost source' unless $files{'PROOF   Z80'} eq "org 100h\r\nld e,41h\r\nld c,2\r\ncall 5\r\nret\r\nend\r\n\032";
 die 'bad copy' unless $files{'SAVED   TXT'} eq $files{'PROOF   Z80'};
-die 'bad translation' unless $files{'PROOF   ASM'} =~ /MOV\s+DL,41H/i;
+die 'bad translation' unless $files{'PROOF   ASM'} =~ /MOV\s+DL,41H\s+MOV\s+CL,2\s+CALL\s+5\s+RET/i;
 die 'missing listing' unless length $files{'PROOF   PRN'};
-die 'bad binary' unless unpack('H*',$files{'PROOF   COM'}) eq 'b241b402cd21cd20';
+# The near CALL at 0104h must reach the PSP entry at 0005h.
+die 'bad binary' unless unpack('H*',$files{'PROOF   COM'}) eq 'b241b102e8fefec3';
 print "PASS: guest edit, translate, assemble, convert, execute, copy, cold reboot, reopen, execute, FAT mirrors and chains\n";
 EOF

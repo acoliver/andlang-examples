@@ -111,9 +111,13 @@ awk 'NR==2 && $0=="AndLang COMMAND" {banner=1}
      /^!A>dir \*\.com$/ && second {returned=1}
      END {exit !(banner && args && first && second && returned)}' screen.txt
 # Compare the current IVT with the vectors in the last child PSP.
+# The INT 22h vector (IVT offset 0x88) holds resume_shell in
+# the shell's segment; the child PSP for the last launch sits
+# 0x900 paragraphs above that shell segment (TPA_SEG =
+# shell DS + 0x900 on first entry, main.and).
 read -r ip cs < <(od -An -tu2 -j136 -N4 conventional.bin)
 (( cs > 0x1000 && ip >= 0x100 && ip < 0x100 + COMMAND_SIZE ))
-child=$(( (cs + 0x700) * 16 ))
+child=$(( (cs + 0x900) * 16 ))
 cmp -n 3071 /tmp/FRAG.COM frag.bin 0 "$((child + 256))"
 cmp -n 12 frag.bin conventional.bin "$((child + 10))" 136
 cmp -n 12 conventional.bin conventional.bin 136 "$((child + 10))"

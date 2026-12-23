@@ -127,8 +127,8 @@ grep -Fq 'DOS 1.25 kernel (bare-metal)' screen.txt || { echo 'Missing kernel ban
 # LIST: the parallel output file must be exactly 'PRNPAT'.
 [[ $(cat parallel-out.bin) == 'PRNPAT' ]] || { echo 'LIST output is not exactly PRNPAT' >&2; exit 1; }
 # READER: 'Q' glued to the next prompt, then a fresh prompt.
-grep -Fxq 'A> AUXPRN' screen.txt || { echo 'AUXPRN did not run' >&2; exit 1; }
-grep -Eq '^QA> DIR$' screen.txt || { echo 'READER did not return Q, or terminate prompt missing' >&2; exit 1; }
+grep -Fxq 'A> auxprn' screen.txt || { echo 'AUXPRN did not run' >&2; exit 1; }
+grep -Eq '^QA> dir$' screen.txt || { echo 'READER did not return Q, or terminate prompt missing' >&2; exit 1; }
 grep -Eq '^AUXPRN\.COM [1-9][0-9]*$' screen.txt || { echo 'DIR after AUXPRN missing fixture' >&2; exit 1; }
 
 echo 'PASS: INT 21h AH=03h READER, 04h PUNCH, 05h LIST and 2Eh VERIFY dispatch to the BIOS helpers; serial file is AUXPAT, parallel file is PRNPAT, READER returned Q, and the shell regained control'
