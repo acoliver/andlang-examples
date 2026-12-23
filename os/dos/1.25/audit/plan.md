@@ -2,6 +2,8 @@
 
 Keep the release open. Work by the IDs in [gaps.md](gaps.md). Each row below owns **every** [ledger](ledger.tsv) range and [table entry](tables.tsv) with its ID, including rows with no candidate. [areas.txt](areas.txt) supplies the contracts inside each group. [services.txt](services.txt) adds the per-call requirements. Where a table and its surrounding area have different owners, both must sign off: one checks dispatch, the other checks the destination. Read the rows in dependency order. A prerequisite supplies the interface for the next test. It need not have passed final system comparison yet.
 
+Keep the [five changes recorded for 1.26](1.26-history.md) in a separate case register. The guest delete-all result characterizes one AndLang build. It cannot close a 1.25 gate or establish what the 1.26 source did.
+
 ## Before implementation
 
 1. Pin the [source and build inputs](README.md). Rebuild the existing project in a clean examples checkout. Save compiler revision, tool versions, switches, maps, image hashes and a fresh disk layout report. Require a boot into standalone COMMAND. Keep the empty-COMMAND image as a negative control. Do not change the compiler, rewrite linked output or infer symbols by searching executable bytes.
