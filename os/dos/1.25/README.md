@@ -12,6 +12,8 @@ the operating system.
 
 The port has partial parity with DOS 1.25. [PARITY.md](PARITY.md) lists
 what has been checked, where behaviour differs and how to close each gap.
+The [source audit](audit/README.md) maps the seven original listings to
+the guest code and links each open area to a [validation plan](audit/plan.md).
 
 ## Build and boot
 

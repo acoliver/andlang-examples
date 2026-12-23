@@ -1,0 +1,62 @@
+# DOS 1.25 source audit
+
+The full port remains open. This is a static comparison of the seven published assembly files with [the examples tree at cbfddfd](https://github.com/acoliver/andlang-examples/tree/cbfddfd3f76dfdd29b56c0e39a4b55e03fb7f8c2/os/dos/1.25). Start with the [gap analysis](gaps.md) for differences that can change data or execution. The [implementation and validation plan](plan.md) lists prerequisites and acceptance checks for each ID.
+
+## Which release?
+
+I could authenticate **1.25**. I could not locate a distinct **1.26** source release. The outstanding input is a source path, archive with provenance or repository and revision for 1.26. No version delta can be inferred from its absence.
+
+The local `msdos-ref` checkout was clean at [Microsoft/MS-DOS 2d04cacc](https://github.com/microsoft/MS-DOS/tree/2d04cacc5322951f187bb17e017c12920ac8ebe2), also the upstream main head. Its Git tree lists v1.25, v2.0, v4.0-ozzie and v4.0. The remote advertised main and no release tags. The [v1.25/source tree](https://github.com/microsoft/MS-DOS/tree/2d04cacc5322951f187bb17e017c12920ac8ebe2/v1.25/source) is `47a0729616c1e9b5280968ca44d657d1e63a8adb`. [Paterson's note](https://github.com/microsoft/MS-DOS/blob/2d04cacc5322951f187bb17e017c12920ac8ebe2/v1.25/Tim_Paterson_16Dec2013_email.txt) identifies the shipment and separates the OEM kernel and COMMAND from the SCP files. STDDOS:1 gives March 3, 1982. MSDOS:1,30-31,254 gives the revision and banner. The last change adds the 00 directory marker. The component headers are COMMAND 1.17, IO for 1.20 and later (revised 8-02-82), TRANS 2.21, ASM 2.44 and HEX2BIN 1.02.
+
+The workspace search included hidden and ignored paths, release names, assembly headers and documentation. It checked `1.26`, `1_26`, `1-26`, DOS126 and source filenames. `andlang/docs/evals/results/v0.07.md` uses 1.26 as a speed ratio. `dos-history-listings/3_source_code/MS-DOS_1.25` has only MSDOS and STDDOS. Their raw hashes differ, but `diff -uw` against the two Microsoft files reported no differences. The adjacent listings include 86-DOS 1.00 and PC-DOS 1.00 development material. The examples and compiler branch checks found `os-dos-125`, `dos-kernel` and `dos-port`, no 1.26 branch. Nearby names checked included the sibling `andlang-examples`, `compiler-2`, `compiler-3` and `dos-port`.
+
+Archive member lists for `dos-port/ow-linux-x64.tar.xz` and `ow-snapshot.tar.xz` contained toolchain examples, no matching DOS source. `dos-port/fdbase11.zip` was HTML. `dos10-image/msdos125.zip` listed a Compaq OEM disk image, no source tree. No disk image or original executable was used. Broader recursive searches across neighbouring trees timed out. This is evidence about the accessible sources, not a claim that 1.26 never existed.
+
+## Reading the inventory
+
+[sources.tsv](sources.tsv) pins raw SHA-256, bytes and counts per file. The seven files have 13,580 LF characters and seven final unterminated Ctrl-Z records. [ledger.tsv](ledger.tsv) partitions all 13,587 records into 9,467 inclusive ranges, with 2,004 definition occurrences and 169 IF openings. **All ranges remain open for review** under 24 IDs. These are inventory counts. They give neither a percentage ported nor a count of distinct behaviours.
+
+Use `(source, first)` to identify a range. `definition` includes repeated labels in different arms, local labels, fields, constants, procedures, groups and segment declarations. `-` in that column means no new definition. `condition` gives the enclosing expressions, with `!` for the other arm. A switch line records the context before the switch. The ledger retains both arms, including variants not built. `detail` gives instruction names in order, individual control transfers with operands, or the data or directive statement. Blank lines, comment runs and EOF have their own rows. Look up operands and comments in the original file by line. Edges include error and indirect paths. They are lexical entries, not a reconstructed runtime call graph.
+
+`area` points to the starting line under the corresponding file in [areas.txt](areas.txt). That file gives the guest source path and behaviour to inspect. `guest_candidates` identifies functions and declaration lines **for that area**, not proof that each label, data byte or exit has an equivalent. A dash means no candidate assigned. The [gaps](gaps.md) distinguish known omissions from unknowns and PC adaptations. `nearby_tests` gives `tools/test-NAME.sh` by stem. A dash means no test assigned. Even a named script leaves that particular path unverified unless its assertion is checked separately.
+
+[tables.tsv](tables.tsv) adds 47 INT 21h slots, 11 COMMAND words, 15 board slots and the original spelling and route for each tool table entry. Exact guest lookup misses are 42 of 149 8086 entries including directives, 70 of 70 8087 descriptors and 6 of 59 Z80 entries. The check reads literal comparisons in the guest token functions only. It does not expand prefixes, prove an entry reachable, check operands or count alternate syntax as a match. [services.txt](services.txt) records each AH value, guest branch, test lead and remaining check. For example, to follow a failed disk write from the DOS handler to COMMAND:
+
+```sh
+awk -F '\t' '$9 == "K02" && ($5 == "edge" || $4 != "-")' audit/ledger.tsv
+awk -F '\t' '$3 == "8086" && $6 == "-"' audit/tables.tsv
+```
+
+## Interrupts and build boundaries
+
+The kernel installs vectors at [main](../src/main.and#L6492). The [startup assembly](../src/kernel_startup.asm) supplies the absolute disk and CALL 5 entry stubs. The 00h and 20h through 27h vector numbers below are hexadecimal. AH service numbers in [services.txt](services.txt) are a separate namespace.
+
+| Entry | Original | Guest and test lead | Still open |
+| --- | --- | --- | --- |
+| 00 | MSDOS:3619-3637 | `divov_handler` 5163, interrupts | Message, stack and abort |
+| 20 | MSDOS:266-269,1356-1395 | `int20_handler` 5157, loader | Return with restored vectors |
+| 21 | MSDOS:270-276,288-405 | `int21_handler` 4232, `dispatch21` 4255 | All rows, invalid AH, preservation |
+| CALL 5 | MSDOS:63,277-287,3363-3411 | `setmem` 4071, startup:46-62, call5 | CL 00h through 24h, reject above, flags and return order |
+| 22 | MSDOS:1356-1395, COMMAND:321-358 | `int22_handler` 5242, interrupts | Child to resident handoff |
+| 23 | MSDOS:3040-3075, COMMAND:298-320 | `int23_handler` 5254, shell `ctrlc_handler` 633, interrupts | Resume versus abort and batch prompt |
+| 24 | MSDOS:1239-1289, COMMAND:359-430 | `int24_handler` 5261, shell `crit24_handler` 842, critical, crit-media, shell-critical | Code, region, retry, ignore and unwind |
+| 25, 26 | IO:895-954, MSDOS initial vector setup | startup:63-75, `abs_disk_work` 5195, absolute | Read and write, count, CF and stacked FLAGS |
+| 27 | COMMAND:321-358,498-636 | `int27_handler` 5356, shell `tsr_handler` 597, tsr | Retained size, next PSP and reload |
+
+[build.sh](../build.sh#L29) removes HOSTED sections before emitting the bare kernel, links [kernel startup](../src/kernel_startup.asm) first, and compiles the hosted EXE separately. The hosted FCB probes are excluded from guest candidates. The [boot sector](../boot/boot.asm) loads a relocatable kernel. [mkboot.and](../tools/mkboot.and) builds the empty-COMMAND fallback image and the standalone image using [build-command.sh](../tools/build-command.sh). [build-work.sh](../tools/build-work.sh) builds and installs four guest tools. EDLIN is an addition with no original listing here. The binary distribution and utilities without assembly listings are outside this seven-file inventory.
+
+[inputs.tsv](inputs.tsv) pins the tracked AndLang, assembly, shell and Perl inputs below the project, excluding this audit. [test-asm](../tools/test-asm.sh), [test-trans](../tools/test-trans.sh) and [test-hex2bin](../tools/test-hex2bin.sh) exercise native [ASM](../tools/scp/asm.and), [TRANS](../tools/scp/trans.and) and [HEX2BIN](../tools/scp/hex2bin.and). Their results do not transfer to the guest. [test-hex2bin-guest](../tools/test-hex2bin-guest.sh) is a focused guest probe. [test-work](../tools/test-work.sh) starts with the distribution and types input. [test-image-layout](../tools/test-image-layout.sh) checks host-side disk structure. Injected caller and scripted disk checks can isolate a service, but cannot prove independent creation in the guest or equivalence to DOS. No runtime result is claimed by this audit.
+
+## Reproduce the checks
+
+From the [project](../README.md), use an unmodified checkout with LF line endings. Set `ref` to the absolute Microsoft repository path. The verifier needs Git, Perl and Digest::SHA. It does not invoke a compiler or emulator.
+
+```sh
+ref=/absolute/path/to/msdos-ref
+git -C "$ref" rev-parse HEAD HEAD:v1.25/source
+git -C "$ref" status --short -- v1.25/source
+perl -c audit/verify.pl
+perl audit/verify.pl "$ref/v1.25/source"
+```
+
+[verify.pl](verify.pl) checks the source set, EOF, range continuity, switch nesting, definitions, service order, candidate functions outside hosted blocks, script paths, ID references and local document links. It regenerates the four TSVs in memory and compares every byte, including the original and port digests. It prints all open counts by ID. Only use `--write` after reviewing a changed baseline and updating the manual maps. Run without the option afterwards. Textual checks cannot establish functional equivalence or validate a human mapping. Source extracts in the inventories carry the [Microsoft MIT notice](source-notice.txt).
