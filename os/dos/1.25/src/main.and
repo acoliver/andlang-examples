@@ -117,6 +117,10 @@ struct Dpb {
     fatsiz: u8        // sectors per FAT
     firdir: u16       // first root-directory sector
     fat: u16          // pointer to the in-memory FAT image (offset)
+    // CHS layout of the medium, outside the packed 20-byte DPBLOCK.
+    spt: u8           // sectors per track (0 = not identified)
+    heads: u8         // head count
+    sectors: u16      // addressable sectors
 }
 
 // ---- constants (from MSDOS.ASM) -------------------------------------------
@@ -165,10 +169,10 @@ static mut OLD21: u32 = 0
 // supports four drives (A-D) with individual scalar statics (andlang statics
 // are immutable for element assignment, so a table of structs cannot be
 // indexed and written).
-static mut DPB0: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 0, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 0, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 0, fat: 0 }
-static mut DPB1: Dpb = Dpb { devnum: 0, drvnum: 1, secsize: 0, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 0, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 0, fat: 0 }
-static mut DPB2: Dpb = Dpb { devnum: 0, drvnum: 2, secsize: 0, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 0, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 0, fat: 0 }
-static mut DPB3: Dpb = Dpb { devnum: 0, drvnum: 3, secsize: 0, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 0, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 0, fat: 0 }
+static mut DPB0: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 0, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 0, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 0, fat: 0, spt: 0, heads: 0, sectors: 0 }
+static mut DPB1: Dpb = Dpb { devnum: 0, drvnum: 1, secsize: 0, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 0, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 0, fat: 0, spt: 0, heads: 0, sectors: 0 }
+static mut DPB2: Dpb = Dpb { devnum: 0, drvnum: 2, secsize: 0, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 0, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 0, fat: 0, spt: 0, heads: 0, sectors: 0 }
+static mut DPB3: Dpb = Dpb { devnum: 0, drvnum: 3, secsize: 0, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 0, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 0, fat: 0, spt: 0, heads: 0, sectors: 0 }
 
 // The currently selected drive (0 = A:, 1 = B:, etc.) and the physical unit
 // number of the last drive accessed (THISDRV in the original).
@@ -213,9 +217,8 @@ static mut BUFSECNUM: u16 = 0
 static mut BUFSECDRV: u8 = 0
 static mut BUFDIRTY: u8 = 0
 
-// Drive geometry cache (the original asks the BIOS each time; caching is a
 static mut BOOTBUF: [u8; 512] = [0; 512]
-// safe simplification that does not change behavior for a fixed disk).
+// Scratch for the last int 13h ah=8 reply. Each DPB holds its own layout.
 static mut GEOM_HEADS: u8 = 0
 static mut GEOM_SPT: u8 = 0
 static mut GEOM_CYL: u16 = 0
@@ -1367,8 +1370,7 @@ fn clushift(spc: u8) -> u8 {
 // ---- disk layer ------------------------------------------------------------
 // The disk layer talks to the BIOS through int 13h. The original passes
 // absolute record numbers to the BIOS and lets it do the CHS conversion; here
-// the geometry is cached (int 13h ah=8) and LBA->CHS is done locally, which
-// is behaviorally equivalent for a fixed disk.
+// LBA->CHS is done locally from the layout recorded in each drive's DPB.
 
 // The offset of a pointer. Every buffer the kernel passes to the BIOS lives in
 // the kernel's own data segment, so the transfer address is always
@@ -1465,54 +1467,54 @@ fn split_dma(drive: u8, head: u8, cyl: u16, sec: u8, count: u8, buf: *mut u8, wr
     }
 }
 
+// One int 13h transfer (ah=2 read, ah=3 write), returning the status (AH;
+// 0 = success). A floppy BIOS reports a transient error such as 20h on the
+// first access after switching between drives with different data rates, so
+// a failed transfer is retried after a controller reset.
+@unchecked
+fn int13_transfer(function: u8, drive: u8, head: u8, cyl: u16, sec: u8, count: u8, buf: *mut u8) -> u8 {
+    unsafe {
+        var attempt: u8 = 0
+        loop {
+            // CX = cylinder (high) | sector (low 6 bits); DX = head | drive.
+            // int86 copies the output frame back, so build it every time.
+            var r: Regs = Regs {
+                ax: ((function as! u16) << 8) | count as! u16,
+                bx: off(buf),
+                cx: (cyl << 8) | (sec & 0x3F) as! u16,
+                dx: ((head as! u16) << 8) | drive as! u16,
+                si: 0,
+                di: 0,
+                bp: 0,
+                sp: 0,
+            }
+            // ES:BX points at the transfer buffer, in the kernel data segment.
+            std.x86.set_es(std.x86.get_ds())
+            const _ = std.x86.interrupt(0x13, std.ptr.addr_of_mut(mut r))
+            const status = ((r.ax >> 8) & 0xFF) as! u8
+            attempt = attempt + 1
+            if status == 0 || attempt == 3 { return status }
+            var reset: Regs = Regs { ax: 0, bx: 0, cx: 0, dx: drive as! u16, si: 0, di: 0, bp: 0, sp: 0 }
+            const _ = std.x86.interrupt(0x13, std.ptr.addr_of_mut(mut reset))
+        }
+        0
+    }
+}
+
 @unchecked
 fn disk_read(drive: u8, head: u8, cyl: u16, sec: u8, count: u8, buf: *mut u8) -> u8 {
     unsafe {
         if crosses_dma(buf, count) { return split_dma(drive, head, cyl, sec, count, buf, false) }
-        // CX = cylinder (high) | sector (low 6 bits); DX = head | drive.
-        var r: Regs = Regs {
-            ax: (0x02 << 8) | count as! u16,
-            bx: 0,
-            cx: (cyl << 8) | (sec & 0x3F) as! u16,
-            dx: ((head as! u16) << 8) | drive as! u16,
-            si: 0,
-            di: 0,
-            bp: 0,
-            sp: 0,
-        }
-        const rp = std.ptr.addr_of_mut(mut r)
-        // ES:BX points at the transfer buffer. ES is the kernel data segment
-        // (the same segment the buffer lives in) and BX the buffer's offset.
-        std.x86.set_es(std.x86.get_ds())
-        (*rp).bx = off(buf)
-        const _ = std.x86.interrupt(0x13, rp)
-        // int86 copies the output frame back, so `r.ax` holds the full AX:
-        // AH is the int 13h status (0 = success), AL the sectors read.
-        ((r.ax >> 8) & 0xFF) as! u8
+        int13_transfer(0x02, drive, head, cyl, sec, count, buf)
     }
 }
 
-// Write `count` sectors to the disk through int 13h (ah=3). Returns the
-// int 13h status (AH; 0 = success).
+// Write `count` sectors to the disk. Returns the int 13h status.
 @unchecked
 fn disk_write(drive: u8, head: u8, cyl: u16, sec: u8, count: u8, buf: *mut u8) -> u8 {
     unsafe {
         if crosses_dma(buf, count) { return split_dma(drive, head, cyl, sec, count, buf, true) }
-        var r: Regs = Regs {
-            ax: (0x03 << 8) | count as! u16,
-            bx: 0,
-            cx: (cyl << 8) | (sec & 0x3F) as! u16,
-            dx: ((head as! u16) << 8) | drive as! u16,
-            si: 0,
-            di: 0,
-            bp: 0,
-            sp: 0,
-        }
-        const rp = std.ptr.addr_of_mut(mut r)
-        std.x86.set_es(std.x86.get_ds())
-        (*rp).bx = off(buf)
-        const _ = std.x86.interrupt(0x13, rp)
-        ((r.ax >> 8) & 0xFF) as! u8
+        int13_transfer(0x03, drive, head, cyl, sec, count, buf)
     }
 }
 
@@ -1547,33 +1549,82 @@ fn get_geometry(drive: u8) -> u8 {
     }
 }
 
-// Read `count` sectors starting at logical sector `lba` on the given drive
-// into `buf`, converting the logical block address to the CHS address int 13h
-// uses. The geometry comes from `get_geometry`. A failed int 13h read
-// dispatches through INT 24h (critical_error): RETRY re-attempts the same
-// sector, IGNORE skips it, and ABORT ends the program.
+// The DPB storage for drive 0..3, whether or not it has been initialized.
 @unchecked
-fn disk_read_lba(drv: u8, lba: u16, count: u8, buf: *mut u8) -> u8 {
+fn dpb_slot(drv: u8) -> *mut Dpb {
     unsafe {
-        const spt = GEOM_SPT
-        const heads = GEOM_HEADS + 1
-        if spt == 0 || heads == 0 {
-            return 0xFF
-        }
-        // cyl = lba / (heads * spt); remainder = lba % (heads * spt);
-        // head = remainder / spt; sector = remainder % spt + 1.
-        const per_cyl = heads as! u16 * spt as! u16
+        if drv == 0 { std.ptr.addr_of_mut(mut DPB0) } else if drv == 1 { std.ptr.addr_of_mut(mut DPB1) } else if drv == 2 { std.ptr.addr_of_mut(mut DPB2) } else { std.ptr.addr_of_mut(mut DPB3) }
+    }
+}
+
+// Record the drive's own geometry as the layout. int 13h ah=8 describes the
+// drive type, so apply_bpb_layout must refine it for the inserted medium.
+@unchecked
+fn bios_layout(dpb: *mut Dpb, drv: u8) -> u8 {
+    unsafe {
+        const st = get_geometry(drv)
+        if st != 0 { return st }
+        (*dpb).spt = GEOM_SPT
+        (*dpb).heads = GEOM_HEADS + 1
+        (*dpb).sectors = (GEOM_CYL + 1) * ((*dpb).heads as! u16) * ((*dpb).spt as! u16)
+        0
+    }
+}
+
+@unchecked
+fn read_le16(p: *mut u8, at: isize) -> u16 {
+    unsafe { (std.ptr.read(p.offset(at)) as! u16) | ((std.ptr.read(p.offset(at + 1)) as! u16) << 8) }
+}
+
+// Narrow the drive's layout to the one in the boot sector's BPB, if that
+// layout fits the drive. A 720 KiB disk in a 1.44 MB drive is only
+// identified this way. Disks without a usable BPB keep the drive's layout.
+@unchecked
+fn apply_bpb_layout(dpb: *mut Dpb, boot: *mut u8) {
+    unsafe {
+        const total = read_le16(boot, 19)
+        const spt = read_le16(boot, 24)
+        const heads = read_le16(boot, 26)
+        if read_le16(boot, 11) != 512 || total == 0 || total > (*dpb).sectors { return }
+        if spt == 0 || spt > (*dpb).spt as! u16 || heads == 0 || heads > (*dpb).heads as! u16 { return }
+        (*dpb).spt = spt as! u8
+        (*dpb).heads = heads as! u8
+        (*dpb).sectors = total
+    }
+}
+
+// CHS address (head, cylinder, sector) of `lba`, and how many of `count`
+// sectors lie on that track. A BIOS transfer must not run past it.
+@unchecked
+fn track_run(dpb: *mut Dpb, lba: u16, count: u8) -> (u8, u16, u8, u8) {
+    unsafe {
+        const spt = (*dpb).spt as! u16
+        const per_cyl = (*dpb).heads as! u16 * spt
         const cyl = lba / per_cyl
         const rem = lba - cyl * per_cyl
-        const head = rem / spt as! u16
-        const sec = (rem - head * spt as! u16) + 1
-        loop {
-            const st = disk_read(drv, head as! u8, cyl, sec as! u8, count, buf)
-            if st == 0 { return 0 }
-            const decision = critical_error(drv, lba, false, st)
-            if decision == ERR_IGNORE { return 0 }
-            if decision != ERR_RETRY { return st }
+        const head = rem / spt
+        const sec0 = rem - head * spt
+        const track_left = spt - sec0
+        const run = if (count as! u16) < track_left { count } else { track_left as! u8 }
+        (head as! u8, cyl, (sec0 + 1) as! u8, run)
+    }
+}
+
+// Read without involving INT 24h, for callers that have another copy to try.
+// Returns the int 13h status and, on failure, the first sector of the run.
+@unchecked
+fn try_read_lba(drv: u8, lba: u16, count: u8, buf: *mut u8) -> (u8, u16) {
+    unsafe {
+        const dpb = dpb_slot(drv)
+        var done: u8 = 0
+        while done < count {
+            const current = lba + done as! u16
+            const (head, cyl, sec, run) = track_run(dpb, current, count - done)
+            const st = disk_read(drv, head, cyl, sec, run, buf.offset(((done as! u16) << 9) as! isize))
+            if st != 0 { return (st, current) }
+            done = done + run
         }
+        (0, 0)
     }
 }
 
@@ -1604,7 +1655,7 @@ fn disk_abort(drv: u8) {
 fn critical_error(drv: u8, lba: u16, writing: bool, status: u8) -> u8 {
     unsafe {
         if COM_PSP == 0 { return 0xFF }
-        const dpb = if drv == 0 { std.ptr.addr_of_mut(mut DPB0) } else if drv == 1 { std.ptr.addr_of_mut(mut DPB1) } else if drv == 2 { std.ptr.addr_of_mut(mut DPB2) } else { std.ptr.addr_of_mut(mut DPB3) }
+        const dpb = dpb_slot(drv)
         var class: u8 = 0
         if (*dpb).firrec != 0 {
             if lba >= (*dpb).firfat {
@@ -1637,18 +1688,39 @@ fn critical_error(drv: u8, lba: u16, writing: bool, status: u8) -> u8 {
     }
 }
 
-// Write `count` sectors to logical sector `lba` on the given drive, converting
-// LBA to CHS the same way `disk_read_lba` does. Returns the int 13h status.
+// Read `count` sectors starting at logical sector `lba` on the given drive
+// into `buf`, using the layout recorded in its DPB. A failed int 13h read
+// dispatches through INT 24h (critical_error): RETRY re-attempts the failed
+// track run, IGNORE skips it, and ABORT ends the program.
+@unchecked
+fn disk_read_lba(drv: u8, lba: u16, count: u8, buf: *mut u8) -> u8 {
+    unsafe {
+        if (*dpb_slot(drv)).spt == 0 { return 0xFF }
+        var done: u8 = 0
+        while done < count {
+            const (st, failed) = try_read_lba(drv, lba + done as! u16, count - done, buf.offset(((done as! u16) << 9) as! isize))
+            if st == 0 { return 0 }
+            done = (failed - lba) as! u8
+            const decision = critical_error(drv, failed, false, st)
+            if decision == ERR_IGNORE {
+                const (_, _, _, run) = track_run(dpb_slot(drv), failed, count - done)
+                done = done + run
+            } else if decision != ERR_RETRY { return st }
+        }
+        0
+    }
+}
+
+// Write `count` sectors to logical sector `lba` on the given drive, a track
+// run at a time. Returns the int 13h status.
 @unchecked
 fn disk_write_lba(drv: u8, lba: u16, count: u8, buf: *mut u8) -> u8 {
     unsafe {
-        const spt = GEOM_SPT
-        const heads = GEOM_HEADS + 1
-        if spt == 0 || heads == 0 {
+        const dpb = dpb_slot(drv)
+        if (*dpb).spt == 0 {
             return 0xFF
         }
-        const per_cyl = heads as! u16 * spt as! u16
-        const total = (GEOM_CYL + 1) * per_cyl
+        const total = (*dpb).sectors
         if count == 0 || lba >= total || (count as! u16) > total - lba {
             return 0xFF
         }
@@ -1656,13 +1728,8 @@ fn disk_write_lba(drv: u8, lba: u16, count: u8, buf: *mut u8) -> u8 {
         var remaining = count
         var offset: usize = 0
         while remaining > 0 {
-            const cyl = current / per_cyl
-            const rem = current - cyl * per_cyl
-            const head = rem / spt as! u16
-            const sec0 = rem - head * spt as! u16
-            const track_left = (spt as! u16) - sec0
-            const chunk = if (remaining as! u16) < track_left { remaining } else { track_left as! u8 }
-            var st = disk_write(drv, head as! u8, cyl, (sec0 + 1) as! u8, chunk, buf.offset(offset as! isize))
+            const (head, cyl, sec, chunk) = track_run(dpb, current, remaining)
+            var st = disk_write(drv, head, cyl, sec, chunk, buf.offset(offset as! isize))
             if st == 0 && VERFLG != 0 && !verify_lba(drv, current, chunk, buf.offset(offset as! isize)) {
                 st = 0x10
             }
@@ -1753,13 +1820,13 @@ fn read_boot(drv: u8, buf: *mut u8) -> u8 {
 }
 
 // Parse the BIOS parameter block from a boot sector into a drive's DPB, and
-// cache the drive geometry (the original's GETDPB reads a DPBLOCK already
+// record the medium's layout (the original's GETDPB reads a DPBLOCK already
 // built from the BPB; here the BPB fields are read directly because the disk
 // layer works in logical sectors). Returns 0 on success.
 @unchecked
 fn init_drive(dpb: *mut Dpb, drv: u8) -> u8 {
     unsafe {
-        const st = get_geometry(drv)
+        const st = bios_layout(dpb, drv)
         if st != 0 {
             return st
         }
@@ -1768,6 +1835,7 @@ fn init_drive(dpb: *mut Dpb, drv: u8) -> u8 {
         if rst != 0 {
             return rst
         }
+        apply_bpb_layout(dpb, bp)
         (*dpb).drvnum = drv
         // BPB layout (FAT12): bytes/sector at 11, sectors/cluster at 13,
         // reserved sectors at 14, FAT count at 16, root entries at 17, total
@@ -1782,16 +1850,15 @@ fn init_drive(dpb: *mut Dpb, drv: u8) -> u8 {
         const total = total_lo | (total_hi << 8)
         const fatcnt = std.ptr.read(bp.offset(16))
         const fatsiz = std.ptr.read(bp.offset(22))
-        const heads = GEOM_HEADS + 1
-        const bios_sectors = ((GEOM_CYL + 1) * (heads as! u16) * (GEOM_SPT as! u16))
-        if (*dpb).secsize != 512 || spc == 0 || (spc & (spc - 1)) != 0 || fatcnt == 0 || fatsiz == 0 || fatsiz > 9 || total == 0 || total > bios_sectors {
+        const sectors = (*dpb).sectors
+        if (*dpb).secsize != 512 || spc == 0 || (spc & (spc - 1)) != 0 || fatcnt == 0 || fatsiz == 0 || fatsiz > 9 || total == 0 || total > sectors {
             // BPB-less floppy fallback: 320 KiB media (1 head, 40
             // cylinders, 8 sectors/track) carried no BPB, so DOSINIT
             // used the DPT's fixed geometry instead (IO.ASM SDDRIVE:
             // 512 bytes/sector, 1 sector/cluster, 1 reserved, 2 FATs,
             // 64 root entries) with FIGFATSIZ fixed-point sizing.
-            if bpb_geometry_matches(GEOM_HEADS + 1, GEOM_SPT, GEOM_CYL) {
-                return init_drive_nobpb(dpb, drv, bios_sectors)
+            if bpbless_layout(dpb) {
+                return init_drive_nobpb(dpb, drv, sectors)
             }
             return 0xFF
         }
@@ -1805,13 +1872,13 @@ fn init_drive(dpb: *mut Dpb, drv: u8) -> u8 {
         const ent_hi = std.ptr.read(bp.offset(18)) as! u16
         (*dpb).maxent = ent_lo | (ent_hi << 8)
         if (*dpb).maxent == 0 {
-            if !bpb_geometry_matches(heads, GEOM_SPT, GEOM_CYL) { return 0xFF }
-            return init_drive_nobpb(dpb, drv, bios_sectors)
+            if !bpbless_layout(dpb) { return 0xFF }
+            return init_drive_nobpb(dpb, drv, sectors)
         }
         (*dpb).fatsiz = fatsiz
         if (*dpb).firfat == 0 || ((*dpb).firfat as! u32) + (fatcnt as! u32) * (fatsiz as! u32) >= total as! u32 {
-            if !bpb_geometry_matches(heads, GEOM_SPT, GEOM_CYL) { return 0xFF }
-            return init_drive_nobpb(dpb, drv, bios_sectors)
+            if !bpbless_layout(dpb) { return 0xFF }
+            return init_drive_nobpb(dpb, drv, sectors)
         }
         // FIRDIR is the first root-directory sector; FIRREC is the first
         // data sector after the root directory (MSDOS.ASM GETDPB).
@@ -1819,8 +1886,8 @@ fn init_drive(dpb: *mut Dpb, drv: u8) -> u8 {
         const rootsecs = ((*dpb).maxent * 32) / (*dpb).secsize
         (*dpb).firrec = (*dpb).firdir + rootsecs
         if (*dpb).maxent == 0 || (*dpb).firdir >= total || rootsecs == 0 || (*dpb).firrec >= total {
-            if !bpb_geometry_matches(heads, GEOM_SPT, GEOM_CYL) { return 0xFF }
-            return init_drive_nobpb(dpb, drv, bios_sectors)
+            if !bpbless_layout(dpb) { return 0xFF }
+            return init_drive_nobpb(dpb, drv, sectors)
         }
         (*dpb).maxclus = ((total - (*dpb).firrec) >> (*dpb).clushft) + 1
         (*dpb).devnum = 0
@@ -1829,14 +1896,14 @@ fn init_drive(dpb: *mut Dpb, drv: u8) -> u8 {
     }
 }
 
-// True when the BIOS geometry matches the only BPB-less format DOS
-// 1.25 built a DPB for: 320 KiB (1 head, 40 cylinders, 8 sectors).
+// True when the layout is the only BPB-less format DOS 1.25 built a DPB
+// for: 160 KiB (1 head, 40 cylinders, 8 sectors).
 @unchecked
-fn bpb_geometry_matches(heads: u8, spt: u8, cyl: u16) -> bool {
-    unsafe { heads == 1 && spt == 8 && cyl == 39 }
+fn bpbless_layout(dpb: *mut Dpb) -> bool {
+    unsafe { (*dpb).heads == 1 && (*dpb).spt == 8 && (*dpb).sectors == 320 }
 }
 
-// Build a DPB for BPB-less 320 KiB media from the fixed DPT values
+// Build a DPB for BPB-less 160 KiB media from the fixed DPT values
 // (IO.ASM SDDRIVE) and the FIGFATSIZ fixed-point iteration. The FAT
 // size is derived from the disk size, never assumed.
 @unchecked
@@ -1887,44 +1954,14 @@ fn init_drive_nobpb(dpb: *mut Dpb, drv: u8, bios_sectors: u16) -> u8 {
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb {
     unsafe {
-        if drv == 0 {
-            const p = std.ptr.addr_of_mut(mut DPB0)
-            if (*p).secsize == 0 {
-                const st = init_drive(p, 0)
-                if st != 0 {
-                    return std.ptr.null[Dpb]()
-                }
-            }
-            return p
-        } else if drv == 1 {
-            const p = std.ptr.addr_of_mut(mut DPB1)
-            if (*p).secsize == 0 {
-                const st = init_drive(p, 1)
-                if st != 0 {
-                    return std.ptr.null[Dpb]()
-                }
-            }
-            return p
-        } else if drv == 2 {
-            const p = std.ptr.addr_of_mut(mut DPB2)
-            if (*p).secsize == 0 {
-                const st = init_drive(p, 2)
-                if st != 0 {
-                    return std.ptr.null[Dpb]()
-                }
-            }
-            return p
-        } else if drv == 3 {
-            const p = std.ptr.addr_of_mut(mut DPB3)
-            if (*p).secsize == 0 {
-                const st = init_drive(p, 3)
-                if st != 0 {
-                    return std.ptr.null[Dpb]()
-                }
-            }
-            return p
+        if drv >= 4 { return std.ptr.null[Dpb]() }
+        const p = dpb_slot(drv)
+        if (*p).secsize == 0 && init_drive(p, drv) != 0 {
+            // init_drive fills fields as it goes; keep a failed probe invalid.
+            (*p).secsize = 0
+            return std.ptr.null[Dpb]()
         }
-        return std.ptr.null[Dpb]()
+        p
     }
 }
 
@@ -1958,16 +1995,33 @@ fn flush_dirty() -> u8 {
 // drive (FATDRV). A dirty image for another drive is written back
 // before switching; a clean resident image is refreshed from disk.
 // The media descriptor recorded by MAPDEV is re-checked: a changed
-// medium invalidates the DPB and reloads the FAT. On a failed first
-// FAT, BADFAT tries each alternate copy, then retries the first copy
-// once before failing.
+// medium invalidates the DPB and reloads the FAT. BADFAT tries each
+// alternate copy, then the first once more, before reporting an error.
 
-// Read one FAT copy into FATIMG. Returns 0 on success.
+// Read any good FAT copy into FATIMG. INT 24h is raised only when every
+// read has failed. RETRY starts over; IGNORE cannot supply a FAT, so it
+// fails like any other answer. Returns 0 on success, 0xFF on failure.
 @unchecked
-fn load_fat_copy(dpb: *mut Dpb, drv: u8, idx: u8) -> u8 {
+fn read_fat(dpb: *mut Dpb, drv: u8) -> u8 {
     unsafe {
-        const lba = (*dpb).firfat + (idx as! u16) * ((*dpb).fatsiz as! u16)
-        disk_read_lba(drv, lba, (*dpb).fatsiz, FATIMG.as_mut_ptr())
+        const fatcnt = (*dpb).fatcnt
+        const fatsiz = (*dpb).fatsiz
+        loop {
+            var status: u8 = 0
+            var failed: u16 = 0
+            var attempt: u16 = 0
+            while attempt <= (fatcnt as! u16) {
+                const mirror = if attempt == (fatcnt as! u16) { 0 as! u16 } else { attempt }
+                const lba = (*dpb).firfat + mirror * (fatsiz as! u16)
+                const (st, bad) = try_read_lba(drv, lba, fatsiz, FATIMG.as_mut_ptr())
+                if st == 0 { return 0 }
+                status = st
+                failed = bad
+                attempt = attempt + 1
+            }
+            if critical_error(drv, failed, false, status) != ERR_RETRY { return 0xFF }
+        }
+        0xFF
     }
 }
 
@@ -1994,25 +2048,13 @@ fn load_fat(drv: u8) -> u8 {
         if fatsiz == 0 || fatsiz > 9 {
             return 0xFF
         }
+        // The shared image is overwritten from here on, so it belongs to no
+        // drive until a whole copy has been read.
+        FATDRV = 0xFF
+        if read_fat(dpb, drv) != 0 { return 0xFF }
         // Hidden media state: the first FAT byte is the media
         // descriptor. A different descriptor than the one recorded
         // for this drive means the medium changed.
-        var st = load_fat_copy(dpb, drv, 0)
-        if st != 0 {
-            // BADFAT: try each alternate copy, then the first once
-            // more. A failed first copy is only recovered from an
-            // alternate; a total failure reports 0xFF.
-            var idx: u8 = 1
-            while idx < (*dpb).fatcnt {
-                st = load_fat_copy(dpb, drv, idx)
-                if st == 0 { break }
-                idx = idx + 1
-            }
-            if st != 0 {
-                st = load_fat_copy(dpb, drv, 0)
-            }
-            if st != 0 { return st }
-        }
         const media = std.ptr.read(FATIMG.as_mut_ptr())
         var seen: u8 = 0
         var recorded: u8 = 0
@@ -2023,8 +2065,7 @@ fn load_fat(drv: u8) -> u8 {
             (*dpb).secsize = 0
             const ndpb = get_dpb(drv)
             if ndpb.is_null() { return 0xFF }
-            st = load_fat_copy(ndpb, drv, 0)
-            if st != 0 { return st }
+            if read_fat(ndpb, drv) != 0 { return 0xFF }
         }
         FATDRV = drv
         (if drv == 0 { FATDIRTY0 = 0 } else if drv == 1 { FATDIRTY1 = 0 } else if drv == 2 { FATDIRTY2 = 0 } else if drv == 3 { FATDIRTY3 = 0 } else {})
@@ -2523,6 +2564,8 @@ fn fcb_create(drv: u8, fcb: *mut u8, create_attr: u8) -> u8 {
                     if next == 0 { return 0xFF }
                     cluster = next
                 }
+                // Recreating a file must release its chain even if no new data is written.
+                (if drv == 0 { FATDIRTY0 = 1 } else if drv == 1 { FATDIRTY1 = 1 } else if drv == 2 { FATDIRTY2 = 1 } else if drv == 3 { FATDIRTY3 = 1 } else {})
                 const fat_status = write_fat(drv)
                 if fat_status != 0 { return fat_status }
             }
@@ -5153,9 +5196,23 @@ fn abs_disk_work(r: Intpack, writing: bool) -> u16 {
     unsafe {
         const drv = r.ax as! u8
         if drv >= 4 || r.cx == 0 || (r.bx as! u32) + (r.cx as! u32) * 512 > 65536 { return 0xFF }
-        if get_geometry(drv) != 0 { return 0xFF }
-        const total = (GEOM_CYL + 1) * ((GEOM_HEADS as! u16) + 1) * (GEOM_SPT as! u16)
-        if r.dx >= total || r.cx > total - r.dx { return 0xFF }
+        const dpb = dpb_slot(drv)
+        // The medium may have been changed, so identify it on every call.
+        // Sector 0 is at CHS 0/0/1 in every layout. IGNORE keeps the known
+        // layout, leaving the rest of a disk with a bad boot sector readable.
+        const boot = BOOTBUF.as_mut_ptr()
+        var boot_status = read_boot(drv, boot)
+        while boot_status != 0 {
+            const decision = critical_error(drv, 0, writing, boot_status)
+            if decision == ERR_IGNORE { break }
+            if decision != ERR_RETRY { return boot_status as! u16 }
+            boot_status = read_boot(drv, boot)
+        }
+        if boot_status == 0 || (*dpb).spt == 0 {
+            if bios_layout(dpb, drv) != 0 { return 0xFF }
+            if boot_status == 0 { apply_bpb_layout(dpb, boot) }
+        }
+        if r.dx >= (*dpb).sectors || r.cx > (*dpb).sectors - r.dx { return 0xFF }
         var sector: [u8; 512] = [0; 512]
         var i: u16 = 0
         while i < r.cx {
@@ -6460,13 +6517,6 @@ fn main() {
             var memory: Regs = Regs { ax: 0, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
             const _ = std.x86.interrupt(0x12, std.ptr.addr_of_mut(mut memory))
             ENDMEM = memory.ax << 6
-
-            // The test image is a 1.44 MB FAT12 floppy: 2 heads,
-            // 18 sectors/track, 80 cylinders. Hardcode it for now; a real
-            // kernel would call INT 13h AH=08h.
-            GEOM_HEADS = 1  // 0-based: 1 means 2 heads
-            GEOM_SPT = 18
-            GEOM_CYL = 79   // 0-based: 79 means 80 cylinders
 
             const dpb0_ptr = std.ptr.addr_of_mut(mut DPB0)
             const st = init_drive(dpb0_ptr, 0)

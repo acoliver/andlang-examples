@@ -22,25 +22,27 @@
 //   AH=26  construct a child PSP and snapshot INT 22h through 24h
 //
 // COPY <src>[+<src>...] <dst> is implemented in AndLang on top of
-// AH=29h/0Fh/16h/14h/15h/10h: parse every name first, reject a copy
-// onto itself, open the source before the destination is created,
-// then stream 64-byte records sequentially and close both FCBs.
-// The record length is 64 (the DTA size), so a final partial record
-// is written exactly and the destination size is the source size.
-// A wildcard source is expanded through AH=11h/12h first: every
-// match is collected before any destination is created. Whether
-// a destination is a single fixed name or one per match is
-// decided by substituting the first source pattern into the
+// the FCB calls: parse every name first, reject a copy onto
+// itself, open every source before the destination is created,
+// then stream 64-byte chunks sequentially. A short final chunk is
+// written as smaller records, so the destination size is exact.
+// Whether a destination is a single fixed name or one per match
+// is decided by substituting the first source pattern into the
 // destination pattern (the original's BUILDNAME/AMBIG): a fixed
 // destination concatenates every match and every '+' source into
 // one destination (one "File(s) copied"); an ambiguous
 // destination builds one destination per first-source match and
 // appends the '+' sources, substituted from that match, to it.
-// A match whose destination names a source is skipped, so a copy
-// can neither truncate its own source nor a source still waiting
-// to be copied. '+' concatenates the sources in order (implying
-// ASCII mode); /A chops each source at its first Ctrl-Z and
-// appends one Ctrl-Z to the destination, /B keeps every byte.
+// Wildcard sources of one destination are searched live, so any
+// number of files joins. '+' concatenates the sources in order
+// (implying ASCII mode); /A chops each source at its first Ctrl-Z
+// and appends one Ctrl-Z to the destination, /B keeps every byte.
+// A concatenation replaces an unrelated existing destination; it
+// appends only when the first source names the destination. A
+// source named CON is read from the keyboard up to a line that
+// starts with Ctrl-Z. "Insufficient disk space" and "File
+// creation error" delete a new destination and leave an appended
+// original unchanged.
 // A concatenation replaces an unrelated existing destination; it
 // appends only when a source itself names the destination.
 //
@@ -442,28 +444,32 @@ static mut TYPE_FCB: [u8; 37] = [0; 37]
 // pass reads a record in before writing it out).
 static mut COPY_SRC: [u8; 37] = [0; 37]
 static mut COPY_DST: [u8; 37] = [0; 37]
-// Wildcard COPY collects every AH=11h/12h match before creating any
-// destination. Snapshot the entire 224-entry root, not just the first sector.
+// A multiple-destination COPY collects every first-operand match
+// before creating any destination. Snapshot the entire 224-entry
+// root, not just the first sector.
 static mut COPY_MATCH: [u8; 2688] = [0; 2688]
 static mut COPY_MATCHES: u8 = 0
-// Second 224-entry match window: do_copy_multi_ambig expands the
-// first pattern once into COPY_MATCH, then expands '+' operands
-// into the same window; the first pattern's matches live here so
-// later matches survive a '+' expansion. A static, not a stack
-// array: a 2688-byte stack frame inside the wildcard dispatch
-// (which also holds the 592-byte operand snapshot) exceeds the
-// room between the BSS top and the stack top. Sized to the same
-// 224-entry cap as COPY_MATCH.
-static mut COPY_MATCH2: [u8; 2688] = [0; 2688]
-// Concatenation source list: every non-wildcard source parsed
-// from "src1+src2+... dst", each as a 37-byte FCB image so the
-// destination can be opened once and the sources switched
-// between 64-byte records. 16 sources is the command-line cap
-// (16 names of 12 bytes plus 15 '+' plus the destination fit a
-// 127-byte line); more names are refused, as the original's
-// fixed buffer would overflow.
-static mut COPY_LIST: [u8; 592] = [0; 592]
-static mut COPY_COUNT: u8 = 0
+// The source file being visited, the destination pattern, and the
+// command-line position of the first source operand.
+static mut COPY_FILE: [u8; 37] = [0; 37]
+static mut DST_PATTERN: [u8; 12] = [0; 12]
+static mut COPY_SOURCES: usize = 0
+// State of the destination being built (see join).
+static mut JOIN_WILD: bool = false
+static mut JOIN_IMPLIED: bool = false
+static mut JOIN_WRITE: bool = false
+static mut JOIN_FOUND: bool = false
+static mut JOIN_EXISTED: bool = false
+static mut JOIN_APPEND: bool = false
+static mut JOIN_OPEN: bool = false
+static mut JOIN_EXACT: bool = false
+static mut JOIN_BASE: u32 = 0
+static mut JOIN_POS: u32 = 0
+// Write and read offsets of COPY CON text in the free TPA.
+static mut CON_END: u16 = 0
+static mut CON_POS: u16 = 0
+static mut CON_WORD: u16 = 0
+static mut CON_NAME: [u8; 11] = [67,79,78,32,32,32,32,32,32,32,32]
 // Mode flags for the next copy, set by the switch scan in
 // do_copy: COPY_ASCII is set by /A (or implied by a '+'),
 // resolved per SWITCH run by SETASC (exactly one of /A or
@@ -472,8 +478,8 @@ static mut COPY_COUNT: u8 = 0
 // original sets kernel verify (AH=2Eh, DL=1) after GETDEST
 // combines every operand's switches and never turns it off
 // until the resident entry runs again, so do_copy enables it
-// and leaves it on. COPY_MODES snapshots COPY_ASCII after
-// each source name (the per-operand SETASC result), and
+// and leaves it on. COPY_ASCII after next_operand is the
+// per-operand SETASC result, and
 // COPY_DST_ASCII snapshots it after the destination, which
 // is what CLOSEFIL re-applies to decide the trailing Ctrl-Z.
 // COPY_AB_SEEN records whether any /A or /B appeared, so a
@@ -485,23 +491,19 @@ static mut COPY_AB_SEEN: u8 = 0
 // COPY_CMD_ASCII is the command-level (pre-source) /A /B result:
 // switches before the first source apply to every operand
 // (DOCOM parses them as COMSW and PARSNAM ORs them into BP
-// before each name). COPY_MODES[i] starts from this value for
-// each source; switches after a name override it for that
-// operand only.
+// before each name). Each source starts from this value;
+// switches after a name override it for that operand only.
 static mut COPY_CMD_ASCII: u8 = 0
 // COPY_SW_A / COPY_SW_B: /A and /B seen in the current
 // SWITCH run, resolved by copy_run_setasc at the run's end.
 static mut COPY_SW_A: u8 = 0
 static mut COPY_SW_B: u8 = 0
-static mut COPY_MODES: [u8; 16] = [0; 16]
 static mut COPY_DST_ASCII: u8 = 0
 // Source date/time captured from the last source opened
-// (FCB bytes 20/21 date, 22/23 time, the original's
-// DIRBUF+OFFDATE). CLOSEFIL copies these to the destination
-// only for an exact copy; ASCII copies keep the stamp the
-// kernel wrote on create/write.
-static mut COPY_SRC_DATE: [u8; 2] = [0; 2]
-static mut COPY_SRC_TIME: [u8; 2] = [0; 2]
+// (FCB bytes 20..23, the original's DIRBUF+OFFDATE). CLOSEFIL
+// copies these to the destination only for an exact copy; ASCII
+// copies keep the stamp the kernel wrote on create/write.
+static mut COPY_STAMP: [u8; 4] = [0; 4]
 
 static mut LINE: [u8; 132] = [0; 132]
 
@@ -1639,100 +1641,58 @@ fn do_file_op(arg: *mut u8, op: u16) {
     }
 }
 
-// Copy one already-parsed source FCB to one already-parsed
-// destination FCB, the single-file transfer the original's
-// READIN/FLSHFIL/CLOSEFIL performs. The destination is created only
-// after the source opens, so a missing source leaves an existing
-// destination alone; the caller has already rejected a source that
-// names the destination. Records are 64 bytes (the DTA size); a
-// final partial record is trimmed to the file's remaining bytes
-// before writing, so the destination ends at the exact source
-// size. Returns true only when both files close cleanly.
 @unchecked
-fn copy_one(sf: *mut u8, df: *mut u8) -> bool {
+fn zero_fcb(f: *mut u8) {
     unsafe {
-        if fcb_open(sf) != 0 {
-            return false
-        }
-        const fsize = (std.ptr.read(sf.offset(16)) as! u32)
-            | ((std.ptr.read(sf.offset(17)) as! u32) << 8)
-            | ((std.ptr.read(sf.offset(18)) as! u32) << 16)
-            | ((std.ptr.read(sf.offset(19)) as! u32) << 24)
-        // Reset the sequential cursor and record length (RR at
-        // 33..36, RECLEN at 14..15, extent/NR at 12..13 and 32).
-        // RECLEN=64 matches the DTA buffer; the source open filled
-        // the rest of the FCB.
-        std.ptr.write(sf.offset(33), 0)
-        std.ptr.write(sf.offset(34), 0)
-        std.ptr.write(sf.offset(35), 0)
-        std.ptr.write(sf.offset(36), 0)
-        std.ptr.write(sf.offset(12), 0)
-        std.ptr.write(sf.offset(13), 0)
-        std.ptr.write(sf.offset(32), 0)
-        std.ptr.write(sf.offset(14), 64)
-        std.ptr.write(sf.offset(15), 0)
-        if fcb_call(0x16, df) != 0 {
-            const _ = fcb_call(0x10, sf)
-            return false
-        }
-        // Capture the source stamp before any destination write
-        // refreshes the FCB: open_ent filled bytes 20..23 from
-        // the directory entry. The copy below stamps the
-        // destination from the source only when the copy is
-        // exact (binary); ASCII copies keep the kernel stamp.
-        std.ptr.write(COPY_SRC_DATE.as_mut_ptr(), std.ptr.read(sf.offset(20)))
-        std.ptr.write(COPY_SRC_DATE.as_mut_ptr().offset(1), std.ptr.read(sf.offset(21)))
-        std.ptr.write(COPY_SRC_TIME.as_mut_ptr(), std.ptr.read(sf.offset(22)))
-        std.ptr.write(COPY_SRC_TIME.as_mut_ptr().offset(1), std.ptr.read(sf.offset(23)))
-        std.ptr.write(df.offset(14), 64)
-        std.ptr.write(df.offset(15), 0)
-        set_dta(DTA.as_mut_ptr())
-        var written: u32 = 0
-        while written < fsize {
-            const read = fcb_call(0x14, sf)
-            if read != 0 && read != 3 {
-                const _ = fcb_call(0x10, df)
-                return false
-            }
-            std.ptr.write(df.offset(15), 0)
-            if fcb_call(0x15, df) != 0 {
-                const _ = fcb_call(0x10, sf)
-                const _ = fcb_call(0x10, df)
-                return false
-            }
-            written = written + 64
-        }
-        // Keep a fixed record stride, then exclude padding at close.
-        var i: u8 = 16
-        while i < 20 {
-            std.ptr.write(df.offset(i as! isize), std.ptr.read(sf.offset(i as! isize)))
+        var i: u8 = 0
+        while i < 37 {
+            std.ptr.write(f.offset(i as! isize), 0)
             i = i + 1
         }
-        // CLOSEFIL: an exact (binary) copy takes the source's
-        // date/time; an ASCII copy keeps the destination stamp
-        // the kernel wrote (INEXACT). The destination FCB's
-        // date/time fields are what fcb_close commits. An
-        // ASCII-mode source copy needs the same Ctrl-Z chop
-        // and trailing mark as the concatenation engine:
-        // stream it through copy_concat instead when the
-        // source mode is ASCII, which this caller already
-        // handles by routing ASCII single sources there.
-        // copy_one therefore only runs binary copies here;
-        // its COPY_ASCII test is defensive for wildcard
-        // matches, which now all go through copy_concat.
-        if COPY_ASCII == 0 && (COPY_SRC_DATE[0] != 0 || COPY_SRC_DATE[1] != 0 || COPY_SRC_TIME[0] != 0 || COPY_SRC_TIME[1] != 0) {
-            std.ptr.write(df.offset(20), COPY_SRC_DATE[0])
-            std.ptr.write(df.offset(21), COPY_SRC_DATE[1])
-            std.ptr.write(df.offset(22), COPY_SRC_TIME[0])
-            std.ptr.write(df.offset(23), COPY_SRC_TIME[1])
-        }
-        const _ = fcb_call(0x10, sf)
-        fcb_call(0x10, df) == 0
     }
 }
+
+// A fresh FCB holding the drive and name of `name` (12 bytes, the
+// layout of an FCB prefix and of a search result).
+@unchecked
+fn load_name(f: *mut u8, name: *mut u8) {
+    unsafe {
+        zero_fcb(f)
+        var i: u8 = 0
+        while i < 12 {
+            std.ptr.write(f.offset(i as! isize), std.ptr.read(name.offset(i as! isize)))
+            i = i + 1
+        }
+    }
+}
+
+// Replace each '?' of the name in `f` with the byte of `from` at
+// the same position (BUILDNAME).
+@unchecked
+fn substitute(f: *mut u8, from: *mut u8) {
+    unsafe {
+        var i: u8 = 1
+        while i < 12 {
+            if std.ptr.read(f.offset(i as! isize)) == 0x3F {
+                std.ptr.write(f.offset(i as! isize), std.ptr.read(from.offset(i as! isize)))
+            }
+            i = i + 1
+        }
+    }
+}
+
+@unchecked
+fn file_size(f: *mut u8) -> u32 {
+    unsafe {
+        (std.ptr.read(f.offset(16)) as! u32)
+            | ((std.ptr.read(f.offset(17)) as! u32) << 8)
+            | ((std.ptr.read(f.offset(18)) as! u32) << 16)
+            | ((std.ptr.read(f.offset(19)) as! u32) << 24)
+    }
+}
+
 // Reset a source FCB's sequential cursor (extent/NR/RR) and
-// set its record length, the same reset copy_one and
-// stream_source perform after an open.
+// set its record length.
 @unchecked
 fn reset_source(sf: *mut u8, reclen: u16) {
     unsafe {
@@ -1747,50 +1707,35 @@ fn reset_source(sf: *mut u8, reclen: u16) {
         std.ptr.write(sf.offset(15), (reclen >> 8) as! u8)
     }
 }
-// Set a destination FCB's sequential cursor to bytepos with
-// record length 1 (used to append at an existing size). The
-// kernel's sequential write derives the byte position from
-// extent (bytes 12/13) and NR (byte 32) as record * RECLEN,
-// so with RECLEN 1 the cursor is extent = pos / 128 and
-// NR = pos mod 128, and a write of n bytes lands at exactly
-// bytepos and sets the size to bytepos + n. With RECLEN 64 a
-// short write still commits bytepos + 64 (the record end),
-// which is what produced the 64/128/192-byte gaps between
-// concatenated sources. write_record re-sets the record
-// length before every call, so the two never mix.
-@unchecked
-fn seek_dest(df: *mut u8, bytepos: u32) {
-    unsafe {
-        // Record size 1: the record index IS the byte position, so
-        // the write's bytepos = record * RECLEN lands exactly on
-        // bytepos and the kernel sets the size to bytepos + n
-        // after a short write. (With RECLEN 64, a short write
-        // still commits bytepos rounded up to the record end,
-        // which is what produced the 64/128/192-byte gaps.)
-        std.ptr.write(df.offset(12), ((bytepos / 128) & 0xFF) as! u8)
-        std.ptr.write(df.offset(13), ((bytepos / 128) >> 8) as! u8)
-        std.ptr.write(df.offset(32), (bytepos % 128) as! u8)
-        std.ptr.write(df.offset(14), 1)
-        std.ptr.write(df.offset(15), 0)
-    }
-}
 
-// Write the first `n` DTA bytes one at a time with RECLEN=1.
-// This keeps each sequential FCB cursor position in bytes,
-// including when consecutive chunks have different lengths.
-// The kernel advances NR by one record after each call, so
-// using a variable RECLEN would multiply the next byte offset.
+// Write DTA[0..n] at byte JOIN_POS of the destination. The
+// sequential write addresses record * RECLEN, so the bytes go out
+// as power-of-two records that divide the position: aligned
+// 64-byte chunks stay one call, and no padding reaches the file.
+// Returns 0, or 2 after reporting the failure.
 @unchecked
-fn write_record(df: *mut u8, n: u16) -> u8 {
+fn write_at(n: u16) -> u8 {
     unsafe {
-        var i: u16 = 0
-        while i < n {
-            const byte = std.ptr.read(DTA.as_mut_ptr().offset(i as! isize))
-            std.ptr.write(DTA.as_mut_ptr(), byte)
-            std.ptr.write(df.offset(14), 1)
+        const df = COPY_DST.as_mut_ptr()
+        var done: u16 = 0
+        while done < n {
+            var size: u16 = 64
+            while size > n - done || ((JOIN_POS as! u16) & (size - 1)) != 0 { size = size >> 1 }
+            const record = JOIN_POS / (size as! u32)
+            std.ptr.write(df.offset(12), ((record / 128) & 0xFF) as! u8)
+            std.ptr.write(df.offset(13), ((record / 128) >> 8) as! u8)
+            std.ptr.write(df.offset(32), (record % 128) as! u8)
+            std.ptr.write(df.offset(14), size as! u8)
             std.ptr.write(df.offset(15), 0)
-            if fcb_call(0x15, df) != 0 { return 0xFF }
-            i = i + 1
+            set_dta(DTA.as_mut_ptr().offset(done as! isize))
+            const status = fcb_call(0x15, df)
+            if status != 0 {
+                // 1 is disk full; anything else (read-only) is not.
+                print_msg(if status == 1 { NOSPACE_MSG.as_mut_ptr() } else { CREATE_MSG.as_mut_ptr() })
+                return 2
+            }
+            JOIN_POS = JOIN_POS + (size as! u32)
+            done = done + size
         }
         0
     }
@@ -1810,85 +1755,8 @@ fn ascii_len(available: u16) -> (u16, bool) {
     }
 }
 
-// Copy one parsed source FCB into an already-open destination
-// FCB, appending at the destination's current cursor (dst_base,
-// the running total before this source). Binary mode writes
-// every source byte; ASCII mode ends the source at its first
-// Ctrl-Z (the trailing mark is copy_concat's job). The
-// kernel's sequential write commits each requested byte, so a
-// final partial record cannot add padding to the file. After
-// each chunk, the destination cursor is re-positioned at the
-// true end (dst_base + written); this also makes the absolute
-// append position independent of the source's record count.
-// Returns the number of bytes this source actually contributed
-// (its size in binary mode, the bytes before the first Ctrl-Z
-// in ASCII mode), so the caller can advance its running total
-// instead of trusting the destination FCB's record-rounded
-// size. The source's date/time is captured on open, before
-// the destination writes refresh the FCB stamps.
-@unchecked
-fn stream_source(sf: *mut u8, df: *mut u8, ascii: bool, dst_base: u32) -> (bool, u32) {
-    unsafe {
-        if fcb_open(sf) != 0 { return (false, 0) }
-        std.ptr.write(COPY_SRC_DATE.as_mut_ptr(), std.ptr.read(sf.offset(20)))
-        std.ptr.write(COPY_SRC_DATE.as_mut_ptr().offset(1), std.ptr.read(sf.offset(21)))
-        std.ptr.write(COPY_SRC_TIME.as_mut_ptr(), std.ptr.read(sf.offset(22)))
-        std.ptr.write(COPY_SRC_TIME.as_mut_ptr().offset(1), std.ptr.read(sf.offset(23)))
-        const fsize = (std.ptr.read(sf.offset(16)) as! u32)
-            | ((std.ptr.read(sf.offset(17)) as! u32) << 8)
-            | ((std.ptr.read(sf.offset(18)) as! u32) << 16)
-            | ((std.ptr.read(sf.offset(19)) as! u32) << 24)
-        reset_source(sf, 64)
-        set_dta(DTA.as_mut_ptr())
-        var consumed: u32 = 0
-        var written: u32 = 0
-        while consumed < fsize {
-            const read = fcb_call(0x14, sf)
-            if read != 0 && read != 3 {
-                const _ = fcb_call(0x10, sf)
-                return (false, written)
-            }
-            const available = if fsize - consumed < 64 { (fsize - consumed) as! u16 } else { 64 }
-            if ascii {
-                const (n, ended) = ascii_len(available)
-                if n > 0 {
-                    if write_record(df, n) != 0 {
-                        const _ = fcb_call(0x10, sf)
-                        return (false, written)
-                    }
-                }
-                written = written + n as! u32
-                seek_dest(df, dst_base + written)
-                if ended { break }
-            } else {
-                if write_record(df, available) != 0 {
-                    const _ = fcb_call(0x10, sf)
-                    return (false, written)
-                }
-                written = written + available as! u32
-                seek_dest(df, dst_base + written)
-            }
-            consumed = consumed + available as! u32
-        }
-        const _ = fcb_call(0x10, sf)
-        (true, written)
-    }
-}
-
-// Write one Ctrl-Z byte at the destination cursor (the ASCII
-// CLOSEFIL PUTZ). The byte is staged in the DTA first. The
-// cursor is already at the true end (copy_concat re-positioned
-// it), so this one-byte write lands at the right byte.
-@unchecked
-fn write_eof_mark(df: *mut u8) -> bool {
-    unsafe {
-        std.ptr.write(DTA.as_mut_ptr(), 0x1A)
-        write_record(df, 1) == 0
-    }
-}
-
 // Position of the first Ctrl-Z in an open file of `size` bytes, or
-// `size` when it has none: where an ASCII physical append starts.
+// `size` when it has none: where an ASCII source or append ends.
 @unchecked
 fn logical_eof(f: *mut u8, size: u32) -> u32 {
     unsafe {
@@ -1907,10 +1775,11 @@ fn logical_eof(f: *mut u8, size: u32) -> u32 {
     }
 }
 
-// Cut the destination at `size`: a zero-count block write (AH=28h
-// with CX=0) sets the file size to the random record position.
+// Cut or extend the destination to `size`: a zero-count block write
+// (AH=28h with CX=0). When the disk cannot hold the new size it
+// fails without changing the file.
 @unchecked
-fn truncate_dest(df: *mut u8, size: u32) -> bool {
+fn set_size(df: *mut u8, size: u32) -> bool {
     unsafe {
         std.ptr.write(df.offset(14), 1)
         std.ptr.write(df.offset(15), 0)
@@ -1922,576 +1791,337 @@ fn truncate_dest(df: *mut u8, size: u32) -> bool {
     }
 }
 
-// Concatenate every source in COPY_LIST into COPY_DST. A first
-// source naming the destination uses the original's physical-append
-// path; a later one, without that append, is reported lost
-// (CHECKREAD). Otherwise an existing destination is replaced.
-// A new destination is created only after the first
-// source opens, so a missing source leaves an existing file alone.
-// Each write covers exactly the bytes it holds (stream_source
-// trims a final partial record), so the committed size is exact.
-// In ASCII mode the destination ends with one Ctrl-Z. Returns the
-// number of sources copied, or -1 on failure.
+// Read one AH=0Ah line into DTBUF and add the LF the kernel's
+// CR echo lacks.
 @unchecked
-fn copy_concat() -> i16 {
+fn read_line() {
     unsafe {
-        const df = COPY_DST.as_mut_ptr()
-        // A drive-only destination (all eleven '?' bytes, as
-        // do_copy wrote it) takes the first source's name, as
-        // BUILDNAME substitutes the first source. Resolve it
-        // before the self/append checks below, which compare
-        // against the literal name.
-        var all_q = true
-        var qi: u8 = 1
-        while qi < 12 {
-            if std.ptr.read(df.offset(qi as! isize)) != 0x3F { all_q = false }
-            qi = qi + 1
-        }
-        if all_q && COPY_COUNT > 0 {
-            const first = COPY_LIST.as_mut_ptr()
-            qi = 1
-            while qi < 12 {
-                std.ptr.write(df.offset(qi as! isize), std.ptr.read(first.offset(qi as! isize)))
-                qi = qi + 1
-            }
-        }
-        const append = COPY_COUNT > 0 && match_names(df, COPY_LIST.as_mut_ptr())
-        var base_size: u32 = 0
-        if append {
-            // Every later source must exist before the destination
-            // is cut at its logical EOF.
-            var a: u8 = 1
-            while a < COPY_COUNT {
-                const later = COPY_LIST.as_mut_ptr().offset((a as usize * 37) as! isize)
-                if fcb_open(later) != 0 {
-                    print_msg(NOT_FND.as_mut_ptr())
-                    return -1
-                }
-                const _ = fcb_call(0x10, later)
-                a = a + 1
-            }
-            if fcb_open(df) != 0 {
-                print_msg(NOT_FND.as_mut_ptr())
-                return -1
-            }
-            base_size = (std.ptr.read(df.offset(16)) as! u32)
-                | ((std.ptr.read(df.offset(17)) as! u32) << 8)
-                | ((std.ptr.read(df.offset(18)) as! u32) << 16)
-                | ((std.ptr.read(df.offset(19)) as! u32) << 24)
-            if COPY_MODES[0] != 0 {
-                base_size = logical_eof(df, base_size)
-                if !truncate_dest(df, base_size) {
-                    const _ = fcb_call(0x10, df)
-                    print_msg(NOT_FND.as_mut_ptr())
-                    return -1
-                }
-            }
-        }
-        var done: u16 = 0
-        var ok = true
-        var created = false
-        var written_total: u32 = base_size
-        seek_dest(df, base_size)
-        while done < COPY_COUNT as u16 {
-            // COMMAND.ASM handles a first-source destination match as
-            // physical append, then starts at the next '+' source.
-            if done == 0 && append {
-                done = done + 1
-                continue
-            }
-            const sf = COPY_LIST.as_mut_ptr().offset((done as usize * 37) as! isize)
-            if !append && match_names(df, sf) {
-                print_msg(LOST_MSG.as_mut_ptr())
-                done = done + 1
-                continue
-            }
-            if !append && !created {
-                // Open the source once to prove it exists, then
-                // create the destination; stream_source reopens
-                // the source and streams it. A missing source
-                // leaves any existing destination untouched.
-                if fcb_open(sf) != 0 { ok = false; break }
-                const _ = fcb_call(0x10, sf)
-                if fcb_call(0x16, df) != 0 { ok = false; break }
-                std.ptr.write(df.offset(14), 64)
-                std.ptr.write(df.offset(15), 0)
-                created = true
-            }
-            const (streamed, contributed) = stream_source(sf, df, COPY_MODES[done as usize] != 0, written_total)
-            if !streamed { ok = false; break }
-            // The next source must start at the true end of
-            // this one: stream_source already re-positioned
-            // the cursor to dst_base + contributed, so the
-            // running total just advances by what this
-            // source actually wrote.
-            written_total = written_total + contributed
-            done = done + 1
-        }
-        if !ok {
-            if created || append { const _ = fcb_call(0x10, df) }
-            print_msg(NOT_FND.as_mut_ptr())
-            return -1
-        }
-        // Re-position the cursor at the true end for the
-        // trailing Ctrl-Z: stream_source's last write
-        // advanced the cursor by a whole record, so the
-        // mark would land one record past the bytes
-        // written. written_total is the exact byte total
-        // from the sources, not the FCB's record-rounded
-        // size.
-        if COPY_DST_ASCII != 0 {
-            // ASCII destinations end with a single Ctrl-Z,
-            // added by CLOSEFIL after the last source. The
-            // destination operand's switches decide this
-            // (CLOSEFIL re-applies ARG2S), not the per-source
-            // modes: a /B on the last source does not remove
-            // the mark a destination /A calls for.
-            seek_dest(df, written_total)
-            if !write_eof_mark(df) {
-                const _ = fcb_call(0x10, df)
-                print_msg(NOT_FND.as_mut_ptr())
-                return -1
-            }
-        }
-        // CLOSEFIL copies the source date/time only when the
-        // copy is exact: every source was binary and the
-        // destination operand was not ASCII. The last source's
-        // stamp is the one kept, as the original's single
-        // DIRBUF entry names the last file read.
-        var exact = COPY_DST_ASCII == 0
-        var k: u8 = 0
-        while exact && k < COPY_COUNT {
-            if COPY_MODES[k as usize] != 0 { exact = false }
-            k = k + 1
-        }
-        if exact && (COPY_SRC_DATE[0] != 0 || COPY_SRC_DATE[1] != 0 || COPY_SRC_TIME[0] != 0 || COPY_SRC_TIME[1] != 0) {
-            std.ptr.write(df.offset(20), COPY_SRC_DATE[0])
-            std.ptr.write(df.offset(21), COPY_SRC_DATE[1])
-            std.ptr.write(df.offset(22), COPY_SRC_TIME[0])
-            std.ptr.write(df.offset(23), COPY_SRC_TIME[1])
-        }
-        // The engine's size tracking is exact (see the header
-        // comment), so closing commits the real byte total.
-        const _ = fcb_call(0x10, df)
-        COPY_COUNT as i16
+        std.ptr.write(DTBUF.as_mut_ptr(), 127)
+        std.ptr.write(DTBUF.as_mut_ptr().offset(1), 0)
+        var r: Regs = Regs { ax: 0x0A00, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        (*rp).dx = DTBUF.as_mut_ptr() as usize as! u16
+        const _ = std.x86.interrupt(0x21, rp)
+        con_out(0x0A)
     }
 }
-// into COPY_MATCH / COPY_MATCHES through AH=11h/12h. Returns
-// true when at least one match was collected. The pattern's
-// drive is defaulted to the current drive first, as PARSNAM
-// defaults a bare drive. The DTA holds each match as the
-// search returns it.
+
+// COPY CON: collect keyboard lines in the free TPA as a length word
+// followed by the bytes. Each line is stored with CR LF; a line
+// that begins with Ctrl-Z contributes that byte and ends input
+// (READCON). The kernel's CON FCB read drops the CR, so it is not
+// used. ASCII mode stores nothing from the first Ctrl-Z on.
+// Returns false when the lines outgrow memory.
+@unchecked
+fn read_console(ascii: bool) -> bool {
+    unsafe {
+        const head = CON_END
+        // Reserve the length word before consuming another CON source.
+        if (head as! u32) + 2 > (BYTCNT as! u32) {
+            print_msg(NOMEM_MSG.as_mut_ptr())
+            return false
+        }
+        CON_END = head + 2
+        var cut = false
+        const text = DTBUF.as_mut_ptr().offset(2)
+        loop {
+            read_line()
+            var n = std.ptr.read(DTBUF.as_mut_ptr().offset(1)) as! u16
+            const last = n > 0 && std.ptr.read(text) == 0x1A
+            if last {
+                n = 1
+            } else {
+                std.ptr.write(text.offset(n as! isize), 13)
+                std.ptr.write(text.offset((n + 1) as! isize), 10)
+                n = n + 2
+            }
+            if !cut {
+                if ascii {
+                    var k: u16 = 0
+                    while k < n && std.ptr.read(text.offset(k as! isize)) != 0x1A { k = k + 1 }
+                    cut = k < n
+                    n = k
+                }
+                if (CON_END as! u32) + (n as! u32) > (BYTCNT as! u32) {
+                    print_msg(NOMEM_MSG.as_mut_ptr())
+                    return false
+                }
+                std.x86.far_copy_to_seg(TPA_SEG, CON_END, text, n)
+                CON_END = CON_END + n
+            }
+            if last { break }
+        }
+        CON_WORD = CON_END - head - 2
+        std.x86.far_copy_to_seg(TPA_SEG, head, std.ptr.addr_of_mut(mut CON_WORD) as *mut u8, 2)
+        true
+    }
+}
+
+@unchecked
+fn is_console(f: *mut u8) -> bool {
+    unsafe {
+        var i: u8 = 0
+        while i < 11 {
+            if std.ptr.read(f.offset((i + 1) as! isize)) != std.ptr.read(CON_NAME.as_mut_ptr().offset(i as! isize)) { return false }
+            i = i + 1
+        }
+        true
+    }
+}
+
+// The measuring pass over one source, the file named by COPY_FILE.
+// Nothing on disk changes: every named source must open, console
+// input is collected (so Ctrl-C leaves no destination), and for a
+// physical append the final length accumulates in JOIN_POS.
+@unchecked
+fn measure_source(ascii: bool, first: bool, same: bool) -> u8 {
+    unsafe {
+        const sf = COPY_FILE.as_mut_ptr()
+        if first { JOIN_APPEND = same }
+        if is_console(sf) {
+            const head = CON_END
+            if !read_console(ascii) { return 1 }
+            if JOIN_APPEND { JOIN_POS = JOIN_POS + ((CON_END - head - 2) as! u32) }
+            return 0
+        }
+        if fcb_open(sf) != 0 {
+            print_msg(NOT_FND.as_mut_ptr())
+            return 1
+        }
+        if JOIN_APPEND {
+            if first {
+                const df = COPY_DST.as_mut_ptr()
+                const size = file_size(df)
+                JOIN_BASE = if ascii { logical_eof(df, size) } else { size }
+                JOIN_POS = JOIN_BASE
+            } else if !(same && JOIN_WILD) {
+                const size = file_size(sf)
+                JOIN_POS = JOIN_POS + (if same { JOIN_BASE } else if ascii { logical_eof(sf, size) } else { size })
+            }
+        }
+        const _ = fcb_call(0x10, sf)
+        0
+    }
+}
+
+// The writing pass over one source. A source that names the
+// destination is the physical append itself, is skipped when a
+// wildcard finds it again, is appended again when typed again, and
+// otherwise was lost when the destination was created (CHECKREAD).
+@unchecked
+fn write_source(ascii: bool, first: bool, same: bool) -> u8 {
+    unsafe {
+        const sf = COPY_FILE.as_mut_ptr()
+        if ascii { JOIN_EXACT = false }
+        if same {
+            if !JOIN_APPEND {
+                if JOIN_EXISTED { print_msg(LOST_MSG.as_mut_ptr()) }
+                return 0
+            }
+            if first || JOIN_WILD { return 0 }
+        }
+        if !JOIN_OPEN {
+            if fcb_call(0x16, COPY_DST.as_mut_ptr()) != 0 {
+                print_msg(CREATE_MSG.as_mut_ptr())
+                return 2
+            }
+            JOIN_OPEN = true
+        }
+        const console = is_console(sf)
+        var left: u32 = 0
+        var i: u8 = 0
+        if console {
+            std.x86.far_copy_from_seg(TPA_SEG, CON_POS, std.ptr.addr_of_mut(mut CON_WORD) as *mut u8, 2)
+            CON_POS = CON_POS + 2
+            left = CON_WORD as! u32
+            while i < 4 {
+                std.ptr.write(COPY_STAMP.as_mut_ptr().offset(i as! isize), 0)
+                i = i + 1
+            }
+        } else {
+            if fcb_open(sf) != 0 {
+                print_msg(NOT_FND.as_mut_ptr())
+                return 1
+            }
+            while i < 4 {
+                std.ptr.write(COPY_STAMP.as_mut_ptr().offset(i as! isize), std.ptr.read(sf.offset((20 + i) as! isize)))
+                i = i + 1
+            }
+            // Reading only the pre-append bytes of the destination
+            // keeps the reads behind the writes.
+            left = if same { JOIN_BASE } else { file_size(sf) }
+            reset_source(sf, 64)
+        }
+        while left > 0 {
+            var n: u16 = if left < 64 { left as! u16 } else { 64 }
+            set_dta(DTA.as_mut_ptr())
+            if console {
+                std.x86.far_copy_from_seg(TPA_SEG, CON_POS, DTA.as_mut_ptr(), n)
+                CON_POS = CON_POS + n
+            } else {
+                const read = fcb_call(0x14, sf)
+                if read != 0 && read != 3 {
+                    print_msg(NOT_FND.as_mut_ptr())
+                    return 1
+                }
+                if ascii {
+                    const (m, ended) = ascii_len(n)
+                    n = m
+                    if ended { left = n as! u32 }
+                }
+            }
+            left = left - n as! u32
+            if write_at(n) != 0 { return 2 }
+        }
+        if !console { const _ = fcb_call(0x10, sf) }
+        0
+    }
+}
+
+@unchecked
+fn visit_source(ascii: bool) -> u8 {
+    unsafe {
+        const first = !JOIN_FOUND
+        JOIN_FOUND = true
+        const same = match_names(COPY_DST.as_mut_ptr(), COPY_FILE.as_mut_ptr())
+        if JOIN_WRITE { write_source(ascii, first, same) } else { measure_source(ascii, first, same) }
+    }
+}
+
+// Visit every source of one destination in operand order. With
+// `matched` set, the first operand is that file and later '?' are
+// filled from it (MULTAPP). Wildcards are searched live, so there
+// is no limit on the number of files joined.
+@unchecked
+fn each_source(matched: *mut u8) -> u8 {
+    unsafe {
+        var pos = COPY_SOURCES
+        var first_operand = true
+        JOIN_FOUND = false
+        const sf = COPY_SRC.as_mut_ptr()
+        loop {
+            pos = next_operand(pos)
+            if !matched.is_null() {
+                if first_operand { load_name(sf, matched) } else { substitute(sf, matched) }
+            }
+            const ascii = JOIN_IMPLIED || COPY_ASCII != 0
+            if parse_has_wildcard(sf) {
+                set_dta(DTA.as_mut_ptr())
+                var status = find_call(0x11, sf)
+                if status != 0 && !JOIN_WRITE { print_msg(NOT_FND.as_mut_ptr()) }
+                while status == 0 {
+                    load_name(COPY_FILE.as_mut_ptr(), DTA.as_mut_ptr())
+                    const result = visit_source(ascii)
+                    if result != 0 { return result }
+                    set_dta(DTA.as_mut_ptr())
+                    status = find_call(0x12, sf)
+                }
+            } else {
+                load_name(COPY_FILE.as_mut_ptr(), sf)
+                const result = visit_source(ascii)
+                if result != 0 { return result }
+            }
+            if std.ptr.read(pos as *mut u8) != 0x2B { break }
+            pos = pos + 1
+            first_operand = false
+        }
+        0
+    }
+}
+
+// Build COPY_DST from its sources. Returns 0 when it was written,
+// 1 when it was not attempted or a source failed, and 2 on a
+// disk-full or create error. A failed new destination is deleted.
+// A physical append (the first source is the destination) first
+// extends the file to its final size, so a full disk is reported
+// with the original bytes and directory entry untouched.
+@unchecked
+fn join(matched: *mut u8) -> u8 {
+    unsafe {
+        const df = COPY_DST.as_mut_ptr()
+        JOIN_EXISTED = fcb_open(df) == 0
+        JOIN_APPEND = false
+        JOIN_BASE = 0
+        JOIN_POS = 0
+        CON_END = 0
+        JOIN_WRITE = false
+        var result = each_source(matched)
+        if result != 0 { return result }
+        if !JOIN_FOUND { return 1 }
+        const mark = COPY_DST_ASCII != 0
+        if JOIN_APPEND {
+            const total = if mark { JOIN_POS + 1 } else { JOIN_POS }
+            if total > file_size(df) && !set_size(df, total) {
+                // The search result's attribute tells read-only
+                // from full.
+                set_dta(DTA.as_mut_ptr())
+                const readonly = find_call(0x11, df) == 0 && (std.ptr.read(DTA.as_mut_ptr().offset(12)) & 1) != 0
+                print_msg(if readonly { CREATE_MSG.as_mut_ptr() } else { NOSPACE_MSG.as_mut_ptr() })
+                return 2
+            }
+        }
+        JOIN_OPEN = JOIN_APPEND
+        JOIN_POS = JOIN_BASE
+        JOIN_EXACT = !mark
+        CON_POS = 0
+        JOIN_WRITE = true
+        result = each_source(matched)
+        if result == 0 && mark {
+            std.ptr.write(DTA.as_mut_ptr(), 0x1A)
+            result = write_at(1)
+        }
+        if result == 0 {
+            // An ASCII append may end before the old file did.
+            if JOIN_APPEND && !set_size(df, JOIN_POS) {
+                print_msg(CREATE_MSG.as_mut_ptr())
+                result = 2
+            }
+        }
+        if result == 0 {
+            // CLOSEFIL: only an exact copy takes the last
+            // source's date and time.
+            if JOIN_EXACT && (COPY_STAMP[0] != 0 || COPY_STAMP[1] != 0 || COPY_STAMP[2] != 0 || COPY_STAMP[3] != 0) {
+                var i: u8 = 0
+                while i < 4 {
+                    std.ptr.write(df.offset((20 + i) as! isize), std.ptr.read(COPY_STAMP.as_mut_ptr().offset(i as! isize)))
+                    i = i + 1
+                }
+            }
+            if fcb_call(0x10, df) == 0 { return 0 }
+            print_msg(CREATE_MSG.as_mut_ptr())
+            result = 2
+        }
+        if JOIN_OPEN {
+            // A source that failed part way must not leave its bytes
+            // on an appended original.
+            if JOIN_APPEND && result == 1 { const _ = set_size(df, JOIN_BASE) }
+            const _ = fcb_call(0x10, df)
+            if !JOIN_APPEND { const _ = fcb_call(0x13, df) }
+        }
+        result
+    }
+}
+
+// Collect every match of `pat` into COPY_MATCH through AH=11h/12h,
+// one drive-and-name prefix per match (a root has 224 entries).
+// Returns true when at least one match was collected.
 @unchecked
 fn expand_wildcard(pat: *mut u8) -> bool {
     unsafe {
-        var i: u8 = 12
-        while i < 16 {
-            std.ptr.write(pat.offset(i as! isize), 0)
-            i = i + 1
-        }
         set_dta(DTA.as_mut_ptr())
-        if std.ptr.read(pat) == 0 { std.ptr.write(pat, current_drive() + 1) }
         COPY_MATCHES = 0
         var status = find_call(0x11, pat)
         while status == 0 && COPY_MATCHES < 224 {
-            const dta = DTA.as_mut_ptr()
-            const base = (COPY_MATCHES as usize * 12) as! isize
-            i = 0
-            while i < 11 {
-                std.ptr.write(COPY_MATCH.as_mut_ptr().offset(base + i as! isize), std.ptr.read(dta.offset((i + 1) as! isize)))
+            const base = COPY_MATCH.as_mut_ptr().offset((COPY_MATCHES as u16 * 12) as! isize)
+            var i: u8 = 0
+            while i < 12 {
+                std.ptr.write(base.offset(i as! isize), std.ptr.read(DTA.as_mut_ptr().offset(i as! isize)))
                 i = i + 1
             }
-            std.ptr.write(COPY_MATCH.as_mut_ptr().offset(base + 11), std.ptr.read(pat))
             COPY_MATCHES = COPY_MATCHES + 1
             status = find_call(0x12, pat)
         }
         COPY_MATCHES > 0
-    }
-}
-// Write a 16-byte expanded FCB into a COPY_LIST slot at `slot`,
-// preserving its drive byte, and set the slot's COPY_MODES entry.
-@unchecked
-fn copy_wild_store_src(slot: u8, src16: *mut u8, ascii: u8) {
-    unsafe {
-        const base = COPY_LIST.as_mut_ptr().offset((slot as usize * 37) as! isize)
-        var i: u8 = 0
-        while i < 37 { std.ptr.write(base.offset(i as! isize), 0); i = i + 1 }
-        i = 0
-        while i < 16 {
-            std.ptr.write(base.offset(i as! isize), std.ptr.read(src16.offset(i as! isize)))
-            i = i + 1
-        }
-        std.ptr.write(COPY_MODES.as_mut_ptr().offset(slot as! isize), ascii)
-    }
-}
-
-// True when `pat` contains a '?' or '*' in any of its eleven
-// name bytes. Used for the destination-ambiguity test, which
-// COMMAND.ASM performs on DESTNAME after BUILDNAME.
-@unchecked
-fn copy_pattern_has_q(pat: *mut u8) -> bool {
-    unsafe {
-        var i: u8 = 0
-        while i < 11 {
-            const c = std.ptr.read(pat.offset((i + 1) as! isize))
-            if c == 0x3F || c == 0x2A { return true }
-            i = i + 1
-        }
-        false
-    }
-}
-
-// Copy a list containing one or more wildcard operands, per
-// COMMAND.ASM. The destination ambiguity is decided once, by
-// BUILDNAME-substituting the FIRST source pattern into the
-// destination pattern (GETDEST/AMBIG): a '?' left over means
-// the destination is ambiguous, otherwise it is a single fixed
-// name. (Omitted destinations are all-'?', so they are
-// ambiguous.)
-//
-// Fixed destination: every wildcard operand expands to every
-// match, non-wildcard operands contribute themselves, and all
-// of them concatenate, in operand order, into the one
-// destination in a single copy_concat (FIRSTSRC/SNGLOOP). The
-// count is one destination, not one per match. A match (or a
-// '+' source) that names the fixed destination is skipped
-// with the self message, as in CHECKREAD.
-//
-// Ambiguous destination: for each match of the FIRST operand
-// only, the destination is built from that match (MULTAPP);
-// the first match goes to the buffer, then every '+' operand
-// follows, each expanded and substituted from the current
-// match. A '+' source whose resolved name equals the
-// destination is skipped. One CLOSEFIL per first-source
-// match; the count is one per match. A single wildcard
-// operand with no '+' sources reaches here as well: each
-// match is copied to its own substituted destination, and a
-// match that names its destination is refused once.
-@unchecked
-fn do_copy_multi_wildcard() {
-    unsafe {
-        var saved: [u8; 592] = [0; 592]
-        var j: u16 = 0
-        while j < 592 {
-            saved[j as usize] = std.ptr.read(COPY_LIST.as_mut_ptr().offset(j as! isize))
-            j = j + 1
-        }
-        var saved_modes: [u8; 16] = [0; 16]
-        var m2: u8 = 0
-        while m2 < 16 {
-            saved_modes[m2 as usize] = COPY_MODES[m2 as usize]
-            m2 = m2 + 1
-        }
-        var orig_count = COPY_COUNT
-        var pat: [u8; 12] = [0; 12]
-        var i: u8 = 0
-        while i < 12 {
-            pat[i as usize] = std.ptr.read(COPY_DST.as_mut_ptr().offset(i as! isize))
-            i = i + 1
-        }
-        // Ambiguity probe: substitute the first source pattern
-        // into a copy of the destination pattern (the reference
-        // builds DESTNAME from the first source pattern, then
-        // scans it for '?'). A destination '?' keeps '?' when
-        // the source pattern has '?' there, so a source '?'
-        // does not make an ambiguous destination look fixed.
-        var probe: [u8; 12] = [0; 12]
-        i = 0
-        while i < 12 { probe[i as usize] = pat[i as usize]; i = i + 1 }
-        var first_pat: [u8; 16] = [0; 16]
-        i = 0
-        while i < 16 {
-            first_pat[i as usize] = std.ptr.read(saved.as_mut_ptr().offset(i as! isize))
-            i = i + 1
-        }
-        var p: u8 = 0
-        while p < 11 {
-            const c = probe[(p + 1) as usize]
-            if c == 0x3F || c == 0x2A {
-                const sub = first_pat[(p + 1) as usize]
-                if sub != 0x3F && sub != 0x2A {
-                    probe[(p + 1) as usize] = sub
-                }
-            }
-            p = p + 1
-        }
-        if copy_pattern_has_q(probe.as_mut_ptr()) {
-            do_copy_multi_ambig(saved.as_mut_ptr(), saved_modes.as_mut_ptr(), orig_count, pat.as_mut_ptr())
-        } else {
-            do_copy_multi_fixed(saved.as_mut_ptr(), saved_modes.as_mut_ptr(), orig_count, probe.as_mut_ptr())
-        }
-    }
-}
-
-// Fixed-destination path: expand every operand into one
-// COPY_LIST, in order, then run copy_concat once against the
-// resolved destination name. When the first source is the
-// destination, later operands naming it are skipped silently;
-// copy_concat reports every other case.
-@unchecked
-fn do_copy_multi_fixed(saved: *mut u8, saved_modes: *mut u8, orig_count: u8, pat: *mut u8) {
-    unsafe {
-        var op: u8 = 0
-        var n: u8 = 0
-        while op < orig_count {
-            const slot = saved.offset((op as usize * 37) as! isize)
-            if parse_has_wildcard(slot) {
-                var p16: [u8; 16] = [0; 16]
-                var k: u8 = 0
-                while k < 16 {
-                    p16[k as usize] = std.ptr.read(slot.offset(k as! isize))
-                    k = k + 1
-                }
-                if !expand_wildcard(p16.as_mut_ptr()) {
-                    print_msg(NOT_FND.as_mut_ptr())
-                } else {
-                    var total = COPY_MATCHES
-                    var m: u8 = 0
-                    while m < total {
-                        var src16: [u8; 16] = [0; 16]
-                        const base = (m as usize * 12) as! isize
-                        src16[0] = std.ptr.read(COPY_MATCH.as_mut_ptr().offset(base + 11))
-                        var t: u8 = 0
-                        while t < 11 {
-                            src16[(t + 1) as usize] = std.ptr.read(COPY_MATCH.as_mut_ptr().offset(base + t as! isize))
-                            t = t + 1
-                        }
-                        if n < 16 && !repeats_append_target(pat, src16.as_mut_ptr(), n) {
-                            copy_wild_store_src(n, src16.as_mut_ptr(), std.ptr.read(saved_modes.offset(op as! isize)))
-                            n = n + 1
-                        }
-                        m = m + 1
-                    }
-                }
-            } else {
-                var src16: [u8; 16] = [0; 16]
-                var k: u8 = 0
-                while k < 16 {
-                    src16[k as usize] = std.ptr.read(slot.offset(k as! isize))
-                    k = k + 1
-                }
-                if n < 16 && !repeats_append_target(pat, src16.as_mut_ptr(), n) {
-                    copy_wild_store_src(n, src16.as_mut_ptr(), std.ptr.read(saved_modes.offset(op as! isize)))
-                    n = n + 1
-                }
-            }
-            op = op + 1
-        }
-        if n == 0 { return }
-        // Install the 12 pattern bytes into the first 12
-        // bytes of COPY_DST, then zero the rest of the FCB:
-        // bytes 12..36 must be zero, not stale from a
-        // previous COPY. AH=16h CREATE writes back a fresh
-        // FILSIZ/cluster into this FCB, so any stale field
-        // would corrupt the first write.
-        var i: u8 = 0
-        while i < 12 {
-            std.ptr.write(COPY_DST.as_mut_ptr().offset(i as! isize), std.ptr.read(pat.offset(i as! isize)))
-            i = i + 1
-        }
-        i = 12
-        while i < 37 { std.ptr.write(COPY_DST.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
-        if std.ptr.read(COPY_DST.as_mut_ptr()) == 0 {
-            std.ptr.write(COPY_DST.as_mut_ptr(), current_drive() + 1)
-        }
-        // Wildcard or '+' into one name implies ASCII (GETDEST),
-        // however many files matched.
-        if COPY_AB_SEEN == 0 {
-            i = 0
-            while i < n {
-                std.ptr.write(COPY_MODES.as_mut_ptr().offset(i as! isize), 1)
-                i = i + 1
-            }
-            COPY_DST_ASCII = 1
-        }
-        COPY_COUNT = n
-        if copy_concat() < 0 { return }
-        print_u32(1)
-        print_msg(COPIED_MSG.as_mut_ptr())
-    }
-}
-
-// True when `src16` is operand `n` of a list whose first source
-// is already the destination and `src16` names it again.
-@unchecked
-fn repeats_append_target(dest16: *mut u8, src16: *mut u8, n: u8) -> bool {
-    unsafe {
-        n > 0 && match_names(dest16, src16) && match_names(dest16, COPY_LIST.as_mut_ptr())
-    }
-}
-
-// Ambiguous-destination path: one destination per FIRST
-// operand match. The '+' sources substitute from the current
-// match (MULTAPP); copy_concat handles a source that resolves
-// to the destination (CHECKREAD). A match that is its own destination
-// is refused without '+' and appended to with it (the omitted
-// destination case). The first pattern's matches are
-// snapshotted once into COPY_MATCH2 before the loop:
-// a '+' operand's expansion overwrites COPY_MATCH, so
-// later matches must come from the snapshot, not a
-// re-expansion. The snapshot is a static, not a stack
-// array: a 2688-byte stack frame inside this dispatch
-// (which also holds the 592-byte operand snapshot)
-// exceeds the room between the BSS top and the stack
-// top. The startup stub sets SP to 0x7000 (both entry
-// sites), with TPA_SEG at DS+0x900, so the BSS may grow
-// to 0x6103 (the map's _BSS end with COPY_MATCH2) with
-// about 0xEF7 of stack headroom above it.
-@unchecked
-fn do_copy_multi_ambig(saved: *mut u8, saved_modes: *mut u8, orig_count: u8, pat: *mut u8) {
-    unsafe {
-        var first_pat: [u8; 16] = [0; 16]
-        var k: u8 = 0
-        while k < 16 {
-            first_pat[k as usize] = std.ptr.read(saved.offset(k as! isize))
-            k = k + 1
-        }
-        if !expand_wildcard(first_pat.as_mut_ptr()) {
-            print_msg(NOT_FND.as_mut_ptr())
-            return
-        }
-        var total_matches = COPY_MATCHES
-        // Snapshot the matches into COPY_MATCH2: a '+' expansion
-        // overwrites COPY_MATCH, so later matches must come
-        // from this copy, not a re-expansion. The snapshot is
-        // taken before the loop, not per match, so the '+'
-        // expansions cannot destroy the first pattern's list.
-        var sj: u16 = 0
-        while sj < (total_matches as u16 * 12) {
-            std.ptr.write(COPY_MATCH2.as_mut_ptr().offset(sj as! isize), std.ptr.read(COPY_MATCH.as_mut_ptr().offset(sj as! isize)))
-            sj = sj + 1
-        }
-        var m: u8 = 0
-        var copied: u32 = 0
-        while m < total_matches {
-            var match16: [u8; 16] = [0; 16]
-            const base = (m as usize * 12) as! isize
-            match16[0] = std.ptr.read(COPY_MATCH2.as_mut_ptr().offset(base + 11))
-            var t: u8 = 0
-            while t < 11 {
-                match16[(t + 1) as usize] = std.ptr.read(COPY_MATCH2.as_mut_ptr().offset(base + (t as usize as! isize)))
-                t = t + 1
-            }
-            // Resolve the destination for this match, and a
-            // COPY_DST copy to test later sources against.
-            var dest16: [u8; 16] = [0; 16]
-            if std.ptr.read(pat) == 0 {
-                dest16[0] = current_drive() + 1
-            } else {
-                dest16[0] = std.ptr.read(pat)
-            }
-            t = 0
-            while t < 11 {
-                const c = std.ptr.read(pat.offset((t + 1) as! isize))
-                if c == 0x3F || c == 0x2A {
-                    dest16[(t + 1) as usize] = match16[(t + 1) as usize]
-                } else {
-                    dest16[(t + 1) as usize] = c
-                }
-                t = t + 1
-            }
-            if orig_count == 1 && match_names(dest16.as_mut_ptr(), match16.as_mut_ptr()) {
-                print_msg(SELF_MSG.as_mut_ptr())
-                m = m + 1
-                continue
-            }
-            // Build the group's COPY_LIST: the first match,
-            // then each '+' operand in order.
-            var n: u8 = 0
-            copy_wild_store_src(0, match16.as_mut_ptr(), std.ptr.read(saved_modes))
-            n = 1
-            var op: u8 = 1
-            while op < orig_count {
-                const slot = saved.offset((op as usize * 37) as! isize)
-                if parse_has_wildcard(slot) {
-                    // Substitute the '+' source pattern from the
-                    // current match, then expand it.
-                    var p16: [u8; 16] = [0; 16]
-                    var kk: u8 = 0
-                    while kk < 16 {
-                        p16[kk as usize] = std.ptr.read(slot.offset(kk as! isize))
-                        kk = kk + 1
-                    }
-                    kk = 1
-                    while kk < 12 {
-                        const c = p16[kk as usize]
-                        if c == 0x3F || c == 0x2A {
-                            p16[kk as usize] = match16[kk as usize]
-                        }
-                        kk = kk + 1
-                    }
-                    if expand_wildcard(p16.as_mut_ptr()) {
-                        var mm: u8 = 0
-                        while mm < COPY_MATCHES {
-                            var src16: [u8; 16] = [0; 16]
-                            const b2 = (mm as usize * 12) as! isize
-                            src16[0] = std.ptr.read(COPY_MATCH.as_mut_ptr().offset(b2 + 11))
-                            var tt: u8 = 0
-                            while tt < 11 {
-                                src16[(tt + 1) as usize] = std.ptr.read(COPY_MATCH.as_mut_ptr().offset(b2 + tt as! isize))
-                                tt = tt + 1
-                            }
-                            if n < 16 && !repeats_append_target(dest16.as_mut_ptr(), src16.as_mut_ptr(), n) {
-                                copy_wild_store_src(n, src16.as_mut_ptr(), std.ptr.read(saved_modes.offset(op as! isize)))
-                                n = n + 1
-                            }
-                            mm = mm + 1
-                        }
-                    } else {
-                        print_msg(NOT_FND.as_mut_ptr())
-                    }
-                } else {
-                    // Substitute '?' from the current match in
-                    // the non-wildcard '+' source as well.
-                    var src16: [u8; 16] = [0; 16]
-                    var kk: u8 = 0
-                    while kk < 16 {
-                        src16[kk as usize] = std.ptr.read(slot.offset(kk as! isize))
-                        kk = kk + 1
-                    }
-                    kk = 1
-                    while kk < 12 {
-                        const c = src16[kk as usize]
-                        if c == 0x3F || c == 0x2A {
-                            src16[kk as usize] = match16[kk as usize]
-                        }
-                        kk = kk + 1
-                    }
-                    if n < 16 && !repeats_append_target(dest16.as_mut_ptr(), src16.as_mut_ptr(), n) {
-                        copy_wild_store_src(n, src16.as_mut_ptr(), std.ptr.read(saved_modes.offset(op as! isize)))
-                        n = n + 1
-                    }
-                }
-                op = op + 1
-            }
-            // Install the resolved destination and copy the group.
-            // Install the 12 name bytes first, then zero the
-            // rest of the FCB: bytes 12..36 must be zero, not
-            // stale from a previous match (AH=16h CREATE writes
-            // back a fresh FILSIZ/cluster into this FCB).
-            var ii: u8 = 0
-            while ii < 12 {
-                std.ptr.write(COPY_DST.as_mut_ptr().offset(ii as! isize), dest16[ii as usize])
-                ii = ii + 1
-            }
-            ii = 12
-            while ii < 37 { std.ptr.write(COPY_DST.as_mut_ptr().offset(ii as! isize), 0); ii = ii + 1 }
-            if COPY_AB_SEEN == 0 && orig_count > 1 {
-                ii = 0
-                while ii < n {
-                    std.ptr.write(COPY_MODES.as_mut_ptr().offset(ii as! isize), 1)
-                    ii = ii + 1
-                }
-                COPY_DST_ASCII = 1
-            }
-            COPY_COUNT = n
-            if copy_concat() >= 0 { copied = copied + 1 }
-            m = m + 1
-        }
-        if copied > 0 {
-            print_u32(copied)
-            print_msg(COPIED_MSG.as_mut_ptr())
-        }
     }
 }
 
@@ -2612,342 +2242,159 @@ fn copy_skip(p: *mut u8) -> u16 {
     }
 }
 
-// Copy the first 16 bytes of a parsed FCB into a COPY_LIST slot.
+// Parse the source operand at `pos` into COPY_SRC and leave its
+// /A /B mode in COPY_ASCII. Each operand starts from the
+// command-level switches (COMSW). Returns the position of the '+'
+// or destination that follows, or 0 when there is no usable name.
+// The command line is re-parsed for every pass over the sources,
+// as the original's SRCPT/PARSESRC does, so the number of operands
+// is bounded only by the line.
 @unchecked
-fn copy_store_src(fcb: *mut u8) {
+fn next_operand(pos: usize) -> usize {
     unsafe {
-        const base = COPY_LIST.as_mut_ptr().offset((COPY_COUNT as usize * 37) as! isize)
-        var i: u8 = 0
-        while i < 37 { std.ptr.write(base.offset(i as! isize), 0); i = i + 1 }
-        i = 0
-        while i < 16 {
-            std.ptr.write(base.offset(i as! isize), std.ptr.read(fcb.offset(i as! isize)))
-            i = i + 1
-        }
-        COPY_COUNT = COPY_COUNT + 1
+        COPY_ASCII = COPY_CMD_ASCII
+        const start = copy_skip(pos as *mut u8)
+        const f = COPY_SRC.as_mut_ptr()
+        zero_fcb(f)
+        const src = parse29((start as usize) as *mut u8, f)
+        if src.code == 0xFF || !parse_any_name(f) { return 0 }
+        if std.ptr.read(f) == 0 { std.ptr.write(f, current_drive() + 1) }
+        copy_skip((src.si as usize) as *mut u8) as usize
     }
 }
 
-// COPY <src>[+<src>...] [<dst>]: one binary file to another,
-// a '+'-joined concatenation, or a wildcard source expanded
-// through AH=11h/12h. Every name is parsed with AH=29h before
-// any file is touched, so a bad later name cannot truncate an
-// existing destination. The single-file path rejects a copy
-// onto itself before opening anything; the wildcard path
-// collects every match first and skips any destination naming a
-// collected source. A '+' means concatenation, which implies
-// ASCII mode unless a later /B overrides it (SETASC's last
-// switch wins); /A chops each source at its first Ctrl-Z and
-// appends one Ctrl-Z to the destination, /B keeps every byte.
-// The destination is optional: GETDEST substitutes eleven '?'
-// when no name follows the sources, so a bare "COPY src" copies
-// the source onto itself (refused) and "COPY src+src" appends
-// the second source to the first. A wildcard source in a list
-// expands to every match, each copied to its own substituted
-// destination (multiple destinations, PARM2 bit 0); when the
-// destination is unambiguous every match and every '+' source
-// concatenates into that same fixed name, in operand order, in
-// a single close, as in the original's unambig-destination
-// path. Per-operand modes follow PARSNAM: command-level
-// switches (before the first name) seed every operand, switches
-// after a name apply to that operand only, and the destination's
-// own switches decide the trailing Ctrl-Z and exact stamping
-// (CLOSEFIL).
+@unchecked
+fn report_copied(n: u32) {
+    unsafe {
+        print_u32(n)
+        print_msg(COPIED_MSG.as_mut_ptr())
+    }
+}
+
+// One destination per match of the first operand (PARM2 bit 0).
+// The matches are collected before any destination is created.
+// A disk-full or create error ends the whole command (COPERR).
+@unchecked
+fn copy_matches(count: u8) {
+    unsafe {
+        if !expand_wildcard(COPY_SRC.as_mut_ptr()) {
+            print_msg(NOT_FND.as_mut_ptr())
+            return
+        }
+        const df = COPY_DST.as_mut_ptr()
+        var copied: u32 = 0
+        var m: u16 = 0
+        while m < COPY_MATCHES as u16 {
+            const name = COPY_MATCH.as_mut_ptr().offset((m * 12) as! isize)
+            load_name(df, DST_PATTERN.as_mut_ptr())
+            substitute(df, name)
+            if count == 1 && match_names(df, name) {
+                print_msg(SELF_MSG.as_mut_ptr())
+            } else {
+                const result = join(name)
+                if result == 2 {
+                    report_copied(copied)
+                    return
+                }
+                if result == 0 { copied = copied + 1 }
+            }
+            m = m + 1
+        }
+        if copied > 0 { report_copied(copied) }
+    }
+}
+
+// COPY <src>[+<src>...] [<dst>]. Every name is parsed before any
+// file is touched, so a bad later name cannot truncate an existing
+// destination. The destination is ambiguous when '?' remains after
+// substituting the first source pattern into it (BUILDNAME/AMBIG);
+// then each first-operand match gets its own destination, else all
+// sources join into one. An omitted or drive-only destination is
+// eleven '?' (GETDEST). '+', or a wildcard into one name, implies
+// ASCII mode unless /A or /B appears. Switches before the first
+// name apply to every operand, later ones to the operand they
+// follow, and the destination's decide the trailing Ctrl-Z.
 @unchecked
 fn do_copy(arg: *mut u8) {
     unsafe {
         COPY_ASCII = 0
         COPY_VERIFY = 0
         COPY_AB_SEEN = 0
-        COPY_COUNT = 0
-        COPY_DST_ASCII = 0
         COPY_CMD_ASCII = 0
-        // Command-level switches before the first source: the
-        // first copy_skip run seeds COPY_ASCII; snapshot it as
-        // the baseline every operand starts from.
-        var pos = copy_skip(arg) as usize
+        COPY_SOURCES = copy_skip(arg) as usize
         COPY_CMD_ASCII = COPY_ASCII
-        // Parse the first source into COPY_SRC, then any '+'-
-        // joined sources into COPY_LIST. The parse writes only
-        // the first 16 bytes; the rest is reset by the open.
+        var pos = COPY_SOURCES
+        var count: u8 = 0
+        JOIN_WILD = false
         loop {
-            if std.ptr.read(pos as usize as *mut u8) == 13 || std.ptr.read(pos as usize as *mut u8) == 0 {
+            pos = next_operand(pos)
+            if pos == 0 {
                 print_msg(BAD_COPY.as_mut_ptr())
                 return
             }
-            const src = parse29(pos as usize as *mut u8, COPY_SRC.as_mut_ptr())
-            if src.code == 0xFF || !parse_any_name(COPY_SRC.as_mut_ptr()) {
-                print_msg(BAD_COPY.as_mut_ptr())
-                return
-            }
-            if COPY_COUNT >= 16 {
-                print_msg(BAD_COPY.as_mut_ptr())
-                return
-            }
-            copy_store_src(COPY_SRC.as_mut_ptr())
-            pos = copy_skip((src.si as usize) as *mut u8) as usize
-            // Switches between this name and '+' or the destination
-            // qualify this source operand, so snapshot after scanning them.
-            std.ptr.write(COPY_MODES.as_mut_ptr().offset((COPY_COUNT - 1) as! isize), COPY_ASCII)
-            if pos < (arg as usize) + 127 && std.ptr.read(pos as usize as *mut u8) == 0x2B {
-                // '+' joins another source. The switches just
-                // scanned belong to the previous operand; the
-                // next operand starts from the command-level
-                // baseline (COMSW), so reset before its own
-                // pre-name switches are scanned.
-                pos = pos + 1
-                COPY_ASCII = COPY_CMD_ASCII
-                pos = copy_skip(pos as usize as *mut u8) as usize
-                continue
-            }
-            break
+            if parse_has_wildcard(COPY_SRC.as_mut_ptr()) { JOIN_WILD = true }
+            count = count + 1
+            if std.ptr.read(pos as *mut u8) != 0x2B { break }
+            pos = pos + 1
         }
-        if COPY_COUNT == 0 {
+        const df = COPY_DST.as_mut_ptr()
+        zero_fcb(df)
+        const drive_only = parse_drive_only(pos as *mut u8)
+        const next = std.ptr.read(pos as *mut u8)
+        if drive_only >= 0 || next == 13 || next == 0 {
+            var i: u8 = 1
+            while i < 12 {
+                std.ptr.write(df.offset(i as! isize), 0x3F)
+                i = i + 1
+            }
+            if drive_only >= 0 {
+                std.ptr.write(df, (drive_only + 1) as! u8)
+                pos = pos + 2
+            }
+        } else {
+            const dst = parse29(pos as *mut u8, df)
+            if dst.code == 0xFF || !parse_any_name(df) {
+                print_msg(BAD_COPY.as_mut_ptr())
+                return
+            }
+            pos = dst.si as usize
+        }
+        const _ = copy_skip(pos as *mut u8)
+        COPY_DST_ASCII = COPY_ASCII
+        if std.ptr.read(df) == 0 { std.ptr.write(df, current_drive() + 1) }
+        var all_q = true
+        var i: u8 = 0
+        while i < 12 {
+            const c = std.ptr.read(df.offset(i as! isize))
+            if i > 0 && c != 0x3F { all_q = false }
+            std.ptr.write(DST_PATTERN.as_mut_ptr().offset(i as! isize), c)
+            i = i + 1
+        }
+        // Literal sources give a wildcard name nothing to match.
+        if !JOIN_WILD && !all_q && parse_has_wildcard(df) {
             print_msg(BAD_COPY.as_mut_ptr())
             return
         }
-        // Omitted destination: GETDEST's "no name" path
-        // substitutes eleven '?' and leaves the drive from the
-        // source (CURDRV default). COPY_MODES already holds
-        // each operand's mode; the trailing switches after the
-        // last source are the destination's switches only when
-        // a destination follows, so here they are the last
-        // source's. Do not re-scan: COPY_ASCII already reflects
-        // them.
-        var omitted = false
-        if std.ptr.read(pos as usize as *mut u8) == 13 || std.ptr.read(pos as usize as *mut u8) == 0 {
-            omitted = true
-            // Seed the destination pattern from the first
-            // source's drive (defaulted below) and eleven '?'.
-            var z2: u8 = 0
-            while z2 < 37 {
-                std.ptr.write(COPY_DST.as_mut_ptr().offset(z2 as! isize), 0)
-                z2 = z2 + 1
-            }
-            var qi2: u8 = 1
-            while qi2 < 12 {
-                std.ptr.write(COPY_DST.as_mut_ptr().offset(qi2 as! isize), 0x3F)
-                qi2 = qi2 + 1
-            }
-            COPY_DST_ASCII = COPY_ASCII
-            if COPY_VERIFY != 0 { set_verify() }
-            dispatch_copy(omitted)
-            if COPY_VERIFY != 0 { set_verify_reset() }
-            return
-        }
-        // Zero COPY_DST first: a drive-only parse leaves the
-            // name bytes as spaces, and the kernel's parse reads the
-            // destination's previous contents for any defaulted
-            // fields (AL=1 defaults none, but a stale byte must not
-            // leak into a later check).
-            var z: u8 = 0
-            while z < 37 {
-                std.ptr.write(COPY_DST.as_mut_ptr().offset(z as! isize), 0)
-                z = z + 1
-            }
-            // A drive-only destination is detected here, before
-            // the parse: parse29 with AL=1 would overwrite the
-            // name bytes with spaces and the drive byte with the
-            // letter number, which is fine, but the parse's
-            // input check below needs the original text.
-            const drive_only = parse_drive_only(pos as usize as *mut u8)
-            if drive_only >= 0 {
-                std.ptr.write(COPY_DST.as_mut_ptr(), (drive_only + 1) as! u8)
-                z = 1
-                while z < 12 {
-                    std.ptr.write(COPY_DST.as_mut_ptr().offset(z as! isize), 0x3F)
-                    z = z + 1
-                }
-            }
-            // parse29 writes only the first 16 bytes, so the
-            // drive-only pattern staged above (bytes 1..11)
-            // would be overwritten with spaces. Skip the parse
-            // for a drive-only destination and use dst.si as
-            // the end of the input, the position after the
-            // "X:" prefix.
-            var dst_si: u16 = 0
-            if drive_only >= 0 {
-                dst_si = (pos as usize + 2) as! u16
-            } else {
-                const dst = parse29(pos as usize as *mut u8, COPY_DST.as_mut_ptr())
-                if dst.code == 0xFF || !parse_any_name(COPY_DST.as_mut_ptr()) {
-                    print_msg(BAD_COPY.as_mut_ptr())
-                    return
-                }
-                dst_si = dst.si
-            }
-        const _ = copy_skip((dst_si as usize) as *mut u8)
-        // The destination's switches are the last /A /B
-        // seen; CLOSEFIL re-applies them to decide the
-        // trailing Ctrl-Z and exact-copy stamping. Enable
-        // kernel verify now if /V appeared anywhere (GETDEST
-        // ORs every operand's switches and checks VSWITCH
-        // once); reset it on return, as COMMAND entry does.
-        COPY_DST_ASCII = COPY_ASCII
+        const _ = next_operand(COPY_SOURCES)
+        substitute(df, COPY_SRC.as_mut_ptr())
+        const ambiguous = parse_has_wildcard(df)
+        JOIN_IMPLIED = COPY_AB_SEEN == 0 && (count > 1 || (JOIN_WILD && !ambiguous))
+        if JOIN_IMPLIED { COPY_DST_ASCII = 1 }
         if COPY_VERIFY != 0 { set_verify() }
-        dispatch_copy(false)
+        if ambiguous {
+            copy_matches(count)
+        } else if count == 1 && !JOIN_WILD && match_names(df, COPY_SRC.as_mut_ptr()) {
+            print_msg(SELF_MSG.as_mut_ptr())
+            report_copied(0)
+        } else {
+            const result = join((0 as usize) as *mut u8)
+            if result == 2 {
+                report_copied(0)
+            } else if result == 0 {
+                report_copied(if JOIN_WILD { 1 } else { count as! u32 })
+            }
+        }
         if COPY_VERIFY != 0 { set_verify_reset() }
-    }
-}
-
-// Dispatch a parsed COPY. COPY_LIST holds the source operands
-// (first 16 bytes of each parsed FCB) and COPY_MODES their
-// per-operand /A modes; COPY_DST holds the destination (or,
-// for an omitted destination, eleven '?'). A wildcard source
-// expands to every match; the wildcard handler decides fixed
-// versus ambiguous destination from the first source pattern
-// (the reference's PARM2 multiple-destination path). A list
-// with no wildcards concatenates into the single destination
-// (the '+' path, which implies ASCII unless a per-operand
-// /A or /B appeared). `omitted` is true when no destination
-// token followed the sources: the destination is the
-// eleven-'?' pattern, which resolves against the first
-// source (a single source self-copies; a list appends).
-@unchecked
-fn dispatch_copy(omitted: bool) {
-    unsafe {
-        // Any wildcard in the list expands: do_copy_multi_wildcard
-        // builds the expanded COPY_LIST and runs copy_concat
-        // once per destination (one for a fixed destination,
-        // one per first-source match for an ambiguous one),
-        // so a fixed destination accumulates all matches
-        // instead of being replaced by each one.
-        var any_wild = false
-        var w: u8 = 0
-        while w < COPY_COUNT {
-            if parse_has_wildcard(COPY_LIST.as_mut_ptr().offset((w as usize * 37) as! isize)) { any_wild = true }
-            w = w + 1
-        }
-        if any_wild {
-            do_copy_multi_wildcard()
-            return
-        }
-        if COPY_COUNT > 1 {
-            // '+' implies ASCII for every source only when no
-            // /A or /B appeared anywhere; explicit per-operand
-            // modes are kept.
-            if COPY_AB_SEEN == 0 {
-                var s2: u8 = 0
-                while s2 < COPY_COUNT {
-                    std.ptr.write(COPY_MODES.as_mut_ptr().offset(s2 as! isize), 1)
-                    s2 = s2 + 1
-                }
-                COPY_DST_ASCII = 1
-            }
-            const drive = current_drive() + 1
-            var s: u8 = 0
-            while s < COPY_COUNT {
-                const sf = COPY_LIST.as_mut_ptr().offset((s as usize * 37) as! isize)
-                if std.ptr.read(sf) == 0 { std.ptr.write(sf, drive) }
-                s = s + 1
-            }
-            if std.ptr.read(COPY_DST.as_mut_ptr()) == 0 { std.ptr.write(COPY_DST.as_mut_ptr(), drive) }
-            const copied = copy_concat()
-            if copied < 0 { return }
-            print_u32(copied as! u32)
-            print_msg(COPIED_MSG.as_mut_ptr())
-            return
-        }
-        if parse_has_wildcard(COPY_DST.as_mut_ptr()) && !omitted {
-            // A non-wildcard source with a named wildcard
-            // destination has no match to substitute from; the
-            // original's BUILDNAME leaves the '?'s and the
-            // create fails. Reject it with the bad-name
-            // message instead. A drive-only destination (all
-            // '?'s) is handled below, not an error.
-            var dst_drive_only = true
-            var qi: u8 = 1
-            while qi < 12 {
-                if std.ptr.read(COPY_DST.as_mut_ptr().offset(qi as! isize)) != 0x3F { dst_drive_only = false }
-                qi = qi + 1
-            }
-            if !dst_drive_only {
-                print_msg(BAD_COPY.as_mut_ptr())
-                return
-            }
-        }
-        // Single source: rebuild COPY_SRC from the stored parse
-        // and take the existing binary path, with /A honored.
-        // COPY_SRC must be zeroed first, so a stored parse that
-        // was truncated by a previous call cannot leak stale
-        // bytes into the open.
-        var i: u8 = 0
-        while i < 37 {
-            std.ptr.write(COPY_SRC.as_mut_ptr().offset(i as! isize), 0)
-            i = i + 1
-        }
-        i = 0
-        while i < 16 {
-            std.ptr.write(COPY_SRC.as_mut_ptr().offset(i as! isize), std.ptr.read(COPY_LIST.as_mut_ptr().offset(i as! isize)))
-            i = i + 1
-        }
-        const sf = COPY_SRC.as_mut_ptr()
-        const df = COPY_DST.as_mut_ptr()
-        // A drive-only destination keeps the source's own name
-        // (GETDEST's eleven '?'s substituted from the source by
-        // BUILDNAME), so resolve it to the source name before
-        // the self check and copy. A named destination is left
-        // alone. COPY_DST past the name is zeroed first: the
-        // destination parse stage only wrote bytes 0..11, and
-        // the create below reads the cursor fields.
-        var dst_all_q = true
-        var qi: u8 = 1
-        while qi < 12 {
-            if std.ptr.read(df.offset(qi as! isize)) != 0x3F { dst_all_q = false }
-            qi = qi + 1
-        }
-        if dst_all_q {
-            qi = 1
-            while qi < 12 {
-                std.ptr.write(df.offset(qi as! isize), std.ptr.read(sf.offset(qi as! isize)))
-                qi = qi + 1
-            }
-        }
-        // Same file: same drive, same name and extension (COMPNAME
-        // compares the six words of drive + name + extension).
-        const drive = current_drive() + 1
-        if std.ptr.read(sf) == 0 { std.ptr.write(sf, drive) }
-        if std.ptr.read(df) == 0 { std.ptr.write(df, drive) }
-        if std.ptr.read(sf) == std.ptr.read(df) {
-            var same: bool = true
-            var i: u8 = 1
-            while i < 12 {
-                if std.ptr.read(sf.offset(i as! isize)) != std.ptr.read(df.offset(i as! isize)) { same = false }
-                i = i + 1
-            }
-            if same {
-                print_msg(SELF_MSG.as_mut_ptr())
-                print_u32(0)
-                print_msg(COPIED_MSG.as_mut_ptr())
-                return
-            }
-        }
-        if COPY_MODES[0] != 0 || COPY_DST_ASCII != 0 {
-            // Single-source /A (or a destination /A) goes
-            // through the concatenation engine with one
-            // source, so the Ctrl-Z chop and the trailing
-            // mark match the multi-source form. The
-            // source operand's mode is already recorded
-            // in COPY_MODES[0]; a destination /A alone
-            // keeps the source binary but adds the mark.
-            COPY_COUNT = 1
-            var k: u8 = 0
-            while k < 16 {
-                std.ptr.write(COPY_LIST.as_mut_ptr().offset(k as! isize), std.ptr.read(sf.offset(k as! isize)))
-                k = k + 1
-            }
-            const copied = copy_concat()
-            if copied < 0 { return }
-            print_u32(1)
-            print_msg(COPIED_MSG.as_mut_ptr())
-            return
-        }
-        if !copy_one(sf, df) {
-            print_msg(NOT_FND.as_mut_ptr())
-            return
-        }
-        print_u32(1)
-        print_msg(COPIED_MSG.as_mut_ptr())
     }
 }
 
@@ -2959,6 +2406,9 @@ static mut COPIED_MSG: [u8; 17] = [32,70,105,108,101,40,115,41,32,99,111,112,105
 static mut SELF_MSG: [u8; 39] = [70,105,108,101,32,99,97,110,110,111,116,32,98,101,32,99,111,112,105,101,100,32,111,110,116,111,32,105,116,115,101,108,102,36,0,0,0,0,0] // "File cannot be copied onto itself$"
 static mut LOST_MSG: [u8; 40] = [67,111,110,116,101,110,116,32,111,102,32,100,101,115,116,105,110,97,116,105,111,110,32,108,111,115,116,32,98,101,102,111,114,101,32,99,111,112,121,36] // "Content of destination lost before copy$"
 static mut BAD_COPY: [u8; 30] = [66,97,100,32,99,111,112,121,32,99,111,109,109,97,110,100,32,111,114,32,102,105,108,101,32,110,97,109,101,36] // "Bad copy command or file name$"
+static mut NOSPACE_MSG: [u8; 24] = [73,110,115,117,102,102,105,99,105,101,110,116,32,100,105,115,107,32,115,112,97,99,101,36] // "Insufficient disk space$"
+static mut CREATE_MSG: [u8; 20] = [70,105,108,101,32,99,114,101,97,116,105,111,110,32,101,114,114,111,114,36] // "File creation error$"
+static mut NOMEM_MSG: [u8; 20] = [73,110,115,117,102,102,105,99,105,101,110,116,32,109,101,109,111,114,121,36] // "Insufficient memory$"
 static mut BADDRV: [u8; 29] = [73,110,118,97,108,105,100,32,100,114,105,118,101,32,115,112,101,99,105,102,105,99,97,116,105,111,110,36,0] // "Invalid drive specification$"
 
 @unchecked
@@ -3431,11 +2881,8 @@ fn main() {
         if TPA_SEG == 0xFFFF {
             BATCH = 0
             print_msg(BANNER.as_mut_ptr())
-            // Keep the child PSP above the shell stack top. The
-            // stack top is PSP:7000h (startup.asm); TPA_SEG at
-            // DS+0x900 leaves room for the wildcard dispatch
-            // frames (592-byte operand snapshot plus a 2688-byte
-            // match window) between the BSS top and the stack.
+            // Keep the child PSP above the shell stack top at
+            // PSP:9000h (startup.asm).
             TPA_SEG = std.x86.get_ds() + 0x900
             const top = psp_word(2)
             const paras = if top > TPA_SEG { top - TPA_SEG } else { 0 }

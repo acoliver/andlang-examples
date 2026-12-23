@@ -28,8 +28,8 @@ The disk boots, runs `AUTOEXEC.BAT` (`REM AndLang DOS 1.25`, then `DIR`)
 and stops at the `A>` prompt. `DIR` lists these files:
 
 ```text
-DOS125.COM 51655
-COMMAND.COM 19026
+DOS125.COM 52201
+COMMAND.COM 16862
 AUTOEXEC.BAT 27
 EDLIN.COM 8896
 TRANS.COM 17558
@@ -141,12 +141,18 @@ a command and its switches. `B:` works if you attached a second floppy.
 `/A` treats a file as text, ending at Ctrl-Z. `/B` copies every byte. `/V`
 reads back each written sector.
 
-- `COPY A.TXT *.BAK` is rejected. Name the destination in full.
-- Only the first 16 files are joined into one destination. Wildcard matches
-  past 16 are left out with no message.
-- `COPY CON NOTE.TXT` does not read the keyboard. Use `EDLIN`.
-- A failed write is reported as `File not found` and can leave a partial
-  destination. Check free space and use `DIR` to inspect the result.
+`COPY CON NOTE.TXT` reads lines from the keyboard. Press Ctrl-Z at the
+start of a new line, then Enter, to finish. Ctrl-C cancels input before the
+shell creates or overwrites the file. The text must fit in free program memory.
+
+`COPY *.TXT ALL.OUT` joins matching files in directory order. The
+[large-join test](tools/test-copy-many.sh) checks 20 and 218 inputs.
+`COPY A.TXT *.BAK` is rejected. Name the destination in full.
+
+**Back up an existing destination before overwriting it.** If the disk fills,
+COPY reports `Insufficient disk space` and deletes the incomplete file. It
+cannot restore an overwritten destination. An append checks space first.
+A full directory or a protected destination can cause `File creation error`.
 
 See [COPY differences](PARITY.md#copy) for the full list.
 

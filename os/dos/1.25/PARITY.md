@@ -7,11 +7,11 @@ Most of them have no test that reproduces them yet.
 
 ## Test status
 
-On 2026-12-23, all 39 checks passed in one run of
+On 2026-12-23, all 44 checks passed in one run of
 [`bash tools/check-standalone.sh`](tools/check-standalone.sh). The runner
 rebuilt the disks and verified that their SHA-256 hashes and the hashes of
 the kernel and shell were unchanged after testing. The working disk hash was
-`66b4a310084755314607f0028198f7680071db21b22579dcd7c9fdbf92a75d43`.
+`48b2948265100f48669ce039e02281cb44fcf8c7ea567b71496743181cd54acf`.
 The run used the AndLang compiler on `dos-kernel` at `93edb5d7`.
 
 The suite uses generated media. Some tests install source-built probes
@@ -31,7 +31,8 @@ for readback.
 | Boot and loading | `image-layout`, `boot`, `startup`, `hello`, `loader`, `exe`, `tsr` |
 | Kernel interfaces | `interrupts`, `absolute`, `call5`, `clockset`, `diskpt`, `drive`, `devices`, `auxprn` |
 | File control blocks (FCBs) | `boundary`, `rndwrt`, `xfcb`, `mutate` |
-| Disk errors | `critical`, `crit-media`, `shell-critical` |
+| Disk formats and errors | `drive-geometry`, `fat-recovery`, `critical`, `crit-media`, `shell-critical` |
+| COPY limits and failures | `copy-full`, `copy-many`, `copy-con` |
 | Shell | `batch`, `batch-args`, `datetime`, `dir`, `dir-switches`, `type`, `copy`, `copy-concat`, `copy-modes`, `copy-omitted`, `copy-wild` |
 | Guest programs | `editor`, `hex2bin-guest`, `work` |
 | Host builds of `tools/scp/` | `asm`, `trans`, `hex2bin` |
@@ -46,7 +47,7 @@ and `TRANS` run only on the small example in `work`.
 on the copy with a fixed clock. It sends keystrokes and reads the screen
 from video memory. It supplies neither source nor a compiled program.
 
-The recorded run passed with a 51,655-byte `DOS125.COM` and a 19,026-byte
+The recorded run passed with a 52,201-byte `DOS125.COM` and a 16,862-byte
 `COMMAND.COM`:
 
 1. `EDLIN` wrote `PROOF.Z80`.
@@ -62,6 +63,27 @@ file's cluster chain. It verified the 47 source bytes, the identical copy,
 the translated instructions, a nonempty listing and the eight program bytes
 `B2 41 B1 02 E8 FE FE C3`. It did not compare the full translation, listing
 or HEX file against the reference tools.
+
+### Storage and COPY checks
+
+[drive-geometry](tools/test-drive-geometry.sh) alternates writes between A:
+and B: and verifies them after a cold boot. The kernel keeps separate drive
+geometry for each disk. The B: tests cover 160, 360, 720, 1200 and 2880 KiB
+images, plus raw sector I/O on a blank 1440 KiB disk.
+
+[fat-recovery](tools/test-fat-recovery.sh) uses a source-built INT 13h probe
+to simulate unreadable FAT sectors. The kernel tries the other copies and
+then the first copy once more before calling INT 24h. Retry restarts that
+sequence. The test checks file contents and matching FATs after recovery.
+It does not simulate a readable FAT containing incorrect entries.
+
+[copy-full](tools/test-copy-full.sh) checks full disks, a full directory and
+protected files. Recreating a file frees the old chain in both FATs. A failed
+overwrite removes the incomplete destination, including the old contents.
+A failed disk-space check before an append preserves the original.
+[copy-many](tools/test-copy-many.sh) compares joined bytes for 20 and 218
+inputs. [copy-con](tools/test-copy-con.sh) checks typed text, CR/LF, Ctrl-Z,
+ASCII and binary modes, and cancellation with Ctrl-C.
 
 ### Paths with no test
 
@@ -136,9 +158,8 @@ recovery still need separate tests.
 | The PC status mapping is limited. `DI` carries the raw INT 13h status (write protect is 3). The reference's `COMMAND` expects even codes from 0 (write protect) to 12. INT 25h/26h also return BIOS codes. | Translate BIOS status to DOS codes in one place, used by `critical_error` and `abs_disk_work`. Update [critmedia.asm](tools/tests/critmedia.asm), which expects 3. |
 | The shell prompt omits the error type and uses its own wording (`Critical A: Data area write`). | After mapping codes, print the reference's type, operation and drive messages. |
 | Retry and ignore act on a whole multi-sector chunk. The reference resumes at the failed sector. | Transfer and report sector by sector, or use the count completed by the BIOS. Test a fault in the middle of a chunk. |
-| A FAT read error raises INT 24h before the other FAT copy is tried. Ignore makes the failed load look successful. | Give `load_fat_copy` a raw read, try every copy, and raise one error only if all fail. |
+| If every FAT read fails, Ignore fails the operation rather than using stale bytes as the reference can. | Keep the failed cache unowned and test callers that issue another operation after Ignore. |
 | The kernel never raises the bad-FAT flag (`AH` bit 7), although the shell has text for it. | Add the reference's `HURTFAT` check for out-of-range cluster numbers. |
-| CHS conversion uses one global geometry, overwritten by the last drive probed. | Store heads, sectors and cylinders in each drive's parameter block. Test two drives with different formats. |
 | A disk change is noticed only if the media byte differs. | Use the BIOS change line and discard cached FAT and sector data. Swap two same-format disks in [test-drive.sh](tools/test-drive.sh). |
 
 Data disks need 512-byte sectors and FATs of at most nine sectors. The only
@@ -171,13 +192,13 @@ buffer, length and printer echo.
 | Difference | How to address it |
 | --- | --- |
 | A single named source with a wildcard destination (`COPY A.TXT *.BAK`) is rejected. The reference fills `?` from the source name. | Apply `BUILDNAME` substitution in `dispatch_copy` before the self-copy check. |
-| Joins stop at 16 files, and extra wildcard matches are dropped silently. Matching stops at 224 files. | Stream matches instead of storing a fixed list, or report the overflow. |
+| A wildcard search collects up to 224 entries, the size of the generated root. | Test larger roots and stream matches or report overflow. |
 | During a wildcard copy, a self-copy is reported and the loop continues. The reference ends the command. If nothing was copied, the port also omits `0 File(s) copied`. | Stop at the first self-copy and print the count, following `COPERRJ`. |
 | Wildcard copies to multiple destinations do not show each source name. | Print the name as the reference does with `SHONAME`. |
 | The shell snapshots wildcard matches, so it misses matches created during the same command. | Compare find-next order on a disposable disk where the output matches the input pattern. |
 | A literal `+` list can count sources instead of destinations, stop at a missing input or append the first file to itself (`COPY ONE.TXT+ONE.TXT`). | Count completed destinations, compare missing-input handling and test the repeated name with an omitted destination. |
-| Device sources such as `CON` yield an empty file, because copy loops stop at the file size, which is zero for a device. | Read devices until Ctrl-Z or the end status. |
-| Create and write failures print `File not found` and can leave a partial destination. | Print `File creation error` or `Insufficient disk space`, and delete the destination after a short write. |
+| `COPY CON` uses buffered keyboard input because reading `CON` through an FCB drops CR. | Test CR/LF across record boundaries in the kernel, then compare both paths. |
+| A source read failure midway through an append has no regression test. | Force a read error after the first write and check the original bytes and directory entry. |
 
 Add each case to [test-copy-wild.sh](tools/test-copy-wild.sh) or
 [test-copy-concat.sh](tools/test-copy-concat.sh), and check destination
