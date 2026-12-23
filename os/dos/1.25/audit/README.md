@@ -2,6 +2,10 @@
 
 The full port remains open. This is a static comparison of the seven published assembly files with [the examples tree at cbfddfd](https://github.com/acoliver/andlang-examples/tree/cbfddfd3f76dfdd29b56c0e39a4b55e03fb7f8c2/os/dos/1.25). Start with the [gap analysis](gaps.md) for differences that can change data or execution. The [implementation and validation plan](plan.md) lists prerequisites and acceptance checks for each ID.
 
+The attempted source-built reference baseline is recorded in
+[reference-baseline.md](reference-baseline.md). OpenWatcom `wasm` currently
+rejects the unchanged MSVER/STDDOS input, so no source comparison is claimed.
+
 ## Which release?
 
 I could authenticate **1.25**. I could not locate a distinct **1.26** source release. The outstanding input is a source path, archive with provenance or repository and revision for 1.26.
