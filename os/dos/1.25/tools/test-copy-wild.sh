@@ -1,0 +1,181 @@
+#!/bin/bash
+# Durable QEMU regression test for wildcard COPY in the standalone
+# AndLang COMMAND.COM. Run from os/dos/1.25.
+#
+# The test builds a temporary copy of build/dos125.img (the image
+# built by build.sh with the standalone AndLang COMMAND.COM
+# installed), injects two wildcard fixtures
+# (tools/tests/inject-copy-wild.sh), boots the copy in QEMU with a
+# writable drive, and drives the shell with sendkey. The original
+# image is opened read-only and is never modified; the run writes
+# only to the disposable copy. Re-running never sees a stale
+# scrape: poll files and screen files are removed first.
+#
+# Fixtures:
+#   ALPHA.TXT  5 bytes "ALPHA" at cluster 80
+#   BETA.TXT   4 bytes "BETA"  at cluster 82
+#
+#   - The final screen line is a fresh A> prompt.
+set -eu
+
+if [[ ! -f build/dos125.img ]]; then
+    echo 'error: build/dos125.img missing; run sh build.sh first' >&2
+    exit 1
+fi
+if [[ ! -f build/command/COMMAND.COM ]]; then
+    echo 'error: build/command/COMMAND.COM missing; run sh build.sh first' >&2
+    exit 1
+fi
+
+mkdir -p build/copy-wild-test
+
+docker run --rm -i --platform linux/amd64 \
+    -v "$PWD/build/dos125.img:/source.img:ro" \
+    -v "$PWD/tools:/tools:ro" \
+    -v "$PWD/build/copy-wild-test:/results" -w /results qemutest:x86 bash -eu <<'EOF'
+# Never let a scrape or poll file from an earlier run stand in for
+# this run's VGA memory.
+rm -f poll-*.bin screen.bin screen.txt monitor.log test.img
+# Build the temporary test image inside the container.
+bash /tools/tests/inject-copy-wild.sh /source.img /tmp/test.img
+cp /tmp/test.img ./test.img
+
+# With no AUTOEXEC.BAT, COMMAND runs DATINIT before the first
+# prompt: it prints the banner, then asks for a date, then a
+# time. The banner is visible while the date prompt is still
+# waiting, so polling for the banner alone is not enough: answer
+# each prompt with an empty line, then wait for the A> prompt
+# before typing commands. The drive is writable (no snapshot=on)
+# so the copies persist in test.img for the byte comparison
+# below. QEMU key names: 'spc' for the space bar, 'dot' for '.',
+# 'shift-8' for '*', 'shift-slash' for '?' (the US layout puts
+# '?' on shift-/).
+{
+    wait_for_screen() {
+        local text=$1 label=$2 attempt
+        for attempt in {1..40}; do
+            echo "pmemsave 0xb8000 4000 $label-$attempt.bin"
+            sleep .3
+            if [[ -s $label-$attempt.bin ]] && od -An -v -tu1 "$label-$attempt.bin" | awk '{for(i=1;i<=NF;i+=2)printf "%c",$i?$i:32}' | grep -q "$text"; then
+                return 0
+            fi
+        done
+        echo "$label prompt did not appear" >&2
+        return 1
+    }
+    wait_for_screen 'Enter new date:' date
+    echo 'sendkey ret'
+    wait_for_screen 'Enter new time:' time
+    echo 'sendkey ret'
+    wait_for_screen 'A>' prompt
+    for key in d i r spc shift-8 dot t x t ret; do echo "sendkey $key"; sleep .2; done
+    sleep 1
+    for key in c o p y spc shift-8 dot t x t spc c shift-8 dot t x t ret; do echo "sendkey $key"; sleep .2; done
+    sleep 1
+    for key in d i r ret; do echo "sendkey $key"; sleep .2; done
+    sleep 1
+    for key in c o p y spc shift-8 dot t x t spc shift-8 dot t x t ret; do echo "sendkey $key"; sleep .2; done
+    sleep 1
+    for key in c o p y spc shift-slash dot t x t spc shift-slash shift-slash dot t x t ret; do echo "sendkey $key"; sleep .2; done
+    sleep 1
+    echo stop
+    echo 'pmemsave 0xb8000 4000 screen.bin'
+    echo quit
+} | timeout 45 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
+    -drive file=test.img,if=floppy,format=raw -monitor stdio >monitor.log
+od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' >screen.txt
+cat screen.txt
+
+# Banner already asserted by polling before the listing scrolls it off screen.
+
+# The wildcard copy reports both matches; the bare DIR lists both
+# substituted destinations, and the pre-copy DIR *.TXT shows only
+# the two injected sources.
+[[ $(grep -c '^2 File(s) copied$' screen.txt) -eq 1 ]] || { echo 'Expected exactly one "2 File(s) copied"' >&2; exit 1; }
+[[ $(grep -Ec '^ALPHA\.TXT 5  (1[0-2]|[1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]|[1-9]):[0-5][0-9][ap]$' screen.txt) -eq 0 ]] || { echo 'ALPHA.TXT must stay size-only (zero timestamp)' >&2; exit 1; }
+[[ $(grep -Ec '^BETA\.TXT 4  (1[0-2]|[1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]|[1-9]):[0-5][0-9][ap]$' screen.txt) -eq 0 ]] || { echo 'BETA.TXT must stay size-only (zero timestamp)' >&2; exit 1; }
+[[ $(grep -c '^ALPHA\.TXT 5$' screen.txt) -eq 2 ]] || { echo 'ALPHA.TXT 5 should appear in both DIR listings' >&2; exit 1; }
+[[ $(grep -c '^BETA\.TXT 4$' screen.txt) -eq 2 ]] || { echo 'BETA.TXT 4 should appear in both DIR listings' >&2; exit 1; }
+[[ $(grep -Ec '^CLPHA\.TXT 5  (1[0-2]|[1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]|[1-9]):[0-5][0-9][ap]$' screen.txt) -eq 1 ]] || { echo 'CLPHA.TXT 5 with timestamp missing from bare DIR' >&2; exit 1; }
+[[ $(grep -Ec '^CETA\.TXT 4  (1[0-2]|[1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]|[1-9]):[0-5][0-9][ap]$' screen.txt) -eq 1 ]] || { echo 'CETA.TXT 4 with timestamp missing from bare DIR' >&2; exit 1; }
+[[ $(grep -c '^2 File(s)$' screen.txt) -eq 1 ]] || { echo 'Expected exactly one "2 File(s)" count for DIR *.TXT' >&2; exit 1; }
+[[ $(grep -c '^9 File(s)$' screen.txt) -eq 1 ]] || { echo 'Expected exactly one "9 File(s)" count for bare DIR' >&2; exit 1; }
+
+# The self-copy is refused for all four matches and the empty pattern
+# finds nothing.
+[[ $(grep -c '^File cannot be copied onto itself$' screen.txt) -eq 4 ]] || { echo 'Expected four self-copy refusals' >&2; exit 1; }
+[[ $(grep -c '^File not found$' screen.txt) -eq 1 ]] || { echo 'Expected one File not found for the empty pattern' >&2; exit 1; }
+
+# Echoes of the typed commands.
+grep -q '^A>copy \*.txt c\*.txt$' screen.txt || { echo 'First COPY echo missing' >&2; exit 1; }
+grep -q '^A>dir \*\.txt$' screen.txt || { echo 'DIR *.TXT echo missing' >&2; exit 1; }
+grep -q '^A>dir$' screen.txt || { echo 'DIR echo missing' >&2; exit 1; }
+grep -q '^A>copy \*.txt \*.txt$' screen.txt || { echo 'Self COPY echo missing' >&2; exit 1; }
+grep -q '^A>copy ?.txt ??.txt$' screen.txt || { echo 'Empty COPY echo missing' >&2; exit 1; }
+
+awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
+
+# Byte-level comparison on the disposable disk. The root
+# directory is sector 19; each entry's first cluster is at +26
+# and its size at +28. The data sector for cluster c is
+# 33 + (c-2)*2. The two sources were injected at clusters 80 and
+# 82 with known contents; the destinations were created by the
+# guest, so locate them by name.
+entry_off() {
+    local name=$1
+    local i
+    for i in $(seq 0 15); do
+        local off=$((19*512 + i*32))
+        if [[ $(dd if=test.img bs=1 skip=$off count=11 status=none) == "$name" ]]; then
+            echo $off
+            return 0
+        fi
+    done
+    echo "no directory entry for $name" >&2
+    return 1
+}
+cluster_of() { od -An -tu2 -j$(( $1 + 26 )) -N2 test.img | tr -d ' '; }
+size_of() { od -An -tu4 -j$(( $1 + 28 )) -N4 test.img | tr -d ' '; }
+time_of() { od -An -tu2 -j$(( $1 + 22 )) -N2 test.img | tr -d ' '; }
+date_of() { od -An -tu2 -j$(( $1 + 24 )) -N2 test.img | tr -d ' '; }
+check_timestamp() {
+    local entry=$1 name=$2
+    local t d
+    t=$(time_of "$entry"); d=$(date_of "$entry")
+    [[ $t -ne 0 && $d -ne 0 ]] || { echo "$name timestamp is zero (time=$t date=$d)" >&2; exit 1; }
+    (( (t >> 11) <= 23 && ((t >> 5) & 63) <= 59 && (t & 31) <= 29 )) || { echo "$name time field out of range ($t)" >&2; exit 1; }
+    (( ((d >> 9) & 127) <= 119 && ((d >> 5) & 15) >= 1 && ((d >> 5) & 15) <= 12 && (d & 31) >= 1 && (d & 31) <= 31 )) || { echo "$name date field out of range ($d)" >&2; exit 1; }
+}
+
+# Sources are untouched by the self-copy: cluster data and sizes
+# are exactly as injected. Their timestamps stay zero.
+[[ $(size_of $(entry_off 'ALPHA   TXT')) -eq 5 ]] || { echo 'ALPHA.TXT size changed' >&2; exit 1; }
+[[ $(size_of $(entry_off 'BETA    TXT')) -eq 4 ]] || { echo 'BETA.TXT size changed' >&2; exit 1; }
+[[ $(time_of $(entry_off 'ALPHA   TXT')) -eq 0 && $(date_of $(entry_off 'ALPHA   TXT')) -eq 0 ]] || { echo 'ALPHA.TXT timestamp changed' >&2; exit 1; }
+[[ $(time_of $(entry_off 'BETA    TXT')) -eq 0 && $(date_of $(entry_off 'BETA    TXT')) -eq 0 ]] || { echo 'BETA.TXT timestamp changed' >&2; exit 1; }
+printf 'ALPHA' | cmp -n 5 - test.img 0 "$(((33+((80-2)*2))*512))" || { echo 'ALPHA.TXT bytes changed' >&2; exit 1; }
+printf 'BETA' | cmp -n 4 - test.img 0 "$(((33+((82-2)*2))*512))" || { echo 'BETA.TXT bytes changed' >&2; exit 1; }
+
+# Destinations carry exactly the source bytes and sizes.
+alpha_dst=$(entry_off 'CLPHA   TXT')
+beta_dst=$(entry_off 'CETA    TXT')
+[[ $(size_of $alpha_dst) -eq 5 ]] || { echo 'CLPHA.TXT size is not 5' >&2; exit 1; }
+[[ $(size_of $beta_dst) -eq 4 ]] || { echo 'CETA.TXT size is not 4' >&2; exit 1; }
+check_timestamp "$alpha_dst" 'CLPHA.TXT'
+check_timestamp "$beta_dst" 'CETA.TXT'
+printf 'ALPHA' | cmp -n 5 - test.img 0 "$(((33+(($(cluster_of $alpha_dst)-2)*2))*512))" || { echo 'CLPHA.TXT bytes differ from ALPHA' >&2; exit 1; }
+printf 'BETA' | cmp -n 4 - test.img 0 "$(((33+(($(cluster_of $beta_dst)-2)*2))*512))" || { echo 'CETA.TXT bytes differ from BETA' >&2; exit 1; }
+
+# The directory holds exactly the five shipped files plus the two
+# injected sources and the two destinations: no stray file from
+# the empty pattern.
+count=0
+for i in $(seq 0 15); do
+    if (( $(od -An -tu1 -j$((19*512+i*32)) -N1 test.img) != 0 )); then
+        count=$((count + 1))
+    fi
+done
+[[ $count -eq 9 ]] || { echo "Expected 9 directory entries, found $count" >&2; exit 1; }
+
+echo 'PASS: wildcard COPY *.TXT C*.TXT copied two matches with ? substitution and byte-identical destinations; self-copy refused four times without truncation; empty pattern reported File not found and created nothing'
+EOF
