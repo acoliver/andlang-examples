@@ -7,7 +7,7 @@
 //   3. write the kernel as a COM file in the FAT12 data area
 //   4. write CONFIG.SYS/AUTOEXEC.BAT pointing COMMAND.COM at the kernel
 //
-// Usage: mkboot <kernel-com-file> <output-image>
+// Usage: mkboot <kernel-com> <boot-bin> <output-image> [command-com]
 //
 // Binary data goes through std.fs raw-byte I/O (read_bytes, push_byte) and
 // raw pointer writes, because String.push UTF-8-encodes a char and cannot
@@ -126,7 +126,9 @@ fn dir_entry(name: str, ext: str, attr: u8, size: usize, first_cluster: usize) -
     e
 }
 
-fn build(kernel_path: str, boot_path: str, out_path: str) {
+fn build(kernel_path: str, boot_path: str, out_path: str, command: str) {
+    const args = env.args()
+    const work = args.len() > 5
     // Read the kernel COM file.
     var kernel_result = fs.read_bytes(kernel_path)
     var kernel = match take kernel_result {
@@ -141,50 +143,175 @@ fn build(kernel_path: str, boot_path: str, out_path: str) {
         return
     }
 
-    // --- FATs: chain all clusters, mark used ---
+    // --- FATs: start all-free, then write one end-of-chain-terminated
+    // chain per file below. (A single global chain was a bug: the boot
+    // engine walked it past the kernel's real end, loading garbage into
+    // 0x1000:0 and never reaching .load_done.) ---
     var fat = String.new()
-    fat12_set(std.ptr.addr_of_mut(mut fat), 0, 0xFF8)   // media descriptor
+    fat12_set(std.ptr.addr_of_mut(mut fat), 0, 0xFF0)   // media descriptor
     fat12_set(std.ptr.addr_of_mut(mut fat), 1, 0xFFF)   // reserved, EOF
-    var c = 2
-    while c < 2 + TOTAL_CLUSTERS {
-        const nxt = if c < 1 + TOTAL_CLUSTERS { c + 1 } else { 0xFFF }
-        fat12_set(std.ptr.addr_of_mut(mut fat), c, nxt)
-        c += 1
-    }
 
     const kernel_clusters = (kernel.len() + SECTOR * SECTORS_PER_CLUSTER - 1) / (SECTOR * SECTORS_PER_CLUSTER)
 
     var config = String.new()
-    put_str(std.ptr.addr_of_mut(mut config), "DEVICE=\r\nSHELL=A:\\COMMAND.COM\r\nFILES=20\r\nBUFFERS=20\r\n")
+    if !work { put_str(std.ptr.addr_of_mut(mut config), "DEVICE=\r\nSHELL=A:\\COMMAND.COM\r\nFILES=20\r\nBUFFERS=20\r\n") }
     var autoexec = String.new()
-    put_str(std.ptr.addr_of_mut(mut autoexec), "@ECHO OFF\r\nDOS125.COM\r\n")
+    if work {
+        put_str(std.ptr.addr_of_mut(mut autoexec), "REM AndLang DOS 1.25\r\nDIR\r\n")
+    } else if command.len() == 0 {
+        put_str(std.ptr.addr_of_mut(mut autoexec), "@ECHO OFF\r\nDOS125.COM\r\n")
+    } else {
+        put_str(std.ptr.addr_of_mut(mut autoexec), "REM %0 %%\r\nHELLO\r\nDIR %1\r\nTYPE %2\r\n")
+    }
+    // A minimal COM test program for the Phase 2d loader: print '!' through
+    // INT 21h AH=02 (console out), then terminate with INT 20h.
+    var hello = String.new()
+    if !work {
+    put(std.ptr.addr_of_mut(mut hello), 0xB4)
+    put(std.ptr.addr_of_mut(mut hello), 0x02)
+    put(std.ptr.addr_of_mut(mut hello), 0xB2)
+    put(std.ptr.addr_of_mut(mut hello), 0x21)
+    put(std.ptr.addr_of_mut(mut hello), 0xCD)
+    put(std.ptr.addr_of_mut(mut hello), 0x21)
+    put(std.ptr.addr_of_mut(mut hello), 0xCD)
+    put(std.ptr.addr_of_mut(mut hello), 0x20)
+    }
 
-    // Assign clusters: kernel at 2, then config, then autoexec.
-    var used = 2
-    const cfg_clus = used
+    // Assign clusters: kernel at 2, then config, autoexec, hello. Each
+    // file is even-aligned (a 1-cluster file at an odd cluster would
+    // clobber the high nibble of the next entry's shared byte pair).
+    var used = 2 + kernel_clusters
+    if used % 2 == 1 {
+        used += 1
+    }
     const cfg_n = (config.len() + SECTOR * SECTORS_PER_CLUSTER - 1) / (SECTOR * SECTORS_PER_CLUSTER)
+    const cfg_clus = used
     used += cfg_n
-    const aex_clus = used
+    if used % 2 == 1 {
+        used += 1
+    }
     const aex_n = (autoexec.len() + SECTOR * SECTORS_PER_CLUSTER - 1) / (SECTOR * SECTORS_PER_CLUSTER)
+    const aex_clus = used
     used += aex_n
+    if used % 2 == 1 {
+        used += 1
+    }
+    const hello_n = (hello.len() + SECTOR * SECTORS_PER_CLUSTER - 1) / (SECTOR * SECTORS_PER_CLUSTER)
+    const hello_clus = used
+    used += hello_n
+    // Keep COMMAND outside the kernel and startup fixtures' low cluster
+    // range. Cluster 128 is even-aligned for the FAT12 entry encoding.
+    const command_clus = if command.len() == 0 { 0 } else { 128 }
+    const cluster_size = SECTOR * SECTORS_PER_CLUSTER
+    const command_n = (command.len() + cluster_size - 1) / cluster_size
+    var part = 0
+    while part < command_n {
+        const cluster = command_clus + part
+        const link = if part + 1 == command_n { 0xFFF } else { cluster + 1 }
+        fat12_set(std.ptr.addr_of_mut(mut fat), cluster, link)
+        part += 1
+    }
+    // Write one end-of-chain-terminated FAT chain per file.
+    var c = 2
+    var i = 0
+    while i < kernel_clusters {
+        const nxt = if i < kernel_clusters - 1 { c + 1 } else { 0xFFF }
+        fat12_set(std.ptr.addr_of_mut(mut fat), c, nxt)
+        c += 1
+        i += 1
+    }
+    c = cfg_clus
+    i = 0
+    while i < cfg_n {
+        const nxt = if i < cfg_n - 1 { c + 1 } else { 0xFFF }
+        fat12_set(std.ptr.addr_of_mut(mut fat), c, nxt)
+        c += 1
+        i += 1
+    }
+    c = aex_clus
+    i = 0
+    while i < aex_n {
+        const nxt = if i < aex_n - 1 { c + 1 } else { 0xFFF }
+        fat12_set(std.ptr.addr_of_mut(mut fat), c, nxt)
+        c += 1
+        i += 1
+    }
+    c = hello_clus
+    i = 0
+    while i < hello_n {
+        const nxt = if i < hello_n - 1 { c + 1 } else { 0xFFF }
+        fat12_set(std.ptr.addr_of_mut(mut fat), c, nxt)
+        c += 1
+        i += 1
+    }
 
     // --- root directory: entries first, then pad ---
     var root = String.new()
     put_str(std.ptr.addr_of_mut(mut root), dir_entry("DOS125", "COM", 0x20, kernel.len(), 2))
-    put_str(std.ptr.addr_of_mut(mut root), dir_entry("COMMAND", "COM", 0x20, 0, 0))
-    put_str(std.ptr.addr_of_mut(mut root), dir_entry("CONFIG", "SYS", 0x20, config.len(), cfg_clus))
-    put_str(std.ptr.addr_of_mut(mut root), dir_entry("AUTOEXEC", "BAT", 0x20, autoexec.len(), aex_clus))
-    put_zeros(std.ptr.addr_of_mut(mut root), ROOT_SECTORS * SECTOR - root.len())
+    put_str(std.ptr.addr_of_mut(mut root), dir_entry("COMMAND", "COM", 0x20, command.len(), command_clus))
+    if !work { put_str(std.ptr.addr_of_mut(mut root), dir_entry("CONFIG", "SYS", 0x20, config.len(), cfg_clus)) }
+    // Avoid launching the kernel recursively from the reference shell.
+    const batch = if work || command.len() == 0 { "AUTOEXEC" } else { "STARTUP" }
+    put_str(std.ptr.addr_of_mut(mut root), dir_entry(batch, "BAT", 0x20, autoexec.len(), aex_clus))
+    if !work { put_str(std.ptr.addr_of_mut(mut root), dir_entry("HELLO", "COM", 0x20, hello.len(), hello_clus)) }
 
-    // --- data area: kernel + config + autoexec, padded to whole clusters ---
+
+    // --- data area: each file at its assigned cluster offset ---
     var data = String.new()
-    put_str(std.ptr.addr_of_mut(mut data), kernel)
-    put_zeros(std.ptr.addr_of_mut(mut data), kernel_clusters * SECTOR * SECTORS_PER_CLUSTER - kernel.len())
-    put_str(std.ptr.addr_of_mut(mut data), config)
-    put_zeros(std.ptr.addr_of_mut(mut data), cfg_n * SECTOR * SECTORS_PER_CLUSTER - config.len())
-    put_str(std.ptr.addr_of_mut(mut data), autoexec)
-    put_zeros(std.ptr.addr_of_mut(mut data), aex_n * SECTOR * SECTORS_PER_CLUSTER - autoexec.len())
-    put_zeros(std.ptr.addr_of_mut(mut data), DATA_SECTORS * SECTOR - data.len())
+    put_zeros(std.ptr.addr_of_mut(mut data), DATA_SECTORS * SECTOR)
+    const dp: *mut u8 = data.as_ptr() as *mut u8
+    var i = 0
+    while i < kernel.len() {
+        unsafe { std.ptr.write(dp.offset(i as! isize), kernel.byte_at(i)) }
+        i += 1
+    }
+    i = 0
+    while i < config.len() {
+        unsafe { std.ptr.write(dp.offset(((cfg_clus - 2) * SECTOR * SECTORS_PER_CLUSTER + i) as! isize), config.byte_at(i)) }
+        i += 1
+    }
+    i = 0
+    while i < autoexec.len() {
+        unsafe { std.ptr.write(dp.offset(((aex_clus - 2) * SECTOR * SECTORS_PER_CLUSTER + i) as! isize), autoexec.byte_at(i)) }
+        i += 1
+    }
+    i = 0
+    while i < command.len() {
+        unsafe { std.ptr.write(dp.offset(((command_clus - 2) * cluster_size + i) as! isize), command.byte_at(i)) }
+        i += 1
+    }
+    i = 0
+    while i < hello.len() {
+        unsafe { std.ptr.write(dp.offset(((hello_clus - 2) * SECTOR * SECTORS_PER_CLUSTER + i) as! isize), hello.byte_at(i)) }
+        i += 1
+    }
+
+    var next_free = command_clus + command_n
+    var a: usize = 5
+    while a < args.len() {
+        ref path = args[a]
+        ref name = args[a + 1]
+        if name.len() == 0 || name.len() > 8 { panic("invalid tool name") }
+        var read = fs.read_bytes(path)
+        const tool = match take read { Ok(bytes) => bytes, Err(_) => { panic("cannot read guest program") } }
+        const clusters = (tool.len() + cluster_size - 1) / cluster_size
+        if clusters == 0 || next_free + clusters > TOTAL_CLUSTERS + 2 { panic("invalid tool size") }
+        put_str(std.ptr.addr_of_mut(mut root), dir_entry(name, "COM", 0x20, tool.len(), next_free))
+        var k: usize = 0
+        while k < clusters {
+            const link = if k + 1 == clusters { 0xFFF } else { next_free + k + 1 }
+            fat12_set(std.ptr.addr_of_mut(mut fat), next_free + k, link)
+            k += 1
+        }
+        k = 0
+        while k < tool.len() {
+            unsafe { std.ptr.write(dp.offset(((next_free - 2) * cluster_size + k) as! isize), tool.byte_at(k)) }
+            k += 1
+        }
+        next_free += clusters
+        a += 2
+    }
+    put_zeros(std.ptr.addr_of_mut(mut root), ROOT_SECTORS * SECTOR - root.len())
 
     // --- boot sector: read the assembled sector, patch the BPB ---
     var boot_result = fs.read_bytes(boot_path)
@@ -293,9 +420,19 @@ fn build(kernel_path: str, boot_path: str, out_path: str) {
 
 fn main() {
     const args = env.args()
-    if args.len() != 4 {
-        println("usage: mkboot <kernel-com> <boot-bin> <output-image>")
+    if args.len() == 4 {
+        build(args[1], args[2], args[3], "")
         return
     }
-    build(args[1], args[2], args[3])
+    if args.len() < 5 || args.len() % 2 == 0 || args.len() > 447 {
+        println("usage: mkboot <kernel-com> <boot-bin> <output-image> [command-com]")
+        return
+    }
+    var result = fs.read_bytes(args[4])
+    var command = match take result {
+        Ok(b) => b,
+        Err(_) => { println("error: cannot read COMMAND.COM"); return }
+    }
+    if command.len() == 0 || command.len() > 0xEF00 { println("invalid COMMAND.COM size"); return }
+    build(args[1], args[2], args[3], command)
 }

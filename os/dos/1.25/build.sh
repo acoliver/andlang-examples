@@ -1,88 +1,80 @@
 #!/bin/sh
-# Build the DOS 1.25 kernel example and construct a bootable floppy image.
-#
-# The image is built from scratch every run and is NOT stored in the repo
-# (see .gitignore). Requires:
-#   - the andlang compiler binary (on PATH, or set ANDLANG)
-#   - OpenWatcom wcc/wlink (on PATH, or set WATCOM; a Linux x86 build runs
-#     under Docker with --platform linux/amd64)
-#
-# Usage: ./build.sh [output-dir]
-#   output-dir defaults to ./build
-set -e
+# ./build.sh [export-directory]. Produces:
+#   build/dos125.exe     hosted EXE (default wcc/wlink, CRT startup)
+#   build/dos125.com     bare-metal kernel: a DOS EXE (MZ) linked with
+#                        src/kernel_startup.asm, wcc -s -zl, entry=start.
+#                        The boot engine loads it, applies its MZ
+#                        relocations, and jumps to the startup.
+#   build/boot.bin       boot sector (nasm)
+#   build/dos125_qemu.img  image with an empty COMMAND.COM
+#   build/dos125.img     image with the standalone COMMAND.COM
+#   build/command/COMMAND.COM
+# No post-link patching: no tools/flatten.py, no opcode scanning.
+set -eu
 cd "$(dirname "$0")"
+root=$(cd ../../../.. && pwd)
+OUT=${1:-build}
+mkdir -p build "$OUT"
+if [ -z "${ANDLANG:-}" ]; then
+    ANDLANG=andlang
+    if [ -x "$root/andlang/target/debug/andlang" ]; then
+        ANDLANG=$root/andlang/target/debug/andlang
+    fi
+fi
+export ANDLANG_STD_DIR=${ANDLANG_STD_DIR:-$root/andlang/stage0/std}
+export ANDLANG_RUNTIME_DIR=${ANDLANG_RUNTIME_DIR:-$root/andlang/stage0/runtime}
+export ANDLANG_CACHE_DIR=${ANDLANG_CACHE_DIR:-/tmp/andlang-cache}
+OW=${OW:-$root/dos-port}
+# Keep the hosted DOS probes out of the production 64 KiB code segment.
+sed "/^\/\/ HOSTED-BEGIN/,/^\/\/ HOSTED-END/d" src/main.and > build/bare.and
+"$ANDLANG" emit-c --kernel build/bare.and -o build/dos125.c
 
-OUT="${1:-build}"
-mkdir -p "$OUT"
-
-ANDLANG="${ANDLANG:-andlang}"
-
-# 1. Emit freestanding kernel C.
-echo "==> andlang emit-c --kernel"
-"$ANDLANG" emit-c --kernel . -o "$OUT/dos125.c"
-
-# 2. Compile + link with OpenWatcom (16-bit real-mode DOS target).
-echo "==> wcc + wlink"
+# Bare-metal link: wcc -0 -ms -s -zl, startup first, entry=start,
+# only the runtime helpers clibs provides (int86x, segread, division).
+if command -v wcc >/dev/null 2>&1 && command -v wlink >/dev/null 2>&1 && command -v wasm >/dev/null 2>&1; then
+    (cd build &&
+        wcc -0 -ms -s -zl -i="${WATCOM:-$OW}/h" -fo=dos125.obj -zq dos125.c &&
+        cp ../src/kernel_startup.asm kernel_startup.asm &&
+        wasm -0 -zcm=masm -fo=kernel_startup.obj kernel_startup.asm &&
+        wlink sys dos name dos125.com file kernel_startup.obj,dos125.obj libpath "${WATCOM:-$OW}/lib286/dos" lib clibs option start=start,map=dos125_bm.map,quiet)
+else
+    docker run --rm --platform linux/amd64 -v "$PWD/build:/build" -v "$OW:/owt:ro" \
+        -v "$PWD/src/kernel_startup.asm:/src/kernel_startup.asm:ro" \
+        -w /build ubuntu:22.04 bash -ec '
+        export WATCOM=/owt PATH=/owt/binl:$PATH
+        wcc -0 -ms -s -zl -i=/owt/h -fo=dos125.obj -zq dos125.c
+        cp /src/kernel_startup.asm kernel_startup.asm
+        wasm -0 -zcm=masm -fo=kernel_startup.obj kernel_startup.asm
+        wlink sys dos name dos125.com file kernel_startup.obj,dos125.obj libpath /owt/lib286/dos lib clibs option start=start,map=dos125_bm.map,quiet'
+fi
+# Hosted probes use a separate compilation unit and CRT startup.
+"$ANDLANG" emit-c --kernel . -o build/hosted.c
 if command -v wcc >/dev/null 2>&1; then
-    ( cd "$OUT" && rm -f dos125.obj dos125.exe \
-      && wcc -i="${WATCOM:-/ow}"/h -fo=dos125.obj -zq dos125.c \
-      && wlink sys dos name dos125.exe file dos125.obj )
+    (cd build && wcc -ox -os -i="${WATCOM:-$OW}/h" -fo=dos125_hosted.obj -zq hosted.c &&
+        wlink sys dos name dos125.exe file dos125_hosted.obj option quiet)
 else
-    # No local wcc: run OpenWatcom under Docker (linux/amd64). Mount this
-    # directory as /ow and the OpenWatcom distribution as /owt.
-    OW="${OW:-$PWD/../../../../../dos-port}"
-    docker run --rm --platform linux/amd64 \
-        -v "$PWD:/ow" -v "$OW:/owt" \
-        ubuntu:22.04 bash -c '
-            export WATCOM=/owt; export PATH=/owt/binl:$PATH
-            cd /ow/build
-            rm -f dos125.obj dos125.exe
-            wcc -i=$WATCOM/h -fo=dos125.obj -zq dos125.c
-            wlink sys dos name dos125.exe file dos125.obj
-        ' < /dev/null
+    docker run --rm --platform linux/amd64 -v "$PWD/build:/build" -v "$OW:/owt:ro" \
+        -w /build ubuntu:22.04 bash -ec '
+        export WATCOM=/owt PATH=/owt/binl:$PATH
+        wcc -ox -os -i=/owt/h -fo=dos125_hosted.obj -zq hosted.c
+        wlink sys dos name dos125.exe file dos125_hosted.obj option quiet'
 fi
-
-# 2b. Build the COM file (for the boot sector to load).
-echo "==> wlink COM"
-if command -v wlink >/dev/null 2>&1; then
-    ( cd "$OUT" && rm -f dos125.com \
-      && wlink sys dos com name dos125.com file dos125.obj option quiet,start=main_ )
-else
-    OW="${OW:-$PWD/../../../../../dos-port}"
-    docker run --rm --platform linux/amd64 \
-        -v "$PWD:/ow" -v "$OW:/owt" \
-        ubuntu:22.04 bash -c '
-            export WATCOM=/owt; export PATH=/owt/binl:$PATH
-            cd /ow/build
-            rm -f dos125.com
-            wlink sys dos com name dos125.com file dos125.obj option quiet,start=main_
-        ' < /dev/null
-fi
-
-# 2c. Assemble the boot sector with nasm. Fail loudly on error: a stale
-# boot.bin must never be silently reused.
-echo "==> nasm (boot sector)"
 if command -v nasm >/dev/null 2>&1; then
-    ( cd "$OUT" && rm -f boot.bin && nasm -f bin -o boot.bin ../boot/boot.asm )
+    nasm -f bin -o build/boot.bin boot/boot.asm
 else
-    docker run --rm --platform linux/amd64 \
-        -v "$PWD:/ow" \
-        ubuntu:22.04 bash -c '
-            apt-get update -qq >/dev/null 2>&1
-            apt-get install -y -qq nasm >/dev/null 2>&1
-            cd /ow/build
-            rm -f boot.bin
-            nasm -f bin -o boot.bin ../boot/boot.asm
-        ' < /dev/null
+    docker run --rm --platform linux/amd64 -v "$PWD:/ow" -w /ow qemutest:x86 \
+        bash -ec 'nasm -f bin -o build/boot.bin boot/boot.asm'
 fi
-if [ ! -s "$OUT/boot.bin" ]; then
-    echo "error: nasm did not produce $OUT/boot.bin" >&2
-    exit 1
+"$ANDLANG" run tools/mkboot.and build/dos125.com build/boot.bin build/dos125_qemu.img
+# Build the standalone COMMAND.COM, then make the standalone image
+# with it installed. The kernel auto-loads it at boot; the resident
+# shell remains the fallback for the empty COMMAND.COM in
+# dos125_qemu.img. Build the standalone first so an export below
+# cannot overwrite build/command/COMMAND.COM with a stale copy.
+bash tools/build-command.sh
+"$ANDLANG" run tools/mkboot.and build/dos125.com build/boot.bin build/dos125.img build/command/COMMAND.COM
+bash tools/build-work.sh
+if [ "$(cd "$OUT" && pwd)" != "$PWD/build" ]; then
+    cp build/dos125.c build/dos125_hosted.obj build/dos125.exe build/dos125.com build/boot.bin \
+        build/dos125_qemu.img build/dos125.img build/work.img build/command/COMMAND.COM "$OUT/"
 fi
-
-# 3. Construct the bootable FAT12 floppy image with the andlang mkboot tool.
-echo "==> mkboot (bootable image)"
-"$ANDLANG" run tools/mkboot.and "$OUT/dos125.com" "$OUT/boot.bin" "$OUT/dos125.img"
-
-echo "built: $OUT/dos125.img"
-echo "run:   dosbox $OUT/dos125.img   (or mount it in an emulator)"

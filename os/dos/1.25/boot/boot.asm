@@ -1,14 +1,12 @@
 ; DOS 1.25 bare-metal boot sector (FAT12 floppy, 1.44 MB image).
 ;
-; The kernel COM is ~42 KB. It must end up at linear 0:0, but DMA-ing a
-; read straight onto 0:0 DMAs over the IVT: SeaBIOS's floppy path needs
-; IRQ6 to finish, and the completion IRQ then vectors through the
-; half-written table. So the engine loads the kernel HIGH (linear 0x10000,
-; ES=0x1000) and, once the FAT chain is exhausted, cli + rep movsb moves
-; exactly filesz bytes down to 0:0 and jumps there.
+; The kernel is a Watcom memory image loaded HIGH at 0x1000:0 (linear
+; 0x10000). Loading straight onto 0:0 would overwrite the IVT while
+; SeaBIOS's floppy path still needs IRQ6 to complete. The engine walks
+; the FAT chain into 0x1000:0 and .load_done runs the image in place.
 ;
-; The kernel is ~42 KB and overwrites this sector at 7C00h, so the boot
-; sector copies a self-contained load engine to 0:C000h, above everything,
+; The kernel image overwrites this sector at 7C00h, so the boot sector
+; copies a self-contained load engine to 0:C000h, above the image,
 ; and jumps there.
 ;
 ; Addressing rules (each cost a debugging session):
@@ -37,8 +35,8 @@ start:
     mov ds, ax
     mov es, ax
     mov ss, ax
-    mov sp, 0BFFFh         ; stack in the gap below the engine; the kernel
-                           ; loads at 0..~0xa58e, so 0x7C00 would be clobbered
+    mov sp, 0BFFFh         ; stack in the gap below the engine; the image
+                           ; loads at linear 0x10000, above the boot stack
     cld
 
     ; Copy the load engine to 0:C000 and jump there. DS stays 0 (see header).
@@ -152,19 +150,21 @@ engine:
     jmp .load_loop
 
 .load_done:
-    ; Chain complete. The kernel is the Watcom EXE memory image (exe[0x40:]) and
-    ; is ALREADY staged at 0x1000:0 (linear 0x10000). Run it IN PLACE: no copy,
-    ; so the hardware IVT at 0:000-0:3FF stays intact and the kernel's int 10h
-    ; (teletype) dispatches through the real BIOS vector.
+    ; Chain complete; the EXE is staged at 0x1000:0 (linear 0x10000)
+    ; and runs in place, leaving the IVT at 0:000-0:3FF intact.
+    ; The staged bytes still carry the MZ header at the start of
+    ; the chain: the header's load-module length (0x1c, little-endian)
+    ; and header size in paragraphs (0x0a) tell where the load module
+    ; begins, and the relocation table (offset 0x18, count 0x06)
+    ; lists the segment words to adjust by the 0x1000 load base.
+    ; Apply the relocations in place, then compact the load module
+    ; down over the header so the entry point sits at 0x1000:0.
+    ; The kernel startup (src/kernel_startup.asm) establishes
+    ; DS=ES=SS=DGROUP and SP itself from the relocated segment
+    ; words, so no segment constants are stamped here.
     ;
-    ; Segment bases for the in-place image (CS=0x1000, load base linear 0x10000):
-    ;   CS = 0x1000  code at offset 0; entry jmp at 0x1000:0 -> main_ (0x9a44)
-    ;   DS = ES = 0x1a3d  DGROUP (CS+0xa3d); near [off] -> 0x1a3d*16+off, so the
-    ;                 banner ref [0x178] -> linear 0x1a548 = image offset 0xa548. OK.
-    ;   SS = 0x1e53, SP = 0x800  Watcom STACK (DGROUP+0xe53), init SP from EXE hdr.
-    ;
-    ; BM flag at linear 0xF000 (ES=0x0F00, off 0), below the kernel image at
-    ; 0x10000, so it survives. The kernel reads it via far_copy_from_seg(0xF00,0).
+    ; BM flag at linear 0xF000 (ES=0x0F00, off 0), below the image, so
+    ; it survives. The kernel reads it via far_copy_from_seg(0xF00,0).
     cli
     ; Set text mode 3 (80x25 colour) so the kernel's int 10h teletype has a
     ; valid text screen.
@@ -173,24 +173,39 @@ engine:
     mov ax, 0F00h
     mov es, ax
     mov word [es:0], 0424Dh   ; BM flag at linear 0xF000
-    mov ax, 1af4h
-    mov ds, ax                ; DGROUP data base (kernel DGROUP=0xa4e + load base 0x1000)
-    mov es, ax                ; ES=DS. The andlang int-dispatch trampoline loads
-                              ; DS from the caller's ES (captured by segread into
-                              ; SREGS.es), so ES must be the kernel data segment;
-                              ; with ES=0 every BIOS call collapses DS to 0 and
-                              ; DGROUP statics resolve into the IVT.
-    ; Stack: the andlang/Watcom-emitted code copies Regs structs with
-    ; DS-defaulted movsw/rep movs, which are only correct when SS==DS. So the
-    ; stack MUST live in DGROUP (SS==DS==0x1a4e). Put SP high (0xf000 -> linear
-    ; 0x1a4e0+0xf000=0x294e0, above the kernel image end 0x1a670) so the stack
-    ; grows down through free memory and never reaches the DGROUP statics
-    ; (which end ~DGROUP+0x4200). cstart's `mov ss,cx` is NOPed in the flatten
-    ; step so it cannot reset SS back to the raw DGROUP.
-    mov ax, 1af4h
-    mov ss, ax
-    mov sp, 0f000h
-    jmp 1000h:0000            ; CS=0x1000, IP=0 -> kernel entry (jmp main_)
+    mov ax, 1000h
+    mov es, ax                ; ES:0 = staged EXE
+    mov bx, [es:0x08]         ; header size in paragraphs
+    mov [D(hdr_paras_buf)], bx
+    mov cx, [es:0x06]         ; relocation count
+    mov si, [es:0x18]         ; relocation table file offset
+    jcxz .reloc_done
+.reloc_loop:
+    ; File offset of the word = header_bytes + seg*16 + off.
+    mov ax, [es:si]
+    mov dx, [es:si + 2]
+    shl dx, 4
+    add ax, dx
+    mov bx, [D(hdr_paras_buf)]
+    shl bx, 4
+    add ax, bx
+    mov di, ax
+    add word [es:di], 1000h   ; += load base
+    add si, 4
+    loop .reloc_loop
+    .reloc_done:
+    mov dx, [D(filesz_buf)]
+    mov si, [D(hdr_paras_buf)]
+    shl si, 4                 ; SI = header bytes (source)
+    sub dx, si                ; DX = load-module length
+    mov cx, dx
+    mov ax, 1000h
+    mov ds, ax
+    mov es, ax
+    xor di, di                ; destination = 0
+    rep movsb
+    jmp 1000h:0000            ; CS=0x1000, IP=0 -> kernel startup
+
 
 disk_error:
     jmp $
@@ -228,6 +243,7 @@ secnum_buf:     dw 0
 curclus_buf:    dw 0
 loadoff_buf:    dw 0
 filesz_buf:     dw 0
+hdr_paras_buf:  dw 0
 target_name:    db "DOS125  "
 
 engine_len equ $ - engine

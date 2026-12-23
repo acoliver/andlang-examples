@@ -1,0 +1,1023 @@
+// Native AndLang implementation of SCP TRANS's source-to-source workflow.
+// It accepts one Z80 source file and writes the translated .ASM beside it.
+// Mnemonics follow msdos-ref/v1.25/source/TRANS.ASM (OPTAB), with the
+// practical expansions that table implies: 16-bit pair and IX/IY operands,
+// LAHF-wrapped 16-bit INC/DEC and DAD, PUSH/POP AF and EX forms, bit
+// operations as mask tests, (C) and immediate port I/O, conditional
+// CALL/RET, DJNZ, and the LDDR/CPDR block sequences.
+import std.env
+import std.fs
+import std.process
+
+fn fail(message: str) -> Never {
+    eprintln("TRANS: {message}")
+    process.exit(1)
+}
+
+fn put(out: *mut String, byte: u8) {
+    fs.push_byte(out, byte)
+}
+
+fn emit(out: *mut String, text: str) {
+    var i = 0
+    while i < text.len() {
+        put(out, text.byte_at(i))
+        i += 1
+    }
+}
+
+fn crlf_tab(out: *mut String) {
+    put(out, 13)
+    put(out, 10)
+    put(out, 9)
+}
+
+fn upper(byte: u8) -> u8 {
+    if byte >= 97 && byte <= 122 { return byte - 32 }
+    byte
+}
+
+fn is_space(byte: u8) -> bool { byte == 32 || byte == 9 }
+fn is_delim(byte: u8) -> bool {
+    is_space(byte) || byte == 13 || byte == 10 || byte == 26 || byte == 59 || byte == 58 || byte == 44
+}
+fn is_id(byte: u8) -> bool {
+    (byte >= 48 && byte <= 57) || (upper(byte) >= 65 && upper(byte) <= 90) || byte == 39
+}
+
+fn word_eq(text: str, start: usize, end: usize, word: str) -> bool {
+    if end - start != word.len() { return false }
+    var i = 0
+    while i < word.len() {
+        if upper(text.byte_at(start + i)) != word.byte_at(i) { return false }
+        i += 1
+    }
+    true
+}
+
+fn find_opcode(text: str, start: usize, end: usize) -> str {
+    if word_eq(text,start,end,"LD") { return "MOV" }
+    if word_eq(text,start,end,"JP") { return "JMP" }
+    if word_eq(text,start,end,"JR") { return "JMPS" }
+    if word_eq(text,start,end,"DJNZ") { return "DEC" }
+    if word_eq(text,start,end,"ADC") { return "ADC" }
+    if word_eq(text,start,end,"ADD") { return "ADD" }
+    if word_eq(text,start,end,"AND") { return "AND" }
+    if word_eq(text,start,end,"BIT") { return "TEST" }
+    if word_eq(text,start,end,"CALL") { return "CALL" }
+    if word_eq(text,start,end,"CCF") { return "CMC" }
+    if word_eq(text,start,end,"CP") { return "CMP" }
+    if word_eq(text,start,end,"CPD") { return "CPDR" }
+    if word_eq(text,start,end,"CPDR") { return "CPDR" }
+    if word_eq(text,start,end,"CPI") { return "UP" }
+    if word_eq(text,start,end,"CPIR") { return "UP" }
+    if word_eq(text,start,end,"CPL") { return "NOT" }
+    if word_eq(text,start,end,"DAA") { return "DAA" }
+    if word_eq(text,start,end,"DEC") { return "DEC" }
+    if word_eq(text,start,end,"DI") { return "CLI" }
+    if word_eq(text,start,end,"EI") { return "STI" }
+    if word_eq(text,start,end,"EX") { return "XCHG" }
+    if word_eq(text,start,end,"EXX") { return "XCHG" }
+    if word_eq(text,start,end,"HALT") { return "HLT" }
+    if word_eq(text,start,end,"IM") { return "IM" }
+    if word_eq(text,start,end,"IN") { return "IN" }
+    if word_eq(text,start,end,"INDR") { return "INDR" }
+    if word_eq(text,start,end,"IND") { return "IND" }
+    if word_eq(text,start,end,"INC") { return "INC" }
+    if word_eq(text,start,end,"LDD") { return "DOWN" }
+    if word_eq(text,start,end,"LDDR") { return "LDDR" }
+    if word_eq(text,start,end,"LDI") { return "UP" }
+    if word_eq(text,start,end,"LDIR") { return "UP" }
+    if word_eq(text,start,end,"NEG") { return "NEG" }
+    if word_eq(text,start,end,"NOP") { return "NOP" }
+    if word_eq(text,start,end,"OR") { return "OR" }
+    if word_eq(text,start,end,"OTDR") { return "OTDR" }
+    if word_eq(text,start,end,"OTIR") { return "OTIR" }
+    if word_eq(text,start,end,"OUT") { return "OUT" }
+    if word_eq(text,start,end,"OUTD") { return "OUTD" }
+    if word_eq(text,start,end,"OUTI") { return "OUTI" }
+    if word_eq(text,start,end,"POP") { return "POP" }
+    if word_eq(text,start,end,"PUSH") { return "PUSH" }
+    if word_eq(text,start,end,"RES") { return "AND" }
+    if word_eq(text,start,end,"RET") { return "RET" }
+    if word_eq(text,start,end,"RETI") { return "IRET" }
+    if word_eq(text,start,end,"RETN") { return "IRET" }
+    if word_eq(text,start,end,"RL") { return "RCL" }
+    if word_eq(text,start,end,"RLA") { return "RCL" }
+    if word_eq(text,start,end,"RLC") { return "ROL" }
+    if word_eq(text,start,end,"RLCA") { return "ROL" }
+    if word_eq(text,start,end,"RLD") { return "RLD" }
+    if word_eq(text,start,end,"RR") { return "RCR" }
+    if word_eq(text,start,end,"RRA") { return "RCR" }
+    if word_eq(text,start,end,"RRC") { return "ROR" }
+    if word_eq(text,start,end,"RRCA") { return "ROR" }
+    if word_eq(text,start,end,"RRD") { return "RRD" }
+    if word_eq(text,start,end,"RST") { return "CALL" }
+    if word_eq(text,start,end,"SBC") { return "SBB" }
+    if word_eq(text,start,end,"SCF") { return "STC" }
+    if word_eq(text,start,end,"SET") { return "OR" }
+    if word_eq(text,start,end,"SLA") { return "SAL" }
+    if word_eq(text,start,end,"SRA") { return "SAR" }
+    if word_eq(text,start,end,"SRL") { return "SHR" }
+    if word_eq(text,start,end,"SUB") { return "SUB" }
+    if word_eq(text,start,end,"XOR") { return "XOR" }
+    ""
+}
+
+fn condition(text: str, start: usize, end: usize) -> str {
+    if word_eq(text,start,end,"NZ") { return "JNZ" }
+    if word_eq(text,start,end,"Z") { return "JZ" }
+    if word_eq(text,start,end,"NC") { return "JNC" }
+    if word_eq(text,start,end,"C") { return "JC" }
+    if word_eq(text,start,end,"PO") { return "JPO" }
+    if word_eq(text,start,end,"PE") { return "JPE" }
+    if word_eq(text,start,end,"P") { return "JP" }
+    if word_eq(text,start,end,"M") { return "JM" }
+    ""
+}
+
+fn is_directive(text: str, start: usize, end: usize) -> bool {
+    word_eq(text,start,end,"DB") || word_eq(text,start,end,"DW") || word_eq(text,start,end,"DS")
+        || word_eq(text,start,end,"EQU") || word_eq(text,start,end,"ORG") || word_eq(text,start,end,"END")
+}
+
+fn is_mnemonic(text: str, start: usize, end: usize) -> bool {
+    find_opcode(text, start, end) != "" || is_directive(text, start, end)
+}
+
+fn is_pseudo(text: str, start: usize, end: usize) -> bool {
+    word_eq(text,start,end,"DW") || word_eq(text,start,end,"DB") || word_eq(text,start,end,"DS")
+        || word_eq(text,start,end,"ORG")
+}
+
+fn is_parity_condition(text: str, start: usize, end: usize) -> bool {
+    word_eq(text,start,end,"PO") || word_eq(text,start,end,"PE")
+}
+
+fn cond_jmp(text: str, start: usize, end: usize) -> str {
+    if word_eq(text,start,end,"NZ") { return "JNZ" }
+    if word_eq(text,start,end,"Z") { return "JZ" }
+    if word_eq(text,start,end,"NC") { return "JNC" }
+    if word_eq(text,start,end,"C") { return "JC" }
+    if word_eq(text,start,end,"PO") { return "JPO" }
+    if word_eq(text,start,end,"PE") { return "JPE" }
+    if word_eq(text,start,end,"P") { return "JP" }
+    if word_eq(text,start,end,"M") { return "JM" }
+    ""
+}
+
+// Condition suffix without the J prefix, for CALL/RET expansion.
+fn cond_code(text: str, start: usize, end: usize) -> str {
+    if word_eq(text,start,end,"NZ") { return "NZ" }
+    if word_eq(text,start,end,"Z") { return "Z" }
+    if word_eq(text,start,end,"NC") { return "NC" }
+    if word_eq(text,start,end,"C") { return "C" }
+    if word_eq(text,start,end,"PO") { return "PO" }
+    if word_eq(text,start,end,"PE") { return "PE" }
+    if word_eq(text,start,end,"P") { return "P" }
+    if word_eq(text,start,end,"M") { return "M" }
+    ""
+}
+
+fn trim_range(text: str, a: usize, b: usize) -> (usize, usize) {
+    var a = a
+    var b = b
+    while a < b && is_space(text.byte_at(a)) { a += 1 }
+    while b > a && is_space(text.byte_at(b - 1)) { b -= 1 }
+    (a, b)
+}
+
+// Split a..b at the first comma outside parentheses and quotes.
+// Returns first and second operand ranges; the second is empty when
+// there is no comma.
+fn split_first_comma(text: str, a: usize, b: usize) -> (usize, usize, usize, usize) {
+    var depth: i32 = 0
+    var in_quote = false
+    var i = a
+    while i < b {
+        const c = text.byte_at(i)
+        if c == 39 { in_quote = !in_quote }
+        else if !in_quote {
+            if c == 40 { depth += 1 }
+            else if c == 41 { depth -= 1 }
+            else if c == 44 && depth == 0 {
+                const (fa, fb) = trim_range(text, a, i)
+                const (sa, sb) = trim_range(text, i + 1, b)
+                return (fa, fb, sa, sb)
+            }
+        }
+        i += 1
+    }
+    const (fa, fb) = trim_range(text, a, b)
+    (fa, fb, b, b)
+}
+
+fn is_pair16(text: str, a: usize, b: usize) -> bool {
+    word_eq(text,a,b,"BC") || word_eq(text,a,b,"DE") || word_eq(text,a,b,"HL") || word_eq(text,a,b,"SP")
+}
+
+fn is_mem(text: str, a: usize, b: usize) -> bool {
+    a < b && text.byte_at(a) == 40
+}
+
+fn is_mem_sp(text: str, a: usize, b: usize) -> bool {
+    a + 1 < b && text.byte_at(a) == 40 && text.byte_at(b - 1) == 41 && word_eq(text, a + 1, b - 1, "SP")
+}
+
+fn is_port_c(text: str, a: usize, b: usize) -> bool {
+    a + 1 < b && text.byte_at(a) == 40 && text.byte_at(b - 1) == 41 && word_eq(text, a + 1, b - 1, "C")
+}
+
+// JP (HL)/(IX)/(IY) is register-indirect on the 8086, not a memory operand.
+fn jp_indirect_reg(text: str, a: usize, b: usize) -> str {
+    if a + 1 < b && text.byte_at(a) == 40 && text.byte_at(b - 1) == 41 {
+        if word_eq(text, a + 1, b - 1, "HL") { return "BX" }
+        if word_eq(text, a + 1, b - 1, "IX") { return "SI" }
+        if word_eq(text, a + 1, b - 1, "IY") { return "DI" }
+    }
+    ""
+}
+
+// The first operand of a JP/JR/CALL/RET is a condition only when a comma
+// follows it; the original checks OP2 for presence, so a bare condition
+// operand stays a direct branch. A condition alone is not special.
+// Spaces before the comma are skipped, as DELIM does in the original.
+fn operand_is_condition(text: str, a: usize, b: usize, comment: usize) -> bool {
+    if cond_code(text, a, b) == "" { return false }
+    var i = b
+    while i < comment && is_space(text.byte_at(i)) { i += 1 }
+    i < comment && text.byte_at(i) == 44
+}
+
+// INC/DEC operands below CH/AL in TOKTAB order (the pair registers
+// and C, D, E, H, L) wrap in LAHF/SAHF in the reference's INCDEC,
+// whose test is against RCX+1 (CH). B maps to CH and A to AL, so
+// those two, plus memory operands, stay plain.
+fn is_incdec_wrap(text: str, a: usize, b: usize) -> bool {
+    is_pair16(text, a, b) || word_eq(text, a, b, "C") || word_eq(text, a, b, "D")
+        || word_eq(text, a, b, "E") || word_eq(text, a, b, "H") || word_eq(text, a, b, "L")
+}
+
+fn is_mem_ix_iy(text: str, a: usize, b: usize) -> bool {
+    if a + 1 < b && text.byte_at(a) == 40 && text.byte_at(b - 1) == 41 {
+        if word_eq(text, a + 1, a + 3, "IX") { return true }
+        if word_eq(text, a + 1, a + 3, "IY") { return true }
+    }
+    false
+}
+
+fn emit_exx(out: *mut String) {
+    emit(out, "XCHG	BX,[HL]")
+    crlf_tab(out)
+    emit(out, "XCHG	DX,[DE]")
+    crlf_tab(out)
+    emit(out, "XCHG	CX,[BC]")
+}
+
+fn parse_bit(text: str, a: usize, b: usize) -> i32 {
+    if b - a != 1 { return -1 }
+    const c = text.byte_at(a)
+    if c < 48 || c > 55 { return -1 }
+    (c - 48) as! i32
+}
+
+fn hex_digit_value(byte: u8) -> i32 {
+    if byte >= 48 && byte <= 57 { return (byte - 48) as! i32 }
+    if upper(byte) >= 65 && upper(byte) <= 70 { return (upper(byte) - 55) as! i32 }
+    -1
+}
+
+fn parse_hex_value(text: str, a: usize, b: usize) -> i32 {
+    var end = b
+    if end > a && upper(text.byte_at(end - 1)) == 72 { end -= 1 }
+    if end == a { return -1 }
+    var value: i32 = 0
+    var i = a
+    while i < end {
+        const d = hex_digit_value(text.byte_at(i))
+        if d < 0 { return -1 }
+        value = (value << 4) | d
+        i += 1
+    }
+    value
+}
+
+fn emit_hex_u8(out: *mut String, value: u8) {
+    const hi = (value >> 4) & 15
+    const lo = value & 15
+    put(out, if hi < 10 { 48 + hi } else { 55 + hi })
+    put(out, if lo < 10 { 48 + lo } else { 55 + lo })
+}
+
+fn emit_hex_byte(out: *mut String, value: u8) {
+    emit_hex_u8(out, value)
+    put(out, 72)
+}
+
+static mut LABEL_NEXT: usize = 0
+
+fn next_label() -> usize {
+    const id = LABEL_NEXT
+    LABEL_NEXT += 1
+    id
+}
+
+fn emit_label_id(out: *mut String, id: usize) {
+    emit(out, "L")
+    var digits: [u8; 4] = [0; 4]
+    var n = id % 10000
+    var pos: i32 = 3
+    while pos >= 0 {
+        digits[pos as! usize] = (48 + (n % 10)) as! u8
+        n /= 10
+        pos -= 1
+    }
+    var i = 0
+    while i < 4 { put(out, digits[i]); i += 1 }
+}
+
+fn emit_register(out: *mut String, text: str, start: usize, end: usize) {
+    if word_eq(text,start,end,"A") { emit(out,"AL"); return }
+    if word_eq(text,start,end,"B") { emit(out,"CH"); return }
+    if word_eq(text,start,end,"C") { emit(out,"CL"); return }
+    if word_eq(text,start,end,"D") { emit(out,"DH"); return }
+    if word_eq(text,start,end,"E") { emit(out,"DL"); return }
+    if word_eq(text,start,end,"H") { emit(out,"BH"); return }
+    if word_eq(text,start,end,"L") { emit(out,"BL"); return }
+    if word_eq(text,start,end,"AF") { emit(out,"AX"); return }
+    if word_eq(text,start,end,"BC") { emit(out,"CX"); return }
+    if word_eq(text,start,end,"DE") { emit(out,"DX"); return }
+    if word_eq(text,start,end,"HL") { emit(out,"BX"); return }
+    if word_eq(text,start,end,"SP") { emit(out,"SP"); return }
+    if word_eq(text,start,end,"IX") { emit(out,"SI"); return }
+    if word_eq(text,start,end,"IY") { emit(out,"DI"); return }
+    if word_eq(text,start,end,"(HL)") { emit(out,"[BX]"); return }
+    if word_eq(text,start,end,"(BC)") { emit(out,"[CX]"); return }
+    if word_eq(text,start,end,"(DE)") { emit(out,"[DX]"); return }
+    var i = start
+    while i < end {
+        put(out, upper(text.byte_at(i)))
+        i += 1
+    }
+}
+
+// Emit a whole operand range. Memory operands with an IX/IY base keep
+// their displacement against SI/DI; other memory operands go through the
+// plain token translation.
+fn emit_operand(out: *mut String, text: str, a: usize, b: usize) {
+    if a < b && text.byte_at(a) == 40 && b > a + 1 && text.byte_at(b - 1) == 41 {
+        var base = ""
+        var base_end = a
+        var i = a + 1
+        while i + 2 <= b - 1 {
+            if word_eq(text, i, i + 2, "IX") { base = "SI"; base_end = i + 2; break }
+            if word_eq(text, i, i + 2, "IY") { base = "DI"; base_end = i + 2; break }
+            i += 1
+        }
+        if base != "" {
+            put(out, 91)
+            emit(out, base)
+            var j = base_end
+            while j < b - 1 { put(out, upper(text.byte_at(j))); j += 1 }
+            put(out, 93)
+            return
+        }
+    }
+    if a < b && text.byte_at(a) == 40 && b > a + 1 && text.byte_at(b - 1) == 41 {
+        put(out, 91)
+        var i = a + 1
+        while i < b - 1 {
+            if word_eq(text, i, i + 2, "HL") { emit(out, "BX"); i += 2 }
+            else if word_eq(text, i, i + 2, "BC") { emit(out, "CX"); i += 2 }
+            else if word_eq(text, i, i + 2, "DE") { emit(out, "DX"); i += 2 }
+            else { put(out, upper(text.byte_at(i))); i += 1 }
+        }
+        put(out, 93)
+        return
+    }
+    emit_register(out, text, a, b)
+}
+
+// Byte-memory operands take a B, prefix in the TRANS dialect. The
+// original emits the prefix only for memory references; bit operations
+// on registers use the plain form, matching BYTCHK/BFLAG.
+fn emit_byte_operand(out: *mut String, text: str, a: usize, b: usize) {
+    if is_mem(text, a, b) { emit(out, "B,") }
+    emit_operand(out, text, a, b)
+}
+
+fn emit_op_operand(out: *mut String, opcode: str, text: str, a: usize, b: usize) {
+    emit(out, opcode)
+    put(out, 9)
+    emit_operand(out, text, a, b)
+}
+
+fn emit_incdec_pair(out: *mut String, opcode: str, text: str, a: usize, b: usize) {
+    emit(out, "LAHF")
+    crlf_tab(out)
+    emit_op_operand(out, opcode, text, a, b)
+    crlf_tab(out)
+    emit(out, "SAHF")
+}
+
+fn emit_push_pop_af(out: *mut String, push: bool) {
+    if push {
+        emit(out, "LAHF")
+        crlf_tab(out)
+        emit(out, "XCHG\tAH,AL")
+        crlf_tab(out)
+        emit(out, "PUSH\tAX")
+        crlf_tab(out)
+        emit(out, "XCHG\tAH,AL")
+    } else {
+        emit(out, "POP\tAX")
+        crlf_tab(out)
+        emit(out, "XCHG\tAH,AL")
+        crlf_tab(out)
+        emit(out, "SAHF")
+    }
+}
+
+fn emit_ex_special(out: *mut String, text: str, a: usize, b: usize) {
+    if word_eq(text, a, b, "AF") {
+        emit(out, "LAHF")
+        crlf_tab(out)
+        emit(out, "XCHG\tAX,BP")
+        crlf_tab(out)
+        emit(out, "SAHF")
+    } else {
+        emit(out, "POP\tSI")
+        crlf_tab(out)
+        emit(out, "XCHG\tSI,BX")
+        crlf_tab(out)
+        emit(out, "PUSH\tSI")
+    }
+}
+
+fn emit_dad(out: *mut String, text: str, a: usize, b: usize) {
+    emit(out, "LAHF")
+    crlf_tab(out)
+    emit(out, "ADD")
+    put(out, 9)
+    emit(out, "BX,")
+    emit_operand(out, text, a, b)
+    crlf_tab(out)
+    emit(out, "RCR\tSI")
+    crlf_tab(out)
+    emit(out, "SAHF")
+    crlf_tab(out)
+    emit(out, "RCL\tSI")
+}
+
+fn emit_cond_call(out: *mut String, text: str, cc: str, a: usize, b: usize) {
+    const first = next_label()
+    const second = next_label()
+    emit(out, "J")
+    emit(out, cc)
+    put(out, 9)
+    emit_label_id(out, first)
+    crlf_tab(out)
+    emit(out, "JMP")
+    put(out, 9)
+    emit_label_id(out, second)
+    crlf_tab(out)
+    emit_label_id(out, first)
+    put(out, 58)
+    put(out, 9)
+    emit(out, "CALL")
+    put(out, 9)
+    emit_operand(out, text, a, b)
+    crlf_tab(out)
+    emit_label_id(out, second)
+    put(out, 58)
+}
+
+fn emit_cond_ret(out: *mut String, cc: str) {
+    const id = next_label()
+    emit(out, "J")
+    emit(out, cc)
+    put(out, 9)
+    emit_label_id(out, id)
+    crlf_tab(out)
+    emit(out, "RET")
+    crlf_tab(out)
+    emit_label_id(out, id)
+    put(out, 58)
+}
+
+// Parity conditions (PO/PE) warn in the reference's OUTCON: when
+// the condition is odd-parity (PO) or even-parity (PE) the 8086
+// parity flag is not always the same as the Z80's, so a warning
+// line follows the branch.
+fn emit_parity_warning(out: *mut String) {
+    crlf_tab(out)
+    emit(out, "; *** WARNING: Parity flag not always same as Z80.")
+}
+
+fn emit_bit_op(out: *mut String, text: str, os: usize, oe: usize, a1: usize, b1: usize, a2: usize, b2: usize) {
+    const bit = parse_bit(text, a1, b1)
+    if bit < 0 {
+        emit(out, "TEST")
+        put(out, 9)
+        emit_byte_operand(out, text, a2, b2)
+        emit(out, ",00H")
+        crlf_tab(out)
+        emit(out, "; *** ERROR: Cannot determine bit number.")
+        return
+    }
+    const mask: u8 = (1 << bit) as! u8
+    if word_eq(text, os, oe, "SET") {
+        emit(out, "LAHF")
+        crlf_tab(out)
+        emit(out, "OR")
+        put(out, 9)
+        emit_byte_operand(out, text, a2, b2)
+        put(out, 44)
+        emit_hex_byte(out, mask)
+        crlf_tab(out)
+        emit(out, "SAHF")
+    } else if word_eq(text, os, oe, "RES") {
+        emit(out, "LAHF")
+        crlf_tab(out)
+        emit(out, "AND")
+        put(out, 9)
+        emit_byte_operand(out, text, a2, b2)
+        put(out, 44)
+        emit_hex_byte(out, (255u8 - mask) & 255)
+        crlf_tab(out)
+        emit(out, "SAHF")
+    } else {
+        emit(out, "RCR\tAH")
+        crlf_tab(out)
+        emit(out, "TEST")
+        put(out, 9)
+        emit_byte_operand(out, text, a2, b2)
+        put(out, 44)
+        emit_hex_byte(out, mask)
+        crlf_tab(out)
+        emit(out, "RCL\tAH")
+    }
+}
+
+fn emit_dx_setup(out: *mut String) {
+    emit(out, "MOV\tDI,DX")
+    crlf_tab(out)
+    emit(out, "MOV\tDL,CL")
+    crlf_tab(out)
+    emit(out, "XOR\tDH,DH")
+}
+
+fn emit_io(out: *mut String, text: str, os: usize, oe: usize, a1: usize, b1: usize, a2: usize, b2: usize) {
+    if word_eq(text, os, oe, "IN") {
+        if is_port_c(text, a2, b2) {
+            if word_eq(text, a1, b1, "A") {
+                emit_dx_setup(out)
+                crlf_tab(out)
+                emit(out, "INB\tDX")
+                crlf_tab(out)
+                emit(out, "MOV\tDX,DI")
+            } else {
+                emit(out, "XCHG\tAX,SI")
+                crlf_tab(out)
+                emit_dx_setup(out)
+                crlf_tab(out)
+                emit(out, "INB\tDX")
+                crlf_tab(out)
+                emit(out, "MOV")
+                put(out, 9)
+                emit_operand(out, text, a1, b1)
+                emit(out, ",AL")
+                crlf_tab(out)
+                emit(out, "MOV\tDX,DI")
+                crlf_tab(out)
+                emit(out, "XCHG\tAX,SI")
+            }
+        } else if is_mem(text, a2, b2) {
+            if word_eq(text, a1, b1, "A") {
+                emit(out, "INB")
+                put(out, 9)
+                var i = a2 + 1
+                while i < b2 - 1 { put(out, upper(text.byte_at(i))); i += 1 }
+            } else {
+                emit(out, "XCHG\tAX,SI")
+                crlf_tab(out)
+                emit(out, "INB")
+                put(out, 9)
+                var i = a2 + 1
+                while i < b2 - 1 { put(out, upper(text.byte_at(i))); i += 1 }
+                crlf_tab(out)
+                emit(out, "MOV")
+                put(out, 9)
+                emit_operand(out, text, a1, b1)
+                emit(out, ",AL")
+                crlf_tab(out)
+                emit(out, "XCHG\tAX,SI")
+            }
+        } else {
+            emit(out, "IN")
+            put(out, 9)
+            emit_operand(out, text, a1, b1)
+            put(out, 44)
+            emit_operand(out, text, a2, b2)
+        }
+    } else if is_port_c(text, a1, b1) {
+        if word_eq(text, a2, b2, "A") {
+            emit_dx_setup(out)
+            crlf_tab(out)
+            emit(out, "OUTB\tDX")
+            crlf_tab(out)
+            emit(out, "MOV\tDX,DI")
+        } else {
+            emit(out, "XCHG\tAX,SI")
+            crlf_tab(out)
+            emit(out, "MOV\tAL,")
+            emit_operand(out, text, a2, b2)
+            crlf_tab(out)
+            emit_dx_setup(out)
+            crlf_tab(out)
+            emit(out, "OUTB\tDX")
+            crlf_tab(out)
+            emit(out, "MOV\tDX,DI")
+            crlf_tab(out)
+            emit(out, "XCHG\tAX,SI")
+        }
+    } else if is_mem(text, a1, b1) {
+        if word_eq(text, a2, b2, "A") {
+            emit(out, "OUTB")
+            put(out, 9)
+            var i = a1 + 1
+            while i < b1 - 1 { put(out, upper(text.byte_at(i))); i += 1 }
+        } else {
+            emit(out, "XCHG\tAX,SI")
+            crlf_tab(out)
+            emit(out, "MOV\tAL,")
+            emit_operand(out, text, a2, b2)
+            crlf_tab(out)
+            emit(out, "OUTB")
+            put(out, 9)
+            var i = a1 + 1
+            while i < b1 - 1 { put(out, upper(text.byte_at(i))); i += 1 }
+            crlf_tab(out)
+            emit(out, "XCHG\tAX,SI")
+        }
+    } else {
+        emit(out, "OUT")
+        put(out, 9)
+        emit_operand(out, text, a1, b1)
+        put(out, 44)
+        emit_operand(out, text, a2, b2)
+    }
+}
+
+fn emit_block(out: *mut String, lddr: bool) {
+    if lddr {
+        emit(out, "MOV\tSI,BX")
+        crlf_tab(out)
+        emit(out, "MOV\tDI,DX")
+        crlf_tab(out)
+        emit(out, "REP")
+        crlf_tab(out)
+        emit(out, "MOVB")
+        crlf_tab(out)
+        emit(out, "MOV\tDX,DI")
+        crlf_tab(out)
+        emit(out, "MOV\tBX,SI")
+    } else {
+        emit(out, "MOV\tDI,BX")
+        crlf_tab(out)
+        emit(out, "REPNZ")
+        crlf_tab(out)
+        emit(out, "SCAB")
+        crlf_tab(out)
+        emit(out, "MOV\tBX,DI")
+    }
+}
+
+fn is_accum_op(text: str, start: usize, end: usize) -> bool {
+    word_eq(text,start,end,"RLA") || word_eq(text,start,end,"RRA") || word_eq(text,start,end,"RLCA")
+        || word_eq(text,start,end,"RRCA") || word_eq(text,start,end,"NEG") || word_eq(text,start,end,"CPL")
+}
+
+fn is_byte_op(text: str, start: usize, end: usize) -> bool {
+    word_eq(text,start,end,"RL") || word_eq(text,start,end,"RR") || word_eq(text,start,end,"RLC")
+        || word_eq(text,start,end,"RRC") || word_eq(text,start,end,"SLA") || word_eq(text,start,end,"SRA")
+        || word_eq(text,start,end,"SRL") || word_eq(text,start,end,"INC") || word_eq(text,start,end,"DEC")
+}
+
+fn is_ld_immediate_byte(text: str, o1a: usize, o1b: usize, o2a: usize, o2b: usize) -> bool {
+    // LD with a memory first operand and an immediate second operand.
+    // The first operand is a memory reference that is not IX/IY; the
+    // second is an immediate when it is not a register, pair, or
+    // memory reference.
+    if o1b <= o1a || !is_mem(text, o1a, o1b) { return false }
+    if is_mem_ix_iy(text, o1a, o1b) { return false }
+    if o2b <= o2a { return false }
+    if is_register_operand(text, o2a, o2b) { return false }
+    if is_mem(text, o2a, o2b) { return false }
+    true
+}
+
+fn is_register_operand(text: str, a: usize, b: usize) -> bool {
+    word_eq(text,a,b,"A") || word_eq(text,a,b,"B") || word_eq(text,a,b,"C")
+        || word_eq(text,a,b,"D") || word_eq(text,a,b,"E") || word_eq(text,a,b,"H")
+        || word_eq(text,a,b,"L") || is_pair16(text, a, b)
+}
+
+fn main() {
+    const args = env.args()
+    if args.len() != 2 { fail("usage: trans <input.z80>") }
+    const input_path = args[1].as_str()
+    const source = match fs.read_bytes(input_path) {
+        Ok(data) => data,
+        Err(e) => fail("cannot read input: {e}"),
+    }
+    var output_path = String.new()
+    var path_i = 0
+    var dot = source.len()
+    while path_i < input_path.len() {
+        if input_path.byte_at(path_i) == 46 { dot = path_i }
+        path_i += 1
+    }
+    if dot == input_path.len() { emit(std.ptr.addr_of_mut(mut output_path), input_path) }
+    else {
+        var i = 0
+        while i < dot { put(std.ptr.addr_of_mut(mut output_path), input_path.byte_at(i)); i += 1 }
+    }
+    emit(std.ptr.addr_of_mut(mut output_path), ".ASM")
+    if output_path.as_str() == input_path { fail("input and output paths are identical") }
+
+    var output = String.new()
+    var start = 0
+    var pos = 0
+    while pos <= source.len() {
+        if pos == source.len() || source.byte_at(pos) == 10 {
+            var end = pos
+            if end > start && source.byte_at(end - 1) == 13 { end -= 1 }
+            var first = start
+            while first < end && is_space(source.byte_at(first)) { first += 1 }
+            if first < end && source.byte_at(first) == 26 { break }
+            var op_start = first
+            var op_end = first
+            var label_end = first
+            var has_label = false
+            var p = first
+            while p < end && !is_delim(source.byte_at(p)) { p += 1 }
+            if p < end && source.byte_at(p) == 58 {
+                has_label = true
+                label_end = p
+                op_start = p + 1
+                while op_start < end && is_space(source.byte_at(op_start)) { op_start += 1 }
+                op_end = op_start
+                while op_end < end && is_id(source.byte_at(op_end)) { op_end += 1 }
+            } else if first < end && source.byte_at(first) != 59 {
+                op_end = p
+                // A leading identifier is a label only when a second
+                // word follows and that word is a mnemonic or directive.
+                // A lone unknown word is an opcode; an unknown word
+                // followed by a directive word (e.g. VAL EQU) is a
+                // label too, because EQU is a directive.
+                if !is_mnemonic(source, first, p) {
+                    var after = p
+                    while after < end && is_space(source.byte_at(after)) { after += 1 }
+                    if after < end && after > p {
+                        var word_end = after
+                        while word_end < end && is_id(source.byte_at(word_end)) { word_end += 1 }
+                        if is_mnemonic(source, after, word_end) {
+                            has_label = true
+                            label_end = p
+                            op_start = after
+                            op_end = word_end
+                        }
+                    }
+                }
+            }
+            var label_emitted = false
+            if has_label {
+                var q = first
+                while q < label_end { put(std.ptr.addr_of_mut(mut output), upper(source.byte_at(q))); q += 1 }
+                emit(std.ptr.addr_of_mut(mut output), ":")
+                label_emitted = true
+            }
+            if op_end > op_start {
+                var q = first
+                while q < op_start && !label_emitted { put(std.ptr.addr_of_mut(mut output), source.byte_at(q)); q += 1 }
+                if label_emitted { put(std.ptr.addr_of_mut(mut output), 9) }
+                const opcode = find_opcode(source, op_start, op_end)
+                if is_directive(source, op_start, op_end) {
+                    var q = op_start
+                    while q < op_end { put(std.ptr.addr_of_mut(mut output), upper(source.byte_at(q))); q += 1 }
+                    var comment = end
+                    var scan = op_end
+                    while scan < end {
+                        if source.byte_at(scan) == 59 { comment = scan; break }
+                        scan += 1
+                    }
+                    var arg = op_end
+                    while arg < comment && is_space(source.byte_at(arg)) { arg += 1 }
+                    if arg < comment {
+                        put(std.ptr.addr_of_mut(mut output), 9)
+                        var q2 = arg
+                        while q2 < comment { put(std.ptr.addr_of_mut(mut output), source.byte_at(q2)); q2 += 1 }
+                    }
+                    if comment < end {
+                        put(std.ptr.addr_of_mut(mut output), 9)
+                        put(std.ptr.addr_of_mut(mut output), 59)
+                        var c = comment + 1
+                        while c < end { put(std.ptr.addr_of_mut(mut output), source.byte_at(c)); c += 1 }
+                    }
+                } else if opcode == "" {
+                    var q = op_start
+                    while q < op_end { put(std.ptr.addr_of_mut(mut output), upper(source.byte_at(q))); q += 1 }
+                    var comment = end
+                    var scan = op_end
+                    while scan < end {
+                        if source.byte_at(scan) == 59 { comment = scan; break }
+                        scan += 1
+                    }
+                    var arg = op_end
+                    while arg < comment && is_space(source.byte_at(arg)) { arg += 1 }
+                    const (e1a, e1b, e2a, e2b) = split_first_comma(source, arg, comment)
+                    if e1a < e1b {
+                        put(std.ptr.addr_of_mut(mut output), 9)
+                        var q3 = e1a
+                        while q3 < e1b { put(std.ptr.addr_of_mut(mut output), upper(source.byte_at(q3))); q3 += 1 }
+                        if e2a < e2b {
+                            put(std.ptr.addr_of_mut(mut output), 44)
+                            var q4 = e2a
+                            while q4 < e2b { put(std.ptr.addr_of_mut(mut output), upper(source.byte_at(q4))); q4 += 1 }
+                        }
+                    }
+                    emit(std.ptr.addr_of_mut(mut output), "\r\n*** Opcode Error ")
+                } else {
+                    var arg = op_end
+                    var comment = end
+                    var scan = arg
+                    while scan < end {
+                        if source.byte_at(scan) == 59 { comment = scan; break }
+                        scan += 1
+                    }
+                    while arg < comment && is_space(source.byte_at(arg)) { arg += 1 }
+                    var selected_opcode = opcode
+                    var parity_warning = false
+                    if word_eq(source,op_start,op_end,"JR") || word_eq(source,op_start,op_end,"JP") {
+                        var condition_end = arg
+                        while condition_end < comment && is_id(source.byte_at(condition_end)) { condition_end += 1 }
+                        if condition_end < comment && source.byte_at(condition_end) == 44 {
+                            const branch = condition(source,arg,condition_end)
+                            if branch != "" {
+                                selected_opcode = branch
+                                if is_parity_condition(source,arg,condition_end) { parity_warning = true }
+                                arg = condition_end + 1
+                                while arg < comment && is_space(source.byte_at(arg)) { arg += 1 }
+                            }
+                        }
+                    }
+                    const (o1a, o1b, o2a, o2b) = split_first_comma(source, arg, comment)
+                    var handled = false
+                    if word_eq(source,op_start,op_end,"LDDR") {
+                        emit_block(std.ptr.addr_of_mut(mut output), true)
+                        handled = true
+                    } else if word_eq(source,op_start,op_end,"CPDR") {
+                        emit_block(std.ptr.addr_of_mut(mut output), false)
+                        handled = true
+                    } else if word_eq(source,op_start,op_end,"CPD") {
+                        emit_block(std.ptr.addr_of_mut(mut output), false)
+                        handled = true
+                    } else if word_eq(source,op_start,op_end,"LDIR") || word_eq(source,op_start,op_end,"CPIR") || word_eq(source,op_start,op_end,"LDI") || word_eq(source,op_start,op_end,"CPI") {
+                        emit(std.ptr.addr_of_mut(mut output), "UP")
+                        handled = true
+                    } else if word_eq(source,op_start,op_end,"LDD") {
+                        emit(std.ptr.addr_of_mut(mut output), "DOWN")
+                        handled = true
+                    } else if word_eq(source,op_start,op_end,"EXX") {
+                        emit_exx(std.ptr.addr_of_mut(mut output))
+                        handled = true
+                    } else if word_eq(source,op_start,op_end,"BIT") || word_eq(source,op_start,op_end,"SET") || word_eq(source,op_start,op_end,"RES") {
+                        emit_bit_op(std.ptr.addr_of_mut(mut output), source, op_start, op_end, o1a, o1b, o2a, o2b)
+                        handled = true
+                    } else if word_eq(source,op_start,op_end,"IN") || word_eq(source,op_start,op_end,"OUT") {
+                        emit_io(std.ptr.addr_of_mut(mut output), source, op_start, op_end, o1a, o1b, o2a, o2b)
+                        handled = true
+                    } else if word_eq(source,op_start,op_end,"ADD") && word_eq(source,o1a,o1b,"HL") && is_pair16(source,o2a,o2b) {
+                        emit_dad(std.ptr.addr_of_mut(mut output), source, o2a, o2b)
+                        handled = true
+                    } else if (word_eq(source,op_start,op_end,"INC") || word_eq(source,op_start,op_end,"DEC")) && is_incdec_wrap(source,o1a,o1b) {
+                        emit_incdec_pair(std.ptr.addr_of_mut(mut output), opcode, source, o1a, o1b)
+                        handled = true
+                    } else if (word_eq(source,op_start,op_end,"PUSH") || word_eq(source,op_start,op_end,"POP")) && word_eq(source,o1a,o1b,"AF") {
+                        emit_push_pop_af(std.ptr.addr_of_mut(mut output), word_eq(source,op_start,op_end,"PUSH"))
+                        handled = true
+                    } else if word_eq(source,op_start,op_end,"EX") && (word_eq(source,o1a,o1b,"AF") || is_mem_sp(source,o1a,o1b)) {
+                        emit_ex_special(std.ptr.addr_of_mut(mut output), source, o1a, o1b)
+                        handled = true
+                    } else if word_eq(source,op_start,op_end,"CALL") && operand_is_condition(source, o1a, o1b, comment) && o2a < o2b {
+                        emit_cond_call(std.ptr.addr_of_mut(mut output), source, cond_code(source,o1a,o1b), o2a, o2b)
+                        if is_parity_condition(source,o1a,o1b) { emit_parity_warning(std.ptr.addr_of_mut(mut output)) }
+                        handled = true
+                    } else if word_eq(source,op_start,op_end,"RET") && cond_code(source,o1a,o1b) != "" {
+                        emit_cond_ret(std.ptr.addr_of_mut(mut output), cond_code(source,o1a,o1b))
+                        if is_parity_condition(source,o1a,o1b) { emit_parity_warning(std.ptr.addr_of_mut(mut output)) }
+                        handled = true
+                    } else if word_eq(source,op_start,op_end,"JP") && jp_indirect_reg(source,o1a,o1b) != "" {
+                        emit(std.ptr.addr_of_mut(mut output), "JMP")
+                        put(std.ptr.addr_of_mut(mut output), 9)
+                        emit(std.ptr.addr_of_mut(mut output), jp_indirect_reg(source,o1a,o1b))
+                        handled = true
+                    } else if word_eq(source,op_start,op_end,"DJNZ") {
+                        emit(std.ptr.addr_of_mut(mut output), "DEC	CH")
+                        crlf_tab(std.ptr.addr_of_mut(mut output))
+                        emit(std.ptr.addr_of_mut(mut output), "; *** WARNING: DJNZ does not affect flags - DEC does.")
+                        crlf_tab(std.ptr.addr_of_mut(mut output))
+                        emit(std.ptr.addr_of_mut(mut output), "JNZ")
+                        put(std.ptr.addr_of_mut(mut output), 9)
+                        emit_operand(std.ptr.addr_of_mut(mut output), source, o1a, o1b)
+                        handled = true
+                    } else if is_accum_op(source,op_start,op_end) {
+                        emit(std.ptr.addr_of_mut(mut output), opcode)
+                        put(std.ptr.addr_of_mut(mut output), 9)
+                        emit(std.ptr.addr_of_mut(mut output), "AL")
+                        handled = true
+                    }
+                    if !handled {
+                        if is_pseudo(source,op_start,op_end) {
+                            var q = op_start
+                            while q < op_end { put(std.ptr.addr_of_mut(mut output), upper(source.byte_at(q))); q += 1 }
+                            if arg < comment {
+                                put(std.ptr.addr_of_mut(mut output), 9)
+                                var q2 = arg
+                                while q2 < comment {
+                                    if is_space(source.byte_at(q2)) { put(std.ptr.addr_of_mut(mut output), source.byte_at(q2)) }
+                                    else if source.byte_at(q2) == 40 {
+                                        put(std.ptr.addr_of_mut(mut output), 91)
+                                        q2 += 1
+                                        while q2 < comment && source.byte_at(q2) != 41 { put(std.ptr.addr_of_mut(mut output), upper(source.byte_at(q2))); q2 += 1 }
+                                        if q2 < comment { put(std.ptr.addr_of_mut(mut output), 93); q2 += 1 }
+                                    } else if source.byte_at(q2) == 41 {
+                                        put(std.ptr.addr_of_mut(mut output), 93); q2 += 1
+                                    } else {
+                                        var token_end = q2
+                                        while token_end < comment && !is_delim(source.byte_at(token_end)) && source.byte_at(token_end) != 40 && source.byte_at(token_end) != 41 { token_end += 1 }
+                                        if token_end == q2 { put(std.ptr.addr_of_mut(mut output), source.byte_at(q2)); q2 += 1 }
+                                        else { emit_register(std.ptr.addr_of_mut(mut output), source, q2, token_end); q2 = token_end }
+                                    }
+                                }
+                            }
+                        } else {
+                            emit(std.ptr.addr_of_mut(mut output), selected_opcode)
+                            put(std.ptr.addr_of_mut(mut output), 9)
+                            var byte_prefix = is_byte_op(source,op_start,op_end) && arg < comment && source.byte_at(arg) == 40
+                            if word_eq(source,op_start,op_end,"LD") && is_ld_immediate_byte(source, o1a, o1b, o2a, o2b) {
+                                byte_prefix = true
+                            }
+                            if byte_prefix && arg < comment && source.byte_at(arg) == 40 && !is_mem_ix_iy(source, arg, comment) {
+                                emit(std.ptr.addr_of_mut(mut output), "B,")
+                            } else if word_eq(source,op_start,op_end,"LD") && is_ld_immediate_byte(source, o1a, o1b, o2a, o2b) {
+                                // LD (HL),imm: the destination is the
+                                // first operand, so the B, prefix goes
+                                // after the opcode, before the operand.
+                                emit(std.ptr.addr_of_mut(mut output), "B,")
+                            }
+                            while arg < comment {
+                                if is_space(source.byte_at(arg)) { put(std.ptr.addr_of_mut(mut output), source.byte_at(arg)); arg += 1 }
+                                else if source.byte_at(arg) == 40 {
+                                    var close = arg + 1
+                                    while close < comment && source.byte_at(close) != 41 { close += 1 }
+                                    if close < comment { close += 1 } else { close = comment }
+                                    emit_operand(std.ptr.addr_of_mut(mut output), source, arg, close)
+                                    arg = close
+                                } else if source.byte_at(arg) == 41 {
+                                    put(std.ptr.addr_of_mut(mut output), 93); arg += 1
+                                } else {
+                                    var token_end = arg
+                                    while token_end < comment && !is_delim(source.byte_at(token_end)) && source.byte_at(token_end) != 40 && source.byte_at(token_end) != 41 { token_end += 1 }
+                                    if token_end == arg { put(std.ptr.addr_of_mut(mut output), source.byte_at(arg)); arg += 1 }
+                                    else { emit_register(std.ptr.addr_of_mut(mut output), source, arg, token_end); arg = token_end }
+                                }
+                            }
+                        }
+                    }
+                    if parity_warning && !handled {
+                        emit_parity_warning(std.ptr.addr_of_mut(mut output))
+                    }
+                    if comment < end {
+                        put(std.ptr.addr_of_mut(mut output), 9)
+                        put(std.ptr.addr_of_mut(mut output), 59)
+                        var c = comment + 1
+                        while c < end { put(std.ptr.addr_of_mut(mut output), source.byte_at(c)); c += 1 }
+                    }
+                }
+            } else if first < end && source.byte_at(first) == 59 {
+                var c = first
+                while c < end { put(std.ptr.addr_of_mut(mut output), source.byte_at(c)); c += 1 }
+            } else if first == end { }
+            put(std.ptr.addr_of_mut(mut output), 13)
+            put(std.ptr.addr_of_mut(mut output), 10)
+            start = pos + 1
+        }
+        pos += 1
+    }
+    match fs.write_file(output_path.as_str(), output.as_str()) {
+        Ok(_) => println("TRANS: wrote {output.len()} bytes to {output_path.as_str()}"),
+        Err(e) => fail("cannot create output: {e}"),
+    }
+}

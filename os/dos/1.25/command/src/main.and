@@ -1,0 +1,3213 @@
+// AndLang COMMAND.COM for MS-DOS 1.25: a standalone transient shell.
+//
+// The boot sector / kernel loads this COM at PSP:0100 and transfers control
+// here. It does not share any code with the kernel and is not patched: the
+// generated C is compiled with OpenWatcom in the tiny model and linked as a
+// plain DOS COM with the C library startup, so the runtime sets up DS/SS from
+// the PSP and returns via the library exit path.
+//
+// Everything the shell needs comes from INT 21h:
+//   AH=02  write one character to the console (DL)
+//   AH=09  write a '$'-terminated string
+//   AH=0A  buffered keyboard input into a [max, len, chars..., CR] buffer
+//   AH=0E  select drive (DL = 0-based drive, AL = cluster limit or 0xFF)
+//   AH=1A  set the DTA (DS:DX)
+//   AH=11/12  find first / find next through a 37-byte FCB, result in the DTA
+//   AH=19  current drive (AL)
+//   AH=29  parse a file name into a 16-byte FCB (DS:SI input, ES:DI FCB)
+//   AH=0F  open a file through a 37-byte FCB (DS:DX)
+//   AH=27  FCB block random read (CX records, DTA at DMA_SEG:DMA_OFF)
+//   AH=26  NEWBASE/SETBASE (DX = new program base segment)
+//   AH=25  set vector (AL = interrupt number, DS:DX = handler)
+//   AH=26  construct a child PSP and snapshot INT 22h through 24h
+//
+// COPY <src>[+<src>...] <dst> is implemented in AndLang on top of
+// AH=29h/0Fh/16h/14h/15h/10h: parse every name first, reject a copy
+// onto itself, open the source before the destination is created,
+// then stream 64-byte records sequentially and close both FCBs.
+// The record length is 64 (the DTA size), so a final partial record
+// is written exactly and the destination size is the source size.
+// A wildcard source is expanded through AH=11h/12h first: every
+// match is collected before any destination is created. Whether
+// a destination is a single fixed name or one per match is
+// decided by substituting the first source pattern into the
+// destination pattern (the original's BUILDNAME/AMBIG): a fixed
+// destination concatenates every match and every '+' source into
+// one destination (one "File(s) copied"); an ambiguous
+// destination builds one destination per first-source match and
+// appends the '+' sources, substituted from that match, to it.
+// A match whose destination names a source is skipped, so a copy
+// can neither truncate its own source nor a source still waiting
+// to be copied. '+' concatenates the sources in order (implying
+// ASCII mode); /A chops each source at its first Ctrl-Z and
+// appends one Ctrl-Z to the destination, /B keeps every byte.
+// A concatenation replaces an unrelated existing destination; it
+// appends only when a source itself names the destination.
+//
+// DATE and TIME are implemented in AndLang on top of AH=2Ah/2Bh and
+// AH=2Ch/2Dh: with no argument they print the current date (weekday
+// name, "M-DD-YYYY") or time ("H:MM:SS.hh") and prompt for a new
+// value, retrying on an invalid entry and leaving the clock alone
+// on an empty line; an inline argument sets the value directly and
+// falls through to the prompt on a bad entry, as in the original's
+// DATE/TIME. The kernel derives hundredths from the BIOS tick
+// counter, so the printed .hh advances within the second.
+//
+// DIR is implemented in AndLang on top of AH=29h/11h/12h: the FCB is
+// seeded with eleven '?' bytes and parsed with AL=0Dh (skip a leading
+// delimiter, default drive, name and extension), so a bare DIR keeps
+// the "*.*" wildcard while "DIR *.COM", "DIR HELLO" and "DIR HELLO.COM"
+// filter the search through the parsed name and extension. Each DTA
+// entry's name and file size are read and printed by this code; a
+// search with no matches reports "File not found". /W lists five
+// entries across without size or date, /P pauses after every 23rd
+// entry line, and a non-zero DTA date/time prints "M-DD-YY" and a
+// 12-hour "H:MMa/p" after the size. TYPE is implemented
+// on top of AH=29h/0Fh/27h:
+// the argument is parsed into a 37-byte FCB, opened, then read in
+// 64-byte blocks through AH=27h until a Ctrl-Z or EOF, printing each
+// byte with AH=02. A file that does not open reports "File not found".
+//
+// This is a standalone shell: it prints the banner and runs the prompt
+// loop for the life of the process. It is not itself a stay-resident
+// shell: the original COMMAND's resident portion lives below the
+// transient part and its INT 27h handler (RESIDENT) advances the TPA
+// pointer and re-enters through the kernel's INT 20h abort address.
+// This shell installs the equivalent INT 27h handler (tsr_handler):
+// when a child keeps itself resident, the handler stages the keep
+// size and far-jumps to the shell's INT 22h terminate address, whose
+// startup.asm stub restores the shell stack and re-enters main_,
+// which advances TPA_SEG past the kept bytes and re-prompts with the
+// kept block still live. The prompt
+// loop reads one line with AH=0A and dispatches it. `DIR` with
+// an optional file-spec argument and `TYPE <name>` are handled here,
+// and any other first word is launched as a .COM child (extension
+// defaults to COM, as in the original's EXTERNAL path). A child that
+// terminates returns to the prompt loop; a name that does not open
+// reports "Bad command or file name", the DOS 1.25 shell's message.
+// An empty line simply re-prompts. DATE and TIME with an inline value
+// set the clock directly; with no value they print the current one
+// and prompt, as in the original's DATE/TIME. A bare "A:" or "B:" line
+// selects the drive with AH=0Eh, as the reference's DRVCHK/SETDRV does
+// when the parsed command name is empty; the next prompt shows the
+// active drive. A drive-only COPY destination ("COPY HELLO.COM B:")
+// expands to eleven '?' bytes in the destination FCB and keeps the
+// source's name (the reference's GETDEST/BUILDNAME path).
+
+@repr(C)
+struct Regs {
+    ax: u16
+    bx: u16
+    cx: u16
+    dx: u16
+    si: u16
+    di: u16
+    bp: u16
+    sp: u16
+}
+
+// Saved-register frame for the @interrupt handlers. The layout matches
+// OpenWatcom's INTPACKW (the kernel's Intpack): the emitter fills it
+// from the interrupted frame, so a handler reads the incoming
+// registers (here, the keep size in DX and the child's CS).
+@repr(C)
+struct Intpack {
+    gs: u16
+    fs: u16
+    es: u16
+    ds: u16
+    di: u16
+    si: u16
+    bp: u16
+    sp: u16
+    bx: u16
+    dx: u16
+    cx: u16
+    ax: u16
+    ip: u16
+    cs: u16
+    flags: u32
+}
+
+// Result of an INT 21h AH=29h parse: the AL code (0 = unambiguous,
+// 1 = ambiguous, 0xFF = illegal drive) and the updated SI, which
+// points past the parsed name in the caller's input buffer.
+@repr(C)
+struct Parse29Result {
+    code: u8
+    si: u16
+}
+
+// One INT 21h drive call (AH=19h get, AH=0Eh select) returning AL.
+@unchecked
+fn drive_interrupt(ah: u16, dl: u8) -> u8 {
+    unsafe {
+        var r: Regs = Regs { ax: ah << 8, bx: 0, cx: 0, dx: dl as! u16, si: 0, di: 0, bp: 0, sp: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        const _ = std.x86.interrupt(0x21, rp)
+        (r.ax & 0xFF) as! u8
+    }
+}
+
+// The current drive, 0 = A:, from INT 21h AH=19h (AL).
+@unchecked
+fn current_drive() -> u8 {
+    drive_interrupt(0x19, 0)
+}
+
+// Select the current drive (INT 21h AH=0Eh, DL = 0-based drive).
+// SELDSK returns the drive count whether the selection succeeded or not.
+@unchecked
+fn select_drive(d: u8) -> bool {
+    d < drive_interrupt(0x0E, d)
+}
+
+// Write one byte to the console (INT 21h AH=02h, DL).
+@unchecked
+fn con_out(c: u8) {
+    unsafe {
+        var r: Regs = Regs { ax: 0x0200, bx: 0, cx: 0, dx: c as! u16, si: 0, di: 0, bp: 0, sp: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        const _ = std.x86.interrupt(0x21, rp)
+    }
+}
+
+// Read one character with flush (INT 21h AH=0Ch, AL=1). Returns AL.
+@unchecked
+fn read_flush() -> u8 {
+    unsafe {
+        var r: Regs = Regs { ax: 0x0C01, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const _ = std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r))
+        (r.ax & 0xFF) as! u8
+    }
+}
+
+// Install an INT vector through INT 21h AH=25h. (No wrapper is
+// needed: std.x86.set_vector takes the handler directly.)
+
+// Write a '$'-terminated string (INT 21h AH=09h). The string is in the
+// program's own data segment, so DS:DX is the pointer directly.
+@unchecked
+fn print_str(p: *mut u8) {
+    unsafe {
+        var r: Regs = Regs { ax: 0x0900, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        (*rp).dx = p as usize as! u16
+        const _ = std.x86.interrupt(0x21, rp)
+    }
+}
+
+@unchecked
+fn print_crlf() {
+    con_out(0x0D)
+    con_out(0x0A)
+}
+
+// Print a '$'-terminated message followed by CR/LF. Most call sites
+// pair print_str with print_crlf; one helper keeps each site short.
+@unchecked
+fn print_msg(p: *mut u8) {
+    print_str(p)
+    print_crlf()
+}
+
+// Print exactly two decimal digits of v (0..99), leading zero kept,
+// as the original's OUT2/AAM renders clock fields. A value above 99
+// would print only its low two digits; every caller passes a clock
+// field (0..59) or 0. Staged in a static so the two divisions do
+// not re-read the caller's register frame.
+static mut DT_DIGIT: u8 = 0
+
+@unchecked
+fn print_2digit(v: u8) {
+    DT_DIGIT = v / 10
+    con_out(0x30 + DT_DIGIT)
+    DT_DIGIT = v % 10
+    con_out(0x30 + DT_DIGIT)
+}
+
+// Print a decimal number, most significant digit first.
+@unchecked
+fn print_u32(v: u32) {
+    unsafe {
+        var n = v
+        if n == 0 {
+            con_out(0x30)
+            return
+        }
+        var digits: [u8; 10] = [0; 10]
+        var i: u8 = 0
+        while n > 0 {
+            digits[i as usize] = (0x30 + (n % 10) as! u8)
+            n = n / 10
+            i = i + 1
+        }
+        while i > 0 {
+            i = i - 1
+            con_out(digits[i as usize])
+        }
+    }
+}
+
+// Set the disk transfer address (INT 21h AH=1Ah, DS:DX).
+@unchecked
+fn set_dta(p: *mut u8) {
+    unsafe {
+        var r: Regs = Regs { ax: 0x1A00, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        (*rp).dx = p as usize as! u16
+        const _ = std.x86.interrupt(0x21, rp)
+    }
+}
+
+
+// One INT 21h find call. AH=11h finds the first match, AH=12h the next.
+// AL is 0 on success and 0xFF when no more entries match. fcb_call
+// below is the same call shape for the other FCB functions; only
+// the AL interpretation differs.
+@unchecked
+fn find_call(ah: u16, fcb: *mut u8) -> u8 {
+    fcb_call(ah, fcb)
+}
+
+// INT 21h AH=29h: parse the file name at DS:SI into the 16-byte FCB at
+// ES:DI. ES is set to the program's own segment first (the FCB lives
+// in our data segment, like every other near pointer in this COM), so
+// the kernel's parse writes back into the caller's FCB through the
+// same segment the caller reads through. `al` carries the original
+// MAKEFCB flags: bit 0 skips one leading delimiter before the name,
+// bits 1/2/3 default the drive, name and extension from the FCB's
+// current contents. Returns the AL code and the updated SI.
+@unchecked
+fn parse29_al(input: *mut u8, fcb: *mut u8, al: u16) -> Parse29Result {
+    unsafe {
+        std.x86.set_es(std.x86.get_ds())
+        var r: Regs = Regs { ax: 0x2900 | al, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        (*rp).si = input as usize as! u16
+        (*rp).di = fcb as usize as! u16
+        const _ = std.x86.interrupt(0x21, rp)
+        Parse29Result { code: (r.ax & 0xFF) as! u8, si: r.si }
+    }
+}
+
+// TYPE's parse: AL=1, skip one leading delimiter, no defaulting.
+@unchecked
+fn parse29(input: *mut u8, fcb: *mut u8) -> Parse29Result {
+    parse29_al(input, fcb, 1)
+}
+
+// True when a parse produced a real, non-wildcard name: the first
+// name byte is not a space (the parse consumed more than a
+// delimiter, as in PARSNAM's "Did we even get a file name?" check)
+// and no name/extension byte is a wildcard. Single-file COPY
+// rejects wildcards: the original expands them through a directory
+// search, which this form does not implement.
+@unchecked
+fn parse_has_name(fcb: *mut u8) -> bool {
+    unsafe {
+        if std.ptr.read(fcb.offset(1)) == 0x20 { return false }
+        var i: u8 = 1
+        while i < 12 {
+            const c = std.ptr.read(fcb.offset(i as! isize))
+            if c == 0x3F || c == 0x2A { return false }
+            i = i + 1
+        }
+        true
+    }
+}
+
+// True when a parse produced a name at all (the first name byte is
+// not a space). Wildcard bytes are allowed here: the wildcard COPY
+// path accepts them, the single-file path does not.
+@unchecked
+fn parse_any_name(fcb: *mut u8) -> bool {
+    unsafe { std.ptr.read(fcb.offset(1)) != 0x20 }
+}
+
+// True when a parse consumed exactly one drive letter and colon
+// and nothing else: the input was "A:" or "B:" (either case, with
+// delimiters allowed before it and after it). The reference
+// DOCOM/DRVCHK path takes the drive letter from the first FCB's
+// drive byte and, when IDLEN is 0 after the drive check, jumps to
+// SETDRV: AH=0Eh with DL = letter - 'A'. Delimiters before the
+// letter are skipped, as SCANOFF does; a letter not followed by
+// ':' (e.g. "A") is not a drive selection.
+@unchecked
+fn parse_drive_only(input: *mut u8) -> i16 {
+    unsafe {
+        var p = input
+        while delim(std.ptr.read(p)) { p = p.offset(1) }
+        var c = std.ptr.read(p)
+        if c >= 97 && c <= 122 { c = c - 32 }
+        if c < 65 || c > 90 { return -1 }
+        if std.ptr.read(p.offset(1)) != 58 { return -1 }
+        const q = p.offset(2)
+        if std.ptr.read(q) != 13 && !delim(std.ptr.read(q)) { return -1 }
+        (c - 65) as i16
+    }
+}
+
+// True when any of the eleven name/extension bytes of a parsed FCB
+// is a wildcard ('?' or '*').
+@unchecked
+fn parse_has_wildcard(fcb: *mut u8) -> bool {
+    unsafe {
+        var i: u8 = 1
+        while i < 12 {
+            const c = std.ptr.read(fcb.offset(i as! isize))
+            if c == 0x3F || c == 0x2A { return true }
+            i = i + 1
+        }
+        false
+    }
+}
+
+// DIR's parse: AL=0Dh, skip one leading delimiter and default the
+// drive, name and extension from the seeded '?' FCB.
+@unchecked
+fn parse29_dir(input: *mut u8, fcb: *mut u8) -> Parse29Result {
+    parse29_al(input, fcb, 0x0D)
+}
+
+// INT 21h AH=0Fh: open the file named by the 37-byte FCB at DS:DX.
+// AL is 0 on success and non-zero when the file does not exist.
+@unchecked
+fn fcb_open(fcb: *mut u8) -> u8 {
+    fcb_call(0x0F, fcb)
+}
+
+// INT 21h AH=27h: block random read of CX one-byte records from the
+// 37-byte FCB at DS:DX into the current DTA. Returns the AL status
+// (0 = full block, 1 = EOF reached, 0xFF = error) and the actual
+// record count in CX; the caller must use the returned count, which
+// may be less than requested at EOF.
+@unchecked
+fn fcb_read_block(fcb: *mut u8, count: u16) -> (u8, u16) {
+    unsafe {
+        var r: Regs = Regs { ax: 0x2700, bx: 0, cx: count, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        (*rp).dx = fcb as usize as! u16
+        const _ = std.x86.interrupt(0x21, rp)
+        ((r.ax & 0xFF) as! u8, r.cx)
+    }
+}
+
+// One FCB call with DS:DX pointing at the 37-byte FCB: AH=10h close,
+// 14h sequential read, 15h sequential write, 16h create. Returns AL:
+// 0 on success; for 14h, 3 marks a partial final record (zero-padded)
+// and 1 marks EOF. The 14h/15h transfer buffer is the current DTA.
+// COPY's sequential loop drives 14h/15h and closes both FCBs with
+// this; the kernel's create fills the FCB's size/cluster fields, so
+// the caller resets the sequential cursor afterwards.
+//
+@unchecked
+fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
+    unsafe {
+        var r: Regs = Regs { ax: ah << 8, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        (*rp).dx = fcb as usize as! u16
+        const _ = std.x86.interrupt(0x21, rp)
+        (r.ax & 0xFF) as! u8
+    }
+}
+
+// DATE/TIME working buffer (the original's COMBUF): a 132-byte
+// AH=0A buffer, byte 0 max, byte 1 length, text from byte 2. LINE
+// could serve the same role, but DATE/TIME read into this buffer so
+// the prompt loop's LINE is never disturbed.
+static mut DTBUF: [u8; 132] = [0; 132]
+
+static mut LOAD_BUF: [u8; 1024] = [0; 1024]
+static mut DTA: [u8; 64] = [0; 64]
+
+// The FCB for a DIR search. do_dir rewrites it before each search:
+// eleven '?' name bytes seed the AH=29h AL=0Dh defaulting (a bare
+// DIR keeps the "*.*" wildcard), then the parse fills the drive and
+// the search state is zeroed.
+static mut DIR_FCB: [u8; 37] = [0; 37]
+
+// The 37-byte FCB for TYPE. do_type parses the first 16 bytes with
+// AH=29h before each open; the kernel's open fills the rest. The DTA
+// doubles as the 64-byte block read buffer (see do_type).
+static mut TYPE_FCB: [u8; 37] = [0; 37]
+
+// The 37-byte FCBs for COPY. do_copy parses the source into COPY_SRC
+// and the destination into COPY_DST, then opens/creates them through
+// AH=0Fh/16h. The DTA doubles as the 64-byte record buffer, so
+// source reads and destination writes share the DTA static (each
+// pass reads a record in before writing it out).
+static mut COPY_SRC: [u8; 37] = [0; 37]
+static mut COPY_DST: [u8; 37] = [0; 37]
+// Wildcard COPY collects every AH=11h/12h match before creating any
+// destination. Snapshot the entire 224-entry root, not just the first sector.
+static mut COPY_MATCH: [u8; 2688] = [0; 2688]
+static mut COPY_MATCHES: u8 = 0
+// Second 224-entry match window: do_copy_multi_ambig expands the
+// first pattern once into COPY_MATCH, then expands '+' operands
+// into the same window; the first pattern's matches live here so
+// later matches survive a '+' expansion. A static, not a stack
+// array: a 2688-byte stack frame inside the wildcard dispatch
+// (which also holds the 592-byte operand snapshot) exceeds the
+// room between the BSS top and the stack top. Sized to the same
+// 224-entry cap as COPY_MATCH.
+static mut COPY_MATCH2: [u8; 2688] = [0; 2688]
+// Concatenation source list: every non-wildcard source parsed
+// from "src1+src2+... dst", each as a 37-byte FCB image so the
+// destination can be opened once and the sources switched
+// between 64-byte records. 16 sources is the command-line cap
+// (16 names of 12 bytes plus 15 '+' plus the destination fit a
+// 127-byte line); more names are refused, as the original's
+// fixed buffer would overflow.
+static mut COPY_LIST: [u8; 592] = [0; 592]
+static mut COPY_COUNT: u8 = 0
+// Mode flags for the next copy, set by the switch scan in
+// do_copy: COPY_ASCII is set by /A (or implied by a '+'),
+// resolved per SWITCH run by SETASC (exactly one of /A or
+// /B in the run changes it; both or neither leaves it).
+// COPY_VERIFY is set by /V anywhere on the command line; the
+// original sets kernel verify (AH=2Eh, DL=1) after GETDEST
+// combines every operand's switches and never turns it off
+// until the resident entry runs again, so do_copy enables it
+// and leaves it on. COPY_MODES snapshots COPY_ASCII after
+// each source name (the per-operand SETASC result), and
+// COPY_DST_ASCII snapshots it after the destination, which
+// is what CLOSEFIL re-applies to decide the trailing Ctrl-Z.
+// COPY_AB_SEEN records whether any /A or /B appeared, so a
+// '+' concatenation with no explicit switch still implies
+// ASCII mode for every source.
+static mut COPY_ASCII: u8 = 0
+static mut COPY_VERIFY: u8 = 0
+static mut COPY_AB_SEEN: u8 = 0
+// COPY_CMD_ASCII is the command-level (pre-source) /A /B result:
+// switches before the first source apply to every operand
+// (DOCOM parses them as COMSW and PARSNAM ORs them into BP
+// before each name). COPY_MODES[i] starts from this value for
+// each source; switches after a name override it for that
+// operand only.
+static mut COPY_CMD_ASCII: u8 = 0
+// COPY_SW_A / COPY_SW_B: /A and /B seen in the current
+// SWITCH run, resolved by copy_run_setasc at the run's end.
+static mut COPY_SW_A: u8 = 0
+static mut COPY_SW_B: u8 = 0
+static mut COPY_MODES: [u8; 16] = [0; 16]
+static mut COPY_DST_ASCII: u8 = 0
+// Source date/time captured from the last source opened
+// (FCB bytes 20/21 date, 22/23 time, the original's
+// DIRBUF+OFFDATE). CLOSEFIL copies these to the destination
+// only for an exact copy; ASCII copies keep the stamp the
+// kernel wrote on create/write.
+static mut COPY_SRC_DATE: [u8; 2] = [0; 2]
+static mut COPY_SRC_TIME: [u8; 2] = [0; 2]
+
+static mut LINE: [u8; 132] = [0; 132]
+
+static mut CHILD_FCB: [u8; 37] = [0; 37]
+static mut CHILD_SEG: u16 = 0
+static mut CHILD_SIZE: u16 = 0
+static mut CHILD_AX: u16 = 0
+// COM loading does not clear BSS. Keep the first-entry marker in initialized data.
+static mut TPA_SEG: u16 = 0xFFFF
+static mut BYTCNT: u16 = 0
+// INT 27h staging, set by tsr_handler and consumed by tsr_release
+// before main_ re-enters. TSR_KEEP is the keep size in paragraphs
+// ((DX + 15) >> 4, as in the original's RESIDENT); TSR_BASE is the
+// child's PSP segment (CS when the interrupt fired). Both are
+// DGROUP statics so the handler reads them through DS after the
+// interrupt frame is discarded.
+static mut TSR_KEEP: u16 = 0
+static mut TSR_BASE: u16 = 0
+// Set by ctrlc_handler on INT 23h (Ctrl-C). main_ re-entry checks
+// it before the prompt loop: restore the vectors, reset disks,
+// and ask whether to terminate a batch job (COMMAND.ASM CONTC).
+static mut CTRL_C_PENDING: u8 = 0
+
+// Staging for the EXE loader: every value a far transfer needs is
+// copied here before SS:SP moves, because stack locals are addressed
+// through SS:BP after the switch and would read the child's stack.
+// EXE_HDR holds the 28 bytes of MZ header the loader reads (the
+// original's RUNVAR overlay, 28 bytes); the load-size, stack, entry,
+// relocation-table and overlay fields are all inside it.
+static mut EXE_HDR: [u8; 28] = [0; 28]
+static mut EXE_SS: u16 = 0
+static mut EXE_SP: u16 = 0
+static mut EXE_CS: u16 = 0
+static mut EXE_IP: u16 = 0
+static mut EXE_BAD: [u8; 19] = [69,114,114,111,114,32,105,110,32,69,88,69,32,102,105,108,101,36,0] // "Error in EXE file$"
+static mut TOOBIG_MSG: [u8; 37] = [80,114,111,103,114,97,109,32,116,111,111,32,98,105,103,32,116,111,32,102,105,116,32,105,110,32,109,101,109,111,114,121,36,0,0,0,0] // "Program too big to fit in memory$"
+
+// NEWBASE copies the command tail and default FCBs from the current PSP.
+@unchecked
+fn setbase26(seg: u16) {
+    unsafe {
+        var r: Regs = Regs { ax: 0x2600, bx: 0, cx: 0, dx: seg, si: 0, di: 0, bp: 0, sp: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        const _ = std.x86.interrupt(0x21, rp)
+    }
+}
+
+@unchecked
+fn psp_word(off: u16) -> u16 {
+    unsafe {
+        const p = (0 as usize) as *mut u8
+        (std.ptr.read(p.offset(off as! isize)) as! u16) | ((std.ptr.read(p.offset((off + 1) as! isize)) as! u16) << 8)
+    }
+}
+
+// Read a word from an arbitrary segment:off (the child's PSP[2] top
+// when a stay-resident child keeps itself). The far-copy bridge
+// restores DS, so this is safe to call from the prompt loop. The
+// two-byte buffer lives in a DGROUP static: a stack local would be
+// addressed through SS:BP, and the bridge writes through ES=DS.
+static mut FAR_WORD_BUF: [u8; 2] = [0; 2]
+
+@unchecked
+fn far_word(seg: u16, off: u16) -> u16 {
+    unsafe {
+        std.x86.far_copy_from_seg(seg, off, FAR_WORD_BUF.as_mut_ptr(), 2)
+        (std.ptr.read(FAR_WORD_BUF.as_mut_ptr()) as! u16) | ((std.ptr.read(FAR_WORD_BUF.as_mut_ptr().offset(1)) as! u16) << 8)
+    }
+}
+
+// INT 27h: stay resident. The child's DX carries the number of bytes
+// to keep (COMMAND.ASM RESIDENT: ADD DX,15 / SHR DX,4, then LTPA+=DX).
+// The handler stages the keep size and the child's PSP segment (CS)
+// into DGROUP statics, then far-jumps to the shell's INT 22h
+// terminate address (the resume_shell stub at PSP:0000+2, read from
+// the child's PSP[10..13] snapshot written by NEWBASE). That stub
+// restores the shell's SS:SP/DS and re-enters main_, which applies
+// the staged keep in tsr_release before the next prompt.
+//
+// Returning through the @interrupt epilogue would be wrong: the
+// epilogue IRETs into the child at the instruction after INT 27h,
+// whose stack frame was built for the child's own stack. The
+// original's RESIDENT instead jumps to the terminate address, which
+// is the only path that discards the child frame and re-enters the
+// shell. The child's PSP[10..13] is read through far_copy_from_seg
+// before the jump so the handler frame is never touched after SS
+// moves; the target is staged in statics first for the same reason
+// as the launch paths.
+@interrupt
+@unchecked
+fn tsr_handler(r: Intpack) -> u16 {
+    unsafe {
+        TSR_KEEP = if r.dx == 0 { 0 } else { ((r.dx as! u32 + 15) >> 4) as! u16 }
+        TSR_BASE = r.cs
+        // INT 22h holds the shell's terminate address (resume_shell,
+        // installed by startup.asm); read_vector returns it packed
+        // as seg<<16 | off, the same value NEWBASE snapshots into
+        // the child's PSP[10..13].
+        const v = std.x86.read_vector(0x22)
+        std.x86.cli()
+        std.x86.far_jump((v >> 16) as! u16, v as! u16)
+        loop {}
+    }
+}
+
+// INT 23h: Ctrl-C. COMMAND.ASM CONTC restores the shell's stack,
+// installs the vectors, resets disks, and (when a batch job is
+// running) asks "Terminate batch job (Y/N)? ". The vectors and
+// disk reset happen on main_ re-entry, as for INT 27h: this
+// handler only stages the pending flag and far-jumps to the
+// INT 22h terminate address (resume_shell), which restores
+// SS:SP/DS and re-enters main_. Returning through the @interrupt
+// epilogue would IRET into the interrupted child, so the handler
+// never returns.
+@interrupt
+@unchecked
+fn ctrlc_handler(r: Intpack) -> u16 {
+    unsafe {
+        CTRL_C_PENDING = 1
+        const v = std.x86.read_vector(0x22)
+        std.x86.cli()
+        std.x86.far_jump((v >> 16) as! u16, v as! u16)
+        loop {}
+    }
+}
+
+// Handle a pending Ctrl-C (COMMAND.ASM CONTC). Restores the
+// vectors (22h = resume_shell, 23h = ctrlc_handler, 24h = the
+// kernel default), resets disks, and when a batch job is running
+// asks "Terminate batch job (Y/N)? " (AH=0Ch input; Y clears
+// BATCH, N continues, anything else re-prompts). Called from
+// main_ before the prompt loop, so a Ctrl-C during a child
+// returns to a fresh prompt instead of the child.
+@unchecked
+fn ctrlc_restore() {
+    unsafe {
+        if CTRL_C_PENDING == 0 { return }
+        CTRL_C_PENDING = 0
+        // SETVECT: reinstall the shell vectors through the same
+        // set_vector route main_ uses on first entry.
+        std.x86.set_vector(0x23, ctrlc_handler)
+        std.x86.set_vector(0x27, tsr_handler)
+        // DSKRESET (AH=0Dh): flush dirty buffers.
+        var d: Regs = Regs { ax: 0x0D00, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const _ = std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut d))
+        if BATCH == 0 { return }
+        loop {
+            print_str(END_BATCH_MSG.as_mut_ptr())
+            const a = read_flush()
+            const up = if a >= 0x61 && a <= 0x7A { a - 0x20 } else { a }
+            if up == 0x4E { return } // 'N': continue the batch
+            if up == 0x59 { BATCH = 0; return } // 'Y': terminate it
+            print_crlf() // any other key: re-prompt
+        }
+    }
+}
+
+static mut END_BATCH_MSG: [u8; 33] = [84,101,114,109,105,110,97,116,101,32,98,97,116,99,104,32,106,111,98,32,40,89,47,78,41,63,32,36,0,0,0,0,0] // "Terminate batch job (Y/N)? $"
+
+// Apply a pending INT 27h keep. Advances TPA_SEG past the kept block
+// (clamped to the child's PSP[2] top, never below the current TPA)
+// and recomputes BYTCNT from the new top, so the next launch loads
+// above the resident bytes. Called from main_ after the first-entry
+// block, so a keep survives the next prompt and the next program
+// launch. The keep flags are cleared even when the advance is
+// clamped to the current TPA, so a repeated main_ entry does not
+// re-apply a stale keep.
+@unchecked
+fn tsr_release() {
+    unsafe {
+        if TSR_KEEP == 0 || TSR_BASE == 0 { return }
+        const limit = far_word(TSR_BASE, 2)
+        var next = TSR_BASE + TSR_KEEP
+        if next < TSR_BASE || next > limit { next = limit }
+        if next < TPA_SEG { next = TPA_SEG }
+        TPA_SEG = next
+        const top = psp_word(2)
+        const paras = if top > TPA_SEG { top - TPA_SEG } else { 0 }
+        BYTCNT = if paras >= 0x1000 { 0xFFFE } else { paras << 4 }
+        TSR_KEEP = 0
+        TSR_BASE = 0
+    }
+}
+
+// Messages, '$'-terminated for AH=09h.
+static mut BANNER: [u8; 16] = [0x41, 0x6E, 0x64, 0x4C, 0x61, 0x6E, 0x67, 0x20, 0x43, 0x4F, 0x4D, 0x4D, 0x41, 0x4E, 0x44, 0x24] // "AndLang COMMAND$"
+static mut PROMPT_TAIL: [u8; 2] = [0x3E, 0x24] // ">$"
+static mut BAD_CMD: [u8; 30] = [0x42, 0x61, 0x64, 0x20, 0x63, 0x6F, 0x6D, 0x6D, 0x61, 0x6E, 0x64, 0x20, 0x6F, 0x72, 0x20, 0x66, 0x69, 0x6C, 0x65, 0x20, 0x6E, 0x61, 0x6D, 0x65, 0x0D, 0x0A, 0x24, 0, 0, 0]
+static mut NOT_FND: [u8; 16] = [0x46, 0x69, 0x6C, 0x65, 0x20, 0x6E, 0x6F, 0x74, 0x20, 0x66, 0x6F, 0x75, 0x6E, 0x64, 0x24, 0] // "File not found$"
+static mut FILE_COUNT_TAIL: [u8; 10] = [0x20, 0x46, 0x69, 0x6C, 0x65, 0x28, 0x73, 0x29, 0x24, 0] // " File(s)$"
+static mut DIR_NAME_SEP: [u8; 2] = [0x2E, 0x24] // ".$"
+static mut DIR_SIZE_SEP: [u8; 2] = [0x20, 0x24] // " $"
+static mut DIR_TWO_SP: [u8; 3] = [0x20, 0x20, 0x24] // "  $"
+// DIR switch state, set by scan_dir_switches before each DIR parse.
+static mut DIR_WIDE: u8 = 0
+static mut DIR_PAUSE: u8 = 0
+
+// Print the DTA entry's 8.3 name (DTA+1), trimming trailing spaces, then
+// ".EXT" with a dot only when the extension is not all spaces.
+@unchecked
+fn print_dta_name() {
+    unsafe {
+        const base = DTA.as_mut_ptr()
+        var name_len: u8 = 8
+        while name_len > 0 && std.ptr.read(base.offset((name_len as usize) as! isize)) == 0x20 {
+            name_len = name_len - 1
+        }
+        var i: u8 = 0
+        while i < name_len {
+            con_out(std.ptr.read(base.offset(((i + 1) as usize) as! isize)))
+            i = i + 1
+        }
+        var ext_len: u8 = 3
+        while ext_len > 0 && std.ptr.read(base.offset(((8 + ext_len as usize) as usize) as! isize)) == 0x20 {
+            ext_len = ext_len - 1
+        }
+        if ext_len > 0 {
+            print_str(DIR_NAME_SEP.as_mut_ptr())
+            i = 0
+            while i < ext_len {
+                con_out(std.ptr.read(base.offset(((9 + i as usize) as usize) as! isize)))
+                i = i + 1
+            }
+        }
+    }
+}
+
+// Print a DIR timestamp field with a leading zero suppressed,
+// as OUT2 does when BH is preset to "0"-" ": one digit below
+// ten, two digits at ten and above. CATALOG suppresses the
+// month and the 12-hour hour this way; the day, year and
+// minutes print as two digits.
+@unchecked
+fn print_dir_num(v: u8) {
+    if v < 10 {
+        con_out(0x30 + v)
+    } else {
+        print_2digit(v)
+    }
+}
+
+// Print the DTA entry's 8.3 name for /W: exactly the eight name bytes
+// (trailing spaces kept), one space, then the three extension bytes.
+// SHONAME prints the raw fields, not the trimmed dotted form used by
+// the detailed listing, so /W columns stay aligned.
+@unchecked
+fn print_dta_name_wide() {
+    unsafe {
+        const base = DTA.as_mut_ptr()
+        var i: u8 = 0
+        while i < 8 {
+            con_out(std.ptr.read(base.offset(((i + 1) as usize) as! isize)))
+            i = i + 1
+        }
+        con_out(0x20)
+        i = 0
+        while i < 3 {
+            con_out(std.ptr.read(base.offset(((9 + i as usize) as usize) as! isize)))
+            i = i + 1
+        }
+    }
+}
+
+// DIR: parse the optional argument into DIR_FCB with AH=29h AL=0Dh,
+// exactly as CATALOG in the original COMMAND.ASM seeds eleven '?'
+// bytes and parses with 41h*100h+0Dh. AL=0Dh skips one leading
+// delimiter and defaults the drive, name and extension from the FCB,
+// so a bare DIR keeps the "*.*" wildcard while "DIR *.COM" fills
+// only the extension and "DIR HELLO" leaves the extension wildcard.
+// The search then runs through AH=11h/12h, printing each entry as
+// "NAME EXT size". The DTA is set to DTA before the first search and
+// the FCB search state (bytes 12..16) is reset so repeated DIRs
+// rescan from the top. A parse failure or a search with no matches
+// reports "File not found" (the reference shell's NOTFND message,
+// printed by CHKCNT when FILECNT is zero) instead of a "0 File(s)"
+// count.
+//
+// /W puts five entries across (WIDEPERLIN, tab-separated, no size,
+// date or time); /P pauses after every 23rd entry line (LINPERPAG)
+// with PAUSMES and a flushed key wait (AH=0C08h). A non-zero DTA
+// date (DTA+25) prints "M-DD-YY" (month and hour with a leading
+// zero suppressed, as OUT2 does with BH preset) and, when the DTA
+// time (DTA+23) is also non-zero, "  H:MMa/p" in 12-hour form.
+// The year is CATALOG's exact sequence: the raw 7-bit
+// years-since-1980 field plus 80, minus 100 when the result
+// reaches 100, so 89 prints as 69, 19 as 99, 20 as 00 and
+// 45 as 25. A zero date preserves the existing size-only line.
+// is also non-zero, "  H:MMa/p" in 12-hour form; a zero date
+// preserves the existing size-only line. The date and time words
+// sit two bytes lower than in the kernel's raw 32-byte directory
+// entry because the DTA's leading drive byte shifts every field
+// by one: time at +23, date at +25, first cluster at +27 and
+// size at +29.
+//
+// The argument is parsed straight from the line buffer starting at
+// LINE+5, the CR or delimiter: AH=29h stops at the CR AH=0A stores
+// after the typed text, and the AL=0Dh blank skip in the parser
+// absorbs any delimiter and leading spaces, so a bare DIR sees
+// just the CR and keeps the seeded "*.*" wildcard. Starting past
+// the CR (offset 6) would read into stale bytes of a previous
+// longer line, since AH=0A does not clear the rest of the buffer.
+
+// Scan the DIR argument text for /W and /P switch letters. The
+// reference parses the command tail once with SWITCH before the
+// file-name parse, but CATALOG then ORs COMSW with ARG1S: switches
+// after the file-name pattern are collected the same way. So the
+// first pass consumes leading '/'-switches (any letter, not just
+// W and P: SWITCH consumes every switch letter and only records
+// FLAGER for unknown ones, which DIR never checks), and a second
+// pass walks the remainder of the line, skipping the pattern
+// token and collecting /W and /P wherever they appear after it.
+// Returns the pointer to the pattern token (the first non-switch
+// token), so the caller parses the file name from there instead
+// of re-scanning switch text: AH=29h's AL=0Dh skip consumes only
+// one leading delimiter, so a "/W" text fed to the parse would be
+// read as a name and filter out every entry.
+@unchecked
+fn scan_dir_switches(arg: *mut u8) -> *mut u8 {
+    unsafe {
+        DIR_WIDE = 0
+        DIR_PAUSE = 0
+        var p = arg
+        loop {
+            while delim(std.ptr.read(p)) { p = p.offset(1) }
+            if std.ptr.read(p) != 47 { break }
+            p = p.offset(1)
+            while delim(std.ptr.read(p)) { p = p.offset(1) }
+            if std.ptr.read(p) == 13 || std.ptr.read(p) == 0 { break }
+            const c = std.ptr.read(p) & 0xDF
+            if c == 87 { DIR_WIDE = 1 } else if c == 80 { DIR_PAUSE = 1 }
+            p = p.offset(1)
+        }
+        // Second pass: from the pattern token onward, collect
+        // /W and /P after any number of pattern tokens. A '/'
+        // starts a switch only when a letter follows it (after
+        // delimiters); pattern bytes never contain '/'.
+        var q = p
+        loop {
+            const c = std.ptr.read(q)
+            if c == 13 || c == 0 { break }
+            if c == 47 {
+                var r = q.offset(1)
+                while delim(std.ptr.read(r)) { r = r.offset(1) }
+                if std.ptr.read(r) == 13 || std.ptr.read(r) == 0 { break }
+                const c2 = std.ptr.read(r) & 0xDF
+                if c2 == 87 { DIR_WIDE = 1 } else if c2 == 80 { DIR_PAUSE = 1 } else { break }
+                q = r.offset(1)
+                continue
+            }
+            if delim(c) { q = q.offset(1); continue }
+            while std.ptr.read(q) != 13 && std.ptr.read(q) != 0 && !delim(std.ptr.read(q)) { q = q.offset(1) }
+        }
+        p
+    }
+}
+
+@unchecked
+fn do_dir(arg: *mut u8) {
+    unsafe {
+        const parse_arg = scan_dir_switches(arg)
+        // Pagination: with /P, CATALOG decrements FULLSCR once per
+        // completed line and pauses when it reaches zero, resetting
+        // it to LINPERPAG. The loop below counts completed lines
+        // (page_cnt) the same way, but only after the line is
+        // printed; a partial final line must not trigger a pause
+        // (the original's NEXENT path pauses only on NEXLIN, the
+        // full-line boundary). The initial value is LINPERPAG so
+        // the first pause happens after exactly 23 lines.
+        const fcb = DIR_FCB.as_mut_ptr()
+        var i: u8 = 0
+        while i < 37 {
+            std.ptr.write(fcb.offset(i as! isize), 0)
+            i = i + 1
+        }
+        i = 1
+        while i < 12 {
+            std.ptr.write(fcb.offset(i as! isize), 0x3F)
+            i = i + 1
+        }
+        const res = parse29_dir(parse_arg, fcb)
+        if res.code == 0xFF {
+            print_msg(NOT_FND.as_mut_ptr())
+            return
+        }
+        // The parse wrote only the first 16 bytes, so the
+        // search-state fields (FCB bytes 12..15: FILSIZ, DRVBP)
+        // are re-zeroed here; the first search overwrites them.
+        i = 12
+        while i < 16 {
+            std.ptr.write(fcb.offset(i as! isize), 0)
+            i = i + 1
+        }
+        set_dta(DTA.as_mut_ptr())
+        var count: u32 = 0
+        var per_line: u8 = if DIR_WIDE != 0 { 5 } else { 1 }
+        var line_cnt: u8 = per_line
+        var page_cnt: u8 = 23
+        var status = find_call(0x11, fcb)
+        while status == 0 {
+            const dta = DTA.as_mut_ptr()
+            if DIR_WIDE != 0 {
+                print_dta_name_wide()
+            } else {
+                print_dta_name()
+                print_str(DIR_SIZE_SEP.as_mut_ptr())
+                const size = (std.ptr.read(dta.offset(29)) as! u32) | ((std.ptr.read(dta.offset(30)) as! u32) << 8) | ((std.ptr.read(dta.offset(31)) as! u32) << 16) | ((std.ptr.read(dta.offset(32)) as! u32) << 24)
+                print_u32(size)
+                const date = (std.ptr.read(dta.offset(25)) as! u16) | ((std.ptr.read(dta.offset(26)) as! u16) << 8)
+                if date != 0 {
+                    print_str(DIR_TWO_SP.as_mut_ptr())
+                    const month = (date >> 5) & 0x0F
+                    const day = date & 0x1F
+                    var year = (date >> 9) as! u8
+                    year = year + 80
+                    if year >= 100 { year = year - 100 }
+                    print_dir_num(month as! u8)
+                    con_out(45)
+                    print_2digit(day as! u8)
+                    con_out(45)
+                    print_2digit(year)
+                    const time = (std.ptr.read(dta.offset(23)) as! u16) | ((std.ptr.read(dta.offset(24)) as! u16) << 8)
+                    if time != 0 {
+                        print_str(DIR_TWO_SP.as_mut_ptr())
+                        var hour = (time >> 11) as! u8
+                        var minute = ((time >> 5) & 0x3F) as! u8
+                        var ampm: u8 = 97
+                        if hour >= 12 {
+                            ampm = 112
+                            if hour > 12 { hour = hour - 12 }
+                        }
+                        if hour == 0 { hour = 12 }
+                        print_dir_num(hour)
+                        con_out(58)
+                        print_2digit(minute)
+                        con_out(ampm)
+                    }
+                }
+            }
+            count = count + 1
+            line_cnt = line_cnt - 1
+            if line_cnt != 0 {
+                con_out(9)
+            } else {
+                line_cnt = per_line
+                print_crlf()
+                if DIR_PAUSE != 0 {
+                    page_cnt = page_cnt - 1
+                    if page_cnt == 0 {
+                        page_cnt = 23
+                        print_str(PAUSE_MSG.as_mut_ptr())
+                        var r: Regs = Regs { ax: 0x0C08, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+                        const _ = std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r))
+                        print_crlf()
+                    }
+                }
+            }
+            status = find_call(0x12, fcb)
+        }
+        if count == 0 {
+            print_msg(NOT_FND.as_mut_ptr())
+            return
+        }
+        // ENDDIR: a partial line ends with CR/LF before the count.
+        if line_cnt != per_line { print_crlf() }
+        print_u32(count)
+        print_msg(FILE_COUNT_TAIL.as_mut_ptr())
+    }
+}
+
+// TYPE: parse the argument after "TYPE" into TYPE_FCB, open it, and
+// print its contents through AH=27h with a one-byte record length,
+// stopping at a Ctrl-Z (0x1A) or EOF. The original TYPEFIL sets the
+// DTA to TPA:0, the record length to 1, the random-record pointer
+// to zero, and reads blocks of BYTCNT records, printing each byte
+// until the returned CX is zero or a Ctrl-Z appears. Here the DTA
+// is the existing 64-byte DTA static, so each pass requests 64
+// records: a 64-record request fills the DTA exactly, the returned
+// CX is the authoritative count (a final short read reports fewer
+// than 64 and status 1, and those bytes are still printed before
+// the loop ends), and the FCB's RR advances by the returned count,
+// so consecutive passes continue from the next byte. A parse
+// failure or a failed open reports "File not found" (the reference
+// shell's NOTFND message) and returns.
+@unchecked
+fn do_type(arg: *mut u8) {
+    unsafe {
+        const res = parse29(arg, TYPE_FCB.as_mut_ptr())
+        if res.code == 0xFF {
+            print_msg(NOT_FND.as_mut_ptr())
+            return
+        }
+        if fcb_open(TYPE_FCB.as_mut_ptr()) != 0 {
+            print_msg(NOT_FND.as_mut_ptr())
+            return
+        }
+        const fcb = TYPE_FCB.as_mut_ptr()
+        reset_source(fcb, 1)
+        set_dta(DTA.as_mut_ptr())
+        var done: bool = false
+        while !done {
+            const (status, actual) = fcb_read_block(fcb, 64)
+            var i: u16 = 0
+            while i < actual {
+                const b = std.ptr.read(DTA.as_mut_ptr().offset(i as! isize))
+                if b == 0x1A {
+                    done = true
+                    break
+                }
+                con_out(b)
+                i = i + 1
+            }
+            if actual == 0 || actual < 64 || status != 0 {
+                done = true
+            }
+        }
+    }
+}
+
+static mut DIR_NAME: [u8; 3] = [68,73,82]
+static mut TYPE_NAME: [u8; 4] = [84,89,80,69]
+
+// BATCOM owns its cursor and arguments across calls to NEWBASE. A second
+// batch file replaces this state, as in the single-job DOS 1.x shell.
+static mut BAT_FCB: [u8; 37] = [0; 37]
+static mut BAT_ARGS: [u8; 128] = [0; 128]
+static mut BATCH: u8 = 0
+
+@unchecked
+fn delim(c: u8) -> bool {
+    c == 32 || c == 9 || c == 44 || c == 61
+}
+
+@unchecked
+fn start_batch(line: *mut u8, len: u8) {
+    unsafe {
+        const f = BAT_FCB.as_mut_ptr()
+        var i: u8 = 0
+        while i < 32 {
+            std.ptr.write(f.offset(i as! isize), std.ptr.read(CHILD_FCB.as_mut_ptr().offset(i as! isize)))
+            i = i + 1
+        }
+        while i < 37 {
+            std.ptr.write(f.offset(i as! isize), 0)
+            i = i + 1
+        }
+        std.ptr.write(f.offset(14), 1)
+        std.ptr.write(f.offset(15), 0)
+        i = 0
+        while i <= len {
+            std.ptr.write(BAT_ARGS.as_mut_ptr().offset(i as! isize), std.ptr.read(line.offset(i as! isize)))
+            i = i + 1
+        }
+        BATCH = 1
+    }
+}
+
+@unchecked
+fn batch_byte() -> u8 {
+    unsafe {
+        const (status, actual) = fcb_read_block(BAT_FCB.as_mut_ptr(), 1)
+        const c = std.ptr.read(DTA.as_mut_ptr())
+        if actual == 0 || status != 0 || c == 0x1A {
+            BATCH = 0
+            return 13
+        }
+        c
+    }
+}
+
+@unchecked
+fn batch_line() -> u8 {
+    unsafe {
+        set_dta(DTA.as_mut_ptr())
+        const out = LINE.as_mut_ptr().offset(2)
+        var n: u8 = 0
+        loop {
+            var c = batch_byte()
+            if c == 10 { continue }
+            if c == 37 {
+                c = batch_byte()
+                if c >= 48 && c <= 57 {
+                    // Reference PARMTAB: %0 is the batch file
+                    // name itself (IDLEN, the command word),
+                    // %1..%9 are the following parameters.
+                    // BAT_ARGS holds the full typed line, so
+                    // index 0 copies the first token and
+                    // higher indices the later ones.
+                    var p = BAT_ARGS.as_mut_ptr()
+                    var index: u8 = 48
+                    while std.ptr.read(p) != 13 {
+                        while delim(std.ptr.read(p)) { p = p.offset(1) }
+                        while std.ptr.read(p) != 13 && !delim(std.ptr.read(p)) {
+                            if index == c && n < 126 {
+                                std.ptr.write(out.offset(n as! isize), std.ptr.read(p))
+                                n = n + 1
+                            }
+                            p = p.offset(1)
+                        }
+                        if index == c { break }
+                        index = index + 1
+                    }
+                    continue
+                }
+                if c != 37 && c != 13 { continue }
+            }
+            if c == 13 { break }
+            if n < 126 {
+                std.ptr.write(out.offset(n as! isize), c)
+                n = n + 1
+            }
+        }
+        std.ptr.write(out.offset(n as! isize), 13)
+        n
+    }
+}
+
+
+@unchecked
+fn mz_word(i: usize) -> u16 {
+    unsafe { (EXE_HDR[i] as! u16) | ((EXE_HDR[i+1] as! u16) << 8) }
+}
+
+// Pages describe file length, but the image starts on a paragraph boundary.
+// Use byte records so neither the header nor the last page needs padding.
+// Fit failures (image or stack past the top of memory) set EXE_TOO_BIG
+// so do_exe prints TOOBIG ("Program too big to fit in memory") rather
+// than EXE_BAD; structural failures leave it clear.
+static mut EXE_TOO_BIG: u8 = 0
+
+@unchecked
+fn load_mz(fcb: *mut u8, fsize: u32) -> bool {
+    unsafe {
+        EXE_TOO_BIG = 0
+        const last = mz_word(2) as! u32
+        const pages = mz_word(4) as! u32
+        const count = mz_word(6) as! u32
+        const header = (mz_word(8) as! u32) << 4
+        const table = mz_word(24) as! u32
+        if last > 511 || pages == 0 || header < 28 { return false }
+        if count != 0 && (table < 28 || table + count * 4 > header) { return false }
+        var size = pages << 9
+        if last != 0 { size = size - 512 + last }
+        if size > fsize || size <= header { return false }
+        const body = size - header
+        const paras = (body + 15) >> 4
+        const low = (TPA_SEG as! u32) + 16
+        const top = psp_word(2) as! u32
+        // Reference: program size must fit above the load base;
+        // the stack top must fit in paragraphs.
+        if low + paras > top { EXE_TOO_BIG = 1; return false }
+        const load = if mz_word(12) == 0xFFFF { low } else { top - paras }
+        const stack = load + (mz_word(14) as! u32)
+        EXE_SP = mz_word(16)
+        EXE_IP = mz_word(20)
+        const sp = if EXE_SP == 0 { 65536 as! u32 } else { EXE_SP as! u32 }
+        if sp < 4 { return false }
+        if stack + ((sp + 15) >> 4) > top { EXE_TOO_BIG = 1; return false }
+        if (mz_word(22) as! u32) * 16 + (EXE_IP as! u32) >= body { return false }
+        EXE_SS = stack as! u16
+        EXE_CS = (load as! u16) + mz_word(22)
+        std.ptr.write(fcb.offset(33), header as! u8)
+        std.ptr.write(fcb.offset(34), (header >> 8) as! u8)
+        std.ptr.write(fcb.offset(35), (header >> 16) as! u8)
+        set_dta(DTA.as_mut_ptr())
+        var done: u32 = 0
+        while done < body {
+            const n = if body - done > 64 { 64 as! u16 } else { (body - done) as! u16 }
+            const (st, got) = fcb_read_block(fcb, n)
+            if st != 0 || got != n { return false }
+            std.x86.far_copy_to_seg((load + (done >> 4)) as! u16, 0, DTA.as_ptr(), n)
+            done = done + (n as! u32)
+        }
+        std.ptr.write(fcb.offset(33), table as! u8)
+        std.ptr.write(fcb.offset(34), (table >> 8) as! u8)
+        std.ptr.write(fcb.offset(35), 0)
+        var i: u32 = 0
+        while i < count {
+            const (rs, nr) = fcb_read_block(fcb, 4)
+            if rs != 0 || nr != 4 { return false }
+            const pos = (DTA[0] as! u32) + ((DTA[1] as! u32) << 8) + ((DTA[2] as! u32) << 4) + ((DTA[3] as! u32) << 12)
+            if pos + 2 > body { return false }
+            const seg = (load + (pos >> 4)) as! u16
+            const off = (pos & 15) as! u16
+            var word: u16 = 0
+            std.x86.far_copy_from_seg(seg, off, std.ptr.addr_of_mut(mut word), 2)
+            word = word + (load as! u16)
+            std.x86.far_copy_to_seg(seg, off, std.ptr.addr_of_mut(mut word), 2)
+            i = i + 1
+        }
+        true
+    }
+}
+
+@unchecked
+fn do_exe(line: *mut u8, len: u8, first_si: u16) {
+    unsafe {
+        const fcb = CHILD_FCB.as_mut_ptr()
+        const fsize = (std.ptr.read(fcb.offset(16)) as! u32)
+            | ((std.ptr.read(fcb.offset(17)) as! u32) << 8)
+            | ((std.ptr.read(fcb.offset(18)) as! u32) << 16)
+            | ((std.ptr.read(fcb.offset(19)) as! u32) << 24)
+        if fsize < 28 {
+            print_str(EXE_BAD.as_mut_ptr())
+            print_crlf()
+            return
+        }
+        reset_source(fcb, 1)
+        set_dta(EXE_HDR.as_mut_ptr())
+        const (hstat, hactual) = fcb_read_block(fcb, 28)
+        if hstat != 0 || hactual != 28 {
+            print_str(EXE_BAD.as_mut_ptr())
+            print_crlf()
+            return
+        }
+        if EXE_HDR[0] != 0x4D || EXE_HDR[1] != 0x5A {
+            print_str(EXE_BAD.as_mut_ptr())
+            print_crlf()
+            return
+        }
+        if !load_mz(fcb, fsize) {
+            if EXE_TOO_BIG != 0 { print_msg(TOOBIG_MSG.as_mut_ptr()) } else { print_msg(EXE_BAD.as_mut_ptr()) }
+            return
+        }
+        // SETUP: copy the command tail and default FCBs from the
+        // parent PSP to the child PSP, the same tail the COM path
+        // builds, then NEWBASE the child PSP.
+        const tail = (first_si as usize) as *mut u8
+        const n = len - (first_si - (line as usize as! u16)) as! u8
+        const base = (0 as usize) as *mut u8
+        const first = parse29(tail, base.offset(0x5C))
+        const second = parse29((first.si as usize) as *mut u8, base.offset(0x6C))
+        CHILD_AX = (first.code as! u16) | ((second.code as! u16) << 8)
+        std.ptr.write(base.offset(0x80), n)
+        var j: u8 = 0
+        while j <= n {
+            std.ptr.write(base.offset(0x81 + (j as! isize)), std.ptr.read(tail.offset(j as! isize)))
+            j = j + 1
+        }
+        setbase26(TPA_SEG)
+        // Stage everything the far transfer needs before SS:SP
+        // moves. SS and SP come from the header biased by the
+        // load segment; DS and ES are the child PSP.
+        std.x86.cli()
+        std.x86.set_ss_sp(EXE_SS, EXE_SP)
+        std.x86.push_word(EXE_CS)
+        std.x86.push_word(EXE_IP)
+        std.x86.push_word(CHILD_AX)
+        std.x86.set_es(TPA_SEG)
+        std.x86.set_ds(TPA_SEG)
+        std.x86.sti()
+        std.x86.pop_ax_far_ret()
+        loop {}
+    }
+}
+
+// Stage the file before NEWBASE so failed reads leave the parent active.
+@unchecked
+fn do_launch(line: *mut u8, len: u8) {
+    unsafe {
+        // Zero the child FCB and parse the first word.
+        var i: u8 = 0
+        while i < 37 {
+            std.ptr.write(CHILD_FCB.as_mut_ptr().offset(i as! isize), 0)
+            i = i + 1
+        }
+        const res = parse29(line, CHILD_FCB.as_mut_ptr())
+        if res.code != 0 {
+            print_str(BAD_CMD.as_mut_ptr())
+            return
+        }
+        const fcb = CHILD_FCB.as_mut_ptr()
+        const ext = fcb.offset(9)
+        // EXTERNAL overwrites the parsed extension with COM,
+        // then EXE, then BAT, regardless of the typed
+        // extension (even a typed .COM/.EXE/.BAT is rewritten
+        // and re-opened in that fixed order). The first open
+        // that succeeds is executed; EXECUTE rejects a
+        // zero-length file as a bad command, and COMLOAD
+        // reports TOOBIG when the file does not fit the TPA.
+        // An explicit extension does not change the order, so
+        // e.g. HELLO.BAT still runs HELLO.COM when both exist.
+        var tried_com = false
+        var tried_exe = false
+        var tried_bat = false
+        loop {
+            if !tried_com {
+                tried_com = true
+                std.ptr.write(ext, 67)
+                std.ptr.write(ext.offset(1), 79)
+                std.ptr.write(ext.offset(2), 77)
+                if fcb_open(fcb) == 0 {
+                    const fsize = (std.ptr.read(fcb.offset(16)) as! u32)
+                        | ((std.ptr.read(fcb.offset(17)) as! u32) << 8)
+                        | ((std.ptr.read(fcb.offset(18)) as! u32) << 16)
+                        | ((std.ptr.read(fcb.offset(19)) as! u32) << 24)
+                    if fsize == 0 {
+                        print_str(BAD_CMD.as_mut_ptr())
+                        return
+                    }
+                    if BYTCNT < 0x1100 || fsize >= ((BYTCNT - 0x100) as! u32) {
+                        print_msg(TOOBIG_MSG.as_mut_ptr())
+                        return
+                    }
+                    // Reset RR (bytes 33..36) to zero and
+                    // RECLEN (bytes 14..15) to one, the
+                    // COMLOAD values.
+                    std.ptr.write(fcb.offset(33), 0)
+                    std.ptr.write(fcb.offset(34), 0)
+                    std.ptr.write(fcb.offset(35), 0)
+                    std.ptr.write(fcb.offset(36), 0)
+                    std.ptr.write(fcb.offset(14), 1)
+                    std.ptr.write(fcb.offset(15), 0)
+                    break
+                }
+                continue
+            }
+            if !tried_exe {
+                tried_exe = true
+                std.ptr.write(ext, 69)
+                std.ptr.write(ext.offset(1), 88)
+                std.ptr.write(ext.offset(2), 69)
+                if fcb_open(fcb) == 0 {
+                    do_exe(line, len, res.si)
+                    return
+                }
+                continue
+            }
+            if !tried_bat {
+                tried_bat = true
+                std.ptr.write(ext, 66)
+                std.ptr.write(ext.offset(1), 65)
+                std.ptr.write(ext.offset(2), 84)
+                if fcb_open(fcb) == 0 {
+                    start_batch(line, len)
+                    return
+                }
+            }
+            print_str(BAD_CMD.as_mut_ptr())
+            return
+        }
+        // File size from the opened FCB: FILSIZ (bytes 16..19).
+        const fsize = (std.ptr.read(fcb.offset(16)) as! u32)
+            | ((std.ptr.read(fcb.offset(17)) as! u32) << 8)
+            | ((std.ptr.read(fcb.offset(18)) as! u32) << 16)
+            | ((std.ptr.read(fcb.offset(19)) as! u32) << 24)
+        // Read whole clusters, truncating only the zero-padded last record.
+        set_dta(LOAD_BUF.as_mut_ptr())
+        std.ptr.write(fcb.offset(14), 0)
+        std.ptr.write(fcb.offset(15), 4)
+        var loaded: u16 = 0
+        while loaded < (fsize as! u16) {
+            const left = (fsize as! u16) - loaded
+            const actual = if left < 1024 { left } else { 1024 }
+            const status = fcb_call(0x14, fcb)
+            if status != (if left < 1024 { 3 } else { 0 }) {
+                print_str(BAD_CMD.as_mut_ptr())
+                return
+            }
+            std.x86.far_copy_to_seg(TPA_SEG, 0x100 + loaded, LOAD_BUF.as_ptr(), actual)
+            loaded = loaded + actual
+        }
+        const tail = (res.si as usize) as *mut u8
+        const n = len - (res.si - (line as usize as! u16)) as! u8
+        const base = (0 as usize) as *mut u8
+        const first = parse29(tail, base.offset(0x5C))
+        const second = parse29((first.si as usize) as *mut u8, base.offset(0x6C))
+        CHILD_AX = (first.code as! u16) | ((second.code as! u16) << 8)
+        std.ptr.write(base.offset(0x80), n)
+        i = 0
+        while i <= n {
+            std.ptr.write(base.offset(0x81 + (i as! isize)), std.ptr.read(tail.offset(i as! isize)))
+            i = i + 1
+        }
+        setbase26(TPA_SEG)
+        // The values are staged in statics first: after
+        // set_ss_sp, stack locals read through the new stack.
+        CHILD_SEG = TPA_SEG
+        CHILD_SIZE = BYTCNT
+        std.x86.cli()
+        std.x86.set_ss_sp(CHILD_SEG, CHILD_SIZE)
+        std.x86.sti()
+        std.x86.push_word(0)
+        std.x86.push_word(CHILD_SEG)
+        std.x86.push_word(0x100)
+        std.x86.push_word(CHILD_AX)
+        std.x86.set_es(CHILD_SEG)
+        std.x86.set_ds(CHILD_SEG)
+        std.x86.pop_ax_far_ret()
+        loop {}
+    }
+}
+
+static mut REN_NAME: [u8; 6] = [82,69,78,65,77,69]
+static mut DEL_NAME: [u8; 3] = [68,69,76]
+static mut ERASE_NAME: [u8; 5] = [69,82,65,83,69]
+static mut MISSING: [u8; 18] = [77,105,115,115,105,110,103,32,102,105,108,101,32,110,97,109,101,36]
+static mut DUPLICATE: [u8; 24] = [68,117,112,108,105,99,97,116,101,32,102,105,108,101,32,110,97,109,101,32,111,114,32,36]
+static mut SURE: [u8; 21] = [65,114,101,32,121,111,117,32,115,117,114,101,32,40,89,47,78,41,63,32,36]
+
+@unchecked
+fn do_file_op(arg: *mut u8, op: u16) {
+    unsafe {
+        const f = DIR_FCB.as_mut_ptr()
+        const src = parse29(arg, f)
+        if src.code == 0xFF || std.ptr.read(f.offset(1)) == 32 {
+            print_msg(MISSING.as_mut_ptr())
+            return
+        }
+        if op == 0x17 {
+            const dst = parse29((src.si as usize) as *mut u8, f.offset(16))
+            if dst.code == 0xFF || std.ptr.read(f.offset(17)) == 32 {
+                print_msg(MISSING.as_mut_ptr())
+                return
+            }
+        } else {
+            var i: u8 = 1
+            while i < 12 && std.ptr.read(f.offset(i as! isize)) == 63 { i = i + 1 }
+            if i == 12 {
+                loop {
+                    print_str(SURE.as_mut_ptr())
+                    const a = read_flush()
+                    print_crlf()
+                    if (a & 0x5F) == 78 { return }
+                    if (a & 0x5F) == 89 { break }
+                }
+            }
+        }
+        if find_call(op, f) != 0 {
+            if op == 0x17 { print_str(DUPLICATE.as_mut_ptr()) }
+            print_msg(NOT_FND.as_mut_ptr())
+        }
+    }
+}
+
+// Copy one already-parsed source FCB to one already-parsed
+// destination FCB, the single-file transfer the original's
+// READIN/FLSHFIL/CLOSEFIL performs. The destination is created only
+// after the source opens, so a missing source leaves an existing
+// destination alone; the caller has already rejected a source that
+// names the destination. Records are 64 bytes (the DTA size); a
+// final partial record is trimmed to the file's remaining bytes
+// before writing, so the destination ends at the exact source
+// size. Returns true only when both files close cleanly.
+@unchecked
+fn copy_one(sf: *mut u8, df: *mut u8) -> bool {
+    unsafe {
+        if fcb_open(sf) != 0 {
+            return false
+        }
+        const fsize = (std.ptr.read(sf.offset(16)) as! u32)
+            | ((std.ptr.read(sf.offset(17)) as! u32) << 8)
+            | ((std.ptr.read(sf.offset(18)) as! u32) << 16)
+            | ((std.ptr.read(sf.offset(19)) as! u32) << 24)
+        // Reset the sequential cursor and record length (RR at
+        // 33..36, RECLEN at 14..15, extent/NR at 12..13 and 32).
+        // RECLEN=64 matches the DTA buffer; the source open filled
+        // the rest of the FCB.
+        std.ptr.write(sf.offset(33), 0)
+        std.ptr.write(sf.offset(34), 0)
+        std.ptr.write(sf.offset(35), 0)
+        std.ptr.write(sf.offset(36), 0)
+        std.ptr.write(sf.offset(12), 0)
+        std.ptr.write(sf.offset(13), 0)
+        std.ptr.write(sf.offset(32), 0)
+        std.ptr.write(sf.offset(14), 64)
+        std.ptr.write(sf.offset(15), 0)
+        if fcb_call(0x16, df) != 0 {
+            const _ = fcb_call(0x10, sf)
+            return false
+        }
+        // Capture the source stamp before any destination write
+        // refreshes the FCB: open_ent filled bytes 20..23 from
+        // the directory entry. The copy below stamps the
+        // destination from the source only when the copy is
+        // exact (binary); ASCII copies keep the kernel stamp.
+        std.ptr.write(COPY_SRC_DATE.as_mut_ptr(), std.ptr.read(sf.offset(20)))
+        std.ptr.write(COPY_SRC_DATE.as_mut_ptr().offset(1), std.ptr.read(sf.offset(21)))
+        std.ptr.write(COPY_SRC_TIME.as_mut_ptr(), std.ptr.read(sf.offset(22)))
+        std.ptr.write(COPY_SRC_TIME.as_mut_ptr().offset(1), std.ptr.read(sf.offset(23)))
+        std.ptr.write(df.offset(14), 64)
+        std.ptr.write(df.offset(15), 0)
+        set_dta(DTA.as_mut_ptr())
+        var written: u32 = 0
+        while written < fsize {
+            const read = fcb_call(0x14, sf)
+            if read != 0 && read != 3 {
+                const _ = fcb_call(0x10, df)
+                return false
+            }
+            std.ptr.write(df.offset(15), 0)
+            if fcb_call(0x15, df) != 0 {
+                const _ = fcb_call(0x10, sf)
+                const _ = fcb_call(0x10, df)
+                return false
+            }
+            written = written + 64
+        }
+        // Keep a fixed record stride, then exclude padding at close.
+        var i: u8 = 16
+        while i < 20 {
+            std.ptr.write(df.offset(i as! isize), std.ptr.read(sf.offset(i as! isize)))
+            i = i + 1
+        }
+        // CLOSEFIL: an exact (binary) copy takes the source's
+        // date/time; an ASCII copy keeps the destination stamp
+        // the kernel wrote (INEXACT). The destination FCB's
+        // date/time fields are what fcb_close commits. An
+        // ASCII-mode source copy needs the same Ctrl-Z chop
+        // and trailing mark as the concatenation engine:
+        // stream it through copy_concat instead when the
+        // source mode is ASCII, which this caller already
+        // handles by routing ASCII single sources there.
+        // copy_one therefore only runs binary copies here;
+        // its COPY_ASCII test is defensive for wildcard
+        // matches, which now all go through copy_concat.
+        if COPY_ASCII == 0 && (COPY_SRC_DATE[0] != 0 || COPY_SRC_DATE[1] != 0 || COPY_SRC_TIME[0] != 0 || COPY_SRC_TIME[1] != 0) {
+            std.ptr.write(df.offset(20), COPY_SRC_DATE[0])
+            std.ptr.write(df.offset(21), COPY_SRC_DATE[1])
+            std.ptr.write(df.offset(22), COPY_SRC_TIME[0])
+            std.ptr.write(df.offset(23), COPY_SRC_TIME[1])
+        }
+        const _ = fcb_call(0x10, sf)
+        fcb_call(0x10, df) == 0
+    }
+}
+// Reset a source FCB's sequential cursor (extent/NR/RR) and
+// set its record length, the same reset copy_one and
+// stream_source perform after an open.
+@unchecked
+fn reset_source(sf: *mut u8, reclen: u16) {
+    unsafe {
+        std.ptr.write(sf.offset(33), 0)
+        std.ptr.write(sf.offset(34), 0)
+        std.ptr.write(sf.offset(35), 0)
+        std.ptr.write(sf.offset(36), 0)
+        std.ptr.write(sf.offset(12), 0)
+        std.ptr.write(sf.offset(13), 0)
+        std.ptr.write(sf.offset(32), 0)
+        std.ptr.write(sf.offset(14), reclen as! u8)
+        std.ptr.write(sf.offset(15), (reclen >> 8) as! u8)
+    }
+}
+// Set a destination FCB's sequential cursor to bytepos with
+// record length 1 (used to append at an existing size). The
+// kernel's sequential write derives the byte position from
+// extent (bytes 12/13) and NR (byte 32) as record * RECLEN,
+// so with RECLEN 1 the cursor is extent = pos / 128 and
+// NR = pos mod 128, and a write of n bytes lands at exactly
+// bytepos and sets the size to bytepos + n. With RECLEN 64 a
+// short write still commits bytepos + 64 (the record end),
+// which is what produced the 64/128/192-byte gaps between
+// concatenated sources. write_record re-sets the record
+// length before every call, so the two never mix.
+@unchecked
+fn seek_dest(df: *mut u8, bytepos: u32) {
+    unsafe {
+        // Record size 1: the record index IS the byte position, so
+        // the write's bytepos = record * RECLEN lands exactly on
+        // bytepos and the kernel sets the size to bytepos + n
+        // after a short write. (With RECLEN 64, a short write
+        // still commits bytepos rounded up to the record end,
+        // which is what produced the 64/128/192-byte gaps.)
+        std.ptr.write(df.offset(12), ((bytepos / 128) & 0xFF) as! u8)
+        std.ptr.write(df.offset(13), ((bytepos / 128) >> 8) as! u8)
+        std.ptr.write(df.offset(32), (bytepos % 128) as! u8)
+        std.ptr.write(df.offset(14), 1)
+        std.ptr.write(df.offset(15), 0)
+    }
+}
+
+// Write the first `n` DTA bytes one at a time with RECLEN=1.
+// This keeps each sequential FCB cursor position in bytes,
+// including when consecutive chunks have different lengths.
+// The kernel advances NR by one record after each call, so
+// using a variable RECLEN would multiply the next byte offset.
+@unchecked
+fn write_record(df: *mut u8, n: u16) -> u8 {
+    unsafe {
+        var i: u16 = 0
+        while i < n {
+            const byte = std.ptr.read(DTA.as_mut_ptr().offset(i as! isize))
+            std.ptr.write(DTA.as_mut_ptr(), byte)
+            std.ptr.write(df.offset(14), 1)
+            std.ptr.write(df.offset(15), 0)
+            if fcb_call(0x15, df) != 0 { return 0xFF }
+            i = i + 1
+        }
+        0
+    }
+}
+
+// Length of the available bytes up to the first Ctrl-Z, or
+// `available` when the record has no Ctrl-Z.
+@unchecked
+fn ascii_len(available: u16) -> (u16, bool) {
+    unsafe {
+        var i: u16 = 0
+        while i < available {
+            if std.ptr.read(DTA.as_mut_ptr().offset(i as! isize)) == 0x1A { return (i, true) }
+            i = i + 1
+        }
+        (available, false)
+    }
+}
+
+// Copy one parsed source FCB into an already-open destination
+// FCB, appending at the destination's current cursor (dst_base,
+// the running total before this source). Binary mode writes
+// every source byte; ASCII mode ends the source at its first
+// Ctrl-Z (the trailing mark is copy_concat's job). The
+// kernel's sequential write commits each requested byte, so a
+// final partial record cannot add padding to the file. After
+// each chunk, the destination cursor is re-positioned at the
+// true end (dst_base + written); this also makes the absolute
+// append position independent of the source's record count.
+// Returns the number of bytes this source actually contributed
+// (its size in binary mode, the bytes before the first Ctrl-Z
+// in ASCII mode), so the caller can advance its running total
+// instead of trusting the destination FCB's record-rounded
+// size. The source's date/time is captured on open, before
+// the destination writes refresh the FCB stamps.
+@unchecked
+fn stream_source(sf: *mut u8, df: *mut u8, ascii: bool, dst_base: u32) -> (bool, u32) {
+    unsafe {
+        if fcb_open(sf) != 0 { return (false, 0) }
+        std.ptr.write(COPY_SRC_DATE.as_mut_ptr(), std.ptr.read(sf.offset(20)))
+        std.ptr.write(COPY_SRC_DATE.as_mut_ptr().offset(1), std.ptr.read(sf.offset(21)))
+        std.ptr.write(COPY_SRC_TIME.as_mut_ptr(), std.ptr.read(sf.offset(22)))
+        std.ptr.write(COPY_SRC_TIME.as_mut_ptr().offset(1), std.ptr.read(sf.offset(23)))
+        const fsize = (std.ptr.read(sf.offset(16)) as! u32)
+            | ((std.ptr.read(sf.offset(17)) as! u32) << 8)
+            | ((std.ptr.read(sf.offset(18)) as! u32) << 16)
+            | ((std.ptr.read(sf.offset(19)) as! u32) << 24)
+        reset_source(sf, 64)
+        set_dta(DTA.as_mut_ptr())
+        var consumed: u32 = 0
+        var written: u32 = 0
+        while consumed < fsize {
+            const read = fcb_call(0x14, sf)
+            if read != 0 && read != 3 {
+                const _ = fcb_call(0x10, sf)
+                return (false, written)
+            }
+            const available = if fsize - consumed < 64 { (fsize - consumed) as! u16 } else { 64 }
+            if ascii {
+                const (n, ended) = ascii_len(available)
+                if n > 0 {
+                    if write_record(df, n) != 0 {
+                        const _ = fcb_call(0x10, sf)
+                        return (false, written)
+                    }
+                }
+                written = written + n as! u32
+                seek_dest(df, dst_base + written)
+                if ended { break }
+            } else {
+                if write_record(df, available) != 0 {
+                    const _ = fcb_call(0x10, sf)
+                    return (false, written)
+                }
+                written = written + available as! u32
+                seek_dest(df, dst_base + written)
+            }
+            consumed = consumed + available as! u32
+        }
+        const _ = fcb_call(0x10, sf)
+        (true, written)
+    }
+}
+
+// Write one Ctrl-Z byte at the destination cursor (the ASCII
+// CLOSEFIL PUTZ). The byte is staged in the DTA first. The
+// cursor is already at the true end (copy_concat re-positioned
+// it), so this one-byte write lands at the right byte.
+@unchecked
+fn write_eof_mark(df: *mut u8) -> bool {
+    unsafe {
+        std.ptr.write(DTA.as_mut_ptr(), 0x1A)
+        write_record(df, 1) == 0
+    }
+}
+
+// Concatenate every source in COPY_LIST into COPY_DST. A source
+// naming the destination uses the original's physical-append
+// path; an existing destination unrelated to every source is
+// replaced. A new destination is created only after the first
+// source opens, so a missing source leaves an existing file alone.
+// Each write covers exactly the bytes it holds (stream_source
+// trims a final partial record), so the committed size is exact.
+// In ASCII mode the destination ends with one Ctrl-Z. Returns the
+// number of sources copied, or -1 on failure.
+@unchecked
+fn copy_concat() -> i16 {
+    unsafe {
+        const df = COPY_DST.as_mut_ptr()
+        // A drive-only destination (all eleven '?' bytes, as
+        // do_copy wrote it) takes the first source's name, as
+        // BUILDNAME substitutes the first source. Resolve it
+        // before the self/append checks below, which compare
+        // against the literal name.
+        var all_q = true
+        var qi: u8 = 1
+        while qi < 12 {
+            if std.ptr.read(df.offset(qi as! isize)) != 0x3F { all_q = false }
+            qi = qi + 1
+        }
+        if all_q && COPY_COUNT > 0 {
+            const first = COPY_LIST.as_mut_ptr()
+            qi = 1
+            while qi < 12 {
+                std.ptr.write(df.offset(qi as! isize), std.ptr.read(first.offset(qi as! isize)))
+                qi = qi + 1
+            }
+        }
+        // The reference appends only when a source names the
+        // destination. An unrelated existing destination is replaced.
+        var append = false
+        var first_is_destination = false
+        var s: u8 = 0
+        while s < COPY_COUNT {
+            const sf = COPY_LIST.as_mut_ptr().offset((s as usize * 37) as! isize)
+            var same: bool = std.ptr.read(sf) == std.ptr.read(df)
+            var i: u8 = 1
+            while same && i < 12 {
+                if std.ptr.read(sf.offset(i as! isize)) != std.ptr.read(df.offset(i as! isize)) { same = false }
+                i = i + 1
+            }
+            if same {
+                append = true
+                if s == 0 { first_is_destination = true }
+            }
+            s = s + 1
+        }
+        var base_size: u32 = 0
+        if append && fcb_open(df) == 0 {
+            base_size = (std.ptr.read(df.offset(16)) as! u32)
+                | ((std.ptr.read(df.offset(17)) as! u32) << 8)
+                | ((std.ptr.read(df.offset(18)) as! u32) << 16)
+                | ((std.ptr.read(df.offset(19)) as! u32) << 24)
+        }
+        var done: u16 = 0
+        var ok = true
+        var created = false
+        var written_total: u32 = base_size
+        seek_dest(df, base_size)
+        while done < COPY_COUNT as u16 {
+            // COMMAND.ASM handles a first-source destination match as
+            // physical append, then starts at the next '+' source.
+            if done == 0 && first_is_destination {
+                done = done + 1
+                continue
+            }
+            const sf = COPY_LIST.as_mut_ptr().offset((done as usize * 37) as! isize)
+            if !append && !created {
+                // Open the source once to prove it exists, then
+                // create the destination; stream_source reopens
+                // the source and streams it. A missing source
+                // leaves any existing destination untouched.
+                if fcb_open(sf) != 0 { ok = false; break }
+                const _ = fcb_call(0x10, sf)
+                if fcb_call(0x16, df) != 0 { ok = false; break }
+                std.ptr.write(df.offset(14), 64)
+                std.ptr.write(df.offset(15), 0)
+                created = true
+            }
+            const (streamed, contributed) = stream_source(sf, df, COPY_MODES[done as usize] != 0, written_total)
+            if !streamed { ok = false; break }
+            // The next source must start at the true end of
+            // this one: stream_source already re-positioned
+            // the cursor to dst_base + contributed, so the
+            // running total just advances by what this
+            // source actually wrote.
+            written_total = written_total + contributed
+            done = done + 1
+        }
+        if !ok {
+            if created || append { const _ = fcb_call(0x10, df) }
+            print_msg(NOT_FND.as_mut_ptr())
+            return -1
+        }
+        // Re-position the cursor at the true end for the
+        // trailing Ctrl-Z: stream_source's last write
+        // advanced the cursor by a whole record, so the
+        // mark would land one record past the bytes
+        // written. written_total is the exact byte total
+        // from the sources, not the FCB's record-rounded
+        // size.
+        if COPY_DST_ASCII != 0 {
+            // ASCII destinations end with a single Ctrl-Z,
+            // added by CLOSEFIL after the last source. The
+            // destination operand's switches decide this
+            // (CLOSEFIL re-applies ARG2S), not the per-source
+            // modes: a /B on the last source does not remove
+            // the mark a destination /A calls for.
+            seek_dest(df, written_total)
+            if !write_eof_mark(df) {
+                const _ = fcb_call(0x10, df)
+                print_msg(NOT_FND.as_mut_ptr())
+                return -1
+            }
+        }
+        // CLOSEFIL copies the source date/time only when the
+        // copy is exact: every source was binary and the
+        // destination operand was not ASCII. The last source's
+        // stamp is the one kept, as the original's single
+        // DIRBUF entry names the last file read.
+        var exact = COPY_DST_ASCII == 0
+        var k: u8 = 0
+        while exact && k < COPY_COUNT {
+            if COPY_MODES[k as usize] != 0 { exact = false }
+            k = k + 1
+        }
+        if exact && (COPY_SRC_DATE[0] != 0 || COPY_SRC_DATE[1] != 0 || COPY_SRC_TIME[0] != 0 || COPY_SRC_TIME[1] != 0) {
+            std.ptr.write(df.offset(20), COPY_SRC_DATE[0])
+            std.ptr.write(df.offset(21), COPY_SRC_DATE[1])
+            std.ptr.write(df.offset(22), COPY_SRC_TIME[0])
+            std.ptr.write(df.offset(23), COPY_SRC_TIME[1])
+        }
+        // The engine's size tracking is exact (see the header
+        // comment), so closing commits the real byte total.
+        const _ = fcb_call(0x10, df)
+        COPY_COUNT as i16
+    }
+}
+// into COPY_MATCH / COPY_MATCHES through AH=11h/12h. Returns
+// true when at least one match was collected. The pattern's
+// drive is defaulted to the current drive first, as PARSNAM
+// defaults a bare drive. The DTA holds each match as the
+// search returns it.
+@unchecked
+fn expand_wildcard(pat: *mut u8) -> bool {
+    unsafe {
+        var i: u8 = 12
+        while i < 16 {
+            std.ptr.write(pat.offset(i as! isize), 0)
+            i = i + 1
+        }
+        set_dta(DTA.as_mut_ptr())
+        if std.ptr.read(pat) == 0 { std.ptr.write(pat, current_drive() + 1) }
+        COPY_MATCHES = 0
+        var status = find_call(0x11, pat)
+        while status == 0 && COPY_MATCHES < 224 {
+            const dta = DTA.as_mut_ptr()
+            const base = (COPY_MATCHES as usize * 12) as! isize
+            i = 0
+            while i < 11 {
+                std.ptr.write(COPY_MATCH.as_mut_ptr().offset(base + i as! isize), std.ptr.read(dta.offset((i + 1) as! isize)))
+                i = i + 1
+            }
+            std.ptr.write(COPY_MATCH.as_mut_ptr().offset(base + 11), std.ptr.read(pat))
+            COPY_MATCHES = COPY_MATCHES + 1
+            status = find_call(0x12, pat)
+        }
+        COPY_MATCHES > 0
+    }
+}
+// Write a 16-byte expanded FCB into a COPY_LIST slot at `slot`,
+// preserving its drive byte, and set the slot's COPY_MODES entry.
+@unchecked
+fn copy_wild_store_src(slot: u8, src16: *mut u8, ascii: u8) {
+    unsafe {
+        const base = COPY_LIST.as_mut_ptr().offset((slot as usize * 37) as! isize)
+        var i: u8 = 0
+        while i < 37 { std.ptr.write(base.offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 16 {
+            std.ptr.write(base.offset(i as! isize), std.ptr.read(src16.offset(i as! isize)))
+            i = i + 1
+        }
+        std.ptr.write(COPY_MODES.as_mut_ptr().offset(slot as! isize), ascii)
+    }
+}
+
+// True when `pat` contains a '?' or '*' in any of its eleven
+// name bytes. Used for the destination-ambiguity test, which
+// COMMAND.ASM performs on DESTNAME after BUILDNAME.
+@unchecked
+fn copy_pattern_has_q(pat: *mut u8) -> bool {
+    unsafe {
+        var i: u8 = 0
+        while i < 11 {
+            const c = std.ptr.read(pat.offset((i + 1) as! isize))
+            if c == 0x3F || c == 0x2A { return true }
+            i = i + 1
+        }
+        false
+    }
+}
+
+// Copy a list containing one or more wildcard operands, per
+// COMMAND.ASM. The destination ambiguity is decided once, by
+// BUILDNAME-substituting the FIRST source pattern into the
+// destination pattern (GETDEST/AMBIG): a '?' left over means
+// the destination is ambiguous, otherwise it is a single fixed
+// name. (Omitted destinations are all-'?', so they are
+// ambiguous.)
+//
+// Fixed destination: every wildcard operand expands to every
+// match, non-wildcard operands contribute themselves, and all
+// of them concatenate, in operand order, into the one
+// destination in a single copy_concat (FIRSTSRC/SNGLOOP). The
+// count is one destination, not one per match. A match (or a
+// '+' source) that names the fixed destination is skipped
+// with the self message, as in CHECKREAD.
+//
+// Ambiguous destination: for each match of the FIRST operand
+// only, the destination is built from that match (MULTAPP);
+// the first match goes to the buffer, then every '+' operand
+// follows, each expanded and substituted from the current
+// match. A '+' source whose resolved name equals the
+// destination is skipped. One CLOSEFIL per first-source
+// match; the count is one per match. A single wildcard
+// operand with no '+' sources reaches here as well: each
+// match is copied to its own substituted destination, and a
+// match that names its destination is refused once.
+@unchecked
+fn do_copy_multi_wildcard() {
+    unsafe {
+        var saved: [u8; 592] = [0; 592]
+        var j: u16 = 0
+        while j < 592 {
+            saved[j as usize] = std.ptr.read(COPY_LIST.as_mut_ptr().offset(j as! isize))
+            j = j + 1
+        }
+        var saved_modes: [u8; 16] = [0; 16]
+        var m2: u8 = 0
+        while m2 < 16 {
+            saved_modes[m2 as usize] = COPY_MODES[m2 as usize]
+            m2 = m2 + 1
+        }
+        var orig_count = COPY_COUNT
+        var pat: [u8; 12] = [0; 12]
+        var i: u8 = 0
+        while i < 12 {
+            pat[i as usize] = std.ptr.read(COPY_DST.as_mut_ptr().offset(i as! isize))
+            i = i + 1
+        }
+        // Ambiguity probe: substitute the first source pattern
+        // into a copy of the destination pattern (the reference
+        // builds DESTNAME from the first source pattern, then
+        // scans it for '?'). A destination '?' keeps '?' when
+        // the source pattern has '?' there, so a source '?'
+        // does not make an ambiguous destination look fixed.
+        var probe: [u8; 12] = [0; 12]
+        i = 0
+        while i < 12 { probe[i as usize] = pat[i as usize]; i = i + 1 }
+        var first_pat: [u8; 16] = [0; 16]
+        i = 0
+        while i < 16 {
+            first_pat[i as usize] = std.ptr.read(saved.as_mut_ptr().offset(i as! isize))
+            i = i + 1
+        }
+        var p: u8 = 0
+        while p < 11 {
+            const c = probe[(p + 1) as usize]
+            if c == 0x3F || c == 0x2A {
+                const sub = first_pat[(p + 1) as usize]
+                if sub != 0x3F && sub != 0x2A {
+                    probe[(p + 1) as usize] = sub
+                }
+            }
+            p = p + 1
+        }
+        if copy_pattern_has_q(probe.as_mut_ptr()) {
+            do_copy_multi_ambig(saved.as_mut_ptr(), saved_modes.as_mut_ptr(), orig_count, pat.as_mut_ptr())
+        } else {
+            do_copy_multi_fixed(saved.as_mut_ptr(), saved_modes.as_mut_ptr(), orig_count, pat.as_mut_ptr())
+        }
+    }
+}
+
+// Fixed-destination path: expand every operand into one
+// COPY_LIST, in order, then run copy_concat once against the
+// destination pattern (the destination is already the fixed
+// name, so build_dest_name is a no-op for it). Matches or
+// '+' sources naming the destination are skipped.
+@unchecked
+fn do_copy_multi_fixed(saved: *mut u8, saved_modes: *mut u8, orig_count: u8, pat: *mut u8) {
+    unsafe {
+        var op: u8 = 0
+        var n: u8 = 0
+        while op < orig_count {
+            const slot = saved.offset((op as usize * 37) as! isize)
+            if parse_has_wildcard(slot) {
+                var p16: [u8; 16] = [0; 16]
+                var k: u8 = 0
+                while k < 16 {
+                    p16[k as usize] = std.ptr.read(slot.offset(k as! isize))
+                    k = k + 1
+                }
+                if !expand_wildcard(p16.as_mut_ptr()) {
+                    print_msg(NOT_FND.as_mut_ptr())
+                } else {
+                    var total = COPY_MATCHES
+                    var m: u8 = 0
+                    while m < total {
+                        var src16: [u8; 16] = [0; 16]
+                        const base = (m as usize * 12) as! isize
+                        src16[0] = std.ptr.read(COPY_MATCH.as_mut_ptr().offset(base + 11))
+                        var t: u8 = 0
+                        while t < 11 {
+                            src16[(t + 1) as usize] = std.ptr.read(COPY_MATCH.as_mut_ptr().offset(base + t as! isize))
+                            t = t + 1
+                        }
+                        if n < 16 {
+                            if match_names(pat, src16.as_mut_ptr()) {
+                                print_msg(SELF_MSG.as_mut_ptr())
+                            } else {
+                                copy_wild_store_src(n, src16.as_mut_ptr(), std.ptr.read(saved_modes.offset(op as! isize)))
+                                n = n + 1
+                            }
+                        }
+                        m = m + 1
+                    }
+                }
+            } else {
+                var src16: [u8; 16] = [0; 16]
+                var k: u8 = 0
+                while k < 16 {
+                    src16[k as usize] = std.ptr.read(slot.offset(k as! isize))
+                    k = k + 1
+                }
+                if n < 16 {
+                    if match_names(pat, src16.as_mut_ptr()) {
+                        print_msg(SELF_MSG.as_mut_ptr())
+                    } else {
+                        copy_wild_store_src(n, src16.as_mut_ptr(), std.ptr.read(saved_modes.offset(op as! isize)))
+                        n = n + 1
+                    }
+                }
+            }
+            op = op + 1
+        }
+        if n == 0 { return }
+        // Install the 12 pattern bytes into the first 12
+        // bytes of COPY_DST, then zero the rest of the FCB:
+        // bytes 12..36 must be zero, not stale from a
+        // previous COPY. AH=16h CREATE writes back a fresh
+        // FILSIZ/cluster into this FCB, so any stale field
+        // would corrupt the first write.
+        var i: u8 = 0
+        while i < 12 {
+            std.ptr.write(COPY_DST.as_mut_ptr().offset(i as! isize), std.ptr.read(pat.offset(i as! isize)))
+            i = i + 1
+        }
+        i = 12
+        while i < 37 { std.ptr.write(COPY_DST.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        if std.ptr.read(COPY_DST.as_mut_ptr()) == 0 {
+            std.ptr.write(COPY_DST.as_mut_ptr(), current_drive() + 1)
+        }
+        if COPY_AB_SEEN == 0 && n > 1 {
+            i = 0
+            while i < n {
+                std.ptr.write(COPY_MODES.as_mut_ptr().offset(i as! isize), 1)
+                i = i + 1
+            }
+            COPY_DST_ASCII = 1
+        }
+        COPY_COUNT = n
+        if copy_concat() < 0 { return }
+        print_u32(1)
+        print_msg(COPIED_MSG.as_mut_ptr())
+    }
+}
+
+// Ambiguous-destination path: one destination per FIRST
+// operand match. The '+' sources substitute from the current
+// match (MULTAPP); a source that resolves to the destination
+// is skipped (CHECKREAD). When the destination is the
+// eleven-'?' pattern, every source including the first
+// resolves to itself, so each match is refused and no
+// destination is created. The first pattern's matches are
+// snapshotted once into COPY_MATCH2 before the loop:
+// a '+' operand's expansion overwrites COPY_MATCH, so
+// later matches must come from the snapshot, not a
+// re-expansion. The snapshot is a static, not a stack
+// array: a 2688-byte stack frame inside this dispatch
+// (which also holds the 592-byte operand snapshot)
+// exceeds the room between the BSS top and the stack
+// top. The startup stub sets SP to 0x7000 (both entry
+// sites), with TPA_SEG at DS+0x900, so the BSS may grow
+// to 0x6103 (the map's _BSS end with COPY_MATCH2) with
+// about 0xEF7 of stack headroom above it.
+@unchecked
+fn do_copy_multi_ambig(saved: *mut u8, saved_modes: *mut u8, orig_count: u8, pat: *mut u8) {
+    unsafe {
+        var first_pat: [u8; 16] = [0; 16]
+        var k: u8 = 0
+        while k < 16 {
+            first_pat[k as usize] = std.ptr.read(saved.offset(k as! isize))
+            k = k + 1
+        }
+        if !expand_wildcard(first_pat.as_mut_ptr()) {
+            print_msg(NOT_FND.as_mut_ptr())
+            return
+        }
+        var total_matches = COPY_MATCHES
+        // Snapshot the matches into COPY_MATCH2: a '+' expansion
+        // overwrites COPY_MATCH, so later matches must come
+        // from this copy, not a re-expansion. The snapshot is
+        // taken before the loop, not per match, so the '+'
+        // expansions cannot destroy the first pattern's list.
+        var sj: u16 = 0
+        while sj < (total_matches as u16 * 12) {
+            std.ptr.write(COPY_MATCH2.as_mut_ptr().offset(sj as! isize), std.ptr.read(COPY_MATCH.as_mut_ptr().offset(sj as! isize)))
+            sj = sj + 1
+        }
+        var m: u8 = 0
+        var copied: u32 = 0
+        while m < total_matches {
+            var match16: [u8; 16] = [0; 16]
+            const base = (m as usize * 12) as! isize
+            match16[0] = std.ptr.read(COPY_MATCH2.as_mut_ptr().offset(base + 11))
+            var t: u8 = 0
+            while t < 11 {
+                match16[(t + 1) as usize] = std.ptr.read(COPY_MATCH2.as_mut_ptr().offset(base + (t as usize as! isize)))
+                t = t + 1
+            }
+            // Resolve the destination for this match, and a
+            // COPY_DST copy to test later sources against.
+            var dest16: [u8; 16] = [0; 16]
+            if std.ptr.read(pat) == 0 {
+                dest16[0] = current_drive() + 1
+            } else {
+                dest16[0] = std.ptr.read(pat)
+            }
+            t = 0
+            while t < 11 {
+                const c = std.ptr.read(pat.offset((t + 1) as! isize))
+                if c == 0x3F || c == 0x2A {
+                    dest16[(t + 1) as usize] = match16[(t + 1) as usize]
+                } else {
+                    dest16[(t + 1) as usize] = c
+                }
+                t = t + 1
+            }
+            // If the first match names the destination, the
+            // whole group is a self-copy: refuse once.
+            if match_names(dest16.as_mut_ptr(), match16.as_mut_ptr()) {
+                print_msg(SELF_MSG.as_mut_ptr())
+                m = m + 1
+                continue
+            }
+            // Build the group's COPY_LIST: the first match,
+            // then each '+' operand in order.
+            var n: u8 = 0
+            copy_wild_store_src(0, match16.as_mut_ptr(), std.ptr.read(saved_modes))
+            n = 1
+            var op: u8 = 1
+            while op < orig_count {
+                const slot = saved.offset((op as usize * 37) as! isize)
+                if parse_has_wildcard(slot) {
+                    // Substitute the '+' source pattern from the
+                    // current match, then expand it.
+                    var p16: [u8; 16] = [0; 16]
+                    var kk: u8 = 0
+                    while kk < 16 {
+                        p16[kk as usize] = std.ptr.read(slot.offset(kk as! isize))
+                        kk = kk + 1
+                    }
+                    kk = 1
+                    while kk < 12 {
+                        const c = p16[kk as usize]
+                        if c == 0x3F || c == 0x2A {
+                            p16[kk as usize] = match16[kk as usize]
+                        }
+                        kk = kk + 1
+                    }
+                    if expand_wildcard(p16.as_mut_ptr()) {
+                        var mm: u8 = 0
+                        while mm < COPY_MATCHES {
+                            var src16: [u8; 16] = [0; 16]
+                            const b2 = (mm as usize * 12) as! isize
+                            src16[0] = std.ptr.read(COPY_MATCH.as_mut_ptr().offset(b2 + 11))
+                            var tt: u8 = 0
+                            while tt < 11 {
+                                src16[(tt + 1) as usize] = std.ptr.read(COPY_MATCH.as_mut_ptr().offset(b2 + tt as! isize))
+                                tt = tt + 1
+                            }
+                            if n < 16 && !match_names(dest16.as_mut_ptr(), src16.as_mut_ptr()) {
+                                copy_wild_store_src(n, src16.as_mut_ptr(), std.ptr.read(saved_modes.offset(op as! isize)))
+                                n = n + 1
+                            }
+                            mm = mm + 1
+                        }
+                    } else {
+                        print_msg(NOT_FND.as_mut_ptr())
+                    }
+                } else {
+                    // Substitute '?' from the current match in
+                    // the non-wildcard '+' source as well.
+                    var src16: [u8; 16] = [0; 16]
+                    var kk: u8 = 0
+                    while kk < 16 {
+                        src16[kk as usize] = std.ptr.read(slot.offset(kk as! isize))
+                        kk = kk + 1
+                    }
+                    kk = 1
+                    while kk < 12 {
+                        const c = src16[kk as usize]
+                        if c == 0x3F || c == 0x2A {
+                            src16[kk as usize] = match16[kk as usize]
+                        }
+                        kk = kk + 1
+                    }
+                    if n < 16 && !match_names(dest16.as_mut_ptr(), src16.as_mut_ptr()) {
+                        copy_wild_store_src(n, src16.as_mut_ptr(), std.ptr.read(saved_modes.offset(op as! isize)))
+                        n = n + 1
+                    }
+                }
+                op = op + 1
+            }
+            // Install the resolved destination and copy the group.
+            // Install the 12 name bytes first, then zero the
+            // rest of the FCB: bytes 12..36 must be zero, not
+            // stale from a previous match (AH=16h CREATE writes
+            // back a fresh FILSIZ/cluster into this FCB).
+            var ii: u8 = 0
+            while ii < 12 {
+                std.ptr.write(COPY_DST.as_mut_ptr().offset(ii as! isize), dest16[ii as usize])
+                ii = ii + 1
+            }
+            ii = 12
+            while ii < 37 { std.ptr.write(COPY_DST.as_mut_ptr().offset(ii as! isize), 0); ii = ii + 1 }
+            if COPY_AB_SEEN == 0 && n > 1 {
+                ii = 0
+                while ii < n {
+                    std.ptr.write(COPY_MODES.as_mut_ptr().offset(ii as! isize), 1)
+                    ii = ii + 1
+                }
+                COPY_DST_ASCII = 1
+            }
+            COPY_COUNT = n
+            if copy_concat() >= 0 { copied = copied + 1 }
+            m = m + 1
+        }
+        if copied > 0 {
+            print_u32(copied)
+            print_msg(COPIED_MSG.as_mut_ptr())
+        }
+    }
+}
+
+// True when the 16-byte source `src16` names the 16-byte
+// destination `dest16` (zero drives match). Used both for the
+// fixed destination pattern and for resolved destinations.
+@unchecked
+fn match_names(dest16: *mut u8, src16: *mut u8) -> bool {
+    unsafe {
+        var d: u8 = std.ptr.read(dest16)
+        if d == 0 { d = current_drive() + 1 }
+        var s: u8 = std.ptr.read(src16)
+        if s == 0 { s = current_drive() + 1 }
+        if s != d { return false }
+        var i: u8 = 1
+        while i < 12 {
+            if std.ptr.read(src16.offset(i as! isize)) != std.ptr.read(dest16.offset(i as! isize)) { return false }
+            i = i + 1
+        }
+        true
+    }
+}
+
+// Scan a '/'-switch at `p` (the byte after the slash). Sets
+// COPY_ASCII for /A or /B, sets COPY_VERIFY for /V, and returns
+// the position just past the
+// switch letter. Unknown switches are ignored, as SWITCH
+// records the error but COPY proceeds. /Y is not in the
+// original's SWLIST ("BAVPW") and is likewise ignored here.
+// Any other byte is left for the caller.
+// A switch letter. /A and /B are recorded in COPY_SW_A /
+// COPY_SW_B for the current SWITCH run; the run's SETASC
+// result is applied by copy_run_setasc when the run ends
+// (at a name, a '+' or the end of the line). /V sets
+// COPY_VERIFY. Unknown letters are ignored, as SWITCH
+// records the error but COPY proceeds. /Y is not in the
+// original's SWLIST ("BAVPW") and is likewise ignored here.
+@unchecked
+fn copy_scan_switch(p: *mut u8) -> u16 {
+    unsafe {
+        const c = std.ptr.read(p)
+        if c == 0x41 || c == 0x61 { COPY_SW_A = 1; COPY_AB_SEEN = 1 }
+        else if c == 0x42 || c == 0x62 { COPY_SW_B = 1; COPY_AB_SEEN = 1 }
+        else if c == 0x56 || c == 0x76 { COPY_VERIFY = 1 }
+        (p as usize + 1) as! u16
+    }
+}
+
+// SETASC for one SWITCH run: exactly one of /A or /B in the
+// run sets or clears COPY_ASCII; both or neither leaves it
+// unchanged. The run flags are then cleared for the next run.
+@unchecked
+fn copy_run_setasc() {
+    unsafe {
+        if COPY_SW_A != 0 && COPY_SW_B == 0 { COPY_ASCII = 1 }
+        else if COPY_SW_B != 0 && COPY_SW_A == 0 { COPY_ASCII = 0 }
+        COPY_SW_A = 0
+        COPY_SW_B = 0
+    }
+}
+
+// Enable kernel write verification (INT 21h AH=2Eh, AL=1,
+// the original's INT 33 with AX=46*100h+1). /V sets this
+// once, after the destination is parsed; the kernel then
+// read-backs every write and reports a failure on mismatch.
+// set_verify_reset restores verify off when the COPY returns:
+// the reference turns verify off at COMMAND entry (the top of
+// the prompt loop), so a /V COPY must not leak verification
+// into the next command or child. do_copy resets after every
+// COPY path that enabled it, including error returns.
+@unchecked
+fn set_verify() {
+    set_verify_level(1)
+}
+@unchecked
+fn set_verify_reset() {
+    set_verify_level(0)
+}
+@unchecked
+fn set_verify_level(level: u16) {
+    unsafe {
+        var r: Regs = Regs { ax: 0x2E00 | level, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const _ = std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r))
+    }
+}
+
+// Skip leading delimiters and any '/'-switches at `p`, returning
+// the position of the next name byte. Switches may appear before
+// the first source, between sources and after the destination,
+// as in the original's per-name SWITCH call. The run's SETASC
+// result is applied (copy_run_setasc) before returning, so the
+// caller snapshots COPY_ASCII after the call for the operand.
+@unchecked
+fn copy_skip(p: *mut u8) -> u16 {
+    unsafe {
+        var pos = p as usize
+        loop {
+            const c = std.ptr.read((pos as usize) as *mut u8)
+            if c == 13 || c == 0 { break }
+            if c == 0x20 || c == 9 { pos = pos + 1; continue }
+            if c == 0x2F {
+                const next = std.ptr.read((pos + 1) as usize as *mut u8)
+                if next == 0x41 || next == 0x61 || next == 0x42 || next == 0x62 || next == 0x56 || next == 0x76 || next == 0x57 || next == 0x77 || next == 0x50 || next == 0x70 || next == 0x59 || next == 0x79 {
+                    // /W and /P are DIR-only and /Y is not in
+                    // the original's switch list, but COPY's
+                    // SWITCH call consumes every recognised
+                    // switch letter and COPY proceeds. The
+                    // scan accepts them here too; only /A,
+                    // /B and /V change COPY state.
+                    pos = copy_scan_switch((pos + 1) as usize as *mut u8) as usize
+                    continue
+                }
+            }
+            break
+        }
+        copy_run_setasc()
+        pos as! u16
+    }
+}
+
+// Copy the first 16 bytes of a parsed FCB into a COPY_LIST slot.
+@unchecked
+fn copy_store_src(fcb: *mut u8) {
+    unsafe {
+        const base = COPY_LIST.as_mut_ptr().offset((COPY_COUNT as usize * 37) as! isize)
+        var i: u8 = 0
+        while i < 37 { std.ptr.write(base.offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 16 {
+            std.ptr.write(base.offset(i as! isize), std.ptr.read(fcb.offset(i as! isize)))
+            i = i + 1
+        }
+        COPY_COUNT = COPY_COUNT + 1
+    }
+}
+
+// COPY <src>[+<src>...] [<dst>]: one binary file to another,
+// a '+'-joined concatenation, or a wildcard source expanded
+// through AH=11h/12h. Every name is parsed with AH=29h before
+// any file is touched, so a bad later name cannot truncate an
+// existing destination. The single-file path rejects a copy
+// onto itself before opening anything; the wildcard path
+// collects every match first and skips any destination naming a
+// collected source. A '+' means concatenation, which implies
+// ASCII mode unless a later /B overrides it (SETASC's last
+// switch wins); /A chops each source at its first Ctrl-Z and
+// appends one Ctrl-Z to the destination, /B keeps every byte.
+// The destination is optional: GETDEST substitutes eleven '?'
+// when no name follows the sources, so a bare "COPY src" copies
+// the source onto itself (refused) and "COPY src+src" appends
+// the second source to the first. A wildcard source in a list
+// expands to every match, each copied to its own substituted
+// destination (multiple destinations, PARM2 bit 0); when the
+// destination is unambiguous every match and every '+' source
+// concatenates into that same fixed name, in operand order, in
+// a single close, as in the original's unambig-destination
+// path. Per-operand modes follow PARSNAM: command-level
+// switches (before the first name) seed every operand, switches
+// after a name apply to that operand only, and the destination's
+// own switches decide the trailing Ctrl-Z and exact stamping
+// (CLOSEFIL).
+@unchecked
+fn do_copy(arg: *mut u8) {
+    unsafe {
+        COPY_ASCII = 0
+        COPY_VERIFY = 0
+        COPY_AB_SEEN = 0
+        COPY_COUNT = 0
+        COPY_DST_ASCII = 0
+        COPY_CMD_ASCII = 0
+        // Command-level switches before the first source: the
+        // first copy_skip run seeds COPY_ASCII; snapshot it as
+        // the baseline every operand starts from.
+        var pos = copy_skip(arg) as usize
+        COPY_CMD_ASCII = COPY_ASCII
+        // Parse the first source into COPY_SRC, then any '+'-
+        // joined sources into COPY_LIST. The parse writes only
+        // the first 16 bytes; the rest is reset by the open.
+        loop {
+            if std.ptr.read(pos as usize as *mut u8) == 13 || std.ptr.read(pos as usize as *mut u8) == 0 {
+                print_msg(BAD_COPY.as_mut_ptr())
+                return
+            }
+            const src = parse29(pos as usize as *mut u8, COPY_SRC.as_mut_ptr())
+            if src.code == 0xFF || !parse_any_name(COPY_SRC.as_mut_ptr()) {
+                print_msg(BAD_COPY.as_mut_ptr())
+                return
+            }
+            if COPY_COUNT >= 16 {
+                print_msg(BAD_COPY.as_mut_ptr())
+                return
+            }
+            copy_store_src(COPY_SRC.as_mut_ptr())
+            pos = copy_skip((src.si as usize) as *mut u8) as usize
+            // Switches between this name and '+' or the destination
+            // qualify this source operand, so snapshot after scanning them.
+            std.ptr.write(COPY_MODES.as_mut_ptr().offset((COPY_COUNT - 1) as! isize), COPY_ASCII)
+            if pos < (arg as usize) + 127 && std.ptr.read(pos as usize as *mut u8) == 0x2B {
+                // '+' joins another source. The switches just
+                // scanned belong to the previous operand; the
+                // next operand starts from the command-level
+                // baseline (COMSW), so reset before its own
+                // pre-name switches are scanned.
+                pos = pos + 1
+                COPY_ASCII = COPY_CMD_ASCII
+                pos = copy_skip(pos as usize as *mut u8) as usize
+                continue
+            }
+            break
+        }
+        if COPY_COUNT == 0 {
+            print_msg(BAD_COPY.as_mut_ptr())
+            return
+        }
+        // Omitted destination: GETDEST's "no name" path
+        // substitutes eleven '?' and leaves the drive from the
+        // source (CURDRV default). COPY_MODES already holds
+        // each operand's mode; the trailing switches after the
+        // last source are the destination's switches only when
+        // a destination follows, so here they are the last
+        // source's. Do not re-scan: COPY_ASCII already reflects
+        // them.
+        var omitted = false
+        if std.ptr.read(pos as usize as *mut u8) == 13 || std.ptr.read(pos as usize as *mut u8) == 0 {
+            omitted = true
+            // Seed the destination pattern from the first
+            // source's drive (defaulted below) and eleven '?'.
+            var z2: u8 = 0
+            while z2 < 37 {
+                std.ptr.write(COPY_DST.as_mut_ptr().offset(z2 as! isize), 0)
+                z2 = z2 + 1
+            }
+            var qi2: u8 = 1
+            while qi2 < 12 {
+                std.ptr.write(COPY_DST.as_mut_ptr().offset(qi2 as! isize), 0x3F)
+                qi2 = qi2 + 1
+            }
+            COPY_DST_ASCII = COPY_ASCII
+            if COPY_VERIFY != 0 { set_verify() }
+            dispatch_copy(omitted)
+            if COPY_VERIFY != 0 { set_verify_reset() }
+            return
+        }
+        // Zero COPY_DST first: a drive-only parse leaves the
+            // name bytes as spaces, and the kernel's parse reads the
+            // destination's previous contents for any defaulted
+            // fields (AL=1 defaults none, but a stale byte must not
+            // leak into a later check).
+            var z: u8 = 0
+            while z < 37 {
+                std.ptr.write(COPY_DST.as_mut_ptr().offset(z as! isize), 0)
+                z = z + 1
+            }
+            // A drive-only destination is detected here, before
+            // the parse: parse29 with AL=1 would overwrite the
+            // name bytes with spaces and the drive byte with the
+            // letter number, which is fine, but the parse's
+            // input check below needs the original text.
+            const drive_only = parse_drive_only(pos as usize as *mut u8)
+            if drive_only >= 0 {
+                std.ptr.write(COPY_DST.as_mut_ptr(), (drive_only + 1) as! u8)
+                z = 1
+                while z < 12 {
+                    std.ptr.write(COPY_DST.as_mut_ptr().offset(z as! isize), 0x3F)
+                    z = z + 1
+                }
+            }
+            // parse29 writes only the first 16 bytes, so the
+            // drive-only pattern staged above (bytes 1..11)
+            // would be overwritten with spaces. Skip the parse
+            // for a drive-only destination and use dst.si as
+            // the end of the input, the position after the
+            // "X:" prefix.
+            var dst_si: u16 = 0
+            if drive_only >= 0 {
+                dst_si = (pos as usize + 2) as! u16
+            } else {
+                const dst = parse29(pos as usize as *mut u8, COPY_DST.as_mut_ptr())
+                if dst.code == 0xFF || !parse_any_name(COPY_DST.as_mut_ptr()) {
+                    print_msg(BAD_COPY.as_mut_ptr())
+                    return
+                }
+                dst_si = dst.si
+            }
+        const _ = copy_skip((dst_si as usize) as *mut u8)
+        // The destination's switches are the last /A /B
+        // seen; CLOSEFIL re-applies them to decide the
+        // trailing Ctrl-Z and exact-copy stamping. Enable
+        // kernel verify now if /V appeared anywhere (GETDEST
+        // ORs every operand's switches and checks VSWITCH
+        // once); reset it on return, as COMMAND entry does.
+        COPY_DST_ASCII = COPY_ASCII
+        if COPY_VERIFY != 0 { set_verify() }
+        dispatch_copy(false)
+        if COPY_VERIFY != 0 { set_verify_reset() }
+    }
+}
+
+// Dispatch a parsed COPY. COPY_LIST holds the source operands
+// (first 16 bytes of each parsed FCB) and COPY_MODES their
+// per-operand /A modes; COPY_DST holds the destination (or,
+// for an omitted destination, eleven '?'). A wildcard source
+// expands to every match; the wildcard handler decides fixed
+// versus ambiguous destination from the first source pattern
+// (the reference's PARM2 multiple-destination path). A list
+// with no wildcards concatenates into the single destination
+// (the '+' path, which implies ASCII unless a per-operand
+// /A or /B appeared). `omitted` is true when no destination
+// token followed the sources: the destination is the
+// eleven-'?' pattern, which resolves against the first
+// source (a single source self-copies; a list appends).
+@unchecked
+fn dispatch_copy(omitted: bool) {
+    unsafe {
+        // Any wildcard in the list expands: do_copy_multi_wildcard
+        // builds the expanded COPY_LIST and runs copy_concat
+        // once per destination (one for a fixed destination,
+        // one per first-source match for an ambiguous one),
+        // so a fixed destination accumulates all matches
+        // instead of being replaced by each one.
+        var any_wild = false
+        var w: u8 = 0
+        while w < COPY_COUNT {
+            if parse_has_wildcard(COPY_LIST.as_mut_ptr().offset((w as usize * 37) as! isize)) { any_wild = true }
+            w = w + 1
+        }
+        if any_wild {
+            do_copy_multi_wildcard()
+            return
+        }
+        if COPY_COUNT > 1 {
+            // '+' implies ASCII for every source only when no
+            // /A or /B appeared anywhere; explicit per-operand
+            // modes are kept.
+            if COPY_AB_SEEN == 0 {
+                var s2: u8 = 0
+                while s2 < COPY_COUNT {
+                    std.ptr.write(COPY_MODES.as_mut_ptr().offset(s2 as! isize), 1)
+                    s2 = s2 + 1
+                }
+                COPY_DST_ASCII = 1
+            }
+            const drive = current_drive() + 1
+            var s: u8 = 0
+            while s < COPY_COUNT {
+                const sf = COPY_LIST.as_mut_ptr().offset((s as usize * 37) as! isize)
+                if std.ptr.read(sf) == 0 { std.ptr.write(sf, drive) }
+                s = s + 1
+            }
+            if std.ptr.read(COPY_DST.as_mut_ptr()) == 0 { std.ptr.write(COPY_DST.as_mut_ptr(), drive) }
+            const copied = copy_concat()
+            if copied < 0 { return }
+            print_u32(copied as! u32)
+            print_msg(COPIED_MSG.as_mut_ptr())
+            return
+        }
+        if parse_has_wildcard(COPY_DST.as_mut_ptr()) && !omitted {
+            // A non-wildcard source with a named wildcard
+            // destination has no match to substitute from; the
+            // original's BUILDNAME leaves the '?'s and the
+            // create fails. Reject it with the bad-name
+            // message instead. A drive-only destination (all
+            // '?'s) is handled below, not an error.
+            var dst_drive_only = true
+            var qi: u8 = 1
+            while qi < 12 {
+                if std.ptr.read(COPY_DST.as_mut_ptr().offset(qi as! isize)) != 0x3F { dst_drive_only = false }
+                qi = qi + 1
+            }
+            if !dst_drive_only {
+                print_msg(BAD_COPY.as_mut_ptr())
+                return
+            }
+        }
+        // Single source: rebuild COPY_SRC from the stored parse
+        // and take the existing binary path, with /A honored.
+        // COPY_SRC must be zeroed first, so a stored parse that
+        // was truncated by a previous call cannot leak stale
+        // bytes into the open.
+        var i: u8 = 0
+        while i < 37 {
+            std.ptr.write(COPY_SRC.as_mut_ptr().offset(i as! isize), 0)
+            i = i + 1
+        }
+        i = 0
+        while i < 16 {
+            std.ptr.write(COPY_SRC.as_mut_ptr().offset(i as! isize), std.ptr.read(COPY_LIST.as_mut_ptr().offset(i as! isize)))
+            i = i + 1
+        }
+        const sf = COPY_SRC.as_mut_ptr()
+        const df = COPY_DST.as_mut_ptr()
+        // A drive-only destination keeps the source's own name
+        // (GETDEST's eleven '?'s substituted from the source by
+        // BUILDNAME), so resolve it to the source name before
+        // the self check and copy. A named destination is left
+        // alone. COPY_DST past the name is zeroed first: the
+        // destination parse stage only wrote bytes 0..11, and
+        // the create below reads the cursor fields.
+        var dst_all_q = true
+        var qi: u8 = 1
+        while qi < 12 {
+            if std.ptr.read(df.offset(qi as! isize)) != 0x3F { dst_all_q = false }
+            qi = qi + 1
+        }
+        if dst_all_q {
+            qi = 1
+            while qi < 12 {
+                std.ptr.write(df.offset(qi as! isize), std.ptr.read(sf.offset(qi as! isize)))
+                qi = qi + 1
+            }
+        }
+        // Same file: same drive, same name and extension (COMPNAME
+        // compares the six words of drive + name + extension).
+        const drive = current_drive() + 1
+        if std.ptr.read(sf) == 0 { std.ptr.write(sf, drive) }
+        if std.ptr.read(df) == 0 { std.ptr.write(df, drive) }
+        if std.ptr.read(sf) == std.ptr.read(df) {
+            var same: bool = true
+            var i: u8 = 1
+            while i < 12 {
+                if std.ptr.read(sf.offset(i as! isize)) != std.ptr.read(df.offset(i as! isize)) { same = false }
+                i = i + 1
+            }
+            if same {
+                print_msg(SELF_MSG.as_mut_ptr())
+                return
+            }
+        }
+        if COPY_MODES[0] != 0 || COPY_DST_ASCII != 0 {
+            // Single-source /A (or a destination /A) goes
+            // through the concatenation engine with one
+            // source, so the Ctrl-Z chop and the trailing
+            // mark match the multi-source form. The
+            // source operand's mode is already recorded
+            // in COPY_MODES[0]; a destination /A alone
+            // keeps the source binary but adds the mark.
+            COPY_COUNT = 1
+            var k: u8 = 0
+            while k < 16 {
+                std.ptr.write(COPY_LIST.as_mut_ptr().offset(k as! isize), std.ptr.read(sf.offset(k as! isize)))
+                k = k + 1
+            }
+            const copied = copy_concat()
+            if copied < 0 { return }
+            print_u32(1)
+            print_msg(COPIED_MSG.as_mut_ptr())
+            return
+        }
+        if !copy_one(sf, df) {
+            print_msg(NOT_FND.as_mut_ptr())
+            return
+        }
+        print_u32(1)
+        print_msg(COPIED_MSG.as_mut_ptr())
+    }
+}
+
+static mut PAUSE_MSG: [u8; 31] = [83,116,114,105,107,101,32,97,32,107,101,121,32,119,104,101,110,32,114,101,97,100,121,32,46,32,46,32,46,32,36]
+static mut PAUSE_NAME: [u8; 5] = [80,65,85,83,69]
+static mut REM_NAME: [u8; 3] = [82,69,77]
+static mut COPY_NAME: [u8; 4] = [67,79,80,89]
+static mut COPIED_MSG: [u8; 17] = [32,70,105,108,101,40,115,41,32,99,111,112,105,101,100,36,0] // " File(s) copied$"
+static mut SELF_MSG: [u8; 39] = [70,105,108,101,32,99,97,110,110,111,116,32,98,101,32,99,111,112,105,101,100,32,111,110,116,111,32,105,116,115,101,108,102,36,0,0,0,0,0] // "File cannot be copied onto itself$"
+static mut BAD_COPY: [u8; 30] = [66,97,100,32,99,111,112,121,32,99,111,109,109,97,110,100,32,111,114,32,102,105,108,101,32,110,97,109,101,36] // "Bad copy command or file name$"
+static mut BADDRV: [u8; 29] = [73,110,118,97,108,105,100,32,100,114,105,118,101,32,115,112,101,99,105,102,105,99,97,116,105,111,110,36,0] // "Invalid drive specification$"
+
+@unchecked
+fn matches_word(line: *mut u8, len: u8, name: *mut u8, size: u8) -> bool {
+    unsafe {
+        if len < size { return false }
+        var i: u8 = 0
+        while i < size {
+            const c = std.ptr.read(line.offset(i as! isize))
+            if (c & 0xDF) != std.ptr.read(name.offset(i as! isize)) { return false }
+            i = i + 1
+        }
+        len == size || delim(std.ptr.read(line.offset(size as! isize)))
+    }
+}
+
+@unchecked
+fn do_pause() {
+    unsafe {
+        print_str(PAUSE_MSG.as_mut_ptr())
+        const _ = read_flush()
+        print_crlf()
+    }
+}
+
+@unchecked
+fn prompt_loop() {
+    unsafe {
+        loop {
+            // COMMAND entry: the reference turns write verify off
+            // (AX=46*100h, DL=0) before reading the next line, so
+            // a /V COPY never leaks verification into the next
+            // command or child. This is the reset point; do_copy
+            // also resets after each COPY so a failed COPY does
+            // not leave verify on either.
+            set_verify_reset()
+            var len: u8 = 0
+            const line = LINE.as_mut_ptr().offset(2)
+            const scripted = BATCH != 0
+            if scripted {
+                len = batch_line()
+                if len == 0 && BATCH == 0 { continue }
+            }
+            con_out(0x41 + current_drive())
+            print_str(PROMPT_TAIL.as_mut_ptr())
+            if scripted {
+                var j: u8 = 0
+                while j < len {
+                    con_out(std.ptr.read(line.offset(j as! isize)))
+                    j = j + 1
+                }
+            } else {
+                std.ptr.write(LINE.as_mut_ptr(), 127)
+                std.ptr.write(LINE.as_mut_ptr().offset(1), 0)
+                var r: Regs = Regs { ax: 0x0A00, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+                const rp = std.ptr.addr_of_mut(mut r)
+                (*rp).dx = LINE.as_mut_ptr() as usize as! u16
+                const _ = std.x86.interrupt(0x21, rp)
+                len = std.ptr.read(LINE.as_mut_ptr().offset(1))
+            }
+            print_crlf()
+            if len == 0 || matches_word(line, len, REM_NAME.as_mut_ptr(), 3) {
+                continue
+            }
+            // A bare drive letter + colon ("A:", "B:") selects the
+            // current drive with AH=0Eh, as the reference's DRVCHK
+            // does when IDLEN is 0. An unselectable drive (e.g. a
+            // letter past the kernel's 0..3 range) is reported with
+            // the reference's BADDRV message; the kernel leaves
+            // the current drive unchanged on failure, so the next
+            // prompt still shows the active drive.
+            const drv = parse_drive_only(line)
+            if drv >= 0 {
+                if !select_drive(drv as! u8) {
+                    print_msg(BADDRV.as_mut_ptr())
+                }
+                continue
+            }
+            if matches_word(line, len, PAUSE_NAME.as_mut_ptr(), 5) {
+                do_pause()
+            } else if matches_word(line, len, DATE_NAME.as_mut_ptr(), 4) {
+                do_clock(line.offset(4), true)
+            } else if matches_word(line, len, TIME_NAME.as_mut_ptr(), 4) {
+                do_clock(line.offset(4), false)
+            } else if matches_word(line, len, COPY_NAME.as_mut_ptr(), 4) {
+                do_copy(line.offset(4))
+            } else if matches_word(line, len, REN_NAME.as_mut_ptr(), 3) {
+                do_file_op(line.offset(3), 0x17)
+            } else if matches_word(line, len, REN_NAME.as_mut_ptr(), 6) {
+                do_file_op(line.offset(6), 0x17)
+            } else if matches_word(line, len, DEL_NAME.as_mut_ptr(), 3) {
+                do_file_op(line.offset(3), 0x13)
+            } else if matches_word(line, len, ERASE_NAME.as_mut_ptr(), 5) {
+                do_file_op(line.offset(5), 0x13)
+            } else if matches_word(line, len, DIR_NAME.as_mut_ptr(), 3) {
+                do_dir(LINE.as_mut_ptr().offset(5))
+            } else if matches_word(line, len, TYPE_NAME.as_mut_ptr(), 4) {
+                do_type(line.offset(4))
+            } else {
+                do_launch(LINE.as_mut_ptr().offset(2), len)
+            }
+        }
+    }
+}
+
+// Probe only the batch file, never a program named AUTOEXEC.COM.
+// DATE and TIME messages, '$'-terminated for AH=09h. The leading CR/LF
+// on the prompts and errors matches the original's BADDAT/NEWDAT
+// layout: the current-value line ends without a newline, and the
+// prompt starts a fresh line.
+static mut DATE_NAME: [u8; 4] = [68,65,84,69]
+static mut TIME_NAME: [u8; 4] = [84,73,77,69]
+static mut WEEKTAB: [u8; 21] = [83,117,110,77,111,110,84,117,101,87,101,100,84,104,117,70,114,105,83,97,116] // "SunMonTueWedThuFriSat"
+static mut CURDAT: [u8; 17] = [67,117,114,114,101,110,116,32,100,97,116,101,32,105,115,32,36] // "Current date is $"
+static mut NEWDAT: [u8; 18] = [13,10,69,110,116,101,114,32,110,101,119,32,100,97,116,101,58,36] // CR/LF "Enter new date:$"
+static mut BADDAT: [u8; 16] = [13,10,73,110,118,97,108,105,100,32,100,97,116,101,36,0] // CR/LF "Invalid date$"
+static mut CURTIM: [u8; 17] = [67,117,114,114,101,110,116,32,116,105,109,101,32,105,115,32,36] // "Current time is $"
+static mut NEWTIM: [u8; 18] = [13,10,69,110,116,101,114,32,110,101,119,32,116,105,109,101,58,36] // CR/LF "Enter new time:$"
+static mut BADTIM: [u8; 16] = [13,10,73,110,118,97,108,105,100,32,116,105,109,101,36,0] // CR/LF "Invalid time$"
+static mut SPACE_MSG: [u8; 2] = [32, 36] // " $"
+
+// DATE/TIME working values, staged in statics before each INT 21h
+// call so the result does not depend on the caller frame.
+static mut DT_YEAR: u16 = 0
+static mut DT_MONTH: u8 = 0
+static mut DT_DAY: u8 = 0
+static mut DT_WEEKDAY: u8 = 0
+// DT_F1..DT_F4 hold the parsed clock fields in order (hour,
+// minute, second, hundredths for TIME).
+static mut DT_F1: u8 = 0
+static mut DT_F2: u8 = 0
+static mut DT_F3: u8 = 0
+static mut DT_F4: u8 = 0
+static mut DT_STATUS: u16 = 0
+// DT_AX/DT_CX/DT_DX stage the last INT 21h date/time result
+// (see dt_call); DT_NEXT stages the parse position.
+static mut DT_AX: u16 = 0
+static mut DT_CX: u16 = 0
+static mut DT_DX: u16 = 0
+static mut DT_NEXT: u16 = 0
+
+// Skip delimiters (space, tab, '=', ',') from p, returning the
+// position of the first non-delimiter relative to p (0 when p
+// already points at one), as the original's SCANOFF. A CR
+// terminates the scan: the returned offset points at the CR,
+// which the caller treats as "no value".
+@unchecked
+fn skip_delims(p: *mut u8) -> u8 {
+    unsafe {
+        var n: u8 = 0
+        loop {
+            const c = std.ptr.read(p.offset(n as! isize))
+            if c == 13 || !delim(c) { return n }
+            n = n + 1
+        }
+    }
+}
+
+// Read one or two decimal digits at p, the original's GETNUM:
+// the first digit is required, a second digit is taken when
+// present. The value lands in DT_STATUS and the position after
+// the last digit in DT_NEXT. Returns false when no digit is
+// present; a third digit is left for the separator check, which
+// rejects the entry. `max` selects the year parse (four digits).
+@unchecked
+fn read_number(p: *mut u8, max: u8) -> bool {
+    unsafe {
+        var v: u16 = 0
+        var q = p
+        var c = std.ptr.read(q)
+        if c < 48 || c > 57 { return false }
+        v = (c - 48) as! u16
+        q = q.offset(1)
+        c = std.ptr.read(q)
+        if c >= 48 && c <= 57 {
+            v = v * 10 + (c - 48) as! u16
+            q = q.offset(1)
+            if max == 4 {
+                c = std.ptr.read(q)
+                if c >= 48 && c <= 57 {
+                    v = v * 10 + (c - 48) as! u16
+                    q = q.offset(1)
+                    c = std.ptr.read(q)
+                    if c >= 48 && c <= 57 {
+                        v = v * 10 + (c - 48) as! u16
+                        q = q.offset(1)
+                    }
+                }
+            }
+        }
+        DT_NEXT = q as usize as! u16
+        DT_STATUS = v
+        true
+    }
+}
+
+// After a number, the next byte must be a separator (one of `seps`,
+// a two-byte set) or CR; on a separator, DT_NEXT moves past it.
+// Returns true when the separator check passed. Returns -1 when the
+// byte was CR (no separator consumed), 0 on a separator, 1 on a bad
+// byte; the caller distinguishes the no-year case by checking the
+// byte itself, so the three-way result keeps the date parser free
+// of a second read.
+@unchecked
+fn expect_sep(seps: *mut u8) -> u8 {
+    unsafe {
+        const q = (DT_NEXT as usize) as *mut u8
+        const c = std.ptr.read(q)
+        if c == 13 { return 1 }
+        if c == std.ptr.read(seps) || c == std.ptr.read(seps.offset(1)) {
+            DT_NEXT = (q as usize + 1) as! u16
+            return 0
+        }
+        2
+    }
+}
+
+// One INT 21h date/time call (AH=2Ah..2Dh). The result lands in
+// DT_AX/DT_CX/DT_DX. GETDATE and GETTIME read them back through
+// these statics; SETDATE and SETTIME check DT_AX's low byte.
+@unchecked
+fn dt_call(ah: u16, cx: u16, dx: u16) {
+    unsafe {
+        var r: Regs = Regs { ax: ah << 8, bx: 0, cx: cx, dx: dx, si: 0, di: 0, bp: 0, sp: 0 }
+        const _ = std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r))
+        DT_AX = r.ax
+        DT_CX = r.cx
+        DT_DX = r.dx
+    }
+}
+
+// INT 21h AH=2Ah GETDATE: CX = year, DX = month<<8 | day, AL = weekday
+// (0 = Sunday). The kernel stages CX/DX through the saved-frame
+// slots and returns the weekday in AX's low byte. The result lands
+// in DT_YEAR/DT_MONTH/DT_DAY/DT_WEEKDAY via dt_call's statics.
+// INT 21h AH=2Ch GETTIME: CX = hours<<8 | minutes, DX = secs<<8 | hund,
+// decoded into DT_F1..DT_F4 by print_current_time.
+
+// INT 21h AH=2Bh SETDATE (CX = year, DX = month<<8 | day). AL is 0 on
+// success, 0xFF on error. Returns true on success.
+@unchecked
+fn set_date(year: u16, month: u8, day: u8) -> bool {
+    dt_call(0x2B, year, ((month as! u16) << 8) | (day as! u16))
+    (DT_AX & 0xFF) == 0
+}
+
+// INT 21h AH=2Dh SETTIME (CX = hours<<8 | minutes, DX = secs<<8 | hund).
+@unchecked
+fn set_time(h: u8, m: u8, s: u8, hund: u8) -> bool {
+    dt_call(0x2D, ((h as! u16) << 8) | (m as! u16), ((s as! u16) << 8) | (hund as! u16))
+    (DT_AX & 0xFF) == 0
+}
+
+// Print the current date as the original does: the three-letter
+// weekday name, a space, then M-DD-YYYY ("Thu 2-29-2024"). The
+// month and day print as two digits, matching the original's
+// fixed-width SHOW; the year prints as four digits.
+@unchecked
+fn print_current_date() {
+    unsafe {
+        dt_call(0x2A, 0, 0)
+        DT_YEAR = DT_CX
+        DT_MONTH = (DT_DX >> 8) as! u8
+        DT_DAY = (DT_DX & 0xFF) as! u8
+        DT_WEEKDAY = (DT_AX & 0xFF) as! u8
+        const w = if DT_WEEKDAY < 7 { DT_WEEKDAY } else { 0 }
+        var i: u8 = 0
+        while i < 3 {
+            con_out(std.ptr.read(WEEKTAB.as_mut_ptr().offset(((w as usize * 3) + i as usize) as! isize)))
+            i = i + 1
+        }
+        print_str(SPACE_MSG.as_mut_ptr())
+        print_2digit(DT_MONTH)
+        con_out(45)
+        print_2digit(DT_DAY)
+        con_out(45)
+        print_u32(DT_YEAR as! u32)
+    }
+}
+
+// Print the current time as "H:MM:SS.hh" (hour not zero-padded,
+// matching SHOW's leading-zero suppression on CH). Hundredths are
+// printed from DL, which the kernel derives from the BIOS tick
+// counter.
+@unchecked
+fn print_current_time() {
+    unsafe {
+        dt_call(0x2C, 0, 0)
+        print_2digit((DT_CX >> 8) as! u8)
+        con_out(58)
+        print_2digit((DT_CX & 0xFF) as! u8)
+        con_out(58)
+        print_2digit((DT_DX >> 8) as! u8)
+        con_out(46)
+        print_2digit((DT_DX & 0xFF) as! u8)
+    }
+}
+
+// Parse a date value at p into DT_YEAR/DT_MONTH/DT_DAY. The accepted
+// forms are exactly the original's COMDAT: month, then either a
+// separator and a day (with an optional separator and a 2- or
+// 4-digit year), or a bare day. Separators are '/' or '-'. The
+// two-digit year is biased by +1900 unless a separator follows the
+// day and a four-digit year is given. Returns true on a syntactic
+// parse; range validation is left to SETDATE (AH=2Bh), as in the
+// original.
+@unchecked
+fn parse_date_value(p: *mut u8) -> bool {
+    unsafe {
+        const seps = DT_DATE_SEPS.as_mut_ptr()
+        if !read_number(p, 2) { return false }
+        DT_MONTH = DT_STATUS as! u8
+        // 1 = CR (bare month, reject), 2 = bad byte, 0 = separator.
+        if expect_sep(seps) != 0 { return false }
+        if !read_number((DT_NEXT as usize) as *mut u8, 2) { return false }
+        DT_DAY = DT_STATUS as! u8
+        const sep = expect_sep(seps)
+        if sep == 1 {
+            // "M-DD" with no year: the original defaults the year
+            // to 1900+0 via BIAS, which SETDATE rejects; keep the
+            // same shape here and let the kernel decide.
+            DT_YEAR = 1900
+            return true
+        }
+        if sep != 0 { return false }
+        if !read_number((DT_NEXT as usize) as *mut u8, 4) { return false }
+        const y = DT_STATUS as! u16
+        if y < 100 {
+            DT_YEAR = 1900 + y
+        } else {
+            DT_YEAR = y
+        }
+        std.ptr.read((DT_NEXT as usize) as *mut u8) == 13
+    }
+}
+
+static mut DT_DATE_SEPS: [u8; 2] = [47, 45] // "/-"
+
+// Parse a time value at p into DT_F1/DT_F2/DT_F3/DT_F4. The
+// accepted forms are the original's COMTIM: an hour, then optionally
+// ':' and a minute, then optionally '.' and seconds, then optionally
+// '.' and hundredths. A bare hour sets minutes, seconds and
+// hundredths to zero (COMTIM's initialisation). Returns true on a
+// syntactic parse; range validation is left to SETTIME (AH=2Dh).
+@unchecked
+fn parse_time_value(p: *mut u8) -> bool {
+    unsafe {
+        if !read_number(p, 2) { return false }
+        DT_F1 = DT_STATUS as! u8
+        DT_F2 = 0
+        DT_F3 = 0
+        DT_F4 = 0
+        // stage 0: after hour, ':' or CR; 1: after minute, '.' or
+        // CR; 2: after seconds, '.' or CR; 3: after hundredths,
+        // CR only. Any other byte rejects the entry. The field
+        // separator for stages 0/1/2 is ':' then '.' then '.'.
+        var stage: u8 = 0
+        loop {
+            const q = (DT_NEXT as usize) as *mut u8
+            const c = std.ptr.read(q)
+            if c == 13 { return true }
+            if stage == 3 { return false }
+            const want = if stage < 2 { 58 } else { 46 }
+            if c != want { return false }
+            if !read_number(q.offset(1), 2) { return false }
+            if stage == 0 {
+                DT_F2 = DT_STATUS as! u8
+            } else if stage == 1 {
+                DT_F3 = DT_STATUS as! u8
+            } else {
+                DT_F4 = DT_STATUS as! u8
+            }
+            stage = stage + 1
+        }
+    }
+}
+
+// One interactive prompt round: print `prompt`, read a line into
+// DTBUF with AH=0A, and return 1 for an empty line (leave the
+// clock unchanged), 0 for a line to parse. The prompt's leading
+// CR/LF is part of the string, as in the original's NEWDAT/NEWTIM.
+@unchecked
+fn dt_read_line(prompt: *mut u8) -> u8 {
+    unsafe {
+        print_str(prompt)
+        std.ptr.write(DTBUF.as_mut_ptr(), 127)
+        std.ptr.write(DTBUF.as_mut_ptr().offset(1), 0)
+        var r: Regs = Regs { ax: 0x0A00, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        (*rp).dx = DTBUF.as_mut_ptr() as usize as! u16
+        const _ = std.x86.interrupt(0x21, rp)
+        // The kernel's AH=0Ah echoes CR itself (buffered_input
+        // ends with con_out(13)), so this prompt adds only LF.
+        con_out(0x0A)
+        if std.ptr.read(DTBUF.as_mut_ptr().offset(1)) == 0 { 1 } else { 0 }
+    }
+}
+
+// Prompt for a new date, retrying on a bad entry, as the
+// original's GETDAT loop. An empty line leaves the date unchanged.
+// `is_date` selects the date parser and setter; the time path
+// reuses the same loop.
+@unchecked
+fn prompt_clock(is_date: bool) {
+    unsafe {
+        loop {
+            const prompt = if is_date { NEWDAT.as_mut_ptr() } else { NEWTIM.as_mut_ptr() }
+            if dt_read_line(prompt) == 1 { return }
+            const ok = if is_date {
+                parse_date_value(DTBUF.as_mut_ptr().offset(2)) && set_date(DT_YEAR, DT_MONTH, DT_DAY)
+            } else {
+                parse_time_value(DTBUF.as_mut_ptr().offset(2)) && set_time(DT_F1, DT_F2, DT_F3, DT_F4)
+            }
+            if ok { return }
+            print_str(if is_date { BADDAT.as_mut_ptr() } else { BADTIM.as_mut_ptr() })
+        }
+    }
+}
+
+// Print the current value and run the prompt loop, the
+// fall-through shared by a bare command and a bad inline
+// argument. `is_date` selects the date or time path.
+@unchecked
+fn prompt_current(is_date: bool) {
+    unsafe {
+        if is_date {
+            print_str(CURDAT.as_mut_ptr())
+            print_current_date()
+        } else {
+            print_str(CURTIM.as_mut_ptr())
+            print_current_time()
+        }
+        print_crlf()
+        prompt_clock(is_date)
+    }
+}
+
+// DATE/TIME with an optional inline argument. With an argument,
+// the value is parsed from the line (delimiters skipped, as the
+// original's SCANOFF); a good value sets the clock and returns, a
+// bad one falls through to the current-value print and prompt,
+// exactly as DATE's COMDAT/JC DATERR flow. With no argument the
+// current value prints and the prompt loop runs.
+@unchecked
+fn do_clock(arg: *mut u8, is_date: bool) {
+    unsafe {
+        const n = skip_delims(arg)
+        const p = arg.offset(n as! isize)
+        if std.ptr.read(p) != 13 {
+            const ok = if is_date {
+                parse_date_value(p) && set_date(DT_YEAR, DT_MONTH, DT_DAY)
+            } else {
+                parse_time_value(p) && set_time(DT_F1, DT_F2, DT_F3, DT_F4)
+            }
+            if ok { return }
+            print_str(if is_date { BADDAT.as_mut_ptr() } else { BADTIM.as_mut_ptr() })
+            prompt_clock(is_date)
+            return
+        }
+        prompt_current(is_date)
+    }
+}
+
+static mut AUTOEXEC: [u8; 13] = [65,85,84,79,69,88,69,67,46,66,65,84,13]
+
+// The termination entry restores SS:SP and DS before re-entering main.
+@unchecked
+fn main() {
+    unsafe {
+        if TPA_SEG == 0xFFFF {
+            BATCH = 0
+            print_msg(BANNER.as_mut_ptr())
+            // Keep the child PSP above the shell stack top. The
+            // stack top is PSP:7000h (startup.asm); TPA_SEG at
+            // DS+0x900 leaves room for the wildcard dispatch
+            // frames (592-byte operand snapshot plus a 2688-byte
+            // match window) between the BSS top and the stack.
+            TPA_SEG = std.x86.get_ds() + 0x900
+            const top = psp_word(2)
+            const paras = if top > TPA_SEG { top - TPA_SEG } else { 0 }
+            BYTCNT = if paras >= 0x1000 { 0xFFFE } else { paras << 4 }
+            std.x86.set_vector(0x27, tsr_handler)
+            std.x86.set_vector(0x23, ctrlc_handler)
+            const _ = parse29(AUTOEXEC.as_mut_ptr(), CHILD_FCB.as_mut_ptr())
+            if fcb_open(CHILD_FCB.as_mut_ptr()) == 0 {
+                start_batch(AUTOEXEC.as_mut_ptr(), 12)
+            } else {
+                prompt_current(true)
+                prompt_current(false)
+            }
+        }
+        // A child that stayed resident through INT 27h has staged its
+        // keep; advance the launch area past the kept bytes before the
+        // next prompt, so the next launch does not overwrite them.
+        tsr_release()
+        // A Ctrl-C (INT 23h) re-enters here through resume_shell:
+        // restore the vectors, reset disks, and run the batch
+        // terminate prompt before the next prompt.
+        ctrlc_restore()
+        prompt_loop()
+    }
+}
+
+// The INT 23h handler (ctrlc_handler) far-jumps through the
+// INT 22h vector to startup.asm's resume_shell stub, which
+// restores SS:SP and DS before re-entering main_. The
+// ctrlc_shell label in startup.asm aliases the same stub so a
+// future direct jump has a named target.
