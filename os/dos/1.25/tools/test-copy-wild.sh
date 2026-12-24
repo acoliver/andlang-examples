@@ -72,12 +72,16 @@ cp /tmp/test.img ./test.img
     wait_for_screen '2 File(s)' poll-first
     for key in c o p y spc shift-8 dot t x t spc c shift-8 dot t x t ret; do echo "sendkey $key"; sleep .2; done
     wait_for_screen '2 File(s) copied' poll-copy
+    for key in c o p y spc a l p h a dot t x t spc shift-8 dot b a k ret; do echo "sendkey $key"; sleep .2; done
+    wait_for_screen '1 File(s) copied' poll-literal
+    for key in c o p y spc a l p h a dot t x t shift-equal b e t a dot t x t spc j o i n dot t x t ret; do echo "sendkey $key"; sleep .2; done
+    wait_for_screen '1 File(s) copied' poll-joined
     for key in d i r ret; do echo "sendkey $key"; sleep .2; done
-    wait_for_screen '9 File(s)' poll-listed
+    wait_for_screen '11 File(s)' poll-listed
     for key in c o p y spc shift-8 dot t x t spc shift-8 dot t x t ret; do echo "sendkey $key"; sleep .2; done
-    wait_for_screen 'File cannot be copied onto itself' poll-self
+    wait_for_screen '0 File(s) copied' poll-self
     for key in c o p y spc shift-slash dot t x t spc shift-slash shift-slash dot t x t ret; do echo "sendkey $key"; sleep .2; done
-    wait_for_screen 'File not found' poll-missing
+    wait_for_screen '0 File(s) copied' poll-missing
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit
@@ -92,23 +96,25 @@ cat screen.txt
 # substituted destinations, and the pre-copy DIR *.TXT shows only
 # the two injected sources.
 [[ $(grep -c '^2 File(s) copied$' screen.txt) -eq 1 ]] || { echo 'Expected exactly one "2 File(s) copied"' >&2; exit 1; }
+[[ $(grep -c '^1 File(s) copied$' screen.txt) -eq 2 ]] || { echo 'Expected one count each for literal copy and concatenated destination' >&2; exit 1; }
+[[ $(grep -c '^0 File(s) copied$' screen.txt) -eq 2 ]] || { echo 'Expected zero counts for self-copy and empty wildcard' >&2; exit 1; }
 [[ $(grep -Ec '^ALPHA\.TXT 5  (1[0-2]|[1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]|[1-9]):[0-5][0-9][ap]$' screen.txt) -eq 0 ]] || { echo 'ALPHA.TXT must stay size-only (zero timestamp)' >&2; exit 1; }
 [[ $(grep -Ec '^BETA\.TXT 4  (1[0-2]|[1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]|[1-9]):[0-5][0-9][ap]$' screen.txt) -eq 0 ]] || { echo 'BETA.TXT must stay size-only (zero timestamp)' >&2; exit 1; }
-[[ $(grep -c '^ALPHA\.TXT 5$' screen.txt) -eq 2 ]] || { echo 'ALPHA.TXT 5 should appear in both DIR listings' >&2; exit 1; }
-[[ $(grep -c '^BETA\.TXT 4$' screen.txt) -eq 2 ]] || { echo 'BETA.TXT 4 should appear in both DIR listings' >&2; exit 1; }
+[[ $(grep -c '^ALPHA\.TXT 5$' screen.txt) -eq 1 ]] || { echo 'ALPHA.TXT 5 missing from bare DIR' >&2; exit 1; }
+[[ $(grep -c '^BETA\.TXT 4$' screen.txt) -eq 1 ]] || { echo 'BETA.TXT 4 missing from bare DIR' >&2; exit 1; }
 [[ $(grep -Ec '^CLPHA\.TXT 5  (1[0-2]|[1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]|[1-9]):[0-5][0-9][ap]$' screen.txt) -eq 1 ]] || { echo 'CLPHA.TXT 5 with timestamp missing from bare DIR' >&2; exit 1; }
 [[ $(grep -Ec '^CETA\.TXT 4  (1[0-2]|[1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]|[1-9]):[0-5][0-9][ap]$' screen.txt) -eq 1 ]] || { echo 'CETA.TXT 4 with timestamp missing from bare DIR' >&2; exit 1; }
-[[ $(grep -c '^2 File(s)$' screen.txt) -eq 1 ]] || { echo 'Expected exactly one "2 File(s)" count for DIR *.TXT' >&2; exit 1; }
-[[ $(grep -c '^9 File(s)$' screen.txt) -eq 1 ]] || { echo 'Expected exactly one "9 File(s)" count for bare DIR' >&2; exit 1; }
+[[ $(grep -c '^11 File(s)$' screen.txt) -eq 1 ]] || { echo 'Expected exactly one "11 File(s)" count for bare DIR' >&2; exit 1; }
 
-# The self-copy is refused for all four matches and the empty pattern
-# finds nothing.
-[[ $(grep -c '^File cannot be copied onto itself$' screen.txt) -eq 4 ]] || { echo 'Expected four self-copy refusals' >&2; exit 1; }
-[[ $(grep -c '^File not found$' screen.txt) -eq 1 ]] || { echo 'Expected one File not found for the empty pattern' >&2; exit 1; }
+# The wildcard self-copy stops at its first match. An empty wildcard
+# reports a zero copy count without a literal-source not-found message.
+[[ $(grep -c '^ALPHA    TXT$' screen.txt) -eq 1 ]] || { echo 'SHONAME-compatible source name missing before the first self-copy' >&2; exit 1; }
+[[ $(grep -c '^File cannot be copied onto itself$' screen.txt) -eq 1 ]] || { echo 'Expected one self-copy refusal before stopping' >&2; exit 1; }
+[[ $(grep -c '^File not found$' screen.txt) -eq 0 ]] || { echo 'An empty wildcard must not report a literal-source error' >&2; exit 1; }
 
 # Echoes of the typed commands.
-grep -q '^A>copy \*.txt c\*.txt$' screen.txt || { echo 'First COPY echo missing' >&2; exit 1; }
-grep -q '^A>dir \*\.txt$' screen.txt || { echo 'DIR *.TXT echo missing' >&2; exit 1; }
+grep -q '^A>copy alpha.txt \*.bak$' screen.txt || { echo 'Literal-source wildcard-destination COPY echo missing' >&2; exit 1; }
+grep -q '^A>copy alpha.txt+beta.txt join.txt$' screen.txt || { echo 'Multi-source destination-count COPY echo missing' >&2; exit 1; }
 grep -q '^A>dir$' screen.txt || { echo 'DIR echo missing' >&2; exit 1; }
 grep -q '^A>copy \*.txt \*.txt$' screen.txt || { echo 'Self COPY echo missing' >&2; exit 1; }
 grep -q '^A>copy ?.txt ??.txt$' screen.txt || { echo 'Empty COPY echo missing' >&2; exit 1; }
@@ -159,12 +165,19 @@ printf 'BETA' | cmp -n 4 - test.img 0 "$(((33+((82-2)*2))*512))" || { echo 'BETA
 # Destinations carry exactly the source bytes and sizes.
 alpha_dst=$(entry_off 'CLPHA   TXT')
 beta_dst=$(entry_off 'CETA    TXT')
+alpha_bak=$(entry_off 'ALPHA   BAK')
+joined=$(entry_off 'JOIN    TXT')
 [[ $(size_of $alpha_dst) -eq 5 ]] || { echo 'CLPHA.TXT size is not 5' >&2; exit 1; }
 [[ $(size_of $beta_dst) -eq 4 ]] || { echo 'CETA.TXT size is not 4' >&2; exit 1; }
+[[ $(size_of $alpha_bak) -eq 5 ]] || { echo 'ALPHA.BAK size is not 5' >&2; exit 1; }
+[[ $(size_of $joined) -eq 10 ]] || { echo 'JOIN.TXT size is not 10' >&2; exit 1; }
 check_timestamp "$alpha_dst" 'CLPHA.TXT'
 check_timestamp "$beta_dst" 'CETA.TXT'
+check_timestamp "$alpha_bak" 'ALPHA.BAK'
 printf 'ALPHA' | cmp -n 5 - test.img 0 "$(((33+(($(cluster_of $alpha_dst)-2)*2))*512))" || { echo 'CLPHA.TXT bytes differ from ALPHA' >&2; exit 1; }
 printf 'BETA' | cmp -n 4 - test.img 0 "$(((33+(($(cluster_of $beta_dst)-2)*2))*512))" || { echo 'CETA.TXT bytes differ from BETA' >&2; exit 1; }
+printf 'ALPHA' | cmp -n 5 - test.img 0 "$(((33+(($(cluster_of $alpha_bak)-2)*2))*512))" || { echo 'ALPHA.BAK bytes differ from ALPHA' >&2; exit 1; }
+printf 'ALPHABETA\032' | cmp -n 10 - test.img 0 "$(((33+(($(cluster_of $joined)-2)*2))*512))" || { echo 'JOIN.TXT bytes or Ctrl-Z differ' >&2; exit 1; }
 
 # The directory holds exactly the five shipped files plus the two
 # injected sources and the two destinations: no stray file from
@@ -175,7 +188,7 @@ for i in $(seq 0 15); do
         count=$((count + 1))
     fi
 done
-[[ $count -eq 9 ]] || { echo "Expected 9 directory entries, found $count" >&2; exit 1; }
+[[ $count -eq 11 ]] || { echo "Expected 11 directory entries, found $count" >&2; exit 1; }
 
-echo 'PASS: wildcard COPY *.TXT C*.TXT copied two matches with ? substitution and byte-identical destinations; self-copy refused four times without truncation; empty pattern reported File not found and created nothing'
+echo 'PASS: literal and wildcard COPY substitution, one-destination counts, first self-copy stop, zero-match count, bytes, timestamps and directory entries'
 EOF

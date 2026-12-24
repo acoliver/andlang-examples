@@ -64,7 +64,7 @@ cases() {
     console 'copy con empty.txt' 1
     console 'copy con mid.txt' 1 $'ab\x1acd'
     console 'copy con /a chop.txt' 1 $'ab\x1acd'
-    console 'copy keep.txt+con join.txt' 2 'more'
+    console 'copy keep.txt+con join.txt' 1 'more'
     # Ctrl-C abandons the input: no destination is created or cut.
     local name
     for name in abort.txt keep.txt; do

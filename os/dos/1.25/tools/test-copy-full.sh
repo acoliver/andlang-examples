@@ -67,7 +67,7 @@ space_cases() {
     run 'copy b*.txt all.txt' "$nospace" "$none"
     run 'copy big.txt old.txt' "$nospace" "$none"
     # BASE fits, BIG does not, and BZ must not be attempted afterwards.
-    run 'copy b*.txt x*.txt' "$nospace" '1 File(s) copied'
+    run 'copy b*.txt x*.txt' 'BASE     TXT' 'BIG      TXT' "$nospace" '1 File(s) copied'
     run 'copy bz.txt after.txt' '1 File(s) copied'
 }
 none_cases() {
@@ -94,7 +94,7 @@ create_cases() {
     run 'copy big.txt /a new2.txt' "$nocreate" "$none"
     run 'copy big.txt+keep.txt new3.txt' "$nocreate" "$none"
     run 'copy b*.txt all.txt' "$nocreate" "$none"
-    run 'copy b*.txt x*.txt' "$nocreate" "$none"
+    run 'copy b*.txt x*.txt' 'BASE     TXT' "$nocreate" "$none"
     run 'copy big.txt ro.txt' "$nocreate" "$none"
     run 'copy ro.txt+big.txt' "$nocreate" "$none"
     run 'copy bz.txt hid.txt' "$nocreate" "$none"

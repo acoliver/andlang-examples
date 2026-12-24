@@ -21,7 +21,7 @@
 #
 #   1. COPY ONE.TXT+TWO.TXT+THREE.TXT CONCAT.TXT  -> 11 bytes
 #      "ONETWOTHREE", ASCII mode (implied by '+') appends one
-#      Ctrl-Z: size 12, bytes ONETWOTHREE\x1a, "3 File(s) copied".
+#      Ctrl-Z: size 12, bytes ONETWOTHREE\x1a, "1 File(s) copied" (one destination).
 #      DIR CONCAT.TXT shows the size.
 #   2. COPY BIN.TXT /B BINCOPY.TXT -> 5 bytes, Ctrl-Z kept
 #      verbatim: "B\x1aXYZ", "1 File(s) copied".

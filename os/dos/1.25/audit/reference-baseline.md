@@ -177,3 +177,40 @@ inspection is claimed. The link map establishes raw `DOSGROUP` offsets and the
 absolute `SEGBIOS` placement, but not emitted addresses for `BADINIT`,
 `FATSIZTAB`, or `DRVCNT`. The marker comparison is evidence for the executed
 fixture only.
+
+## COMMAND COPY differential
+
+Source reading and runtime comparison were kept separate. The source reading
+used the unchanged `msdos-ref/v1.25/source/COMMAND.ASM`: `COPY`/`GETDEST`
+(1322-1418) determines ambiguity after `BUILDNAME` (1563-1581) substitutes
+question marks by byte position; `FIRSTSRC`/`COPERRJ` (1428-1461) sends a
+self-copy to `COPERR` and then `ENDCOPY`; `SHONAME` (1155-1164) prints eight
+name bytes, one space and three extension bytes; `CLOSEFIL` (1682-1725)
+increments `FILECNT` once per completed destination. These source facts predict
+that a literal `ALPHA.TXT` to `*.BAK` creates `ALPHA.BAK`, a two-source `+`
+list reports one destination, and an ambiguous wildcard self-copy prints the
+first source name, stops, and reports zero.
+
+For the separate behavioral check, `tools/build-reference-command.sh` built
+the MSVER `COMMAND.ASM` as a COM in `build/reference/COMMAND.COM`. It was
+4,858 bytes, SHA-256
+`96b237d0f3248fbea91189cfd6dd94e2da9236468cfdd91b7575dc606ee2e01c`. A
+throwaway copy of generated `build/dos125.img` received that source-built COM
+and the same ALPHA/BETA wildcard fixtures; the generated kernel was unchanged.
+QEMU produced `ALPHA.BAK` (5 bytes, `41 4C 50 48 41`) and `JOIN.TXT` (10 bytes,
+`41 4C 50 48 41 42 45 54 41 1A`). Its screen showed one copy for each
+command, then `ALPHA    TXT`, `File cannot be copied onto itself`, and zero
+copies for `COPY *.TXT *.TXT`. This is a focused shell comparison using the
+AndLang kernel, not an independent-kernel or full-command comparison. The
+one-off runner was not added to the standalone suite, and paths outside the
+three commands were not compared.
+
+The AndLang `COMMAND.COM` built for this change was 16,744 bytes, SHA-256
+`f2c2073cd59de3d2277dabd91abfba1e0675a5628f82d5e4d0ee5931bc1803fa`.
+ The
+tracked `test-copy-wild.sh` verifies source substitution, the joined-output
+count, the first self-copy name and stop, zero-match output, destination sizes
+and bytes, timestamps, directory count, and the fresh prompt on a disposable
+QEMU image. `test-copy-concat.sh` independently retains its existing data and
+failure checks. The source-built reference and port both used the same
+AndLang-kernel image family; no OEM or historical executable was used.

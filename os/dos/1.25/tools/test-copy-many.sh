@@ -58,9 +58,11 @@ printf '\032' >>all.exp
 
 some_cases() {
     run 'copy *.seq all.txt' '1 File(s) copied'
-    run 'copy a+b+c+d+e+f+g+h+i+j+k+l+m+n+o+p+q+r+s+t plus.txt' '20 File(s) copied'
+    run 'copy a+b+c+d+e+f+g+h+i+j+k+l+m+n+o+p+q+r+s+t plus.txt' '1 File(s) copied'
     run 'copy s00.seq+*.seq' '1 File(s) copied'
-    run 'copy *.seq+t.end *.two' '20 File(s) copied'
+    local names=() i
+    for i in {0..19}; do names+=("$(printf 'S%02d      SEQ' "$i")"); done
+    run 'copy *.seq+t.end *.two' "${names[@]}" '20 File(s) copied'
 }
 full_cases() {
     run 'copy /b *.src /b all.txt' '1 File(s) copied'

@@ -62,7 +62,7 @@ grep -q '^A>copy bin.txt /b /v bout.txt$' screen.txt || { echo 'COPY /B /V comma
 grep -q '^A>copy zed2.txt /a zout.txt$' screen.txt || { echo 'COPY /A command echo missing' >&2; exit 1; }
 grep -q '^A>copy one.txt+two.txt+three.txt cat.txt$' screen.txt || { echo 'concatenation command echo missing' >&2; exit 1; }
 [[ $(grep -c '^1 File(s) copied$' screen.txt) -ge 2 ]] || { echo 'Expected successful single-file copies' >&2; exit 1; }
-grep -q '^3 File(s) copied$' screen.txt || { echo 'Expected three-source concatenation to succeed' >&2; exit 1; }
+grep -q '^1 File(s) copied$' screen.txt || { echo 'Expected three-source concatenation to count one destination' >&2; exit 1; }
 awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
 
 entry_off() {

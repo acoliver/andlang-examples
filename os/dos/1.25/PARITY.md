@@ -1,18 +1,31 @@
 # DOS 1.25 source comparison
 
-**Partial parity.** The port boots its own kernel and `COMMAND.COM`, and a
-program written on the guest disk survives a cold boot. The differences
-below come from reading the current source against the released assembly.
-Most of them have no test that reproduces them yet.
+**Partial parity.** The guest boots its own kernel and `COMMAND.COM`, and
+files written on the guest disk survive a cold boot. The source audit remains
+open; the status below records the checks run for this change, not full DOS
+1.25 equivalence.
 
 ## Test status
 
-On 2026-12-23, all 45 checks passed in one run of
-[`bash tools/check-standalone.sh`](tools/check-standalone.sh). The runner
-rebuilt the disks and verified that their SHA-256 hashes and the hashes of
-the kernel and shell were unchanged after testing. The working disk hash was
-`bfe8a0a062b2a48233f48a67523947f5401d17eaacf010e245f32d7204323168`.
-The run used the AndLang compiler on `dos-kernel` at `93edb5d7`.
+On 2026-12-24, `bash tools/check-standalone.sh` passed all 45 checks,
+including `copy`, `copy-concat`, `copy-modes`, `copy-omitted`, `copy-wild`,
+`copy-full`, `copy-many`, and `copy-con`. The run built the standalone media
+and verified its recorded output checksums. The generated standalone
+`COMMAND.COM` was 16,744 bytes, SHA-256
+`f2c2073cd59de3d2277dabd91abfba1e0675a5628f82d5e4d0ee5931bc1803fa`.
+
+`bash tools/ref125/compare.sh` also passed. It builds `COMMAND.ASM` from the
+pinned MSVER source, then compares source-built and AndLang kernels on shared
+FCB boundary/reopen and AH=29h fixtures. A separate disposable-disk shell
+comparison ran the source-built COMMAND on the generated AndLang kernel. It
+observed `ALPHA.BAK` (5 bytes) for a literal source and wildcard destination,
+`JOIN.TXT` (10 bytes) and `1 File(s) copied` for a two-source `+` command, and
+the first wildcard self-copy name followed by refusal and zero copies. The
+reference COMMAND was 4,858 bytes, SHA-256
+`96b237d0f3248fbea91189cfd6dd94e2da9236468cfdd91b7575dc606ee2e01c`.
+
+These checks establish the listed behaviors on generated AndLang-kernel
+disks. They do not establish full kernel parity or compare all COMMAND paths.
 
 The suite uses generated media. Some tests install source-built probes
 on disposable copies. The cold boot test starts with the seven-file work
@@ -190,20 +203,24 @@ buffer, length and printer echo.
 
 ### COPY
 
-| Difference | How to address it |
+`BUILDNAME` now substitutes a literal source into a wildcard destination before
+ambiguity is decided. `copy_matches` prints each source in the `SHONAME` layout,
+stops after the first self-copy, and prints the completed destination count,
+including zero. A fixed destination now reports one copy for a `+` list or a
+wildcard source, rather than counting source operands. Empty wildcard searches
+report zero without the literal-source `File not found` message. The
+source-built `COMMAND.ASM` was run with the same three commands on a disposable
+generated-kernel image; the messages and name display matched these cases.
+
+| Remaining difference | Evidence needed |
 | --- | --- |
-| A single named source with a wildcard destination (`COPY A.TXT *.BAK`) is rejected. The reference fills `?` from the source name. | Apply `BUILDNAME` substitution in `dispatch_copy` before the self-copy check. |
-| A wildcard search collects up to 224 entries, the size of the generated root. | Test larger roots and stream matches or report overflow. |
-| During a wildcard copy, a self-copy is reported and the loop continues. The reference ends the command. If nothing was copied, the port also omits `0 File(s) copied`. | Stop at the first self-copy and print the count, following `COPERRJ`. |
-| Wildcard copies to multiple destinations do not show each source name. | Print the name as the reference does with `SHONAME`. |
-| The shell snapshots wildcard matches, so it misses matches created during the same command. | Compare find-next order on a disposable disk where the output matches the input pattern. |
-| A literal `+` list can count sources instead of destinations, stop at a missing input or append the first file to itself (`COPY ONE.TXT+ONE.TXT`). | Count completed destinations, compare missing-input handling and test the repeated name with an omitted destination. |
+| A wildcard search snapshots at most 224 root entries and does not include destinations created during the command. | Compare find-next behavior for an output pattern matching later inputs; test roots beyond the snapshot capacity. |
 | `COPY CON` uses buffered keyboard input because reading `CON` through an FCB drops CR. | Test CR/LF across record boundaries in the kernel, then compare both paths. |
 | A source read failure midway through an append has no regression test. | Force a read error after the first write and check the original bytes and directory entry. |
 
-Add each case to [test-copy-wild.sh](tools/test-copy-wild.sh) or
-[test-copy-concat.sh](tools/test-copy-concat.sh), and check destination
-bytes as well as the message.
+The durable QEMU checks are [test-copy-wild.sh](tools/test-copy-wild.sh) and
+[test-copy-concat.sh](tools/test-copy-concat.sh). They check screen messages,
+counts and destination bytes on disposable copies of the generated image.
 
 ### Batch files and the rest of the shell
 
