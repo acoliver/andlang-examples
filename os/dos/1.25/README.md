@@ -217,10 +217,11 @@ bash tools/check-standalone.sh
 ```
 
 The script rebuilds, records hashes of the built images, runs an explicit
-list of standalone tests and checks that the images are unchanged. Logs and
-a `results` file go to a new `build/standalone.*` directory. It exits
-non-zero if a test fails. Tests that need reference or OEM files are not on
-the list.
+list of standalone tests and checks that the images are unchanged. The
+`batch-reopen` test replaces the active BAT file, advances its cursor past 128
+bytes and checks that `%1` still reaches `DIR`. Logs and a `results` file go to
+a new `build/standalone.*` directory. It exits non-zero if a test fails.
+Tests that need reference or OEM files are not on the list.
 
 You need the build requirements above, plus Docker with `ubuntu:22.04` and
 a local `qemutest:x86` image. Some tests call `md5 -q`, which is the macOS

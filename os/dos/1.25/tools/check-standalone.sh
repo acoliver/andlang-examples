@@ -10,7 +10,7 @@ sha256sum build/{dos125.com,command/COMMAND.COM,dos125.img,dos125_qemu.img,work.
 failed=0
 for name in image-layout asm trans hex2bin boot startup hello loader interrupts \
     absolute auxprn call5 clockset diskpt drive drive-geometry devices boundary rndwrt xfcb \
-    critical crit-media shell-critical fat-recovery tsr exe batch batch-args datetime dir \
+    critical crit-media shell-critical fat-recovery tsr exe batch batch-reopen batch-args datetime dir \
     dir-switches type mutate copy copy-concat copy-modes copy-omitted copy-wild \
     copy-full copy-many copy-con editor hex2bin-guest work scp-guest; do
     if bash "tools/test-$name.sh" >"$logs/$name.log" 2>&1; then

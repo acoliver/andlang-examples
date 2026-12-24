@@ -241,3 +241,16 @@ scrolling cannot invalidate the assertion. This comparison does not cover all
 C04 paths, disk-full behavior, source read faults, output patterns that change
 the live wildcard search, or every file metadata field. Both disks use one
 AndLang-kernel build, so this is not a reference-kernel comparison.
+
+## COMMAND batch reopening comparison
+
+`tools/test-command-batch-reopen-compare.sh` builds both the pinned source
+COMMAND and the AndLang COMMAND. The shared image fixture replaces the active
+`REOPEN.BAT` while it runs, advances the subsequent batch cursor past 128
+bytes, and checks that both shells execute `DIR %1` as `DIR hello`. A second
+fixture deletes the active batch. The reference prompts `Insert disk with
+batch file` / `and strike any key when ready`; the port now waits for a key and
+retries reopening rather than reading stale FCB data. The comparison confirms
+both prompt lines on each shell. `tools/test-batch-reopen.sh` independently
+checks replacement and `%1` expansion in the standalone suite without using
+the reference build.

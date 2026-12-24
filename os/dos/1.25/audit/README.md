@@ -7,8 +7,10 @@ Focused source-built MS-DOS reference comparisons are recorded in
 only in generated build copies for the OpenWatcom dialect and harness BIOS
 relocation. The shared FCB fixture produced the same marker on both kernels;
 the C04 direct COMMAND comparison checks COPY messages and file bytes on two
-disks made with the same AndLang kernel. These are narrow compatibility results,
-not a full DOS parity claim.
+disks made with the same AndLang kernel. The batch reopening comparison checks
+self-replacement after a cursor advance beyond 128 bytes and the reference's
+missing-batch disk prompt after self-deletion. These are narrow compatibility
+results, not a full DOS parity claim.
 
 ## Which release?
 

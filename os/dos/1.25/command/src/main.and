@@ -1276,9 +1276,33 @@ fn batch_byte() -> u8 {
     }
 }
 
+static mut BATCH_INSERT_MSG: [u8; 65] = [73,110,115,101,114,116,32,100,105,115,107,32,119,105,116,104,32,98,97,116,99,104,32,102,105,108,101,13,10,97,110,100,32,115,116,114,105,107,101,32,97,110,121,32,107,101,121,32,119,104,101,110,32,114,101,97,100,121,13,10,36,0,0,0,0]
+
+@unchecked
+fn reopen_batch() {
+    unsafe {
+        const f = BAT_FCB.as_mut_ptr()
+        const c0 = std.ptr.read(f.offset(33))
+        const c1 = std.ptr.read(f.offset(34))
+        const c2 = std.ptr.read(f.offset(35))
+        const c3 = std.ptr.read(f.offset(36))
+        while fcb_open(f) != 0 {
+            print_str(BATCH_INSERT_MSG.as_mut_ptr())
+            read_flush();
+        }
+        std.ptr.write(f.offset(14), 1)
+        std.ptr.write(f.offset(15), 0)
+        std.ptr.write(f.offset(33), c0)
+        std.ptr.write(f.offset(34), c1)
+        std.ptr.write(f.offset(35), c2)
+        std.ptr.write(f.offset(36), c3)
+    }
+}
+
 @unchecked
 fn batch_line() -> u8 {
     unsafe {
+        reopen_batch()
         set_dta(DTA.as_mut_ptr())
         const out = LINE.as_mut_ptr().offset(2)
         var n: u8 = 0
