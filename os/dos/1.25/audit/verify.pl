@@ -128,7 +128,7 @@ for (rows('audit/services.txt')) {
     my $n=349+$ah+($ah>=37);
     die "service $_" unless $goal && $num eq sprintf('%02X',$ah) && $src{MSDOS}[$n] =~ /DW\s+\Q$target\E\b/ && $names{MSDOS}{$target} && exists $gap{$id};
     my $branch=$input{'src/main.and'}[$at];
-    die "branch $_" unless $at==4481 ? $branch =~ /^\s*0$/ : $branch =~ /fn_num == (?:0x0*\Q$num\E|$ah)\b/i;
+    die "branch $_" unless $at==4498 ? $branch =~ /^\s*0$/ : $branch =~ /fn_num == (?:0x0*\Q$num\E|$ah)\b/i;
     check_tests($test);
     $tables .= line('MSDOS.ASM',$n,'INT21',$num,$target,"dispatch21:$at",$id);
     $ah++;

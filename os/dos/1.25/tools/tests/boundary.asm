@@ -124,13 +124,13 @@ start:
         mov     ah, 0x0F
         int     0x21
         test    al, al
-        jnz     fail
+        jnz     fail_nul_open
         call    check_nul_open
         mov     dx, nul_fcb
         mov     ah, 0x10
         int     0x21
         test    al, al
-        jnz     fail
+        jnz     fail_nul_reopen
         mov     byte [nul_fcb+32], 0x69
         mov     word [nul_fcb+33], 0xC247
         mov     word [nul_fcb+14], 0x1111
@@ -140,8 +140,126 @@ start:
         mov     ah, 0x0F
         int     0x21
         test    al, al
-        jnz     fail
+        jnz     fail_nul_reopen
         call    check_nul_reopen
+
+        ; K07 NUL transfers. READDEV reports immediate EOF without
+        ; changing the guarded DTA, while writes accept every byte.
+        ; Check sequential and random calls plus both block paths,
+        ; including zero-count block calls and their cursor results.
+        mov     dx, dta
+        mov     ah, 0x1A
+        int     0x21
+        mov     byte [dta], 0xA5
+        mov     byte [dta+512], 0x5A
+        mov     byte [nul_fcb+12], 0
+        mov     byte [nul_fcb+13], 0
+        mov     byte [nul_fcb+32], 7
+        mov     dx, nul_fcb
+        mov     ah, 0x14
+        int     0x21
+        cmp     al, 1
+        jne     fail_nul_seq_read
+        cmp     byte [dta], 0xA5
+        jne     fail_nul_seq_read
+        cmp     byte [dta+512], 0x5A
+        jne     fail_nul_seq_read
+        cmp     byte [nul_fcb+32], 7
+        jne     fail_nul_seq_read
+        ; Reopen to restore the device bit after the EOF indication.
+        mov     dx, nul_fcb
+        mov     ah, 0x0F
+        int     0x21
+        test    al, al
+        jnz     fail_nul_seq_write
+        mov     byte [nul_fcb+32], 9
+        mov     dx, nul_fcb
+        mov     ah, 0x15
+        int     0x21
+        test    al, al
+        jnz     fail_nul_seq_write
+        cmp     byte [nul_fcb+32], 10
+        jne     fail_nul_seq_write
+
+        ; Random read at RR=11: EOF, no data or cursor change.
+        mov     byte [nul_fcb+32], 0x33
+        mov     word [nul_fcb+33], 11
+        mov     byte [dta], 0xA5
+        mov     dx, nul_fcb
+        mov     ah, 0x21
+        int     0x21
+        cmp     al, 1
+        jne     fail_nul_rr_al
+        cmp     byte [dta], 0xA5
+        jne     fail_nul_rr_data
+        cmp     byte [nul_fcb+32], 11
+        jne     fail_nul_rr_nr
+        cmp     word [nul_fcb+33], 11
+        jne     fail_nul_rr_rr
+
+        ; Random write leaves RR in place and reports success.
+        mov     dx, nul_fcb
+        mov     ah, 0x22
+        int     0x21
+        test    al, al
+        jnz     fail_nul_rand_write
+        cmp     byte [nul_fcb+32], 11
+        jne     fail_nul_rand_write
+        cmp     word [nul_fcb+33], 11
+        jne     fail_nul_rand_write
+
+        ; Block read at RR=11 likewise returns EOF with CX=0 and
+        ; does not alter the caller's data or RR. CX=0 at RR=12
+        ; is a no-op with success and unchanged RR.
+        mov     word [nul_fcb+33], 11
+        mov     byte [dta], 0xA5
+        mov     dx, nul_fcb
+        mov     cx, 2
+        mov     ah, 0x27
+        int     0x21
+        cmp     al, 1
+        jne     fail_nul_block_read
+        test    cx, cx
+        jnz     fail_nul_block_read
+        cmp     byte [dta], 0xA5
+        jne     fail_nul_block_read
+        cmp     word [nul_fcb+33], 11
+        jne     fail_nul_block_read
+        mov     word [nul_fcb+33], 12
+        mov     dx, nul_fcb
+        mov     cx, 0
+        mov     ah, 0x27
+        int     0x21
+        test    al, al
+        jnz     fail_nul_block_read
+        test    cx, cx
+        jnz     fail_nul_block_read
+        cmp     word [nul_fcb+33], 12
+        jne     fail_nul_block_read
+
+        ; Block write accepts the requested count and advances RR;
+        ; zero-count writes leave RR unchanged and return success.
+        mov     word [nul_fcb+33], 20
+        mov     dx, nul_fcb
+        mov     cx, 2
+        mov     ah, 0x28
+        int     0x21
+        test    al, al
+        jnz     fail_nul_block_write
+        cmp     cx, 2
+        jne     fail_nul_block_write
+        cmp     word [nul_fcb+33], 22
+        jne     fail_nul_block_write
+        mov     dx, nul_fcb
+        mov     cx, 0
+        mov     ah, 0x28
+        int     0x21
+        test    al, al
+        jnz     fail_nul_block_write
+        test    cx, cx
+        jnz     fail_nul_block_write
+        cmp     word [nul_fcb+33], 22
+        jne     fail_nul_block_write
         mov     ah, 0x02
         mov     dl, 'K'
         int     0x21
@@ -1424,6 +1542,71 @@ check_edge:
         cmp     byte [dta+3071], 0
         jne     fail
         ret
+fail_nul_seq_write:
+        mov     ah, 0x02
+        mov     dl, 'w'
+        int     0x21
+        jmp     fail
+fail_nul_rr_al:
+        mov     ah, 0x02
+        mov     dl, '1'
+        int     0x21
+        jmp     fail
+fail_nul_rr_data:
+        mov     ah, 0x02
+        mov     dl, '2'
+        int     0x21
+        jmp     fail
+fail_nul_rr_nr:
+        mov     ah, 0x02
+        mov     dl, '3'
+        int     0x21
+        jmp     fail
+fail_nul_rr_rr:
+        mov     ah, 0x02
+        mov     dl, '4'
+        int     0x21
+        jmp     fail
+fail_nul_rand_read:
+        mov     ah, 0x02
+        mov     dl, 'r'
+        int     0x21
+        jmp     fail
+fail_nul_rand_write:
+        mov     ah, 0x02
+        mov     dl, 's'
+        int     0x21
+        jmp     fail
+fail_nul_block_read:
+        mov     ah, 0x02
+        mov     dl, 'b'
+        int     0x21
+        jmp     fail
+fail_nul_block_write:
+        mov     ah, 0x02
+        mov     dl, 'c'
+        int     0x21
+        jmp     fail
+fail_nul_transfer:
+        mov     ah, 0x02
+        mov     dl, 't'
+        int     0x21
+        jmp     fail
+fail_nul_seq_read:
+        mov     ah, 0x02
+        mov     dl, 'n'
+        int     0x21
+        jmp     fail
+fail_nul_open:
+        mov     ah, 0x02
+        mov     dl, 'o'
+        int     0x21
+        jmp     fail
+fail_nul_reopen:
+        mov     ah, 0x02
+        mov     dl, 'p'
+        int     0x21
+        jmp     fail
 fail:
         mov     ah, 0x02
         mov     dl, 'X'
@@ -1867,42 +2050,42 @@ fail30_last:
 
 check_nul_open:
         cmp     byte [nul_fcb+12], 0xA5
-        jne     fail
+        jne     fail_nul_open
         cmp     byte [nul_fcb+13], 0
-        jne     fail
+        jne     fail_nul_open
         cmp     word [nul_fcb+14], 128
-        jne     fail
+        jne     fail_nul_open
         cmp     word [nul_fcb+16], 0
-        jne     fail
+        jne     fail_nul_open
         cmp     word [nul_fcb+18], 0
-        jne     fail
+        jne     fail_nul_open
         cmp     byte [nul_fcb+24], 0xFD
-        jne     fail
+        jne     fail_nul_open
         cmp     byte [nul_fcb+32], 0xA5
-        jne     fail
+        jne     fail_nul_open
         cmp     word [nul_fcb+25], 0x1111
-        jne     fail
+        jne     fail_nul_open
         cmp     word [nul_fcb+27], 0x2222
-        jne     fail
+        jne     fail_nul_open
         cmp     word [nul_fcb+29], 0x3333
-        jne     fail
+        jne     fail_nul_open
         cmp     byte [nul_fcb+31], 0x44
-        jne     fail
+        jne     fail_nul_open
         cmp     word [nul_fcb+33], 0x5A3C
-        jne     fail
+        jne     fail_nul_open
         ret
 
 check_nul_reopen:
         cmp     byte [nul_fcb+32], 0x69
-        jne     fail
+        jne     fail_nul_reopen
         cmp     word [nul_fcb+33], 0xC247
-        jne     fail
+        jne     fail_nul_reopen
         cmp     word [nul_fcb+14], 128
-        jne     fail
+        jne     fail_nul_reopen
         cmp     word [nul_fcb+16], 0
-        jne     fail
+        jne     fail_nul_reopen
         cmp     byte [nul_fcb+24], 0xFD
-        jne     fail
+        jne     fail_nul_reopen
         ret
 
 nul_fcb:

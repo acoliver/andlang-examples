@@ -1,48 +1,48 @@
 # AH hex, original target, guest dispatch line, gap, nearby probe, remaining register or side effect check. CALL 5 accepts 00..24 only.
-00 ABORT 4266 K01 hello Restore 22..24, unwind stack and resume owner
-01 CONIN 4380 K03 - Echo once, break and AL on extended keys
-02 CONOUT 4269 K03 auxprn DL tab, cursor and printer echo
-03 READER 4273 K03 auxprn Blocking AUX input, timeout and break
-04 PUNCH 4277 K03 auxprn DL serial output, busy and break
-05 LIST 4281 K03 auxprn DL printer status and pause
-06 RAWIO 4385 K03 - DL=FF empty versus NUL, ZF and output bypass
-07 RAWINP 4390 K03 - No echo or break processing
-08 IN 4390 K03 - No echo, Ctrl-C and pause
-09 PRTBUF 4290 K03 call5 DS:DX through dollar, empty and control bytes
-0A BUFIN 4290 K03 copy-con Max, template, count, CR, cancel and re-edit
-0B CONSTAT 4387 K03 - Ready FF or zero, break and queue side effects
-0C FLUSHKB 4261 K03 mutate Drain then AL=1,6,7,8,10 or invalid
-0D DSKRESET 4396 K05 - Flush all, dirty cache and failed mirror
-0E SELDSK 4401 K04 drive DL boundary, AL count, invalid preserves
-0F OPEN 4300 K06 boundary Cursor and extent, read-only and device
-10 CLOSE 4317 K06 xfcb Modified metadata, stale entry and failure
-11 SRCHFRST 4311 K06 xfcb Extended mask, DTA and initial state
-12 SRCHNXT 4311 K06 xfcb Resume after mutation and end marker
-13 DELETE 4305 K06 mutate Wildcards, readonly and freed links
-14 SEQRD 4317 K07 boundary Partial padding, NR carry and short chain
-15 SEQWRT 4317 K07 boundary Full disk, cursor and dirty state
-16 CREATE 4317 K06 xfcb Existing file, directory full and zero terminator
-17 RENAME 4305 K06 mutate Duplicate, masks and partial multi-match
-18 INUSE 4481 K01 - Shared stub AL=0, preserve frame
-19 GETDRV 4407 K04 drive AL after reset and bad selection
-1A SETDMA 4430 K04 boundary DS:DX lifetime across child, search and drive switches
-1B GETFATPT 4409 K04 diskpt Default FAT DS:BX, AL, CX, DX and lifetime
-1C GETFATPTDL 4409 K04 diskpt,drive-geometry DL=0, valid and invalid, pointer after cache swap
-1D GETRDONLY 4481 K01 - Shared stub AL=0, no attribute write
-1E SETATTRIB 4481 K01 - Shared stub AL=0, no attribute write
-1F GETDSKPT 4409 K04 diskpt Packed DS:BX and live FAT address
-20 USERCODE 4481 K01 - Shared stub AL=0, preserve frame
-21 RNDRD 4323 K07 rndwrt RR width, extent, EOF and NR
-22 RNDWRT 4323 K07 rndwrt Sparse growth and no room
-23 FILESIZE 4329 K07 devices Ceiling, zero width, device, missing and RR fourth byte
-24 SETRNDREC 4329 K07 call5 RR from extent and NR, widths 63 and 64
-25 SETVECT 4434 K01 critical AL vector, DS:DX install and restore, reject via CALL 5
-26 NEWBASE 4445 K01 hello DX target PSP, end, flags and copied vectors
-27 BLKRD 4366 K07 boundary CX actual, RR and padding at boundary
-28 BLKWRT 4373 K07 rndwrt CX zero, truncate, extend, rollback and partial count
-29 MAKEFCB 4470 K06 dir-switches AL flags and result, DS:SI stop, ES:DI untouched fields
-2A GETDATE 4450 K08 clockset Weekday AL, CX year and DX month/day on rollover
-2B SETDATE 4464 K08 clockset CX:DX invalid leap and preservation
-2C GETTIME 4457 K08 clockset CX:DX split and tick rounding
-2D SETTIME 4464 K08 clockset Invalid hundredths, midnight and failure state
-2E VERIFY 4285 K05 auxprn AL mask, actual readback failure and reset
+00 ABORT 4283 K01 hello Restore 22..24, unwind stack and resume owner
+01 CONIN 4397 K03 - Echo once, break and AL on extended keys
+02 CONOUT 4286 K03 auxprn DL tab, cursor and printer echo
+03 READER 4290 K03 auxprn Blocking AUX input, timeout and break
+04 PUNCH 4294 K03 auxprn DL serial output, busy and break
+05 LIST 4298 K03 auxprn DL printer status and pause
+06 RAWIO 4402 K03 - DL=FF empty versus NUL, ZF and output bypass
+07 RAWINP 4407 K03 - No echo or break processing
+08 IN 4407 K03 - No echo, Ctrl-C and pause
+09 PRTBUF 4307 K03 call5 DS:DX through dollar, empty and control bytes
+0A BUFIN 4307 K03 copy-con Max, template, count, CR, cancel and re-edit
+0B CONSTAT 4404 K03 - Ready FF or zero, break and queue side effects
+0C FLUSHKB 4278 K03 mutate Drain then AL=1,6,7,8,10 or invalid
+0D DSKRESET 4413 K05 - Flush all, dirty cache and failed mirror
+0E SELDSK 4418 K04 drive DL boundary, AL count, invalid preserves
+0F OPEN 4317 K06 boundary Cursor and extent, read-only and device
+10 CLOSE 4334 K06 xfcb Modified metadata, stale entry and failure
+11 SRCHFRST 4328 K06 xfcb Extended mask, DTA and initial state
+12 SRCHNXT 4328 K06 xfcb Resume after mutation and end marker
+13 DELETE 4322 K06 mutate Wildcards, readonly and freed links
+14 SEQRD 4334 K07 boundary Partial padding, NR carry and short chain
+15 SEQWRT 4334 K07 boundary Full disk, cursor and dirty state
+16 CREATE 4334 K06 xfcb Existing file, directory full and zero terminator
+17 RENAME 4322 K06 mutate Duplicate, masks and partial multi-match
+18 INUSE 4498 K01 - Shared stub AL=0, preserve frame
+19 GETDRV 4424 K04 drive AL after reset and bad selection
+1A SETDMA 4447 K04 boundary DS:DX lifetime across child, search and drive switches
+1B GETFATPT 4426 K04 diskpt Default FAT DS:BX, AL, CX, DX and lifetime
+1C GETFATPTDL 4426 K04 diskpt,drive-geometry DL=0, valid and invalid, pointer after cache swap
+1D GETRDONLY 4498 K01 - Shared stub AL=0, no attribute write
+1E SETATTRIB 4498 K01 - Shared stub AL=0, no attribute write
+1F GETDSKPT 4426 K04 diskpt Packed DS:BX and live FAT address
+20 USERCODE 4498 K01 - Shared stub AL=0, preserve frame
+21 RNDRD 4340 K07 rndwrt RR width, extent, EOF and NR
+22 RNDWRT 4340 K07 rndwrt Sparse growth and no room
+23 FILESIZE 4346 K07 devices Ceiling, zero width, device, missing and RR fourth byte
+24 SETRNDREC 4346 K07 call5 RR from extent and NR, widths 63 and 64
+25 SETVECT 4451 K01 critical AL vector, DS:DX install and restore, reject via CALL 5
+26 NEWBASE 4462 K01 hello DX target PSP, end, flags and copied vectors
+27 BLKRD 4383 K07 boundary CX actual, RR and padding at boundary
+28 BLKWRT 4390 K07 rndwrt CX zero, truncate, extend, rollback and partial count
+29 MAKEFCB 4487 K06 dir-switches AL flags and result, DS:SI stop, ES:DI untouched fields
+2A GETDATE 4467 K08 clockset Weekday AL, CX year and DX month/day on rollover
+2B SETDATE 4481 K08 clockset CX:DX invalid leap and preservation
+2C GETTIME 4474 K08 clockset CX:DX split and tick rounding
+2D SETTIME 4481 K08 clockset Invalid hundredths, midnight and failure state
+2E VERIFY 4302 K05 auxprn AL mask, actual readback failure and reset

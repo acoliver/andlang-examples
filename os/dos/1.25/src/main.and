@@ -3075,12 +3075,20 @@ fn fcb_read_random_far(drv: u8, fcb: *mut u8, dta_seg: u16, dta_off: u16) -> u8 
         // any byte) breaks without publishing. The piece engine
         // writes into DTASTAGE at offset 0, not at `done`, so the
         // piece must be published from the stage base.
+        const rr = (std.ptr.read(fcb.offset(33)) as! u32)
+            | ((std.ptr.read(fcb.offset(34)) as! u32) << 8)
+            | ((std.ptr.read(fcb.offset(35)) as! u32) << 16)
+            | (if size < 64 { (std.ptr.read(fcb.offset(36)) as! u32) << 24 } else { 0 })
         var status: u8 = 0
         var done: u16 = 0
         while done < size {
             const piece_len = if size - done > 2048 { 2048 } else { size - done }
             status = fcb_read_random_piece(drv, fcb, DTASTAGE.as_mut_ptr(), done, size, piece_len)
-            if status == 1 || status == 0xFF { break }
+            if status == 1 {
+                fcb_store_rr(fcb, rr, size as! u32)
+                break
+            }
+            if status == 0xFF { break }
             fcb_piece_out(dta_seg, (dta_off as u32 + done as u32) as! u16, piece_len)
             done = done + piece_len
             if status == 3 { break }
@@ -3124,8 +3132,13 @@ fn fcb_write_random_far(drv: u8, fcb: *mut u8, dta_seg: u16, dta_off: u16) -> u8
             return 2
         }
         // Write one piece at a time, fetching each piece from the
-        // DTA before writing it. The final piece restores RR /
-        // extent / NR through fcb_write_random_piece.
+        // DTA before writing it. Device writes use the sequential
+        // device path, so FINRND must restore the caller's RR after it.
+        const rr = (std.ptr.read(fcb.offset(33)) as! u32)
+            | ((std.ptr.read(fcb.offset(34)) as! u32) << 8)
+            | ((std.ptr.read(fcb.offset(35)) as! u32) << 16)
+            | (if size < 64 { (std.ptr.read(fcb.offset(36)) as! u32) << 24 } else { 0 })
+        const device = (std.ptr.read(fcb.offset(24)) & 0x80) != 0
         var status: u8 = 0
         var done: u16 = 0
         while done < size {
@@ -3135,6 +3148,7 @@ fn fcb_write_random_far(drv: u8, fcb: *mut u8, dta_seg: u16, dta_off: u16) -> u8
             if status != 0 { break }
             done = done + piece_len
         }
+        if device && status == 0 { fcb_store_rr(fcb, rr, size as! u32) }
         if status == 0 && fcb_fit_trims(dta_off, size, 1) { 2 } else { status }
     }
 }
@@ -3156,7 +3170,10 @@ fn fcb_read_seq_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recsi
                 std.ptr.write(fcb.offset(15), 0)
             }
             const status = read_device(devid, dta, piece_len)
-            if status == 1 { std.ptr.write(fcb.offset(24), devid & 0xBF) }
+            if status == 1 {
+                std.ptr.write(fcb.offset(24), devid & 0xBF)
+                return status
+            }
             if piece_off + piece_len < rsize { return status }
             {
                 const extent = (std.ptr.read(fcb.offset(12)) as! u16) | ((std.ptr.read(fcb.offset(13)) as! u16) << 8)
