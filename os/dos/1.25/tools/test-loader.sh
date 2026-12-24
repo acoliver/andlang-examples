@@ -33,23 +33,18 @@ docker run --rm -i --platform linux/amd64 \
     -v "$PWD/tools:/tools:ro" \
     -v "$PWD/build/loader-test:/results" -w /results qemutest:x86 bash -eu <<'EOF'
 # Build the temporary test image inside the container.
+source /tools/tests/qemu-vga.sh
 bash /tools/tests/inject-loader.sh /source.img /tmp/test.img
 cp /tmp/test.img ./test.img
 
-# Drive the shell: FRAG, then DIR.
+# Drive the shell: FRAG, then DIR. Wait for each completed output before
+# entering the next command so the monitor cannot outrun the guest.
 {
-    # Wait for the initial prompt before sending the first key.
-    for attempt in {1..30}; do
-        echo "pmemsave 0xb80a0 4 prompt-$attempt.bin"
-        sleep .3
-        if [[ -s prompt-$attempt.bin ]] && [[ $(od -An -tx1 prompt-$attempt.bin) == *'41 07 3e 07'* ]]; then
-            break
-        fi
-    done
-    for key in f r a g ret; do echo "sendkey $key"; sleep .2; done
-    sleep 1
-    for key in d i r ret; do echo "sendkey $key"; sleep .2; done
-    sleep 1
+    vga_wait 'A>' initial-prompt
+    vga_line f r a g
+    vga_wait 'LQA>' frag-return
+    vga_line d i r
+    vga_wait 'FRAG.COM 3071' dir-output
     echo stop
     echo 'pmemsave 0 1024 vectors.bin'
     echo 'pmemsave 0xb8000 4000 screen.bin'

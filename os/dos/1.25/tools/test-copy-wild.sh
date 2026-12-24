@@ -55,6 +55,7 @@ cp /tmp/test.img ./test.img
         local text=$1 label=$2 attempt
         for attempt in {1..40}; do
             echo "pmemsave 0xb8000 4000 $label-$attempt.bin"
+            echo "pmemsave 0xb8000 2 flush-$label-$attempt.bin"
             sleep .3
             if [[ -s $label-$attempt.bin ]]; then
                 od -An -v -tu1 "$label-$attempt.bin" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' >"$label-$attempt.txt"
@@ -72,22 +73,30 @@ cp /tmp/test.img ./test.img
     wait_for_screen 'Enter new time:' time
     echo 'sendkey ret'
     wait_for_screen 'A>' prompt
-    for key in d i r spc shift-8 dot t x t ret; do echo "sendkey $key"; sleep .2; done
+    for key in d i r spc shift-8 dot t x t ret; do echo "sendkey $key"; sleep .3; done
     wait_for_screen '2 File(s)' poll-first
-    for key in c o p y spc shift-8 dot t x t spc c shift-8 dot t x t ret; do echo "sendkey $key"; sleep .2; done
+    sleep 2
+    for key in c o p y spc shift-8 dot t x t spc c shift-8 dot t x t ret; do echo "sendkey $key"; sleep .3; done
     wait_for_screen '2 File(s) copied' poll-copy
-    for key in c o p y spc a l p h a dot t x t spc shift-8 dot b a k ret; do echo "sendkey $key"; sleep .2; done
+    sleep 2
+    for key in c o p y spc a l p h a dot t x t spc shift-8 dot b a k ret; do echo "sendkey $key"; sleep .3; done
     wait_for_screen '1 File(s) copied' poll-literal
-    for key in c o p y spc a l p h a dot t x t shift-equal b e t a dot t x t spc j o i n dot t x t ret; do echo "sendkey $key"; sleep .2; done
+    sleep 2
+    for key in c o p y spc a l p h a dot t x t shift-equal b e t a dot t x t spc j o i n dot t x t ret; do echo "sendkey $key"; sleep .3; done
     wait_for_screen '1 File(s) copied' poll-joined
-    for key in d i r ret; do echo "sendkey $key"; sleep .2; done
+    sleep 2
+    for key in d i r ret; do echo "sendkey $key"; sleep .3; done
     wait_for_screen '11 File(s)' poll-listed
-    for key in c o p y spc shift-8 dot t x t spc shift-8 dot t x t ret; do echo "sendkey $key"; sleep .2; done
+    sleep 2
+    for key in c o p y spc shift-8 dot t x t spc shift-8 dot t x t ret; do echo "sendkey $key"; sleep .3; done
     wait_for_screen '0 File(s) copied' poll-self
-    for key in c o p y spc shift-slash dot t x t spc shift-slash shift-slash dot t x t ret; do echo "sendkey $key"; sleep .2; done
+    sleep 2
+    for key in c o p y spc shift-slash dot t x t spc shift-slash shift-slash dot t x t ret; do echo "sendkey $key"; sleep .3; done
     wait_for_screen '0 File(s) copied' poll-missing
-    for key in c o p y spc g o n e dot t x t spc g o n e dot b a k ret; do echo "sendkey $key"; sleep .2; done
+    sleep 2
+    for key in c o p y spc g o n e dot t x t spc g o n e dot b a k ret; do echo "sendkey $key"; sleep .3; done
     wait_for_screen '0 File(s) copied' poll-missing-literal
+    sleep 2
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit

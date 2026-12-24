@@ -4,29 +4,26 @@ set -eu
 cd "$(dirname "$0")/.."
 mkdir -p build/batch-test
 docker run --rm -i --platform linux/amd64 -v "$PWD/build/dos125.img:/disk.img:ro" \
-    -v "$PWD/build/batch-test:/results" -w /tmp qemutest:x86 bash -eu <<'EOF'
+    -v "$PWD/tools/tests:/fixtures:ro" -v "$PWD/build/batch-test:/results" -w /tmp qemutest:x86 bash -eu <<'EOF'
+source /fixtures/qemu-vga.sh
 {
-    sleep 4
+    vga_wait 'AndLang COMMAND' shell-banner 40
     # No AUTOEXEC.BAT is present on the base image, so COMMAND runs
     # the reference DATINIT DATE and TIME prompts before accepting commands.
-    echo 'sendkey ret'; sleep .2
-    echo 'sendkey ret'; sleep .2
-    for key in s t a r t u p spc h e l l o spc c o n f i g dot s y s ret; do
-        echo "sendkey $key"; sleep .2
-    done
-    for attempt in {1..30}; do
-        echo "pmemsave 0xb8000 4000 eof-$attempt.bin"
-        sleep .3
-        if [[ -s eof-$attempt.bin ]] && od -An -v -tu1 eof-$attempt.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//; /^$/d' | tail -1 | grep -Fxq 'A>'; then
-            break
-        fi
-    done
-    for key in d i r spc c o n f i g ret; do echo "sendkey $key"; sleep .2; done
-    sleep 3
+    vga_wait 'Enter new date:' date-prompt 20 present
+    vga_line ret
+    vga_wait 'Enter new time:' time-prompt 20 present
+    vga_line ret
+    vga_wait 'A>' startup-prompt 20 present
+    vga_line s t a r t u p spc h e l l o spc c o n f i g dot s y s
+    vga_wait 'A>' batch-eof
+    vga_line d i r spc c o n f i g
+    vga_wait 'CONFIG.SYS 53' dir-output
+    vga_wait 'A>' dir-return 20 present
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit
-} | timeout 30 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
+} | timeout 90 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
     -drive file=/disk.img,if=floppy,format=raw,snapshot=on -monitor stdio >/results/monitor.log
 od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//; /^$/d' >screen.txt
 cp screen.txt /results/
@@ -61,13 +58,14 @@ read -r cluster < <(od -An -tu2 -j$((entry+26)) -N2 auto.img)
 printf AUTOEXEC | dd of=auto.img bs=1 seek=$entry conv=notrunc status=none
 printf 'HELLO\r\nPAUSE\r\nDIR HELLO\r\n\x1aBAD\r\n' | dd of=auto.img bs=1 seek=$(((33+(cluster-2)*2)*512)) conv=notrunc status=none
 {
-    sleep 5
+    vga_wait 'Strike a key when ready' auto-pause 40
     echo 'pmemsave 0xb8000 4000 paused.bin'
-    echo 'sendkey x'
-    sleep 2
+    vga_keys x
+    vga_wait 'A>DIR HELLO' auto-dir 30
+    vga_wait 'A>' auto-return 30 present
     echo 'pmemsave 0xb8000 4000 auto.bin'
     echo quit
-} | timeout 20 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
+} | timeout 90 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
     -drive file=auto.img,if=floppy,format=raw,snapshot=on -monitor stdio >/results/auto-monitor.log
 od -An -v -tu1 auto.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//; /^$/d' >auto.txt
 cp auto.txt /results/

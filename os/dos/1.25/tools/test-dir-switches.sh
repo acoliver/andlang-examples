@@ -81,7 +81,8 @@ run_boot() {
         -e CONFIG_SIZE="$config_size" -e STARTUP_SIZE="$startup_size" \
         -e NAME="$1" -e TYPED="$2" -e INJECT="${3:-0}" \
         -v "$PWD/build/dos125.img:/disk.img:ro" \
-        -v "$PWD/build/dir-switch-test:/results" -w /results qemutest:x86 bash -eu <<'EOF'
+        -v "$PWD/tools/tests:/fixtures:ro" -v "$PWD/build/dir-switch-test:/results" -w /results qemutest:x86 bash -eu <<'EOF'
+source /fixtures/qemu-vga.sh
 # Never let a scrape or poll file from an earlier run stand in for
 # this run's VGA memory.
 rm -f poll-*.bin screen.bin screen.txt monitor.log *.txt test.img
@@ -109,46 +110,31 @@ else
     disk=/disk.img
 fi
 {
-    found=0
-    for attempt in {1..30}; do
-        echo "pmemsave 0xb8000 4000 poll-$attempt.bin"
-        sleep .3
-        if [[ -s poll-$attempt.bin ]] && od -An -v -tu1 poll-$attempt.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | grep -q 'AndLang COMMAND'; then
-            found=1
-            break
-        fi
-    done
-    [[ $found == 1 ]] || { echo 'shell banner never appeared' >&2; exit 1; }
-    od -An -v -tu1 "poll-$attempt.bin" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' >startup.txt
-    # The shipped image has no AUTOEXEC.BAT; wait for and answer DATINIT's prompts.
-    found=0
-    for attempt in {1..30}; do
-        echo "pmemsave 0xb8000 4000 date-$attempt.bin"
-        sleep .3
-        if [[ -s date-$attempt.bin ]] && od -An -v -tu1 date-$attempt.bin | awk '{for(i=1;i<=NF;i+=2)printf "%c",$i?$i:32}' | grep -q 'Enter new date:'; then found=1; break; fi
-    done
-    [[ $found == 1 ]] || { echo 'DATE startup prompt did not appear' >&2; exit 1; }
-    echo 'sendkey ret'
-    found=0
-    for attempt in {1..30}; do
-        echo "pmemsave 0xb8000 4000 time-$attempt.bin"
-        sleep .3
-        if [[ -s time-$attempt.bin ]] && od -An -v -tu1 time-$attempt.bin | awk '{for(i=1;i<=NF;i+=2)printf "%c",$i?$i:32}' | grep -q 'Enter new time:'; then found=1; break; fi
-    done
-    [[ $found == 1 ]] || { echo 'TIME startup prompt did not appear' >&2; exit 1; }
-    echo 'sendkey ret'
+    vga_wait 'AndLang COMMAND' shell-banner 30
+    printf '%s
+' "$VGA_LAST_TEXT" >startup.txt
+    : >command-output.txt
+    vga_wait 'Enter new date:' date-prompt 20 present
+    vga_line ret
+    vga_wait 'Enter new time:' time-prompt 20 present
+    vga_line ret
+    vga_wait_prompt startup-return 20
+    printf '%s\n' "$VGA_LAST_TEXT" >startup.txt
     IFS=';' read -ra commands <<< "$TYPED"
     for cmd in "${commands[@]}"; do
-        for key in $cmd; do echo "sendkey $key"; sleep .2; done
-        sleep 1
+        read -ra keys <<< "$cmd"
+        unset 'keys[-1]'
+        vga_keys "${keys[@]}"
+        vga_wait_typed command-echo 20 "${keys[@]}"
+        vga_keys ret
+        vga_wait_prompt command-return 20
+        vga_capture_last_command command-output.txt "${keys[@]}"
     done
     echo stop
-    echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit
 } | timeout 45 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
     -drive file=$disk,if=floppy,format=raw,snapshot=on -monitor stdio >monitor.log
-od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' >screen.txt
-mv screen.txt "$NAME.txt"
+mv command-output.txt "$NAME.txt"
 cp startup.txt "$NAME-startup.txt"
 cat "$NAME.txt"
 EOF

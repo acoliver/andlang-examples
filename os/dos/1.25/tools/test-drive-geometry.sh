@@ -33,6 +33,7 @@ for format in $formats; do
     if docker run --rm -i --platform linux/amd64 -e FORMAT="$format" -e GEOMETRY="$geometry" \
         -v "$PWD/tools:/tools:ro" -v "$run/$format:/results" -w /results qemutest:x86 bash -eu <<'EOF'
 set -o pipefail
+source /tools/tests/qemu-vga.sh
 t=/tools/tests
 read -r spt heads total spc fatsiz root media <<<"$GEOMETRY"
 raw=
@@ -56,15 +57,8 @@ boot() {
     rm -f poll.bin
     : >$name.txt
     {
-        for n in {1..180}; do
-            echo "pmemsave 0xb8000 4000 poll.bin"
-            echo 'pmemsave 0xb8000 2 flush.bin'
-            sleep .5
-            [[ -s poll.bin ]] || continue
-            screen poll.bin >$name.txt
-            if grep -Eq "FAIL|$want|Abort, Retry" $name.txt; then break; fi
-        done
-        sleep 1
+        vga_wait "$want" "$name" 90
+        screen "vga-$name-$VGA_POLL_ID.bin" >$name.txt
         echo quit
     } | timeout 120 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
         -drive file=a.img,if=floppy,index=0,format=raw \

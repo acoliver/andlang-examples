@@ -33,50 +33,27 @@ docker run --rm -i --platform linux/amd64 \
 # Never let a scrape or memory dump from an earlier run stand in for
 # this run's.
 rm -f poll-*.bin tsr-after.bin check-after.bin screen.bin screen.txt monitor.log
+source /fixtures/qemu-vga.sh
 bash /fixtures/inject-tsr.sh /disk.img tsr.img
 {
-    found=0
-    for attempt in {1..30}; do
-        echo "pmemsave 0xb8000 4000 poll-$attempt.bin"
-        sleep .3
-        if [[ -s poll-$attempt.bin ]] && od -An -v -tu1 poll-$attempt.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | grep -q 'AndLang COMMAND'; then
-            found=1
-            break
-        fi
-    done
-    [[ $found == 1 ]] || { echo 'shell banner never appeared' >&2; exit 1; }
+    vga_wait 'AndLang COMMAND' shell-banner
     # No AUTOEXEC.BAT on the base image: DATINIT asks for DATE then TIME.
-    echo 'sendkey ret'; sleep .2
-    echo 'sendkey ret'; sleep .2
+    vga_wait 'Enter new date:' date-prompt 20 present
+    vga_keys ret
+    vga_wait 'Enter new time:' time-prompt 20 present
+    vga_keys ret
+    vga_wait 'A>' command-prompt 20 present
     # Launch TSR.COM: writes the resident magic, prints 'R', INT 27h.
-    for key in t s r ret; do echo "sendkey $key"; sleep .2; done
+    vga_line t s r
     # Wait for the prompt to return, then dump conventional memory.
-    found=0
-    for attempt in {1..30}; do
-        echo "pmemsave 0xb8000 4000 poll-tsr-$attempt.bin"
-        sleep .3
-        if [[ -s poll-tsr-$attempt.bin ]] && od -An -v -tu1 poll-tsr-$attempt.bin | awk '{for(i=1;i<=NF;i+=2)printf "%c",$i?$i:32}' | grep -q 'RA>'; then
-            found=1
-            break
-        fi
-    done
-    [[ $found == 1 ]] || { echo 'TSR did not return to the prompt' >&2; exit 1; }
+    vga_wait 'RA>' tsr-return
     echo 'pmemsave 0 655360 tsr-after.bin'
     # Launch CHECK.COM: must load above the resident block.
-    for key in c h e c k ret; do echo "sendkey $key"; sleep .2; done
-    found=0
-    for attempt in {1..30}; do
-        echo "pmemsave 0xb8000 4000 poll-check-$attempt.bin"
-        sleep .3
-        if [[ -s poll-check-$attempt.bin ]] && od -An -v -tu1 poll-check-$attempt.bin | awk '{for(i=1;i<=NF;i+=2)printf "%c",$i?$i:32}' | grep -q 'CA>'; then
-            found=1
-            break
-        fi
-    done
-    [[ $found == 1 ]] || { echo 'CHECK did not return to the prompt' >&2; exit 1; }
+    vga_line c h e c k
+    vga_wait 'CA>' check-return
     echo 'pmemsave 0 655360 check-after.bin'
-    for key in d i r ret; do echo "sendkey $key"; sleep .2; done
-    sleep 1
+    vga_line d i r
+    vga_wait 'CA>dir' dir-return
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit

@@ -95,7 +95,7 @@ check_file() {
     cluster=$(cluster_of "$image" "$off")
     [[ $size == "$(wc -c <"$expected" | tr -d ' ')" ]] || { echo "$name size differs in $image" >&2; exit 1; }
     sector=$((33+(cluster-2)*2))
-    dd if="$image" bs=512 skip="$sector" count=2 status=none | cmp -n "$size" - "$expected"
+    dd if="$image" bs=1 skip=$((sector * 512)) count="$size" status=none | cmp -n "$size" - "$expected"
 }
 printf 'ALPHA' >literal.expected
 printf 'ALPHAALPHA\032' >repeat.expected

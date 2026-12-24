@@ -70,58 +70,42 @@ run_boot() {
         -e CONFIG_SIZE="$config_size" -e STARTUP_SIZE="$startup_size" \
         -e NAME="$1" -e TYPED="$2" \
         -v "$PWD/build/dos125.img:/disk.img:ro" \
-        -v "$PWD/build/dir-test:/results" -w /results qemutest:x86 bash -eu <<'EOF'
+        -v "$PWD/tools/tests:/fixtures:ro" -v "$PWD/build/dir-test:/results" -w /results qemutest:x86 bash -eu <<'EOF'
+source /fixtures/qemu-vga.sh
 # Never let a scrape or poll file from an earlier run stand in for
 # this run's VGA memory.
 rm -f poll-*.bin startup-*.bin screen.bin screen.txt monitor.log *.txt
 {
-    found=0
-    for attempt in {1..30}; do
-        echo "pmemsave 0xb8000 4000 poll-$attempt.bin"
-        sleep .3
-        if [[ -s poll-$attempt.bin ]] && od -An -v -tu1 poll-$attempt.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | grep -q 'AndLang COMMAND'; then
-            found=1
-            break
-        fi
-    done
-    [[ $found == 1 ]] || { echo 'shell banner never appeared' >&2; exit 1; }
+    vga_wait 'AndLang COMMAND' shell-banner 30
+    printf '%s
+' "$VGA_LAST_TEXT" >startup.txt
+    : >command-output.txt
     # Startup DATE/TIME prompts: the banner prints before the
     # prompts, so polling for the banner alone races the input.
     # Answer each prompt with an empty line, then wait for the
     # first A> prompt before typing commands.
-    answer_startup() {
-        local phase=$1 prompt=$2 attempt
-        for attempt in {1..30}; do
-            echo "pmemsave 0xb8000 4000 startup-$phase-$attempt.bin"
-            sleep .3
-            if [[ -s startup-$phase-$attempt.bin ]] && od -An -v -tu1 "startup-$phase-$attempt.bin" | awk '{for(i=1;i<=NF;i+=2)printf "%c",$i?$i:32}' | grep -q "$prompt"; then
-                echo 'sendkey ret'
-                return 0
-            fi
-        done
-        echo "startup prompt missing: $prompt" >&2
-        exit 1
-    }
-    answer_startup date 'Enter new date:'
-    answer_startup time 'Enter new time:'
-    for attempt in {1..30}; do
-        echo "pmemsave 0xb8000 4000 startup-prompt-$attempt.bin"
-        sleep .3
-        if [[ -s startup-prompt-$attempt.bin ]] && od -An -v -tu1 "startup-prompt-$attempt.bin" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' | grep -q '^A>$'; then break; fi
-    done
+    vga_wait 'Enter new date:' date-prompt 20 present
+    vga_line ret
+    vga_wait 'Enter new time:' time-prompt 20 present
+    vga_line ret
+    vga_wait 'A>' startup-prompt 20 present
 
     IFS=';' read -ra commands <<< "$TYPED"
     for cmd in "${commands[@]}"; do
-        for key in $cmd; do echo "sendkey $key"; sleep .2; done
-        sleep 1
+        read -ra keys <<< "$cmd"
+        unset 'keys[-1]'
+        vga_keys "${keys[@]}"
+        vga_wait_typed command-echo 20 "${keys[@]}"
+        vga_keys ret
+        vga_wait_prompt command-return 20
+        vga_capture_last_command command-output.txt "${keys[@]}"
     done
     echo stop
-    echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit
-} | timeout 25 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
+} | timeout 45 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
     -drive file=/disk.img,if=floppy,format=raw,snapshot=on -monitor stdio >monitor.log
-od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' >screen.txt
-mv screen.txt "$NAME.txt"
+mv command-output.txt "$NAME.txt"
+cp startup.txt "$NAME-startup.txt"
 cat "$NAME.txt"
 EOF
 }
@@ -158,35 +142,33 @@ run_boot filtered-then-bare \
     'd i r spc shift-8 dot c o m ret;d i r ret;d i r spc h e l l o ret;d i r ret;d i r spc n o p e ret;d i r ret'
 screen=build/dir-test/filtered-then-bare.txt
 
-# The scrolled-off first listing leaves no trace.
-expect_count_i "$screen" '^A>DIR \*\.COM$' 0 'DIR *.COM echo should have scrolled off'
-expect_count "$screen" '^3 File(s)$' 0 '3 File(s) count should have scrolled off'
-
-# Visible echoes: two bare DIRs (the first bare echo scrolled
-# off), one HELLO, one NOPE.
-expect_count_i "$screen" '^A>DIR$' 2 'bare DIR echoes'
+# Per-command captures retain the complete output in command order,
+# independent of the VGA screen's 25-row scrolling window.
+expect_count_i "$screen" '^A>DIR \*\.COM$' 1 'DIR *.COM echo'
+expect_count "$screen" '^3 File(s)$' 1 '3 File(s) count'
+expect_count_i "$screen" '^A>DIR$' 3 'bare DIR echoes'
 expect_count_i "$screen" '^A>DIR HELLO$' 1 'DIR HELLO echo'
 expect_count_i "$screen" '^A>DIR NOPE$' 1 'DIR NOPE echo'
 
 # File lines: DOS125.COM survives only in the last two bare
 # listings; the other four files appear in all three surviving
 # bare listings; HELLO.COM adds the single-file listing.
-expect_count "$screen" "^DOS125\.COM $kernel_size\$" 2 'DOS125.COM lines'
-expect_count "$screen" "^COMMAND\.COM $command_size\$" 3 'COMMAND.COM lines'
+expect_count "$screen" "^DOS125\.COM $kernel_size\$" 4 'DOS125.COM lines'
+expect_count "$screen" "^COMMAND\.COM $command_size\$" 4 'COMMAND.COM lines'
 expect_count "$screen" "^CONFIG\.SYS $config_size\$" 3 'CONFIG.SYS lines'
 expect_count "$screen" "^STARTUP\.BAT $startup_size\$" 3 'STARTUP.BAT lines'
-expect_count "$screen" '^HELLO\.COM 8$' 4 'HELLO.COM lines'
+expect_count "$screen" '^HELLO\.COM 8$' 5 'HELLO.COM lines'
 
-# Counts: three 5 File(s) (the two full bare DIRs plus the first
-# bare DIR's surviving count), one 1 File(s), one File not found.
+# Counts: all three bare DIRs list five files, plus the filtered
+# and single-file listings retain their original counts.
 expect_count "$screen" '^5 File(s)$' 3 '5 File(s) counts'
 expect_count "$screen" '^1 File(s)$' 1 '1 File(s) counts'
 expect_count "$screen" '^File not found$' 1 'File not found'
 
-# Order: 5 File(s), then 1 File(s), then 5 File(s), then File
-# not found, then the final 5 File(s).
-awk '/^5 File\(s\)$/ {n5[++c5]=NR} /^1 File\(s\)$/ {n1=NR} /^File not found$/ {fn=NR}
-     END {exit !(c5 == 3 && n1 > n5[1] && n5[2] > n1 && fn > n5[2] && n5[3] > fn)}' "$screen" || { echo 'DIR counts out of order' >&2; exit 1; }
+# Order: the filtered count, then the first bare count, the HELLO
+# count, the next bare count, File not found, and the final bare count.
+awk '/^3 File\(s\)$/ {n3=NR} /^5 File\(s\)$/ {n5[++c5]=NR} /^1 File\(s\)$/ {n1=NR} /^File not found$/ {fn=NR}
+     END {exit !(n3 < n5[1] && n5[1] < n1 && n1 < n5[2] && n5[2] < fn && fn < n5[3])}' "$screen" || { echo 'DIR counts out of order' >&2; exit 1; }
 
 # The HELLO block contains exactly one HELLO.COM line.
 awk 'BEGIN { IGNORECASE=1 } /^A>dir hello$/ {inblock=1; next} /^1 File\(s\)$/ && inblock {inblock=0}
@@ -202,7 +184,7 @@ echo '=== single-star ==='
 run_boot single-star 'd i r spc shift-8 ret;d i r ret'
 screen=build/dir-test/single-star.txt
 
-expect_count "$screen" '^AndLang COMMAND$' 1 'shell banner'
+expect_count "${screen%.txt}-startup.txt" '^AndLang COMMAND$' 1 'shell banner'
 expect_count_i "$screen" '^A>DIR \*$' 1 'DIR * echo'
 expect_count_i "$screen" '^A>DIR$' 1 'bare DIR echo'
 expect_count "$screen" "^DOS125\.COM $kernel_size\$" 2 'DOS125.COM lines'
@@ -236,7 +218,7 @@ run_boot spaces-one-letter \
     'd i r spc spc spc spc z ret;d i r spc spc spc h e l l o ret;d i r spc spc spc d ret;d i r spc spc spc spc ret'
 screen=build/dir-test/spaces-one-letter.txt
 
-expect_count "$screen" '^AndLang COMMAND$' 1 'shell banner'
+expect_count "${screen%.txt}-startup.txt" '^AndLang COMMAND$' 1 'shell banner'
 # BRE: ' *' matches one or more spaces; the echoes print the
 # typed line as-is, so the gaps show as literal spaces.
 expect_count_i "$screen" '^A>DIR *Z$' 1 'DIR<spaces>Z echo'
@@ -272,7 +254,7 @@ echo '=== dirx ==='
 run_boot dirx 'd i r x ret;d i r x spc h e l l o ret;d i r ret'
 screen=build/dir-test/dirx.txt
 
-expect_count "$screen" '^AndLang COMMAND$' 1 'shell banner'
+expect_count "${screen%.txt}-startup.txt" '^AndLang COMMAND$' 1 'shell banner'
 expect_count_i "$screen" '^A>DIRX$' 1 'DIRX echo'
 expect_count_i "$screen" '^A>DIRX HELLO$' 1 'DIRX HELLO echo'
 expect_count_i "$screen" '^A>DIR$' 1 'bare DIR echo'

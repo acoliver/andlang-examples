@@ -15,6 +15,7 @@ docker run --rm -i --platform linux/amd64 \
     -v "$PWD/build/dos125.img:/source.img:ro" \
     -v "$PWD/tools:/tools:ro" \
     -v "$PWD/build/copy-modes-test:/results" -w /results qemutest:x86 bash -eu <<'EOF'
+source /tools/tests/qemu-vga.sh
 rm -f poll-*.bin screen.bin screen.txt monitor.log test.img
 bash /tools/tests/inject-copy-concat.sh /source.img /tmp/test.img
 cp /tmp/test.img test.img
@@ -25,30 +26,17 @@ bin_entry=$((19 * 512 + 384))
 printf '\x21\x4a\x65\x5a' | dd of=test.img bs=1 seek=$((bin_entry + 22)) conv=notrunc status=none
 
 {
-    wait_for_screen() {
-        local text=$1 label=$2 attempt
-        for attempt in {1..40}; do
-            echo "pmemsave 0xb8000 4000 $label-$attempt.bin"
-            sleep .3
-            if [[ -s $label-$attempt.bin ]] && od -An -v -tu1 "$label-$attempt.bin" | awk '{for(i=1;i<=NF;i+=2)printf "%c",$i?$i:32}' | grep -q "$text"; then
-                return 0
-            fi
-        done
-        echo "$label prompt did not appear" >&2
-        return 1
-    }
-    wait_for_screen 'Enter new date:' date
-    echo 'sendkey ret'
-    wait_for_screen 'Enter new time:' time
-    echo 'sendkey ret'
-    wait_for_screen 'AndLang COMMAND' shell
-    sleep .5
-    for key in c o p y spc b i n dot t x t spc slash b spc slash v spc b o u t dot t x t ret; do echo "sendkey $key"; sleep .1; done
-    sleep 1
-    for key in c o p y spc z e d 2 dot t x t spc slash a spc z o u t dot t x t ret; do echo "sendkey $key"; sleep .1; done
-    sleep 1
-    for key in c o p y spc o n e dot t x t shift-equal t w o dot t x t shift-equal t h r e e dot t x t spc c a t dot t x t ret; do echo "sendkey $key"; sleep .1; done
-    sleep 1
+    vga_wait 'Enter new date:' date-prompt
+    vga_line ret
+    vga_wait 'Enter new time:' time-prompt
+    vga_line ret
+    vga_wait 'AndLang COMMAND' shell-banner 20 present
+    vga_line c o p y spc b i n dot t x t spc slash b spc slash v spc b o u t dot t x t
+    vga_wait '1 File(s) copied' binary-copy
+    vga_line c o p y spc z e d 2 dot t x t spc slash a spc z o u t dot t x t
+    vga_wait '1 File(s) copied' ascii-copy
+    vga_line c o p y spc o n e dot t x t shift-equal t w o dot t x t shift-equal t h r e e dot t x t spc c a t dot t x t
+    vga_wait '1 File(s) copied' concat-copy
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit

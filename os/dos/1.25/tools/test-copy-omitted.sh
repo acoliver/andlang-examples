@@ -91,12 +91,13 @@ cp /tmp/test.img ./test.img
                 '?') key=shift-slash ;;
                 *) key=$char ;;
             esac
-            echo "sendkey $key"; sleep .1
+            echo "sendkey $key"; sleep .35
         done
         echo 'sendkey ret'
         sleep 2
         echo "pmemsave 0xb8000 4000 case-$number.bin"
-        sleep .3
+        echo "pmemsave 0xb8000 2 flush-$number.bin"
+        sleep 3
     }
     run_case 1 'copy alpha.txt'
     run_case 2 'copy *.txt fixed.txt'
@@ -109,7 +110,7 @@ cp /tmp/test.img ./test.img
     run_case 8 'copy ?eta.txt beta.txt'
     run_case 9 'copy alpha.txt+none.txt'
     echo quit
-} | timeout 120 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
+} | timeout 240 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
     -drive file=test.img,if=floppy,format=raw -monitor stdio >monitor.log
 
 # The whole output of one command: the lines after its echo (the

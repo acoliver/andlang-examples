@@ -24,17 +24,19 @@ printf '%08x' "$size" >build/batch-reopen-test/size.hex
 hex=$(cat build/batch-reopen-test/size.hex)
 printf '%b' "\\x${hex:6:2}\\x${hex:4:2}\\x${hex:2:2}\\x${hex:0:2}" | dd of="$image" bs=1 seek=$((19*512+188)) conv=notrunc status=none
 printf '%s' "$replacement" | dd of="$image" bs=512 seek=189 conv=notrunc status=none
-docker run --rm -i --platform linux/amd64 -v "$PWD/$image:/disk.img:ro" -v "$PWD/build/batch-reopen-test:/results" -w /results qemutest:x86 bash -euo pipefail <<'EOF'
+docker run --rm -i --platform linux/amd64 -v "$PWD/$image:/disk.img:ro" -v "$PWD/tools/tests:/fixtures:ro" -v "$PWD/build/batch-reopen-test:/results" -w /results qemutest:x86 bash -euo pipefail <<'EOF'
+source /fixtures/qemu-vga.sh
 {
-    sleep 4
-    echo 'sendkey ret'; sleep .2; echo 'sendkey ret'; sleep .2
-    for key in r e o p e n spc h e l l o ret; do echo "sendkey $key"; sleep .15; done
-    for attempt in {1..35}; do
-        echo "pmemsave 0xb8000 4000 screen-$attempt.bin"; sleep .3
-        if [[ -s screen-$attempt.bin ]] && od -An -v -tu1 screen-$attempt.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | grep -Fq 'HELLO.COM 8'; then break; fi
-    done
+    vga_wait 'AndLang COMMAND' shell-banner 40 present
+    vga_wait 'Enter new date:' date-prompt 20 present
+    vga_line ret
+    vga_wait 'Enter new time:' time-prompt 20 present
+    vga_line ret
+    vga_wait 'A>' command-prompt 20 present
+    vga_line r e o p e n spc h e l l o
+    vga_wait 'HELLO.COM 8' batch-output 20
     echo stop; echo 'pmemsave 0xb8000 4000 screen.bin'; echo quit
-} | timeout 40 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none -drive file=/disk.img,if=floppy,format=raw,snapshot=on -monitor stdio >monitor.log
+} | timeout 90 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none -drive file=/disk.img,if=floppy,format=raw,snapshot=on -monitor stdio >monitor.log
 od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' >screen.txt
 grep -Fxq 'A>DIR hello' screen.txt
 grep -Fxq 'HELLO.COM 8' screen.txt

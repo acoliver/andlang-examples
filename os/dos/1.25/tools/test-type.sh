@@ -94,16 +94,16 @@ cp /tmp/test.img ./test.img
         if [[ -s startup-prompt-$attempt.bin ]] && od -An -v -tu1 "startup-prompt-$attempt.bin" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' | grep -q '^A>$'; then break; fi
     done
 
-    for key in t y p e spc l o n g dot t x t ret; do echo "sendkey $key"; sleep .2; done
-    sleep 1
-    for key in t y p e spc s h o r t dot t x t ret; do echo "sendkey $key"; sleep .2; done
-    sleep 1
-    for key in t y p e spc n o p e dot t x t ret; do echo "sendkey $key"; sleep .2; done
-    sleep 1
+    for key in t y p e spc l o n g dot t x t ret; do echo "sendkey $key"; sleep .3; done
+    sleep 2
+    for key in t y p e spc s h o r t dot t x t ret; do echo "sendkey $key"; sleep .3; done
+    sleep 2
+    for key in t y p e spc n o p e dot t x t ret; do echo "sendkey $key"; sleep .3; done
+    sleep 2
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit
-} | timeout 25 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
+} | timeout 45 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
     -drive file=test.img,if=floppy,format=raw,snapshot=on -monitor stdio >monitor.log
 od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' >screen.txt
 cat screen.txt
