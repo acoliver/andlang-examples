@@ -1,0 +1,62 @@
+#!/bin/bash
+set -eu
+
+script_dir=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$script_dir/../../../../.." && pwd)
+if [[ -z ${ANDLANG:-} ]]; then ANDLANG="$root/andlang/target/debug/andlang"; fi
+if [[ ! -x $ANDLANG ]]; then
+    echo "error: AndLang compiler not executable: $ANDLANG" >&2
+    exit 1
+fi
+
+work=$(mktemp -d "$TMPDIR/dos125/trans-directives.XXXXXX")
+source=${TRANS_SOURCE:-"$script_dir/../trans/src/main.and"}
+cat >"$work/harness.and" <<'EOF'
+static mut INPUT: [u8; 8192] = [0; 8192]
+EOF
+for name in inb upper word_is is_directive; do
+    awk -v name="$name" '
+        $0 ~ "^fn " name "\\(" { copying = 1; depth = 0 }
+        copying {
+            print
+            opens = gsub(/{/, "{")
+            closes = gsub(/}/, "}")
+            depth += opens - closes
+            if (depth == 0) exit
+        }
+    ' "$source" >>"$work/harness.and"
+done
+cat >>"$work/harness.and" <<'EOF'
+
+fn main() {
+    unsafe {
+        std.ptr.write(INPUT.as_mut_ptr().offset(0), 73)
+        std.ptr.write(INPUT.as_mut_ptr().offset(1), 70)
+        std.ptr.write(INPUT.as_mut_ptr().offset(2), 32)
+        std.ptr.write(INPUT.as_mut_ptr().offset(3), 69)
+        std.ptr.write(INPUT.as_mut_ptr().offset(4), 78)
+        std.ptr.write(INPUT.as_mut_ptr().offset(5), 68)
+        std.ptr.write(INPUT.as_mut_ptr().offset(6), 73)
+        std.ptr.write(INPUT.as_mut_ptr().offset(7), 70)
+        std.ptr.write(INPUT.as_mut_ptr().offset(8), 88)
+        std.ptr.write(INPUT.as_mut_ptr().offset(9), 73)
+        std.ptr.write(INPUT.as_mut_ptr().offset(10), 70)
+        std.ptr.write(INPUT.as_mut_ptr().offset(11), 88)
+        std.ptr.write(INPUT.as_mut_ptr().offset(12), 101)
+        std.ptr.write(INPUT.as_mut_ptr().offset(13), 110)
+        std.ptr.write(INPUT.as_mut_ptr().offset(14), 100)
+        std.ptr.write(INPUT.as_mut_ptr().offset(15), 105)
+        std.ptr.write(INPUT.as_mut_ptr().offset(16), 102)
+    }
+    if !is_directive(0, 2) { std.process.exit(1) }
+    if !is_directive(3, 8) { std.process.exit(2) }
+    if is_directive(3, 7) { std.process.exit(3) }
+    if is_directive(3, 9) { std.process.exit(4) }
+    if is_directive(9, 12) { std.process.exit(5) }
+    if !is_directive(12, 17) { std.process.exit(6) }
+    std.process.exit(0)
+}
+EOF
+"$ANDLANG" build "$work/harness.and" -o "$work/check"
+"$work/check"
+printf 'TRANS directive host test passed\n'

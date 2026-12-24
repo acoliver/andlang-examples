@@ -501,7 +501,11 @@ fn cond_jmp_name(code: u16) -> (u32, u16) {
 @unchecked
 fn is_directive(a: u16, b: u16) -> bool {
     word_is(a, b, 0x4442, 2) || word_is(a, b, 0x4457, 2) || word_is(a, b, 0x4453, 2)
-        || word_is(a, b, 0x455155, 3) || word_is(a, b, 0x4F5247, 3) || word_is(a, b, 0x454E44, 3)
+        || word_is(a, b, 0x4946, 2) || word_is(a, b, 0x455155, 3)
+        || word_is(a, b, 0x4F5247, 3) || word_is(a, b, 0x454E44, 3)
+        || (b - a == 5 && upper(inb(a)) == 69 && upper(inb(a + 1)) == 78
+            && upper(inb(a + 2)) == 68 && upper(inb(a + 3)) == 73
+            && upper(inb(a + 4)) == 70)
 }
 
 @unchecked

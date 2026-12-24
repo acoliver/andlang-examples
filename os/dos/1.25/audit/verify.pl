@@ -160,12 +160,15 @@ for my $n (437..565) {
         $lookup{ASM}{pack('C*',split /, /,$1)}="mnemonic_id:$n=$2";
     }
 }
-for my $n (344..409,503..504) {
+for my $n (344..409,503..508) {
     my $s=$input{$port{TRANS}}[$n];
     while ($s =~ /word_is\(a, b, 0x([A-F0-9]+), (\d+)\)/g) {
         my $word=pack('H*',$1);
         next unless length($word)==$2;
         $lookup{TRANS}{$word}=($n<500?'find_opcode':'is_directive').":$n";
+    }
+    if ($n == 508 && $s =~ /upper\(inb\(a\)\) == 69.*upper\(inb\(a \+ 4\)\) == 70/) {
+        $lookup{TRANS}{'ENDIF'}="is_directive:$n";
     }
 }
 for my $f (qw(TRANS ASM)) {

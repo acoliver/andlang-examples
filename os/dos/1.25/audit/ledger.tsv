@@ -5431,79 +5431,79 @@ COMMAND.ASM	2163	2163	COMLEN	directive	-	EQU     TRANDATASIZE+TRANCODESIZE-102H	
 COMMAND.ASM	2164	2164	TRNLEN	directive	-	EQU     (PRETRLEN+TRANCODESIZE+TRANDATASIZE+15)/16	2028	C01	load_mz:1364,do_exe:1428	exe
 COMMAND.ASM	2165	2165	-	directive	-	END     PROGSTART	2028	C01	load_mz:1364,do_exe:1428	exe
 COMMAND.ASM	2166	2166	-	EOF	-	-	2028	C01	load_mz:1364,do_exe:1428	exe
-TRANS.ASM	1	4	-	note	-	-	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	5	5	-	directive	-	ORG 100H	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	6	6	EOF	directive	-	EQU 1AH	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	7	7	EOL	directive	-	EQU 0DH	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	8	8	FCB	directive	-	EQU 5CH	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	9	9	SYSTEM	directive	-	EQU 5	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	10	10	OPEN	directive	-	EQU 15	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	11	11	CLOSE	directive	-	EQU 16	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	12	12	SETDMA	directive	-	EQU 26	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	13	13	CREATE	directive	-	EQU 22	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	14	14	DELETE	directive	-	EQU 19	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	15	15	READ	directive	-	EQU 20	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	16	16	WRITE	directive	-	EQU 21	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	17	17	PRNBUF	directive	-	EQU 9	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	18	20	-	code	-	MOV,MOV,MOV	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	21	21	-	edge	-	CALL SYSTEM	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	22	24	-	code	-	MOV,XOR,MOV	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	25	25	CLRFCB	label	-	-	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	26	28	-	code	-	MOV,INC,DEC	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	29	29	-	edge	-	JNZ CLRFCB	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	30	47	-	code	-	MOV,MOV,MOV,MOV,UP,MOV,MOV,REP,MOVB,MOV,MOV,MOV,MOV,MOV,MOV,MOV,MOV,MOV	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	48	48	-	edge	-	CALL SYSTEM	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	49	50	-	code	-	INC,MOV	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	51	51	-	edge	-	JZ ABORTJ	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	52	53	-	code	-	MOV,MOV	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	54	54	-	edge	-	CALL SYSTEM	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	55	56	-	code	-	MOV,MOV	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	57	57	-	edge	-	CALL SYSTEM	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	58	59	-	code	-	INC,MOV	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	60	60	ABORTJ	label	-	-	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	61	61	-	edge	-	JZ ABORT	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	62	63	-	code	-	MOV,MOV	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	64	64	-	edge	-	CALL SYSTEM	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	65	68	-	code	-	MOV,MOV,MOV,MOV	1	T01	main:1527,load_input:1456	work
-TRANS.ASM	69	69	TRANLN	label	-	-	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	70	73	-	code	-	XOR,MOV,MOV,MOV	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	74	74	-	edge	-	CALL LOAD	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	75	75	-	code	-	MOV	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	76	76	-	edge	-	CALL GETOP	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	77	78	-	code	-	MOV,MOV	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	79	79	-	edge	-	CALL GETOP	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	80	80	DOLIN	label	-	-	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	81	81	-	code	-	MOV	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	82	82	-	edge	-	CALL FINDOP	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	83	83	ENLIN	label	-	-	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	84	86	-	code	-	MOV,MOV,CMP	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	87	87	-	edge	-	JNZ NOCOM	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	88	88	-	code	-	MOV	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	89	89	-	edge	-	CALL PUTCH	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	90	90	-	code	-	MOV	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	91	91	NOCOM	label	-	-	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	92	92	-	edge	-	CALL PUTCH	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	93	93	PUTLIN	label	-	-	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	94	94	-	code	-	CMP	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	95	95	-	edge	-	JZ END	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	96	96	-	edge	-	CALL GETCH	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	97	97	-	edge	-	CALL PUTCH	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	98	98	-	code	-	CMP	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	99	99	-	edge	-	JNZ PUTLIN	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	100	100	-	edge	-	JP TRANLN	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	101	101	END	label	-	-	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	102	103	-	code	-	MOV,MOV	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	104	104	FILL	label	-	-	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	105	105	-	edge	-	CALL PUTCH	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	106	106	-	code	-	DEC	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	107	107	-	edge	-	JNZ FILL	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	108	109	-	code	-	MOV,MOV	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	110	110	-	edge	-	CALL SYSTEM	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	111	111	-	code	-	MOV	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	112	112	ABORT	label	-	-	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	113	113	-	code	-	MOV	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	114	114	-	edge	-	CALL SYSTEM	69	T01	translate_line:1219,write_output:1493	work
-TRANS.ASM	115	115	-	edge	-	JMP 0	69	T01	translate_line:1219,write_output:1493	work
+TRANS.ASM	1	4	-	note	-	-	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	5	5	-	directive	-	ORG 100H	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	6	6	EOF	directive	-	EQU 1AH	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	7	7	EOL	directive	-	EQU 0DH	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	8	8	FCB	directive	-	EQU 5CH	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	9	9	SYSTEM	directive	-	EQU 5	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	10	10	OPEN	directive	-	EQU 15	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	11	11	CLOSE	directive	-	EQU 16	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	12	12	SETDMA	directive	-	EQU 26	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	13	13	CREATE	directive	-	EQU 22	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	14	14	DELETE	directive	-	EQU 19	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	15	15	READ	directive	-	EQU 20	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	16	16	WRITE	directive	-	EQU 21	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	17	17	PRNBUF	directive	-	EQU 9	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	18	20	-	code	-	MOV,MOV,MOV	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	21	21	-	edge	-	CALL SYSTEM	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	22	24	-	code	-	MOV,XOR,MOV	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	25	25	CLRFCB	label	-	-	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	26	28	-	code	-	MOV,INC,DEC	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	29	29	-	edge	-	JNZ CLRFCB	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	30	47	-	code	-	MOV,MOV,MOV,MOV,UP,MOV,MOV,REP,MOVB,MOV,MOV,MOV,MOV,MOV,MOV,MOV,MOV,MOV	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	48	48	-	edge	-	CALL SYSTEM	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	49	50	-	code	-	INC,MOV	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	51	51	-	edge	-	JZ ABORTJ	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	52	53	-	code	-	MOV,MOV	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	54	54	-	edge	-	CALL SYSTEM	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	55	56	-	code	-	MOV,MOV	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	57	57	-	edge	-	CALL SYSTEM	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	58	59	-	code	-	INC,MOV	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	60	60	ABORTJ	label	-	-	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	61	61	-	edge	-	JZ ABORT	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	62	63	-	code	-	MOV,MOV	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	64	64	-	edge	-	CALL SYSTEM	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	65	68	-	code	-	MOV,MOV,MOV,MOV	1	T01	main:1531,load_input:1460	work
+TRANS.ASM	69	69	TRANLN	label	-	-	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	70	73	-	code	-	XOR,MOV,MOV,MOV	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	74	74	-	edge	-	CALL LOAD	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	75	75	-	code	-	MOV	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	76	76	-	edge	-	CALL GETOP	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	77	78	-	code	-	MOV,MOV	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	79	79	-	edge	-	CALL GETOP	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	80	80	DOLIN	label	-	-	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	81	81	-	code	-	MOV	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	82	82	-	edge	-	CALL FINDOP	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	83	83	ENLIN	label	-	-	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	84	86	-	code	-	MOV,MOV,CMP	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	87	87	-	edge	-	JNZ NOCOM	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	88	88	-	code	-	MOV	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	89	89	-	edge	-	CALL PUTCH	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	90	90	-	code	-	MOV	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	91	91	NOCOM	label	-	-	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	92	92	-	edge	-	CALL PUTCH	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	93	93	PUTLIN	label	-	-	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	94	94	-	code	-	CMP	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	95	95	-	edge	-	JZ END	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	96	96	-	edge	-	CALL GETCH	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	97	97	-	edge	-	CALL PUTCH	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	98	98	-	code	-	CMP	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	99	99	-	edge	-	JNZ PUTLIN	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	100	100	-	edge	-	JP TRANLN	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	101	101	END	label	-	-	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	102	103	-	code	-	MOV,MOV	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	104	104	FILL	label	-	-	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	105	105	-	edge	-	CALL PUTCH	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	106	106	-	code	-	DEC	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	107	107	-	edge	-	JNZ FILL	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	108	109	-	code	-	MOV,MOV	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	110	110	-	edge	-	CALL SYSTEM	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	111	111	-	code	-	MOV	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	112	112	ABORT	label	-	-	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	113	113	-	code	-	MOV	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	114	114	-	edge	-	CALL SYSTEM	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	115	115	-	edge	-	JMP 0	69	T01	translate_line:1223,write_output:1497	work
 TRANS.ASM	116	116	DELIM	label	-	-	116	T01	is_delim:215,out_put:259,inb:251	-
 TRANS.ASM	117	117	-	edge	-	CALL GETCH	116	T01	is_delim:215,out_put:259,inb:251	-
 TRANS.ASM	118	118	DELCHK	label	-	-	116	T01	is_delim:215,out_put:259,inb:251	-
@@ -5558,488 +5558,488 @@ TRANS.ASM	198	200	-	code	-	MOV,INC,MOV	116	T01	is_delim:215,out_put:259,inb:251	
 TRANS.ASM	201	201	TESEND	label	-	-	116	T01	is_delim:215,out_put:259,inb:251	-
 TRANS.ASM	202	202	-	code	-	MOV	116	T01	is_delim:215,out_put:259,inb:251	-
 TRANS.ASM	203	203	-	edge	-	JP NOTAF	116	T01	is_delim:215,out_put:259,inb:251	-
-TRANS.ASM	204	204	LOAD	label	-	-	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	205	205	-	edge	-	CALL DELIM	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	206	206	-	edge	-	JZ LOADOP	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	207	207	EATLAB	label	-	-	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	208	208	-	edge	-	CALL PUTCH	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	209	209	-	edge	-	CALL DELIM	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	210	210	-	edge	-	JNZ EATLAB	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	211	211	ENLAB	label	-	-	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	212	212	-	code	-	MOV	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	213	213	-	edge	-	CALL PUTCH	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	214	214	LOADOP	label	-	-	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	215	215	-	code	-	MOV	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	216	216	EATEM	label	-	-	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	217	217	-	edge	-	CALL DELIM	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	218	218	-	edge	-	JZ EATEM	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	219	219	LOADLP	label	-	-	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	220	220	-	edge	-	CALL IDCHK	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	221	221	-	edge	-	JNC $+5	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	222	222	-	edge	-	JMP OPERR	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	223	224	-	code	-	MOV,INC	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	225	225	-	edge	-	CALL DELIM	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	226	226	-	edge	-	JNZ LOADLP	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	227	228	-	code	-	MOV,CMP	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	229	229	-	edge	-	JNZ RET	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	230	230	-	code	-	MOV	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	231	231	-	edge	-	CALL TRANS	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	232	232	-	edge	-	JP ENLAB	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	233	233	GETOP	label	-	-	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	234	237	-	code	-	XOR,LAHF,XCHG,SAHF	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	238	238	GETLP	label	-	-	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	239	239	-	edge	-	CALL DELIM	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	240	240	-	edge	-	JZ GETLP	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	241	241	OPCHAR	label	-	-	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	242	242	-	code	-	CMP	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	243	243	-	edge	-	JNZ NOTLEF	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	244	251	-	code	-	LAHF,XCHG,SAHF,INC,LAHF,XCHG,SAHF,MOV	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	252	252	-	edge	-	JP NEXCH	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	253	253	NOTLEF	label	-	-	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	254	254	-	code	-	CMP	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	255	255	-	edge	-	JNZ NOTRIT	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	256	263	-	code	-	LAHF,XCHG,SAHF,DEC,LAHF,XCHG,SAHF,MOV	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	264	264	-	edge	-	JP NEXCH	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	265	265	NOTRIT	label	-	-	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	266	267	-	code	-	MOV,CMP	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	268	268	-	edge	-	JZ EATQUO	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	269	269	-	edge	-	CALL IDCHK	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	270	270	-	edge	-	JNC GETID	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	271	271	NEXCH	label	-	-	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	272	272	-	code	-	INC	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	273	273	-	edge	-	CALL GETCH	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	274	274	IDRET	label	-	-	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	275	275	-	edge	-	CALL DELCHK	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	276	276	-	edge	-	JNZ OPCHAR	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	277	277	-	code	-	CMP	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	278	278	-	edge	-	JZ OPCHAR	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	279	279	-	edge	-	RET	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	280	280	EATQUO	label	-	-	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	281	281	-	code	-	INC	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	282	282	-	edge	-	CALL GETCH	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	283	284	-	code	-	MOV,CMP	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	285	285	-	edge	-	JZ L0000	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	286	286	-	edge	-	CALL DELCHK	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	287	287	L0000	label	-	-	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	288	288	-	code	-	CMP	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	289	289	-	edge	-	JNZ EATQUO	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	290	290	-	edge	-	JP NEXCH	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	291	291	IDCHK	label	-	-	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	292	292	-	code	-	CMP	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	293	293	-	edge	-	JC RET	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	294	295	-	code	-	CMP,CMC	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	296	296	-	edge	-	JNC RET	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	297	297	-	code	-	CMP	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	298	298	-	edge	-	JC RET	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	299	300	-	code	-	AND,CMP	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	301	301	-	edge	-	JC RET	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	302	303	-	code	-	CMP,CMC	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	304	304	-	edge	-	RET	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	305	305	GETID	label	-	-	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	306	307	-	code	-	MOV,MOV	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	308	308	LODID	label	-	-	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	309	309	-	code	-	INC	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	310	310	-	edge	-	CALL GETCH	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	311	311	-	edge	-	CALL IDCHK	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	312	312	-	edge	-	JC RWCHK	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	313	314	-	code	-	MOV,INC	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	315	315	-	edge	-	JP LODID	204	T02	translate_line:1219,split_first_comma:525	-
-TRANS.ASM	316	316	RWCHK	label	-	-	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	317	324	-	code	-	LAHF,XCHG,PUSH,XCHG,PUSH,DEC,DEC,MOV	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	325	325	-	edge	-	JZ LOOKRW	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	326	328	-	code	-	MOV,DEC,DEC	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	329	329	-	edge	-	JNZ NORW	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	330	330	LOOKRW	label	-	-	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	331	335	-	code	-	MOV,MOV,PUSH,MOV,MOV	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	336	336	RWLK	label	-	-	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	337	341	-	code	-	UP,MOV,REPNZ,SCAB,MOV	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	342	342	-	edge	-	JNZ NOTRW	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	343	354	-	code	-	PUSH,PUSH,MOV,LAHF,ADD,RCR,SAHF,RCL,MOV,POP,POP,CMP	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	355	355	-	edge	-	JZ HAVRW	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	356	358	-	code	-	MOV,OR,MOV	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	359	359	-	edge	-	JNZ RWLK	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	360	360	NOTRW	label	-	-	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	361	361	-	code	-	POP	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	362	362	NORW	label	-	-	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	363	363	-	code	-	POP	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	364	364	ENDRW	label	-	-	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	365	367	-	code	-	POP,XCHG,SAHF	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	368	368	-	edge	-	JMP IDRET	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	369	369	HAVRW	label	-	-	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	370	378	-	code	-	POP,INC,MOV,INC,POP,PUSH,MOV,MOV,CMP	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	379	379	-	edge	-	JZ IXIY	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	380	381	-	code	-	MOV,CMP	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	382	382	-	edge	-	JNZ NORW	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	383	383	IXIY	label	-	-	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	384	386	-	code	-	LAHF,XCHG,SAHF	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	387	387	-	edge	-	JZ NOTENC	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	388	390	-	code	-	LAHF,XCHG,SAHF	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	391	391	-	edge	-	CALL OUTSTR	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	392	392	-	edge	-	JP NORW	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	393	393	NOTENC	label	-	-	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	394	405	-	code	-	LAHF,XCHG,SAHF,POP,DEC,MOV,INC,ADD,MOV,INC,MOV,INC	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	406	406	-	edge	-	JP ENDRW	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	407	407	-	edge	-	RET	316	T02	emit_register:643,emit_operand:670	-
-TRANS.ASM	408	408	FINDOP	label	-	-	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	409	416	-	code	-	MOV,MOV,XOR,UP,MOV,REPNZ,SCAB,MOV	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	417	417	-	edge	-	JNZ OPERR	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	418	419	-	code	-	MOV,SUB	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	420	420	-	edge	-	JZ RET	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	421	421	-	code	-	DEC	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	422	422	-	edge	-	JZ OPERR	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	423	428	-	code	-	MOV,DEC,DEC,OR,MOV,SUB	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	429	429	-	edge	-	JC OPERR	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	430	443	-	code	-	ADD,MOV,MOV,MOV,LAHF,ADD,RCR,SAHF,RCL,MOV,INC,MOV,XCHG,MOV	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	444	444	-	edge	-	CALL PUTCH	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	445	445	LOOKOP	label	-	-	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	446	447	-	code	-	MOV,OR	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	448	448	-	edge	-	JZ OPERR	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	449	450	-	code	-	MOV,MOV	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	451	451	LOOKLP	label	-	-	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	452	454	-	code	-	MOV,LODB,CMP	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	455	455	-	edge	-	JNZ NEXOP	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	456	458	-	code	-	INC,INC,DEC	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	459	459	-	edge	-	JNZ LOOKLP	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	460	461	-	code	-	MOV,MOV	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	462	462	-	edge	-	JMP DX	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	463	463	NEXOP	label	-	-	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	464	469	-	code	-	RCR,TEST,RCL,LAHF,INC,SAHF	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	470	470	-	edge	-	JZ NEXOP	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	471	476	-	code	-	MOV,LAHF,ADD,RCR,SAHF,RCL	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	477	477	-	edge	-	JP LOOKOP	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	478	478	OPERR	label	-	-	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	479	479	-	code	-	MOV	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	480	480	-	edge	-	CALL OUTSTR	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	481	481	-	edge	-	CALL TWOOPS	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	482	482	-	code	-	MOV	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	483	483	-	edge	-	CALL OUTSTR	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	484	484	-	edge	-	JMP ENLIN	408	T02	find_opcode:343,translate_line:1219	work,scp-guest
-TRANS.ASM	485	485	LD	label	-	-	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	486	486	-	edge	-	CALL OUTSTR	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	487	488	-	code	-	MOV,MOV	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	489	489	-	edge	-	CALL LCHECK	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	490	490	-	edge	-	JNZ $+5	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	491	491	-	edge	-	JMP LDAX	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	492	494	-	code	-	XCHG,DEC,INC	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	495	495	-	edge	-	CALL LCHECK	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	496	496	-	edge	-	JNZ $+5	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	497	497	-	edge	-	JMP STAX	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	498	498	-	note	-	-	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	499	501	-	code	-	MOV,CMP,MOV	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	502	502	-	edge	-	JC L0001	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	503	503	-	edge	-	CALL BYTCHK	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	504	504	L0001	label	-	-	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	505	505	-	edge	-	CALL TRAN1	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	506	506	-	edge	-	JP TRNOP2	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	507	507	TWOOPS	label	-	-	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	508	508	-	edge	-	CALL TRNOP1	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	509	509	TRNOP2	label	-	-	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	510	510	-	code	-	MOV	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	511	511	TRAN2	label	-	-	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	512	512	-	code	-	MOV	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	513	513	PTRANS	label	-	-	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	514	514	-	edge	-	CALL PUTCH	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	515	515	TRANS	label	-	-	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	516	520	-	code	-	MOV,LAHF,INC,SAHF,OR	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	521	521	-	edge	-	JZ RET	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	522	522	-	edge	-	CALL TRNTOK	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	523	523	-	edge	-	JP TRANS	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	524	524	LCHECK	label	-	-	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	525	526	-	code	-	MOV,CMP	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	527	527	-	edge	-	JNZ RET	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	528	530	-	code	-	MOV,LODB,CMP	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	531	531	-	edge	-	JZ RET	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	532	532	-	code	-	CMP	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	533	533	-	edge	-	RET	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	534	534	-	blank	-	-	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	535	535	ONEOP	label	-	-	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	536	536	-	edge	-	CALL OUTSTR	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	537	537	-	code	-	MOV	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	538	538	-	edge	-	CALL BYTCHK	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	539	539	-	edge	-	JMPS TRAN1	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	540	540	-	blank	-	-	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	541	541	TRNOP1	label	-	-	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	542	542	-	code	-	MOV	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	543	543	TRAN1	label	-	-	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	544	544	-	code	-	MOV	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	545	545	-	edge	-	JP PTRANS	485	T02	translate_line:1219,emit_op_operand:714	work
-TRANS.ASM	546	546	IN	label	-	-	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	547	550	-	code	-	MOV,CMP,XCHG,MOV	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	551	551	-	edge	-	JZ GETPORT	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	552	552	-	code	-	MOV	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	553	553	-	edge	-	CALL OUTSTR	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	554	554	-	edge	-	CALL OUTSTR	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	555	555	-	code	-	MOV	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	556	556	-	edge	-	CALL GETPORT	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	557	557	-	code	-	MOV	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	558	558	-	edge	-	CALL ONEOP	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	559	559	-	code	-	MOV	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	560	560	-	edge	-	CALL PUTCH	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	561	561	-	code	-	MOV	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	562	562	-	edge	-	CALL TRNTOK	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	563	563	IODONE	label	-	-	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	564	564	-	code	-	MOV	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	565	565	-	edge	-	JMP OUTSTR	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	566	566	OUT	label	-	-	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	567	570	-	code	-	MOV,XCHG,MOV,CMP	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	571	571	-	edge	-	JZ GETOUT	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	572	572	-	code	-	MOV	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	573	573	-	edge	-	CALL OUTSTR	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	574	574	-	code	-	MOV	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	575	575	-	edge	-	CALL OUTSTR	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	576	576	-	edge	-	CALL TRNOP2	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	577	577	-	code	-	MOV	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	578	578	-	edge	-	CALL OUTSTR	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	579	579	-	code	-	MOV	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	580	580	-	edge	-	CALL GETOUT	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	581	581	-	edge	-	JP IODONE	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	582	582	GETPORT	label	-	-	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	583	584	-	code	-	MOV,CMP	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	585	585	-	edge	-	JNZ NOBRAK	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	586	601	-	code	-	LAHF,INC,SAHF,PUSH,MOV,MOV,UP,MOV,REPNZ,SCAB,MOV,LAHF,DEC,SAHF,MOV,POP	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	602	602	NOBRAK	label	-	-	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	603	604	-	code	-	MOV,CMP	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	605	605	-	edge	-	JNZ FIXPOR	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	606	606	-	code	-	MOV	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	607	607	-	edge	-	CALL OUTSTR	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	608	608	-	code	-	XCHG	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	609	609	-	edge	-	CALL OUTSTR	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	610	610	-	code	-	MOV	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	611	611	-	edge	-	CALL TRNTOK	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	612	612	-	code	-	MOV	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	613	613	-	edge	-	JMP OUTSTR	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	614	614	GETOUT	label	-	-	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	615	615	-	edge	-	CALL GETPORT	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	616	616	-	edge	-	JNC RET	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	617	617	-	code	-	MOV	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	618	618	-	edge	-	JMP OUTSTR	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	619	619	FIXPOR	label	-	-	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	620	620	-	code	-	XCHG	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	621	621	-	edge	-	CALL OUTSTR	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	622	622	-	code	-	XCHG	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	623	623	-	edge	-	JMP TRANS	546	T02	emit_io:978,emit_dx_setup:949	-
-TRANS.ASM	624	624	LDAX	label	-	-	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	625	625	-	code	-	MOV	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	626	626	LSAX	label	-	-	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	627	627	-	edge	-	CALL OUTSTR	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	628	629	-	code	-	MOV,LODB	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	630	630	-	edge	-	CALL TRNTOK	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	631	631	-	edge	-	JP OUTSTR	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	632	632	STAX	label	-	-	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	633	633	-	code	-	MOV	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	634	634	-	edge	-	JP LSAX	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	635	635	TRNTOK	label	-	-	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	636	636	-	code	-	CMP	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	637	637	-	edge	-	JC $+5	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	638	638	-	edge	-	JMP PUTCH	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	639	654	-	code	-	PUSH,PUSH,MOV,MOV,MOV,LAHF,ADD,RCR,SAHF,RCL,LAHF,ADD,RCR,SAHF,RCL,MOV	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	655	655	-	edge	-	CALL PUTCH	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	656	660	-	code	-	INC,MOV,POP,POP,OR	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	661	661	-	edge	-	JZ RET	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	662	662	-	edge	-	JMP PUTCH	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	663	663	PUSH	label	-	-	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	664	664	-	code	-	MOV	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	665	665	-	edge	-	JP AFCHK	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	666	666	POP	label	-	-	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	667	667	-	code	-	MOV	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	668	668	AFCHK	label	-	-	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	669	670	-	code	-	MOV,CMP	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	671	671	-	edge	-	JNZ ONEOPJ	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	672	672	-	code	-	XCHG	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	673	673	OUTSTR	label	-	-	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	674	675	-	code	-	MOV,OR	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	676	676	-	edge	-	JNZ L0002	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	677	677	-	edge	-	CALL NEWOP	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	678	678	L0002	label	-	-	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	679	679	-	edge	-	CALL PUTCH	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	680	681	-	code	-	INC,ADD	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	682	682	-	edge	-	JNC OUTSTR	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	683	683	-	edge	-	RET	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	684	684	NEWOP	label	-	-	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	685	685	-	code	-	MOV	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	686	686	-	edge	-	CALL PUTCH	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	687	687	-	code	-	MOV	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	688	688	-	edge	-	CALL PUTCH	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	689	689	-	code	-	MOV	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	690	690	-	edge	-	RET	624	T02	emit_operand:670,emit_push_pop_af:731	-
-TRANS.ASM	691	691	LDDR	label	-	-	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	692	692	-	edge	-	CALL OUTSTR	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	693	693	-	code	-	MOV	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	694	694	-	edge	-	JP OUTSTR	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	695	695	CPDR	label	-	-	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	696	696	-	edge	-	CALL OUTSTR	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	697	697	-	code	-	MOV	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	698	698	-	edge	-	JP OUTSTR	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	699	699	ADD	label	-	-	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	700	701	-	code	-	MOV,CMP	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	702	702	-	edge	-	JZ DAD	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	703	703	ARITH	label	-	-	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	704	704	-	edge	-	CALL OUTSTR	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	705	706	-	code	-	MOV,OR	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	707	707	-	edge	-	JZ $+5	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	708	708	-	edge	-	JMP TWOOPS	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	709	709	-	code	-	MOV	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	710	710	-	edge	-	CALL PUTCH	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	711	711	-	code	-	MOV	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	712	712	-	edge	-	CALL TRNTOK	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	713	713	-	code	-	MOV	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	714	714	-	edge	-	JMP TRAN1	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	715	715	ACCUM	label	-	-	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	716	716	-	edge	-	CALL OUTSTR	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	717	717	-	code	-	MOV	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	718	718	-	edge	-	CALL PUTCH	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	719	719	-	code	-	MOV	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	720	720	-	edge	-	JMP TRNTOK	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	721	721	ONEOPJ	edge	-	JMP ONEOP	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	722	722	DAD	label	-	-	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	723	723	-	code	-	MOV	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	724	724	-	edge	-	CALL OUTSTR	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	725	725	-	edge	-	CALL TWOOPS	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	726	726	-	code	-	MOV	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	727	727	-	edge	-	JP OUTSTR	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	728	728	-	blank	-	-	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	729	729	INCDEC	label	-	-	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	730	731	-	code	-	MOV,CMP	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	732	732	-	edge	-	JNC ONEOPJ	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	733	733	-	code	-	MOV	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	734	734	-	edge	-	CALL OUTSTR	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	735	736	-	code	-	XCHG,MOV	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	737	737	-	edge	-	CALL ONEOP	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	738	738	-	code	-	XCHG	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	739	739	OUTSTRJ	label	-	-	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	740	740	-	edge	-	JMP OUTSTR	691	T02	emit_block:1141,emit_dad:795,emit_incdec_pair:722	-
-TRANS.ASM	741	741	JUMP	label	-	-	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	742	743	-	code	-	MOV,CMP	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	744	744	-	edge	-	JNZ DIRECT	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	745	748	-	code	-	MOV,MOV,XOR,MOV	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	749	749	DIRECT	label	-	-	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	750	751	-	code	-	MOV,OR	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	752	752	-	edge	-	JZ ONEOPJ	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	753	753	-	edge	-	CALL FIXCON	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	754	754	-	code	-	MOV	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	755	755	OUTCON	label	-	-	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	756	757	-	code	-	MOV,MOV	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	758	758	-	edge	-	CALL PUTCH	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	759	759	-	code	-	MOV	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	760	760	-	edge	-	CALL TRNTOK	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	761	761	-	code	-	MOV	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	762	762	-	edge	-	CALL PTRANS	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	763	765	-	code	-	MOV,CMP,MOV	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	766	766	-	edge	-	JZ OUTSTRJ	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	767	767	-	code	-	CMP	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	768	768	-	edge	-	JZ OUTSTRJ	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	769	769	-	edge	-	RET	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	770	770	FIXCON	label	-	-	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	771	772	-	code	-	MOV,CMP	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	773	773	-	edge	-	JNZ RET	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	774	774	-	code	-	MOV	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	775	775	-	edge	-	RET	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	776	776	RETURN	label	-	-	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	777	778	-	code	-	MOV,OR	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	779	779	-	edge	-	JZ OUTSTRJ	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	780	783	-	code	-	MOV,MOV,MOV,MOV	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	784	784	-	edge	-	JP DIRECT	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	785	785	ONEOPJ1	label	-	-	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	786	786	-	edge	-	JMP ONEOP	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	787	787	DOCALL	label	-	-	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	788	789	-	code	-	MOV,OR	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	790	790	-	edge	-	JZ ONEOPJ1	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	791	791	-	edge	-	CALL FIXCON	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	792	795	-	code	-	DEC,XOR,INC,MOV	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	796	796	-	edge	-	CALL OUTCON	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	797	797	-	code	-	MOV	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	798	798	-	edge	-	CALL OUTSTR	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	799	802	-	code	-	MOV,OR,MOV,MOV	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	803	803	-	edge	-	JZ L0003	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	804	804	-	edge	-	CALL PTRANS	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	805	805	L0003	label	-	-	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	806	806	-	code	-	MOV	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	807	807	-	edge	-	CALL OUTSTR	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	808	808	-	edge	-	CALL TRANS	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	809	809	-	edge	-	CALL OUTSTR	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	810	810	-	code	-	MOV	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	811	811	NEXLAB	label	-	-	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	812	814	-	code	-	INC,MOV,CMP	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	815	815	-	edge	-	JNZ RET	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	816	819	-	code	-	MOV,LAHF,DEC,SAHF	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	820	820	-	edge	-	JP NEXLAB	741	T02	cond_code:476,emit_cond_ret:867,emit_cond_call:844,emit_label_id:823	scp-guest
-TRANS.ASM	821	821	EX	label	-	-	821	T02	emit_ex_special:766,is_directive:502	-
-TRANS.ASM	822	823	-	code	-	MOV,CMP	821	T02	emit_ex_special:766,is_directive:502	-
-TRANS.ASM	824	824	-	edge	-	JZ OUTSTRJ1	821	T02	emit_ex_special:766,is_directive:502	-
-TRANS.ASM	825	826	-	code	-	MOV,CMP	821	T02	emit_ex_special:766,is_directive:502	-
-TRANS.ASM	827	827	-	edge	-	JZ XTHL	821	T02	emit_ex_special:766,is_directive:502	-
-TRANS.ASM	828	828	-	code	-	MOV	821	T02	emit_ex_special:766,is_directive:502	-
-TRANS.ASM	829	829	-	edge	-	CALL OUTSTR	821	T02	emit_ex_special:766,is_directive:502	-
-TRANS.ASM	830	830	-	edge	-	JMP TWOOPS	821	T02	emit_ex_special:766,is_directive:502	-
-TRANS.ASM	831	831	XTHL	label	-	-	821	T02	emit_ex_special:766,is_directive:502	-
-TRANS.ASM	832	832	-	code	-	MOV	821	T02	emit_ex_special:766,is_directive:502	-
-TRANS.ASM	833	833	-	edge	-	CALL OUTSTR	821	T02	emit_ex_special:766,is_directive:502	-
-TRANS.ASM	834	834	-	edge	-	CALL TRNOP2	821	T02	emit_ex_special:766,is_directive:502	-
-TRANS.ASM	835	835	-	code	-	MOV	821	T02	emit_ex_special:766,is_directive:502	-
-TRANS.ASM	836	836	OUTSTRJ1	label	-	-	821	T02	emit_ex_special:766,is_directive:502	-
-TRANS.ASM	837	837	-	edge	-	JMP OUTSTR	821	T02	emit_ex_special:766,is_directive:502	-
-TRANS.ASM	838	838	PSEUDO	label	-	-	821	T02	emit_ex_special:766,is_directive:502	-
-TRANS.ASM	839	839	-	edge	-	CALL ONEOP	821	T02	emit_ex_special:766,is_directive:502	-
-TRANS.ASM	840	841	-	code	-	MOV,OR	821	T02	emit_ex_special:766,is_directive:502	-
-TRANS.ASM	842	842	-	edge	-	JZ RET	821	T02	emit_ex_special:766,is_directive:502	-
-TRANS.ASM	843	843	-	edge	-	JMP TRNOP2	821	T02	emit_ex_special:766,is_directive:502	-
-TRANS.ASM	844	844	-	edge	-	RET	821	T02	emit_ex_special:766,is_directive:502	-
-TRANS.ASM	845	845	BITSET	label	-	-	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	846	846	-	code	-	MOV	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	847	847	-	edge	-	JP SETRES	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	848	848	RES	label	-	-	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	849	849	-	code	-	MOV	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	850	850	SETRES	label	-	-	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	851	851	-	edge	-	CALL OUTSTR	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	852	855	-	code	-	PUSH,MOV,CMP,MOV	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	856	856	-	edge	-	JNZ L0004	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	857	857	-	edge	-	CALL BFLAG	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	858	858	L0004	label	-	-	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	859	859	-	edge	-	CALL TRAN2	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	860	860	-	code	-	MOV	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	861	861	-	edge	-	CALL PUTCH	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	862	862	-	edge	-	CALL GETBIT	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	863	863	-	code	-	MOV	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	864	864	-	edge	-	JNC L0005	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	865	865	-	edge	-	CALL OUTSTR	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	866	866	L0005	label	-	-	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	867	867	-	code	-	POP	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	868	868	-	edge	-	JMP OUTSTR	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	869	869	-	blank	-	-	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	870	870	BYTCHK	label	-	-	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	871	871	-	note	-	-	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	872	872	-	code	-	CMP	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	873	873	-	edge	-	JNZ RET	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	874	874	-	code	-	CMP	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	875	875	-	edge	-	JZ RET	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	876	876	-	code	-	CMP	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	877	877	-	edge	-	JZ RET	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	878	878	BFLAG	label	-	-	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	879	879	-	edge	-	CALL PUTCH	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	880	880	-	code	-	MOV	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	881	881	-	edge	-	CALL PUTCH	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	882	882	-	code	-	MOV	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	883	883	-	edge	-	RET	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	884	884	-	blank	-	-	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	885	885	GETBIT	label	-	-	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	886	888	-	code	-	MOV,OR,STC	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	889	889	-	edge	-	JNZ RET	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	890	891	-	code	-	MOV,SUB	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	892	892	-	edge	-	JC RET	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	893	894	-	code	-	CMP,CMC	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	895	895	-	edge	-	JC RET	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	896	899	-	code	-	MOV,INC,XOR,STC	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	900	900	SHFT	label	-	-	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	901	902	-	code	-	RCL,DEC	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	903	903	-	edge	-	JNZ SHFT	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	904	906	-	code	-	XOR,MOV,MOV	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	907	907	-	edge	-	CALL PUTCH	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	908	912	-	code	-	MOV,RCR,RCR,RCR,RCR	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	913	913	-	edge	-	CALL HEX	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	914	914	-	code	-	MOV	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	915	915	-	edge	-	CALL HEX	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	916	916	-	code	-	MOV	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
-TRANS.ASM	917	917	-	edge	-	JMP PUTCH	845	T02	emit_bit_op:897,parse_bit:880,translate_line:1219	scp-guest
+TRANS.ASM	204	204	LOAD	label	-	-	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	205	205	-	edge	-	CALL DELIM	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	206	206	-	edge	-	JZ LOADOP	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	207	207	EATLAB	label	-	-	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	208	208	-	edge	-	CALL PUTCH	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	209	209	-	edge	-	CALL DELIM	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	210	210	-	edge	-	JNZ EATLAB	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	211	211	ENLAB	label	-	-	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	212	212	-	code	-	MOV	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	213	213	-	edge	-	CALL PUTCH	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	214	214	LOADOP	label	-	-	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	215	215	-	code	-	MOV	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	216	216	EATEM	label	-	-	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	217	217	-	edge	-	CALL DELIM	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	218	218	-	edge	-	JZ EATEM	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	219	219	LOADLP	label	-	-	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	220	220	-	edge	-	CALL IDCHK	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	221	221	-	edge	-	JNC $+5	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	222	222	-	edge	-	JMP OPERR	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	223	224	-	code	-	MOV,INC	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	225	225	-	edge	-	CALL DELIM	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	226	226	-	edge	-	JNZ LOADLP	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	227	228	-	code	-	MOV,CMP	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	229	229	-	edge	-	JNZ RET	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	230	230	-	code	-	MOV	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	231	231	-	edge	-	CALL TRANS	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	232	232	-	edge	-	JP ENLAB	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	233	233	GETOP	label	-	-	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	234	237	-	code	-	XOR,LAHF,XCHG,SAHF	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	238	238	GETLP	label	-	-	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	239	239	-	edge	-	CALL DELIM	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	240	240	-	edge	-	JZ GETLP	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	241	241	OPCHAR	label	-	-	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	242	242	-	code	-	CMP	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	243	243	-	edge	-	JNZ NOTLEF	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	244	251	-	code	-	LAHF,XCHG,SAHF,INC,LAHF,XCHG,SAHF,MOV	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	252	252	-	edge	-	JP NEXCH	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	253	253	NOTLEF	label	-	-	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	254	254	-	code	-	CMP	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	255	255	-	edge	-	JNZ NOTRIT	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	256	263	-	code	-	LAHF,XCHG,SAHF,DEC,LAHF,XCHG,SAHF,MOV	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	264	264	-	edge	-	JP NEXCH	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	265	265	NOTRIT	label	-	-	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	266	267	-	code	-	MOV,CMP	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	268	268	-	edge	-	JZ EATQUO	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	269	269	-	edge	-	CALL IDCHK	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	270	270	-	edge	-	JNC GETID	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	271	271	NEXCH	label	-	-	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	272	272	-	code	-	INC	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	273	273	-	edge	-	CALL GETCH	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	274	274	IDRET	label	-	-	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	275	275	-	edge	-	CALL DELCHK	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	276	276	-	edge	-	JNZ OPCHAR	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	277	277	-	code	-	CMP	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	278	278	-	edge	-	JZ OPCHAR	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	279	279	-	edge	-	RET	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	280	280	EATQUO	label	-	-	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	281	281	-	code	-	INC	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	282	282	-	edge	-	CALL GETCH	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	283	284	-	code	-	MOV,CMP	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	285	285	-	edge	-	JZ L0000	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	286	286	-	edge	-	CALL DELCHK	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	287	287	L0000	label	-	-	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	288	288	-	code	-	CMP	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	289	289	-	edge	-	JNZ EATQUO	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	290	290	-	edge	-	JP NEXCH	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	291	291	IDCHK	label	-	-	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	292	292	-	code	-	CMP	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	293	293	-	edge	-	JC RET	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	294	295	-	code	-	CMP,CMC	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	296	296	-	edge	-	JNC RET	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	297	297	-	code	-	CMP	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	298	298	-	edge	-	JC RET	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	299	300	-	code	-	AND,CMP	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	301	301	-	edge	-	JC RET	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	302	303	-	code	-	CMP,CMC	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	304	304	-	edge	-	RET	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	305	305	GETID	label	-	-	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	306	307	-	code	-	MOV,MOV	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	308	308	LODID	label	-	-	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	309	309	-	code	-	INC	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	310	310	-	edge	-	CALL GETCH	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	311	311	-	edge	-	CALL IDCHK	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	312	312	-	edge	-	JC RWCHK	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	313	314	-	code	-	MOV,INC	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	315	315	-	edge	-	JP LODID	204	T02	translate_line:1223,split_first_comma:529	-
+TRANS.ASM	316	316	RWCHK	label	-	-	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	317	324	-	code	-	LAHF,XCHG,PUSH,XCHG,PUSH,DEC,DEC,MOV	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	325	325	-	edge	-	JZ LOOKRW	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	326	328	-	code	-	MOV,DEC,DEC	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	329	329	-	edge	-	JNZ NORW	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	330	330	LOOKRW	label	-	-	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	331	335	-	code	-	MOV,MOV,PUSH,MOV,MOV	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	336	336	RWLK	label	-	-	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	337	341	-	code	-	UP,MOV,REPNZ,SCAB,MOV	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	342	342	-	edge	-	JNZ NOTRW	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	343	354	-	code	-	PUSH,PUSH,MOV,LAHF,ADD,RCR,SAHF,RCL,MOV,POP,POP,CMP	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	355	355	-	edge	-	JZ HAVRW	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	356	358	-	code	-	MOV,OR,MOV	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	359	359	-	edge	-	JNZ RWLK	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	360	360	NOTRW	label	-	-	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	361	361	-	code	-	POP	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	362	362	NORW	label	-	-	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	363	363	-	code	-	POP	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	364	364	ENDRW	label	-	-	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	365	367	-	code	-	POP,XCHG,SAHF	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	368	368	-	edge	-	JMP IDRET	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	369	369	HAVRW	label	-	-	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	370	378	-	code	-	POP,INC,MOV,INC,POP,PUSH,MOV,MOV,CMP	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	379	379	-	edge	-	JZ IXIY	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	380	381	-	code	-	MOV,CMP	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	382	382	-	edge	-	JNZ NORW	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	383	383	IXIY	label	-	-	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	384	386	-	code	-	LAHF,XCHG,SAHF	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	387	387	-	edge	-	JZ NOTENC	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	388	390	-	code	-	LAHF,XCHG,SAHF	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	391	391	-	edge	-	CALL OUTSTR	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	392	392	-	edge	-	JP NORW	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	393	393	NOTENC	label	-	-	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	394	405	-	code	-	LAHF,XCHG,SAHF,POP,DEC,MOV,INC,ADD,MOV,INC,MOV,INC	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	406	406	-	edge	-	JP ENDRW	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	407	407	-	edge	-	RET	316	T02	emit_register:647,emit_operand:674	-
+TRANS.ASM	408	408	FINDOP	label	-	-	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	409	416	-	code	-	MOV,MOV,XOR,UP,MOV,REPNZ,SCAB,MOV	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	417	417	-	edge	-	JNZ OPERR	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	418	419	-	code	-	MOV,SUB	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	420	420	-	edge	-	JZ RET	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	421	421	-	code	-	DEC	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	422	422	-	edge	-	JZ OPERR	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	423	428	-	code	-	MOV,DEC,DEC,OR,MOV,SUB	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	429	429	-	edge	-	JC OPERR	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	430	443	-	code	-	ADD,MOV,MOV,MOV,LAHF,ADD,RCR,SAHF,RCL,MOV,INC,MOV,XCHG,MOV	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	444	444	-	edge	-	CALL PUTCH	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	445	445	LOOKOP	label	-	-	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	446	447	-	code	-	MOV,OR	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	448	448	-	edge	-	JZ OPERR	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	449	450	-	code	-	MOV,MOV	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	451	451	LOOKLP	label	-	-	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	452	454	-	code	-	MOV,LODB,CMP	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	455	455	-	edge	-	JNZ NEXOP	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	456	458	-	code	-	INC,INC,DEC	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	459	459	-	edge	-	JNZ LOOKLP	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	460	461	-	code	-	MOV,MOV	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	462	462	-	edge	-	JMP DX	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	463	463	NEXOP	label	-	-	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	464	469	-	code	-	RCR,TEST,RCL,LAHF,INC,SAHF	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	470	470	-	edge	-	JZ NEXOP	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	471	476	-	code	-	MOV,LAHF,ADD,RCR,SAHF,RCL	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	477	477	-	edge	-	JP LOOKOP	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	478	478	OPERR	label	-	-	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	479	479	-	code	-	MOV	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	480	480	-	edge	-	CALL OUTSTR	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	481	481	-	edge	-	CALL TWOOPS	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	482	482	-	code	-	MOV	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	483	483	-	edge	-	CALL OUTSTR	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	484	484	-	edge	-	JMP ENLIN	408	T02	find_opcode:343,translate_line:1223	work,scp-guest
+TRANS.ASM	485	485	LD	label	-	-	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	486	486	-	edge	-	CALL OUTSTR	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	487	488	-	code	-	MOV,MOV	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	489	489	-	edge	-	CALL LCHECK	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	490	490	-	edge	-	JNZ $+5	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	491	491	-	edge	-	JMP LDAX	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	492	494	-	code	-	XCHG,DEC,INC	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	495	495	-	edge	-	CALL LCHECK	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	496	496	-	edge	-	JNZ $+5	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	497	497	-	edge	-	JMP STAX	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	498	498	-	note	-	-	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	499	501	-	code	-	MOV,CMP,MOV	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	502	502	-	edge	-	JC L0001	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	503	503	-	edge	-	CALL BYTCHK	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	504	504	L0001	label	-	-	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	505	505	-	edge	-	CALL TRAN1	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	506	506	-	edge	-	JP TRNOP2	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	507	507	TWOOPS	label	-	-	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	508	508	-	edge	-	CALL TRNOP1	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	509	509	TRNOP2	label	-	-	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	510	510	-	code	-	MOV	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	511	511	TRAN2	label	-	-	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	512	512	-	code	-	MOV	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	513	513	PTRANS	label	-	-	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	514	514	-	edge	-	CALL PUTCH	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	515	515	TRANS	label	-	-	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	516	520	-	code	-	MOV,LAHF,INC,SAHF,OR	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	521	521	-	edge	-	JZ RET	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	522	522	-	edge	-	CALL TRNTOK	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	523	523	-	edge	-	JP TRANS	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	524	524	LCHECK	label	-	-	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	525	526	-	code	-	MOV,CMP	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	527	527	-	edge	-	JNZ RET	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	528	530	-	code	-	MOV,LODB,CMP	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	531	531	-	edge	-	JZ RET	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	532	532	-	code	-	CMP	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	533	533	-	edge	-	RET	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	534	534	-	blank	-	-	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	535	535	ONEOP	label	-	-	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	536	536	-	edge	-	CALL OUTSTR	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	537	537	-	code	-	MOV	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	538	538	-	edge	-	CALL BYTCHK	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	539	539	-	edge	-	JMPS TRAN1	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	540	540	-	blank	-	-	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	541	541	TRNOP1	label	-	-	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	542	542	-	code	-	MOV	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	543	543	TRAN1	label	-	-	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	544	544	-	code	-	MOV	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	545	545	-	edge	-	JP PTRANS	485	T02	translate_line:1223,emit_op_operand:718	work
+TRANS.ASM	546	546	IN	label	-	-	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	547	550	-	code	-	MOV,CMP,XCHG,MOV	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	551	551	-	edge	-	JZ GETPORT	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	552	552	-	code	-	MOV	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	553	553	-	edge	-	CALL OUTSTR	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	554	554	-	edge	-	CALL OUTSTR	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	555	555	-	code	-	MOV	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	556	556	-	edge	-	CALL GETPORT	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	557	557	-	code	-	MOV	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	558	558	-	edge	-	CALL ONEOP	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	559	559	-	code	-	MOV	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	560	560	-	edge	-	CALL PUTCH	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	561	561	-	code	-	MOV	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	562	562	-	edge	-	CALL TRNTOK	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	563	563	IODONE	label	-	-	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	564	564	-	code	-	MOV	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	565	565	-	edge	-	JMP OUTSTR	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	566	566	OUT	label	-	-	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	567	570	-	code	-	MOV,XCHG,MOV,CMP	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	571	571	-	edge	-	JZ GETOUT	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	572	572	-	code	-	MOV	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	573	573	-	edge	-	CALL OUTSTR	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	574	574	-	code	-	MOV	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	575	575	-	edge	-	CALL OUTSTR	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	576	576	-	edge	-	CALL TRNOP2	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	577	577	-	code	-	MOV	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	578	578	-	edge	-	CALL OUTSTR	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	579	579	-	code	-	MOV	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	580	580	-	edge	-	CALL GETOUT	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	581	581	-	edge	-	JP IODONE	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	582	582	GETPORT	label	-	-	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	583	584	-	code	-	MOV,CMP	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	585	585	-	edge	-	JNZ NOBRAK	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	586	601	-	code	-	LAHF,INC,SAHF,PUSH,MOV,MOV,UP,MOV,REPNZ,SCAB,MOV,LAHF,DEC,SAHF,MOV,POP	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	602	602	NOBRAK	label	-	-	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	603	604	-	code	-	MOV,CMP	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	605	605	-	edge	-	JNZ FIXPOR	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	606	606	-	code	-	MOV	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	607	607	-	edge	-	CALL OUTSTR	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	608	608	-	code	-	XCHG	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	609	609	-	edge	-	CALL OUTSTR	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	610	610	-	code	-	MOV	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	611	611	-	edge	-	CALL TRNTOK	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	612	612	-	code	-	MOV	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	613	613	-	edge	-	JMP OUTSTR	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	614	614	GETOUT	label	-	-	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	615	615	-	edge	-	CALL GETPORT	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	616	616	-	edge	-	JNC RET	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	617	617	-	code	-	MOV	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	618	618	-	edge	-	JMP OUTSTR	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	619	619	FIXPOR	label	-	-	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	620	620	-	code	-	XCHG	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	621	621	-	edge	-	CALL OUTSTR	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	622	622	-	code	-	XCHG	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	623	623	-	edge	-	JMP TRANS	546	T02	emit_io:982,emit_dx_setup:953	-
+TRANS.ASM	624	624	LDAX	label	-	-	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	625	625	-	code	-	MOV	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	626	626	LSAX	label	-	-	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	627	627	-	edge	-	CALL OUTSTR	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	628	629	-	code	-	MOV,LODB	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	630	630	-	edge	-	CALL TRNTOK	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	631	631	-	edge	-	JP OUTSTR	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	632	632	STAX	label	-	-	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	633	633	-	code	-	MOV	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	634	634	-	edge	-	JP LSAX	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	635	635	TRNTOK	label	-	-	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	636	636	-	code	-	CMP	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	637	637	-	edge	-	JC $+5	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	638	638	-	edge	-	JMP PUTCH	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	639	654	-	code	-	PUSH,PUSH,MOV,MOV,MOV,LAHF,ADD,RCR,SAHF,RCL,LAHF,ADD,RCR,SAHF,RCL,MOV	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	655	655	-	edge	-	CALL PUTCH	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	656	660	-	code	-	INC,MOV,POP,POP,OR	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	661	661	-	edge	-	JZ RET	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	662	662	-	edge	-	JMP PUTCH	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	663	663	PUSH	label	-	-	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	664	664	-	code	-	MOV	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	665	665	-	edge	-	JP AFCHK	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	666	666	POP	label	-	-	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	667	667	-	code	-	MOV	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	668	668	AFCHK	label	-	-	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	669	670	-	code	-	MOV,CMP	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	671	671	-	edge	-	JNZ ONEOPJ	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	672	672	-	code	-	XCHG	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	673	673	OUTSTR	label	-	-	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	674	675	-	code	-	MOV,OR	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	676	676	-	edge	-	JNZ L0002	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	677	677	-	edge	-	CALL NEWOP	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	678	678	L0002	label	-	-	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	679	679	-	edge	-	CALL PUTCH	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	680	681	-	code	-	INC,ADD	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	682	682	-	edge	-	JNC OUTSTR	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	683	683	-	edge	-	RET	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	684	684	NEWOP	label	-	-	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	685	685	-	code	-	MOV	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	686	686	-	edge	-	CALL PUTCH	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	687	687	-	code	-	MOV	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	688	688	-	edge	-	CALL PUTCH	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	689	689	-	code	-	MOV	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	690	690	-	edge	-	RET	624	T02	emit_operand:674,emit_push_pop_af:735	-
+TRANS.ASM	691	691	LDDR	label	-	-	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	692	692	-	edge	-	CALL OUTSTR	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	693	693	-	code	-	MOV	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	694	694	-	edge	-	JP OUTSTR	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	695	695	CPDR	label	-	-	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	696	696	-	edge	-	CALL OUTSTR	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	697	697	-	code	-	MOV	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	698	698	-	edge	-	JP OUTSTR	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	699	699	ADD	label	-	-	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	700	701	-	code	-	MOV,CMP	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	702	702	-	edge	-	JZ DAD	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	703	703	ARITH	label	-	-	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	704	704	-	edge	-	CALL OUTSTR	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	705	706	-	code	-	MOV,OR	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	707	707	-	edge	-	JZ $+5	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	708	708	-	edge	-	JMP TWOOPS	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	709	709	-	code	-	MOV	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	710	710	-	edge	-	CALL PUTCH	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	711	711	-	code	-	MOV	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	712	712	-	edge	-	CALL TRNTOK	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	713	713	-	code	-	MOV	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	714	714	-	edge	-	JMP TRAN1	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	715	715	ACCUM	label	-	-	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	716	716	-	edge	-	CALL OUTSTR	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	717	717	-	code	-	MOV	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	718	718	-	edge	-	CALL PUTCH	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	719	719	-	code	-	MOV	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	720	720	-	edge	-	JMP TRNTOK	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	721	721	ONEOPJ	edge	-	JMP ONEOP	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	722	722	DAD	label	-	-	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	723	723	-	code	-	MOV	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	724	724	-	edge	-	CALL OUTSTR	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	725	725	-	edge	-	CALL TWOOPS	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	726	726	-	code	-	MOV	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	727	727	-	edge	-	JP OUTSTR	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	728	728	-	blank	-	-	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	729	729	INCDEC	label	-	-	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	730	731	-	code	-	MOV,CMP	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	732	732	-	edge	-	JNC ONEOPJ	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	733	733	-	code	-	MOV	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	734	734	-	edge	-	CALL OUTSTR	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	735	736	-	code	-	XCHG,MOV	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	737	737	-	edge	-	CALL ONEOP	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	738	738	-	code	-	XCHG	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	739	739	OUTSTRJ	label	-	-	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	740	740	-	edge	-	JMP OUTSTR	691	T02	emit_block:1145,emit_dad:799,emit_incdec_pair:726	-
+TRANS.ASM	741	741	JUMP	label	-	-	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	742	743	-	code	-	MOV,CMP	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	744	744	-	edge	-	JNZ DIRECT	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	745	748	-	code	-	MOV,MOV,XOR,MOV	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	749	749	DIRECT	label	-	-	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	750	751	-	code	-	MOV,OR	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	752	752	-	edge	-	JZ ONEOPJ	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	753	753	-	edge	-	CALL FIXCON	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	754	754	-	code	-	MOV	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	755	755	OUTCON	label	-	-	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	756	757	-	code	-	MOV,MOV	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	758	758	-	edge	-	CALL PUTCH	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	759	759	-	code	-	MOV	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	760	760	-	edge	-	CALL TRNTOK	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	761	761	-	code	-	MOV	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	762	762	-	edge	-	CALL PTRANS	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	763	765	-	code	-	MOV,CMP,MOV	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	766	766	-	edge	-	JZ OUTSTRJ	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	767	767	-	code	-	CMP	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	768	768	-	edge	-	JZ OUTSTRJ	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	769	769	-	edge	-	RET	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	770	770	FIXCON	label	-	-	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	771	772	-	code	-	MOV,CMP	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	773	773	-	edge	-	JNZ RET	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	774	774	-	code	-	MOV	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	775	775	-	edge	-	RET	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	776	776	RETURN	label	-	-	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	777	778	-	code	-	MOV,OR	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	779	779	-	edge	-	JZ OUTSTRJ	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	780	783	-	code	-	MOV,MOV,MOV,MOV	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	784	784	-	edge	-	JP DIRECT	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	785	785	ONEOPJ1	label	-	-	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	786	786	-	edge	-	JMP ONEOP	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	787	787	DOCALL	label	-	-	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	788	789	-	code	-	MOV,OR	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	790	790	-	edge	-	JZ ONEOPJ1	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	791	791	-	edge	-	CALL FIXCON	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	792	795	-	code	-	DEC,XOR,INC,MOV	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	796	796	-	edge	-	CALL OUTCON	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	797	797	-	code	-	MOV	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	798	798	-	edge	-	CALL OUTSTR	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	799	802	-	code	-	MOV,OR,MOV,MOV	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	803	803	-	edge	-	JZ L0003	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	804	804	-	edge	-	CALL PTRANS	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	805	805	L0003	label	-	-	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	806	806	-	code	-	MOV	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	807	807	-	edge	-	CALL OUTSTR	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	808	808	-	edge	-	CALL TRANS	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	809	809	-	edge	-	CALL OUTSTR	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	810	810	-	code	-	MOV	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	811	811	NEXLAB	label	-	-	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	812	814	-	code	-	INC,MOV,CMP	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	815	815	-	edge	-	JNZ RET	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	816	819	-	code	-	MOV,LAHF,DEC,SAHF	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	820	820	-	edge	-	JP NEXLAB	741	T02	cond_code:476,emit_cond_ret:871,emit_cond_call:848,emit_label_id:827	scp-guest
+TRANS.ASM	821	821	EX	label	-	-	821	T02	emit_ex_special:770,is_directive:502	-
+TRANS.ASM	822	823	-	code	-	MOV,CMP	821	T02	emit_ex_special:770,is_directive:502	-
+TRANS.ASM	824	824	-	edge	-	JZ OUTSTRJ1	821	T02	emit_ex_special:770,is_directive:502	-
+TRANS.ASM	825	826	-	code	-	MOV,CMP	821	T02	emit_ex_special:770,is_directive:502	-
+TRANS.ASM	827	827	-	edge	-	JZ XTHL	821	T02	emit_ex_special:770,is_directive:502	-
+TRANS.ASM	828	828	-	code	-	MOV	821	T02	emit_ex_special:770,is_directive:502	-
+TRANS.ASM	829	829	-	edge	-	CALL OUTSTR	821	T02	emit_ex_special:770,is_directive:502	-
+TRANS.ASM	830	830	-	edge	-	JMP TWOOPS	821	T02	emit_ex_special:770,is_directive:502	-
+TRANS.ASM	831	831	XTHL	label	-	-	821	T02	emit_ex_special:770,is_directive:502	-
+TRANS.ASM	832	832	-	code	-	MOV	821	T02	emit_ex_special:770,is_directive:502	-
+TRANS.ASM	833	833	-	edge	-	CALL OUTSTR	821	T02	emit_ex_special:770,is_directive:502	-
+TRANS.ASM	834	834	-	edge	-	CALL TRNOP2	821	T02	emit_ex_special:770,is_directive:502	-
+TRANS.ASM	835	835	-	code	-	MOV	821	T02	emit_ex_special:770,is_directive:502	-
+TRANS.ASM	836	836	OUTSTRJ1	label	-	-	821	T02	emit_ex_special:770,is_directive:502	-
+TRANS.ASM	837	837	-	edge	-	JMP OUTSTR	821	T02	emit_ex_special:770,is_directive:502	-
+TRANS.ASM	838	838	PSEUDO	label	-	-	821	T02	emit_ex_special:770,is_directive:502	-
+TRANS.ASM	839	839	-	edge	-	CALL ONEOP	821	T02	emit_ex_special:770,is_directive:502	-
+TRANS.ASM	840	841	-	code	-	MOV,OR	821	T02	emit_ex_special:770,is_directive:502	-
+TRANS.ASM	842	842	-	edge	-	JZ RET	821	T02	emit_ex_special:770,is_directive:502	-
+TRANS.ASM	843	843	-	edge	-	JMP TRNOP2	821	T02	emit_ex_special:770,is_directive:502	-
+TRANS.ASM	844	844	-	edge	-	RET	821	T02	emit_ex_special:770,is_directive:502	-
+TRANS.ASM	845	845	BITSET	label	-	-	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	846	846	-	code	-	MOV	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	847	847	-	edge	-	JP SETRES	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	848	848	RES	label	-	-	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	849	849	-	code	-	MOV	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	850	850	SETRES	label	-	-	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	851	851	-	edge	-	CALL OUTSTR	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	852	855	-	code	-	PUSH,MOV,CMP,MOV	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	856	856	-	edge	-	JNZ L0004	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	857	857	-	edge	-	CALL BFLAG	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	858	858	L0004	label	-	-	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	859	859	-	edge	-	CALL TRAN2	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	860	860	-	code	-	MOV	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	861	861	-	edge	-	CALL PUTCH	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	862	862	-	edge	-	CALL GETBIT	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	863	863	-	code	-	MOV	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	864	864	-	edge	-	JNC L0005	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	865	865	-	edge	-	CALL OUTSTR	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	866	866	L0005	label	-	-	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	867	867	-	code	-	POP	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	868	868	-	edge	-	JMP OUTSTR	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	869	869	-	blank	-	-	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	870	870	BYTCHK	label	-	-	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	871	871	-	note	-	-	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	872	872	-	code	-	CMP	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	873	873	-	edge	-	JNZ RET	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	874	874	-	code	-	CMP	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	875	875	-	edge	-	JZ RET	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	876	876	-	code	-	CMP	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	877	877	-	edge	-	JZ RET	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	878	878	BFLAG	label	-	-	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	879	879	-	edge	-	CALL PUTCH	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	880	880	-	code	-	MOV	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	881	881	-	edge	-	CALL PUTCH	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	882	882	-	code	-	MOV	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	883	883	-	edge	-	RET	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	884	884	-	blank	-	-	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	885	885	GETBIT	label	-	-	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	886	888	-	code	-	MOV,OR,STC	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	889	889	-	edge	-	JNZ RET	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	890	891	-	code	-	MOV,SUB	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	892	892	-	edge	-	JC RET	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	893	894	-	code	-	CMP,CMC	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	895	895	-	edge	-	JC RET	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	896	899	-	code	-	MOV,INC,XOR,STC	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	900	900	SHFT	label	-	-	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	901	902	-	code	-	RCL,DEC	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	903	903	-	edge	-	JNZ SHFT	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	904	906	-	code	-	XOR,MOV,MOV	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	907	907	-	edge	-	CALL PUTCH	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	908	912	-	code	-	MOV,RCR,RCR,RCR,RCR	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	913	913	-	edge	-	CALL HEX	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	914	914	-	code	-	MOV	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	915	915	-	edge	-	CALL HEX	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	916	916	-	code	-	MOV	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
+TRANS.ASM	917	917	-	edge	-	JMP PUTCH	845	T02	emit_bit_op:901,parse_bit:884,translate_line:1223	scp-guest
 TRANS.ASM	918	918	OPTAB	label	-	-	918	T02	find_opcode:343,is_directive:502	work
 TRANS.ASM	919	919	-	data	-	DW AOPS,BOPS,COPS,DOPS,EOPS	918	T02	find_opcode:343,is_directive:502	work
 TRANS.ASM	920	920	-	data	-	DW FOPS,GOPS,HOPS,IOPS,JOPS	918	T02	find_opcode:343,is_directive:502	work
@@ -6217,125 +6217,125 @@ TRANS.ASM	1091	1091	YOPS	label	-	-	918	T02	find_opcode:343,is_directive:502	work
 TRANS.ASM	1092	1092	-	data	-	DB 0	918	T02	find_opcode:343,is_directive:502	work
 TRANS.ASM	1093	1093	ZOPS	label	-	-	918	T02	find_opcode:343,is_directive:502	work
 TRANS.ASM	1094	1094	-	data	-	DB 0	918	T02	find_opcode:343,is_directive:502	work
-TRANS.ASM	1095	1095	LDAX1	data	-	DM 9,'SI,'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1096	1096	-	data	-	DM 0,'LODB'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1097	1097	STAX1	data	-	DM 9,'DI,'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1098	1098	-	data	-	DM 0,'STOB'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1099	1099	PUSHAF	data	-	DB 'LAHF',0,'XCHG',9,'AH,AL',0,'PUSH',9,'AX',0	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1100	1100	-	data	-	DM 'XCHG',9,'AH,AL'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1101	1101	POPAF	data	-	DM 'POP',9,'AX',0,'XCHG',9,'AH,AL',0,'SAHF'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1102	1102	DOWN	data	-	DM 'DOWN'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1103	1103	UP	data	-	DB 'UP'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1104	1104	BLMOVE	data	-	DB 0,'MOV',9,'SI,BX',0,'MOV',9,'DI,DX'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1105	1105	-	data	-	DB 0,'REP',0,'MOVB',0,'MOV',9,'DX,DI'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1106	1106	-	data	-	DM 0,'MOV',9,'BX,SI'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1107	1107	CPIR	data	-	DB 'UP'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1108	1108	CMPREP	data	-	DB 0,'MOV',9,'DI,BX',0,'REPNZ',0,'SCAB'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1109	1109	-	data	-	DM 0,'MOV',9,'BX,DI'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1110	1110	DAD1	data	-	DM 'LAHF',0,'ADD'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1111	1111	DAD2	data	-	DM 0,'RCR',9,'SI',0,'SAHF',0,'RCL',9,'SI'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1112	1112	LAHF	data	-	DM 'LAHF'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1113	1113	-	data	-	DM 0,'SAHF'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1114	1114	DJNZ	data	-	DB 'DEC',9,'CH',13,10	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1115	1115	-	data	-	DB '; *** WARNING: DJNZ does not affect flags - DEC does.',0	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1116	1116	-	data	-	DM 'JNZ'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1117	1117	WARNPA	data	-	DM 13,10,'; *** WARNING: Parity flag not always same as Z80.'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1118	1118	IO1	data	-	DB 'MOV',9,'DI,DX',0,'MOV',9,'DL,CL',0	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1119	1119	-	data	-	DM 'XOR',9,'DH,DH',13,10,9	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1120	1120	IO2	data	-	DM 0,'MOV',9,'DX,DI'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1121	1121	BADIO	data	-	DM 13,10,'; *** WARNING: Flags not same as Z80.'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1122	1122	BITERR	data	-	DM 13,10,' *** ERROR: Cannot determine bit number.'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1123	1123	SETBIT	data	-	DM 'LAHF',0,'OR'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1124	1124	-	data	-	DM 0,'SAHF'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1125	1125	RESBIT	data	-	DM 'LAHF',0,'AND'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1126	1126	-	data	-	DM 0,'SAHF'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1127	1127	TESBIT	data	-	DM 'RCR',9,'AH',0,'TEST'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1128	1128	-	data	-	DM 0,'RCL',9,'AH'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1129	1129	XTHL1	data	-	DM 'POP',9,'SI',0,'XCHG',9,'SI'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1130	1130	XTHL2	data	-	DM 0,'PUSH',9,'SI'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1131	1131	EXX	data	-	DB 'XCHG',9,'BX,[HL]',0,'XCHG',9,'DX,[DE]',0	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1132	1132	-	data	-	DM 'XCHG',9,'CX,[BC]'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1133	1133	EXAF	data	-	DM 'LAHF',0,'XCHG',9,'AX,BP',0,'SAHF'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1134	1134	MOVAL	data	-	DM 0,'MOV',9,'AL'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1135	1135	IXSI	data	-	DM 9,'MOV',9,'SI,[IX]',13,10	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1136	1136	IYDI	data	-	DM 9,'MOV',9,'DI,[IY]',13,10	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1137	1137	RESTAX	data	-	DB 0	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1138	1138	SAVEAX	data	-	DM 'XCHG',9,'AX,SI'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1139	1139	CRLFTB	data	-	DM 13,10,9	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1140	1140	INB	data	-	DM 'INB',9	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1141	1141	OUTB	data	-	DM 'OUTB',9	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1142	1142	XCHG	data	-	DM 'XCHG'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1143	1143	JMP	data	-	DM 'JMP'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1144	1144	JR	data	-	DM 'JMPS'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1145	1145	RCL	data	-	DM 'RCL'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1146	1146	RCR	data	-	DM 'RCR'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1147	1147	ROL	data	-	DM 'ROL'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1148	1148	ROR	data	-	DM 'ROR'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1149	1149	SAL	data	-	DM 'SAL'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1150	1150	SAR	data	-	DM 'SAR'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1151	1151	SHR	data	-	DM 'SHR'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1152	1152	STC	data	-	DM 'STC'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1153	1153	IRET	data	-	DM 'IRET'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1154	1154	HLT	data	-	DM 'HLT'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1155	1155	CMC	data	-	DM 'CMC'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1156	1156	NOT	data	-	DM 'NOT'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1157	1157	MOV0	data	-	DB 0	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1158	1158	MOV	data	-	DM 'MOV'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1159	1159	CMP	data	-	DM 'CMP'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1160	1160	SBB	data	-	DM 'SBB'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1161	1161	CALL	data	-	DM 'CALL'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1162	1162	TOKTAB	label	-	-	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1163	1163	-	data	-	DB 'SIDI'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1164	1164	-	data	-	DB 'PEPOS',0,'NSNZZ',0,'NCC',0	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1165	1165	-	data	-	DB 'AXSPBXDXCX'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1166	1166	-	data	-	DB 'BLBHDLDHCLCHALIXIY'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1167	1167	RWTAB	label	-	-	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1168	1168	-	data	-	DB 'ABCDEHLBDHSACNZNPMPPII'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1169	1169	LENRW	directive	-	EQU $-RWTAB	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1170	1170	-	data	-	DB 0,0,0,0,0,0,0,'CELPF',0,'C',0,'Z',0,0,'OEYX'	1095	T02	opcode_name:414,emit_block:1141,emit_exx:1190,emit_register:643	-
-TRANS.ASM	1171	1171	HEADER	data	-	DB 13,10,'Z80 to 8086 Translator  version 2.21',13,10,'$'	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1172	1172	NOROOM	data	-	DB 13,10,'File creation error',13,10,'$'	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1173	1173	NOFILE	data	-	DB 13,10,'File not found',13,10,'$'	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1174	1174	ENDMES	data	-	DB 13,10,'Translation complete',13,10,'$'	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1175	1175	WRTERR	data	-	DB 13,10,'Out of disk space',13,10,'$'	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1176	1176	OPCDER	data	-	DM 13,10,'*** Opcode Error '	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1177	1177	CRLF	data	-	DM 13,10	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1178	1178	LABEL	data	-	DB 'L0000',0	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1179	1179	-	data	-	DM ':',9	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1180	1180	PUTPT	data	-	DS 2	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1181	1181	GETPT	data	-	DS 2	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1182	1182	CHAR	data	-	DS 1	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1183	1183	-	data	-	DB 0	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1184	1184	OPCODE	data	-	DS 80	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1185	1185	OP1	data	-	DS 80	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1186	1186	OP2	data	-	DS 80	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1187	1187	PUTBUF	data	-	DS 128	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1188	1188	GETBUF	data	-	DS 128	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1189	1189	PUTFCB	data	-	DS 33	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1190	1190	-	data	-	DS 50	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1191	1191	STACK	directive	-	EQU $	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1192	1192	-	directive	-	ORG 1	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1193	1193	RSI	data	-	DS 1	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1194	1194	RDI	data	-	DS 1	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1195	1195	ODDPAR	data	-	DS 1	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1196	1196	EVEPAR	data	-	DS 1	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1197	1197	-	data	-	DS 5	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1198	1198	CY	data	-	DS 1	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1199	1199	RAX	data	-	DS 1	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1200	1200	STP	data	-	DS 1	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1201	1201	RBX	data	-	DS 1	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1202	1202	RDX	data	-	DS 1	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1203	1203	RCX	data	-	DS 1	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1204	1204	RBL	data	-	DS 1	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1205	1205	RBH	data	-	DS 1	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1206	1206	RDL	data	-	DS 1	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1207	1207	RDH	data	-	DS 1	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1208	1208	RGCL	data	-	DS 1	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1209	1209	RCH	data	-	DS 1	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1210	1210	RAL	data	-	DS 1	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1211	1211	RIX	data	-	DS 1	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1212	1212	RIY	data	-	DS 1	1171	T01	main:1527,write_output:1493	-
-TRANS.ASM	1213	1213	-	EOF	-	-	1171	T01	main:1527,write_output:1493	-
+TRANS.ASM	1095	1095	LDAX1	data	-	DM 9,'SI,'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1096	1096	-	data	-	DM 0,'LODB'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1097	1097	STAX1	data	-	DM 9,'DI,'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1098	1098	-	data	-	DM 0,'STOB'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1099	1099	PUSHAF	data	-	DB 'LAHF',0,'XCHG',9,'AH,AL',0,'PUSH',9,'AX',0	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1100	1100	-	data	-	DM 'XCHG',9,'AH,AL'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1101	1101	POPAF	data	-	DM 'POP',9,'AX',0,'XCHG',9,'AH,AL',0,'SAHF'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1102	1102	DOWN	data	-	DM 'DOWN'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1103	1103	UP	data	-	DB 'UP'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1104	1104	BLMOVE	data	-	DB 0,'MOV',9,'SI,BX',0,'MOV',9,'DI,DX'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1105	1105	-	data	-	DB 0,'REP',0,'MOVB',0,'MOV',9,'DX,DI'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1106	1106	-	data	-	DM 0,'MOV',9,'BX,SI'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1107	1107	CPIR	data	-	DB 'UP'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1108	1108	CMPREP	data	-	DB 0,'MOV',9,'DI,BX',0,'REPNZ',0,'SCAB'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1109	1109	-	data	-	DM 0,'MOV',9,'BX,DI'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1110	1110	DAD1	data	-	DM 'LAHF',0,'ADD'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1111	1111	DAD2	data	-	DM 0,'RCR',9,'SI',0,'SAHF',0,'RCL',9,'SI'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1112	1112	LAHF	data	-	DM 'LAHF'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1113	1113	-	data	-	DM 0,'SAHF'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1114	1114	DJNZ	data	-	DB 'DEC',9,'CH',13,10	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1115	1115	-	data	-	DB '; *** WARNING: DJNZ does not affect flags - DEC does.',0	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1116	1116	-	data	-	DM 'JNZ'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1117	1117	WARNPA	data	-	DM 13,10,'; *** WARNING: Parity flag not always same as Z80.'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1118	1118	IO1	data	-	DB 'MOV',9,'DI,DX',0,'MOV',9,'DL,CL',0	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1119	1119	-	data	-	DM 'XOR',9,'DH,DH',13,10,9	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1120	1120	IO2	data	-	DM 0,'MOV',9,'DX,DI'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1121	1121	BADIO	data	-	DM 13,10,'; *** WARNING: Flags not same as Z80.'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1122	1122	BITERR	data	-	DM 13,10,' *** ERROR: Cannot determine bit number.'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1123	1123	SETBIT	data	-	DM 'LAHF',0,'OR'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1124	1124	-	data	-	DM 0,'SAHF'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1125	1125	RESBIT	data	-	DM 'LAHF',0,'AND'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1126	1126	-	data	-	DM 0,'SAHF'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1127	1127	TESBIT	data	-	DM 'RCR',9,'AH',0,'TEST'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1128	1128	-	data	-	DM 0,'RCL',9,'AH'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1129	1129	XTHL1	data	-	DM 'POP',9,'SI',0,'XCHG',9,'SI'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1130	1130	XTHL2	data	-	DM 0,'PUSH',9,'SI'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1131	1131	EXX	data	-	DB 'XCHG',9,'BX,[HL]',0,'XCHG',9,'DX,[DE]',0	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1132	1132	-	data	-	DM 'XCHG',9,'CX,[BC]'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1133	1133	EXAF	data	-	DM 'LAHF',0,'XCHG',9,'AX,BP',0,'SAHF'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1134	1134	MOVAL	data	-	DM 0,'MOV',9,'AL'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1135	1135	IXSI	data	-	DM 9,'MOV',9,'SI,[IX]',13,10	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1136	1136	IYDI	data	-	DM 9,'MOV',9,'DI,[IY]',13,10	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1137	1137	RESTAX	data	-	DB 0	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1138	1138	SAVEAX	data	-	DM 'XCHG',9,'AX,SI'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1139	1139	CRLFTB	data	-	DM 13,10,9	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1140	1140	INB	data	-	DM 'INB',9	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1141	1141	OUTB	data	-	DM 'OUTB',9	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1142	1142	XCHG	data	-	DM 'XCHG'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1143	1143	JMP	data	-	DM 'JMP'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1144	1144	JR	data	-	DM 'JMPS'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1145	1145	RCL	data	-	DM 'RCL'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1146	1146	RCR	data	-	DM 'RCR'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1147	1147	ROL	data	-	DM 'ROL'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1148	1148	ROR	data	-	DM 'ROR'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1149	1149	SAL	data	-	DM 'SAL'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1150	1150	SAR	data	-	DM 'SAR'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1151	1151	SHR	data	-	DM 'SHR'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1152	1152	STC	data	-	DM 'STC'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1153	1153	IRET	data	-	DM 'IRET'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1154	1154	HLT	data	-	DM 'HLT'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1155	1155	CMC	data	-	DM 'CMC'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1156	1156	NOT	data	-	DM 'NOT'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1157	1157	MOV0	data	-	DB 0	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1158	1158	MOV	data	-	DM 'MOV'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1159	1159	CMP	data	-	DM 'CMP'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1160	1160	SBB	data	-	DM 'SBB'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1161	1161	CALL	data	-	DM 'CALL'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1162	1162	TOKTAB	label	-	-	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1163	1163	-	data	-	DB 'SIDI'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1164	1164	-	data	-	DB 'PEPOS',0,'NSNZZ',0,'NCC',0	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1165	1165	-	data	-	DB 'AXSPBXDXCX'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1166	1166	-	data	-	DB 'BLBHDLDHCLCHALIXIY'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1167	1167	RWTAB	label	-	-	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1168	1168	-	data	-	DB 'ABCDEHLBDHSACNZNPMPPII'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1169	1169	LENRW	directive	-	EQU $-RWTAB	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1170	1170	-	data	-	DB 0,0,0,0,0,0,0,'CELPF',0,'C',0,'Z',0,0,'OEYX'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
+TRANS.ASM	1171	1171	HEADER	data	-	DB 13,10,'Z80 to 8086 Translator  version 2.21',13,10,'$'	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1172	1172	NOROOM	data	-	DB 13,10,'File creation error',13,10,'$'	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1173	1173	NOFILE	data	-	DB 13,10,'File not found',13,10,'$'	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1174	1174	ENDMES	data	-	DB 13,10,'Translation complete',13,10,'$'	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1175	1175	WRTERR	data	-	DB 13,10,'Out of disk space',13,10,'$'	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1176	1176	OPCDER	data	-	DM 13,10,'*** Opcode Error '	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1177	1177	CRLF	data	-	DM 13,10	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1178	1178	LABEL	data	-	DB 'L0000',0	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1179	1179	-	data	-	DM ':',9	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1180	1180	PUTPT	data	-	DS 2	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1181	1181	GETPT	data	-	DS 2	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1182	1182	CHAR	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1183	1183	-	data	-	DB 0	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1184	1184	OPCODE	data	-	DS 80	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1185	1185	OP1	data	-	DS 80	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1186	1186	OP2	data	-	DS 80	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1187	1187	PUTBUF	data	-	DS 128	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1188	1188	GETBUF	data	-	DS 128	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1189	1189	PUTFCB	data	-	DS 33	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1190	1190	-	data	-	DS 50	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1191	1191	STACK	directive	-	EQU $	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1192	1192	-	directive	-	ORG 1	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1193	1193	RSI	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1194	1194	RDI	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1195	1195	ODDPAR	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1196	1196	EVEPAR	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1197	1197	-	data	-	DS 5	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1198	1198	CY	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1199	1199	RAX	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1200	1200	STP	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1201	1201	RBX	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1202	1202	RDX	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1203	1203	RCX	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1204	1204	RBL	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1205	1205	RBH	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1206	1206	RDL	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1207	1207	RDH	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1208	1208	RGCL	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1209	1209	RCH	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1210	1210	RAL	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1211	1211	RIX	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1212	1212	RIY	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1213	1213	-	EOF	-	-	1171	T01	main:1531,write_output:1497	-
 ASM.ASM	1	3	-	note	-	-	1	A01	main:2526	-
 ASM.ASM	4	4	-	blank	-	-	1	A01	main:2526	-
 ASM.ASM	5	26	-	note	-	-	1	A01	main:2526	-
