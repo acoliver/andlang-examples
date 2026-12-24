@@ -9,8 +9,11 @@ if [[ ! -x $ANDLANG ]]; then
     exit 1
 fi
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+scratch=${TMPDIR:-$root/.andlang-tmp}/dos125
+mkdir -p "$scratch"
+work=$(mktemp -d "$scratch/trans-native.XXXXXXXX")
+export ANDLANG_CACHE_DIR="$work/cache"
+echo "Native TRANS evidence: $work"
 "$ANDLANG" build "$script_dir/scp/trans.and" -o "$work/trans"
 
 # Exercises representative Z80 input forms that TRANS handles: labels,
@@ -86,7 +89,6 @@ JMP	DI
 EOF
 sed -i.bak 's/$/\r/' "$work/pairs-expected.asm"
 printf '\r\n' >>"$work/pairs-expected.asm"
-rm -f "$work/pairs-expected.asm.bak"
 cmp "$work/pairs-expected.asm" "$work/pairs.ASM"
 
 # Bit operations, 16-bit INC/DEC and DAD, PUSH/POP AF, EX forms and
@@ -173,7 +175,6 @@ MOV	DI,BX
 EOF
 sed -i.bak 's/$/\r/' "$work/special-expected.asm"
 printf '\r\n' >>"$work/special-expected.asm"
-rm -f "$work/special-expected.asm.bak"
 cmp "$work/special-expected.asm" "$work/special.ASM"
 
 # Port I/O preserves DX around the (C) port transfer, and conditional
@@ -302,7 +303,6 @@ JNZ	L0009
 EOF
 sed -i.bak 's/$/\r/' "$work/io-expected.asm"
 printf '\r\n' >>"$work/io-expected.asm"
-rm -f "$work/io-expected.asm.bak"
 cmp "$work/io-expected.asm" "$work/io.ASM"
 
 # Directives, EXX, block direction pseudos and LD immediate-to-memory
@@ -358,7 +358,6 @@ JPE	TARGET
 EOF
 sed -i.bak 's/$/\r/' "$work/direct-expected.asm"
 printf '\r\n' >>"$work/direct-expected.asm"
-rm -f "$work/direct-expected.asm.bak"
 cmp "$work/direct-expected.asm" "$work/direct.ASM"
 
 # TRANS prints its opcode diagnostic in the generated listing and continues.

@@ -9,7 +9,11 @@ if [[ ! -x $ANDLANG ]]; then
     exit 1
 fi
 
-work=$(mktemp -d "$TMPDIR/dos125/trans-directives.XXXXXX")
+scratch=${TMPDIR:-$root/.andlang-tmp}/dos125
+mkdir -p "$scratch"
+work=$(mktemp -d "$scratch/trans-directives.XXXXXXXX")
+export ANDLANG_CACHE_DIR="$work/cache"
+echo "Guest TRANS host evidence: $work"
 source=${TRANS_SOURCE:-"$script_dir/../trans/src/main.and"}
 cat >"$work/harness.and" <<'EOF'
 static mut INPUT: [u8; 8192] = [0; 8192]
