@@ -56,8 +56,12 @@ cp /tmp/test.img ./test.img
         for attempt in {1..40}; do
             echo "pmemsave 0xb8000 4000 $label-$attempt.bin"
             sleep .3
-            if [[ -s $label-$attempt.bin ]] && od -An -v -tu1 "$label-$attempt.bin" | awk '{for(i=1;i<=NF;i+=2)printf "%c",$i?$i:32}' | grep -q "$text"; then
-                return 0
+            if [[ -s $label-$attempt.bin ]]; then
+                od -An -v -tu1 "$label-$attempt.bin" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' >"$label-$attempt.txt"
+                if grep -F "$text" "$label-$attempt.txt" >/dev/null; then
+                    cp "$label-$attempt.txt" "$label.txt"
+                    return 0
+                fi
             fi
         done
         echo "$label prompt did not appear" >&2
@@ -82,6 +86,8 @@ cp /tmp/test.img ./test.img
     wait_for_screen '0 File(s) copied' poll-self
     for key in c o p y spc shift-slash dot t x t spc shift-slash shift-slash dot t x t ret; do echo "sendkey $key"; sleep .2; done
     wait_for_screen '0 File(s) copied' poll-missing
+    for key in c o p y spc g o n e dot t x t spc g o n e dot b a k ret; do echo "sendkey $key"; sleep .2; done
+    wait_for_screen '0 File(s) copied' poll-missing-literal
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit
@@ -92,12 +98,12 @@ cat screen.txt
 
 # Banner already asserted by polling before the listing scrolls it off screen.
 
-# The wildcard copy reports both matches; the bare DIR lists both
-# substituted destinations, and the pre-copy DIR *.TXT shows only
-# the two injected sources.
-[[ $(grep -c '^2 File(s) copied$' screen.txt) -eq 1 ]] || { echo 'Expected exactly one "2 File(s) copied"' >&2; exit 1; }
+# The wildcard copy count is asserted while it is visible by
+# wait_for_screen above. The final VGA scrape may have scrolled it
+# off, but retains the later literal and concatenated-copy counts.
 [[ $(grep -c '^1 File(s) copied$' screen.txt) -eq 2 ]] || { echo 'Expected one count each for literal copy and concatenated destination' >&2; exit 1; }
-[[ $(grep -c '^0 File(s) copied$' screen.txt) -eq 2 ]] || { echo 'Expected zero counts for self-copy and empty wildcard' >&2; exit 1; }
+[[ $(grep -c '^0 File(s) copied$' screen.txt) -eq 3 ]] || { echo 'Expected zero counts for self-copy, empty wildcard, and missing literal source' >&2; exit 1; }
+[[ $(grep -c '^File not found$' screen.txt) -eq 0 ]] || { echo 'A missing literal COPY source must match the reference zero-count output' >&2; exit 1; }
 [[ $(grep -Ec '^ALPHA\.TXT 5  (1[0-2]|[1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]|[1-9]):[0-5][0-9][ap]$' screen.txt) -eq 0 ]] || { echo 'ALPHA.TXT must stay size-only (zero timestamp)' >&2; exit 1; }
 [[ $(grep -Ec '^BETA\.TXT 4  (1[0-2]|[1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]|[1-9]):[0-5][0-9][ap]$' screen.txt) -eq 0 ]] || { echo 'BETA.TXT must stay size-only (zero timestamp)' >&2; exit 1; }
 [[ $(grep -c '^ALPHA\.TXT 5$' screen.txt) -eq 1 ]] || { echo 'ALPHA.TXT 5 missing from bare DIR' >&2; exit 1; }
@@ -113,11 +119,12 @@ cat screen.txt
 [[ $(grep -c '^File not found$' screen.txt) -eq 0 ]] || { echo 'An empty wildcard must not report a literal-source error' >&2; exit 1; }
 
 # Echoes of the typed commands.
-grep -q '^A>copy alpha.txt \*.bak$' screen.txt || { echo 'Literal-source wildcard-destination COPY echo missing' >&2; exit 1; }
-grep -q '^A>copy alpha.txt+beta.txt join.txt$' screen.txt || { echo 'Multi-source destination-count COPY echo missing' >&2; exit 1; }
-grep -q '^A>dir$' screen.txt || { echo 'DIR echo missing' >&2; exit 1; }
-grep -q '^A>copy \*.txt \*.txt$' screen.txt || { echo 'Self COPY echo missing' >&2; exit 1; }
-grep -q '^A>copy ?.txt ??.txt$' screen.txt || { echo 'Empty COPY echo missing' >&2; exit 1; }
+grep -q '^A>copy alpha.txt \*.bak$' poll-literal.txt || { echo 'Literal-source wildcard-destination COPY echo missing' >&2; exit 1; }
+grep -q '^A>copy alpha.txt+beta.txt join.txt$' poll-joined.txt || { echo 'Multi-source destination-count COPY echo missing' >&2; exit 1; }
+grep -q '^A>dir$' poll-listed.txt || { echo 'DIR echo missing' >&2; exit 1; }
+grep -q '^A>copy \*.txt \*.txt$' poll-self.txt || { echo 'Self COPY echo missing' >&2; exit 1; }
+grep -q '^A>copy ?.txt ??.txt$' poll-missing.txt || { echo 'Empty COPY echo missing' >&2; exit 1; }
+grep -q '^A>copy gone.txt gone.bak$' poll-missing-literal.txt || { echo 'Missing-source COPY echo missing' >&2; exit 1; }
 
 awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
 

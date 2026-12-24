@@ -205,12 +205,39 @@ AndLang kernel, not an independent-kernel or full-command comparison. The
 one-off runner was not added to the standalone suite, and paths outside the
 three commands were not compared.
 
-The AndLang `COMMAND.COM` built for this change was 16,744 bytes, SHA-256
-`f2c2073cd59de3d2277dabd91abfba1e0675a5628f82d5e4d0ee5931bc1803fa`.
- The
-tracked `test-copy-wild.sh` verifies source substitution, the joined-output
-count, the first self-copy name and stop, zero-match output, destination sizes
-and bytes, timestamps, directory count, and the fresh prompt on a disposable
-QEMU image. `test-copy-concat.sh` independently retains its existing data and
-failure checks. The source-built reference and port both used the same
-AndLang-kernel image family; no OEM or historical executable was used.
+The AndLang `COMMAND.COM` from the earlier focused run was 16,744 bytes,
+SHA-256 `f2c2073cd59de3d2277dabd91abfba1e0675a5628f82d5e4d0ee5931bc1803fa`.
+The tracked `test-copy-wild.sh` verifies source substitution, joined-output
+count, first self-copy name and stop, zero-match output, destination sizes and
+bytes, timestamps, directory count, and the fresh prompt on a disposable QEMU
+image. `test-copy.sh` retains the binary COPY and failure checks. Both
+source-built reference and port runs use the same AndLang-kernel image family;
+no OEM or historical executable is used.
+
+The durable [direct COMMAND comparison](../tools/test-command-copy-compare.sh)
+builds COMMAND from the pinned MSVER source and uses `mkboot.and` to create two
+disposable disks with the same generated AndLang kernel, one source-built shell
+and one AndLang shell. The comparison tool and its source-build helper are
+tracked. The helper verifies the original source commit and COMMAND.ASM digest,
+then adapts only the generated copy for OpenWatcom. It does not use an untracked
+build script, an executable, or a historical binary. The run compares literal
+`COPY ALPHA.TXT LITERAL.BAK`, repeated-source
+`COPY ALPHA.TXT+ALPHA.TXT REPEAT.TXT`, wildcard `COPY B*.TXT C*.BAK`, and
+missing-source `COPY GONE.TXT GONE.BAK` against matching ALPHA/BETA fixtures.
+It compares normalized copy-count/error messages and checks destination sizes
+and bytes on both images. The prompt difference (`A:` in MSVER and `A>` in the
+port) is excluded from the message comparison.
+
+The fresh differential showed that the AndLang shell printed `File not found`
+before `0 File(s) copied`, while the source-built shell printed only the zero
+count. The port no longer emits that extra message. The direct comparison then
+matched all four commands. Original `READIN` returns directly when the INT 21h
+open fails (COMMAND.ASM 1608-1610), so the `COPY ALPHA.TXT+NONE.TXT` assertion
+in `test-copy-omitted.sh` now checks the zero count without a not-found message.
+The independent [wildcard QEMU regression](../tools/test-copy-wild.sh) retains
+assertions for command echoes, copy counts, and destination data; each command
+echo is checked in its own uniquely named VGA poll capture, so later screen
+scrolling cannot invalidate the assertion. This comparison does not cover all
+C04 paths, disk-full behavior, source read faults, output patterns that change
+the live wildcard search, or every file metadata field. Both disks use one
+AndLang-kernel build, so this is not a reference-kernel comparison.

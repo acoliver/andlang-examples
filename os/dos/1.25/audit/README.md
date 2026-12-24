@@ -2,11 +2,13 @@
 
 The full port remains open. This is a static comparison of the seven published assembly files with [the examples tree at cbfddfd](https://github.com/acoliver/andlang-examples/tree/cbfddfd3f76dfdd29b56c0e39a4b55e03fb7f8c2/os/dos/1.25). Start with the [gap analysis](gaps.md) for differences that can change data or execution. The [implementation and validation plan](plan.md) lists prerequisites and acceptance checks for each ID.
 
-A focused source-built MS-DOS reference comparison is recorded in
+Focused source-built MS-DOS reference comparisons are recorded in
 [reference-baseline.md](reference-baseline.md). The pinned source is adapted
 only in generated build copies for the OpenWatcom dialect and harness BIOS
-relocation; the shared FCB fixture produced the same marker on both kernels.
-This is a narrow K07 compatibility result, not a full DOS parity claim.
+relocation. The shared FCB fixture produced the same marker on both kernels;
+the C04 direct COMMAND comparison checks COPY messages and file bytes on two
+disks made with the same AndLang kernel. These are narrow compatibility results,
+not a full DOS parity claim.
 
 ## Which release?
 

@@ -24,7 +24,7 @@ od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++
 cp screen.txt work.img /out/
 cat screen.txt
 grep -Fx 'File cannot be copied onto itself' screen.txt
-grep -Fx 'File not found' screen.txt
+! grep -Fxq 'File not found' screen.txt
 grep -Fx '!A>COPY AUTOEXEC.BAT JOB.TXT' screen.txt
 grep -Eq "^JOB\.TXT $size  (1[0-2]|[1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]|[1-9]):[0-5][0-9][ap]$" screen.txt
 [[ $(grep -Fxc '1 File(s) copied' screen.txt) == 2 ]]

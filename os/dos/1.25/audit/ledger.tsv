@@ -3883,91 +3883,91 @@ IO.ASM	1931	1931	STKSAV	directive	-	EQU 1701H+DOSDIF	1929	I01	-	-
 IO.ASM	1932	1932	DMAADD	directive	-	EQU 15B4H+DOSDIF	1929	I01	-	-
 IO.ASM	1933	1933	-	directive	-	END	1929	I01	-	-
 IO.ASM	1934	1934	-	EOF	-	-	1929	I01	-	-
-COMMAND.ASM	1	15	-	note	-	-	1	C01	main:2872	startup
-COMMAND.ASM	16	16	-	blank	-	-	1	C01	main:2872	startup
-COMMAND.ASM	17	17	-	note	-	-	1	C01	main:2872	startup
-COMMAND.ASM	18	18	FALSE	directive	-	EQU     0	1	C01	main:2872	startup
-COMMAND.ASM	19	19	TRUE	directive	-	EQU     NOT FALSE	1	C01	main:2872	startup
-COMMAND.ASM	20	20	-	blank	-	-	1	C01	main:2872	startup
-COMMAND.ASM	21	21	IBMVER	directive	-	EQU     FALSE	1	C01	main:2872	startup
-COMMAND.ASM	22	22	MSVER	directive	-	EQU     TRUE	1	C01	main:2872	startup
-COMMAND.ASM	23	23	-	blank	-	-	1	C01	main:2872	startup
-COMMAND.ASM	24	24	HIGHMEM	directive	-	EQU     TRUE	1	C01	main:2872	startup
-COMMAND.ASM	25	25	-	blank	-	-	1	C01	main:2872	startup
-COMMAND.ASM	26	26	LINPERPAG	directive	-	EQU     23	1	C01	main:2872	startup
-COMMAND.ASM	27	27	NORMPERLIN	directive	-	EQU     1	1	C01	main:2872	startup
-COMMAND.ASM	28	28	WIDEPERLIN	directive	-	EQU     5	1	C01	main:2872	startup
-COMMAND.ASM	29	29	-	blank	-	-	1	C01	main:2872	startup
-COMMAND.ASM	30	30	-	switch	-	IF      IBMVER	1	C01	main:2872	startup
-COMMAND.ASM	31	31	SYM	directive	     IBMVER	EQU     ">"	1	C01	main:2872	startup
-COMMAND.ASM	32	32	COMDRV	directive	     IBMVER	EQU     1	1	C01	main:2872	startup
-COMMAND.ASM	33	33	-	switch	     IBMVER	ENDIF	1	C01	main:2872	startup
-COMMAND.ASM	34	34	-	blank	-	-	1	C01	main:2872	startup
-COMMAND.ASM	35	35	-	switch	-	IF      MSVER	1	C01	main:2872	startup
-COMMAND.ASM	36	36	SYM	directive	     MSVER	EQU     ":"	1	C01	main:2872	startup
-COMMAND.ASM	37	37	COMDRV	directive	     MSVER	EQU     0	1	C01	main:2872	startup
-COMMAND.ASM	38	38	-	switch	     MSVER	ENDIF	1	C01	main:2872	startup
-COMMAND.ASM	39	39	-	blank	-	-	1	C01	main:2872	startup
-COMMAND.ASM	40	40	FCB	directive	-	EQU     5CH	1	C01	main:2872	startup
-COMMAND.ASM	41	41	DSKRESET	directive	-	EQU    13	1	C01	main:2872	startup
-COMMAND.ASM	42	42	SETBASE	directive	-	EQU     38	1	C01	main:2872	startup
-COMMAND.ASM	43	43	SRCHFRST	directive	-	EQU    17	1	C01	main:2872	startup
-COMMAND.ASM	44	44	SRCHNXT	directive	-	EQU     18	1	C01	main:2872	startup
-COMMAND.ASM	45	45	RENAM	directive	-	EQU     23	1	C01	main:2872	startup
-COMMAND.ASM	46	46	INCHAR	directive	-	EQU     1	1	C01	main:2872	startup
-COMMAND.ASM	47	47	GETFAT	directive	-	EQU     27	1	C01	main:2872	startup
-COMMAND.ASM	48	48	OPEN	directive	-	EQU     15	1	C01	main:2872	startup
-COMMAND.ASM	49	49	CLOSE	directive	-	EQU     16	1	C01	main:2872	startup
-COMMAND.ASM	50	50	MAKE	directive	-	EQU     22	1	C01	main:2872	startup
-COMMAND.ASM	51	51	DELETE	directive	-	EQU     19	1	C01	main:2872	startup
-COMMAND.ASM	52	52	RDBLK	directive	-	EQU     39	1	C01	main:2872	startup
-COMMAND.ASM	53	53	WRBLK	directive	-	EQU     40	1	C01	main:2872	startup
-COMMAND.ASM	54	54	SETDMA	directive	-	EQU     26	1	C01	main:2872	startup
-COMMAND.ASM	55	55	SELDRV	directive	-	EQU     14	1	C01	main:2872	startup
-COMMAND.ASM	56	56	GETDRV	directive	-	EQU     25	1	C01	main:2872	startup
-COMMAND.ASM	57	57	PRINTBUF	directive	-	EQU    9	1	C01	main:2872	startup
-COMMAND.ASM	58	58	OUTCH	directive	-	EQU     2	1	C01	main:2872	startup
-COMMAND.ASM	59	59	INBUF	directive	-	EQU     10	1	C01	main:2872	startup
-COMMAND.ASM	60	60	GETDATE	directive	-	EQU     2AH	1	C01	main:2872	startup
-COMMAND.ASM	61	61	SETDATE	directive	-	EQU     2BH	1	C01	main:2872	startup
-COMMAND.ASM	62	62	GETTIME	directive	-	EQU     2CH	1	C01	main:2872	startup
-COMMAND.ASM	63	63	SETTIME	directive	-	EQU     2DH	1	C01	main:2872	startup
-COMMAND.ASM	64	64	RR	directive	-	EQU     33	1	C01	main:2872	startup
-COMMAND.ASM	65	65	RECLEN	directive	-	EQU     14	1	C01	main:2872	startup
-COMMAND.ASM	66	66	FILLEN	directive	-	EQU     16	1	C01	main:2872	startup
-COMMAND.ASM	67	67	OFFDATE	directive	-	EQU     20	1	C01	main:2872	startup
-COMMAND.ASM	68	69	-	blank	-	-	1	C01	main:2872	startup
-COMMAND.ASM	70	70	-	note	-	-	1	C01	main:2872	startup
-COMMAND.ASM	71	71	-	blank	-	-	1	C01	main:2872	startup
-COMMAND.ASM	72	72	CODERES	directive	-	SEGMENT	1	C01	main:2872	startup
-COMMAND.ASM	73	73	-	directive	-	CODERES ENDS	1	C01	main:2872	startup
-COMMAND.ASM	74	74	-	blank	-	-	1	C01	main:2872	startup
-COMMAND.ASM	75	75	DATARES	directive	-	SEGMENT BYTE	1	C01	main:2872	startup
-COMMAND.ASM	76	76	-	directive	-	DATARES ENDS	1	C01	main:2872	startup
-COMMAND.ASM	77	77	-	blank	-	-	1	C01	main:2872	startup
-COMMAND.ASM	78	78	INIT	directive	-	SEGMENT BYTE	1	C01	main:2872	startup
-COMMAND.ASM	79	79	-	directive	-	INIT    ENDS	1	C01	main:2872	startup
-COMMAND.ASM	80	80	-	blank	-	-	1	C01	main:2872	startup
-COMMAND.ASM	81	81	TAIL	directive	-	SEGMENT PARA	1	C01	main:2872	startup
-COMMAND.ASM	82	82	-	directive	-	TAIL    ENDS	1	C01	main:2872	startup
-COMMAND.ASM	83	83	-	blank	-	-	1	C01	main:2872	startup
-COMMAND.ASM	84	84	TRANCODE	directive	-	SEGMENT PARA	1	C01	main:2872	startup
-COMMAND.ASM	85	85	-	directive	-	TRANCODE        ENDS	1	C01	main:2872	startup
-COMMAND.ASM	86	86	-	blank	-	-	1	C01	main:2872	startup
-COMMAND.ASM	87	87	TRANDATA	directive	-	SEGMENT BYTE	1	C01	main:2872	startup
-COMMAND.ASM	88	88	-	directive	-	TRANDATA        ENDS	1	C01	main:2872	startup
-COMMAND.ASM	89	89	-	blank	-	-	1	C01	main:2872	startup
-COMMAND.ASM	90	90	TRANSPACE	directive	-	SEGMENT BYTE	1	C01	main:2872	startup
-COMMAND.ASM	91	91	-	directive	-	TRANSPACE       ENDS	1	C01	main:2872	startup
-COMMAND.ASM	92	92	-	blank	-	-	1	C01	main:2872	startup
-COMMAND.ASM	93	93	RESGROUP	directive	-	GROUP   CODERES,DATARES,INIT,TAIL	1	C01	main:2872	startup
-COMMAND.ASM	94	94	TRANGROUP	directive	-	GROUP   TRANCODE,TRANDATA,TRANSPACE	1	C01	main:2872	startup
-COMMAND.ASM	95	95	-	blank	-	-	1	C01	main:2872	startup
-COMMAND.ASM	96	96	-	note	-	-	1	C01	main:2872	startup
-COMMAND.ASM	97	97	-	blank	-	-	1	C01	main:2872	startup
-COMMAND.ASM	98	98	DATARES	directive	-	SEGMENT BYTE	1	C01	main:2872	startup
-COMMAND.ASM	99	99	-	directive	-	ORG     0	1	C01	main:2872	startup
-COMMAND.ASM	100	100	ZERO	directive	-	=       $	1	C01	main:2872	startup
+COMMAND.ASM	1	15	-	note	-	-	1	C01	main:2871	startup
+COMMAND.ASM	16	16	-	blank	-	-	1	C01	main:2871	startup
+COMMAND.ASM	17	17	-	note	-	-	1	C01	main:2871	startup
+COMMAND.ASM	18	18	FALSE	directive	-	EQU     0	1	C01	main:2871	startup
+COMMAND.ASM	19	19	TRUE	directive	-	EQU     NOT FALSE	1	C01	main:2871	startup
+COMMAND.ASM	20	20	-	blank	-	-	1	C01	main:2871	startup
+COMMAND.ASM	21	21	IBMVER	directive	-	EQU     FALSE	1	C01	main:2871	startup
+COMMAND.ASM	22	22	MSVER	directive	-	EQU     TRUE	1	C01	main:2871	startup
+COMMAND.ASM	23	23	-	blank	-	-	1	C01	main:2871	startup
+COMMAND.ASM	24	24	HIGHMEM	directive	-	EQU     TRUE	1	C01	main:2871	startup
+COMMAND.ASM	25	25	-	blank	-	-	1	C01	main:2871	startup
+COMMAND.ASM	26	26	LINPERPAG	directive	-	EQU     23	1	C01	main:2871	startup
+COMMAND.ASM	27	27	NORMPERLIN	directive	-	EQU     1	1	C01	main:2871	startup
+COMMAND.ASM	28	28	WIDEPERLIN	directive	-	EQU     5	1	C01	main:2871	startup
+COMMAND.ASM	29	29	-	blank	-	-	1	C01	main:2871	startup
+COMMAND.ASM	30	30	-	switch	-	IF      IBMVER	1	C01	main:2871	startup
+COMMAND.ASM	31	31	SYM	directive	     IBMVER	EQU     ">"	1	C01	main:2871	startup
+COMMAND.ASM	32	32	COMDRV	directive	     IBMVER	EQU     1	1	C01	main:2871	startup
+COMMAND.ASM	33	33	-	switch	     IBMVER	ENDIF	1	C01	main:2871	startup
+COMMAND.ASM	34	34	-	blank	-	-	1	C01	main:2871	startup
+COMMAND.ASM	35	35	-	switch	-	IF      MSVER	1	C01	main:2871	startup
+COMMAND.ASM	36	36	SYM	directive	     MSVER	EQU     ":"	1	C01	main:2871	startup
+COMMAND.ASM	37	37	COMDRV	directive	     MSVER	EQU     0	1	C01	main:2871	startup
+COMMAND.ASM	38	38	-	switch	     MSVER	ENDIF	1	C01	main:2871	startup
+COMMAND.ASM	39	39	-	blank	-	-	1	C01	main:2871	startup
+COMMAND.ASM	40	40	FCB	directive	-	EQU     5CH	1	C01	main:2871	startup
+COMMAND.ASM	41	41	DSKRESET	directive	-	EQU    13	1	C01	main:2871	startup
+COMMAND.ASM	42	42	SETBASE	directive	-	EQU     38	1	C01	main:2871	startup
+COMMAND.ASM	43	43	SRCHFRST	directive	-	EQU    17	1	C01	main:2871	startup
+COMMAND.ASM	44	44	SRCHNXT	directive	-	EQU     18	1	C01	main:2871	startup
+COMMAND.ASM	45	45	RENAM	directive	-	EQU     23	1	C01	main:2871	startup
+COMMAND.ASM	46	46	INCHAR	directive	-	EQU     1	1	C01	main:2871	startup
+COMMAND.ASM	47	47	GETFAT	directive	-	EQU     27	1	C01	main:2871	startup
+COMMAND.ASM	48	48	OPEN	directive	-	EQU     15	1	C01	main:2871	startup
+COMMAND.ASM	49	49	CLOSE	directive	-	EQU     16	1	C01	main:2871	startup
+COMMAND.ASM	50	50	MAKE	directive	-	EQU     22	1	C01	main:2871	startup
+COMMAND.ASM	51	51	DELETE	directive	-	EQU     19	1	C01	main:2871	startup
+COMMAND.ASM	52	52	RDBLK	directive	-	EQU     39	1	C01	main:2871	startup
+COMMAND.ASM	53	53	WRBLK	directive	-	EQU     40	1	C01	main:2871	startup
+COMMAND.ASM	54	54	SETDMA	directive	-	EQU     26	1	C01	main:2871	startup
+COMMAND.ASM	55	55	SELDRV	directive	-	EQU     14	1	C01	main:2871	startup
+COMMAND.ASM	56	56	GETDRV	directive	-	EQU     25	1	C01	main:2871	startup
+COMMAND.ASM	57	57	PRINTBUF	directive	-	EQU    9	1	C01	main:2871	startup
+COMMAND.ASM	58	58	OUTCH	directive	-	EQU     2	1	C01	main:2871	startup
+COMMAND.ASM	59	59	INBUF	directive	-	EQU     10	1	C01	main:2871	startup
+COMMAND.ASM	60	60	GETDATE	directive	-	EQU     2AH	1	C01	main:2871	startup
+COMMAND.ASM	61	61	SETDATE	directive	-	EQU     2BH	1	C01	main:2871	startup
+COMMAND.ASM	62	62	GETTIME	directive	-	EQU     2CH	1	C01	main:2871	startup
+COMMAND.ASM	63	63	SETTIME	directive	-	EQU     2DH	1	C01	main:2871	startup
+COMMAND.ASM	64	64	RR	directive	-	EQU     33	1	C01	main:2871	startup
+COMMAND.ASM	65	65	RECLEN	directive	-	EQU     14	1	C01	main:2871	startup
+COMMAND.ASM	66	66	FILLEN	directive	-	EQU     16	1	C01	main:2871	startup
+COMMAND.ASM	67	67	OFFDATE	directive	-	EQU     20	1	C01	main:2871	startup
+COMMAND.ASM	68	69	-	blank	-	-	1	C01	main:2871	startup
+COMMAND.ASM	70	70	-	note	-	-	1	C01	main:2871	startup
+COMMAND.ASM	71	71	-	blank	-	-	1	C01	main:2871	startup
+COMMAND.ASM	72	72	CODERES	directive	-	SEGMENT	1	C01	main:2871	startup
+COMMAND.ASM	73	73	-	directive	-	CODERES ENDS	1	C01	main:2871	startup
+COMMAND.ASM	74	74	-	blank	-	-	1	C01	main:2871	startup
+COMMAND.ASM	75	75	DATARES	directive	-	SEGMENT BYTE	1	C01	main:2871	startup
+COMMAND.ASM	76	76	-	directive	-	DATARES ENDS	1	C01	main:2871	startup
+COMMAND.ASM	77	77	-	blank	-	-	1	C01	main:2871	startup
+COMMAND.ASM	78	78	INIT	directive	-	SEGMENT BYTE	1	C01	main:2871	startup
+COMMAND.ASM	79	79	-	directive	-	INIT    ENDS	1	C01	main:2871	startup
+COMMAND.ASM	80	80	-	blank	-	-	1	C01	main:2871	startup
+COMMAND.ASM	81	81	TAIL	directive	-	SEGMENT PARA	1	C01	main:2871	startup
+COMMAND.ASM	82	82	-	directive	-	TAIL    ENDS	1	C01	main:2871	startup
+COMMAND.ASM	83	83	-	blank	-	-	1	C01	main:2871	startup
+COMMAND.ASM	84	84	TRANCODE	directive	-	SEGMENT PARA	1	C01	main:2871	startup
+COMMAND.ASM	85	85	-	directive	-	TRANCODE        ENDS	1	C01	main:2871	startup
+COMMAND.ASM	86	86	-	blank	-	-	1	C01	main:2871	startup
+COMMAND.ASM	87	87	TRANDATA	directive	-	SEGMENT BYTE	1	C01	main:2871	startup
+COMMAND.ASM	88	88	-	directive	-	TRANDATA        ENDS	1	C01	main:2871	startup
+COMMAND.ASM	89	89	-	blank	-	-	1	C01	main:2871	startup
+COMMAND.ASM	90	90	TRANSPACE	directive	-	SEGMENT BYTE	1	C01	main:2871	startup
+COMMAND.ASM	91	91	-	directive	-	TRANSPACE       ENDS	1	C01	main:2871	startup
+COMMAND.ASM	92	92	-	blank	-	-	1	C01	main:2871	startup
+COMMAND.ASM	93	93	RESGROUP	directive	-	GROUP   CODERES,DATARES,INIT,TAIL	1	C01	main:2871	startup
+COMMAND.ASM	94	94	TRANGROUP	directive	-	GROUP   TRANCODE,TRANDATA,TRANSPACE	1	C01	main:2871	startup
+COMMAND.ASM	95	95	-	blank	-	-	1	C01	main:2871	startup
+COMMAND.ASM	96	96	-	note	-	-	1	C01	main:2871	startup
+COMMAND.ASM	97	97	-	blank	-	-	1	C01	main:2871	startup
+COMMAND.ASM	98	98	DATARES	directive	-	SEGMENT BYTE	1	C01	main:2871	startup
+COMMAND.ASM	99	99	-	directive	-	ORG     0	1	C01	main:2871	startup
+COMMAND.ASM	100	100	ZERO	directive	-	=       $	1	C01	main:2871	startup
 COMMAND.ASM	101	101	MESBAS	data	-	DW      OFFSET RESGROUP:ERR0	101	K02	crit24_text:792,critical_prompt:817	shell-critical
 COMMAND.ASM	102	102	-	data	-	DW      OFFSET RESGROUP:ERR2	101	K02	crit24_text:792,critical_prompt:817	shell-critical
 COMMAND.ASM	103	103	-	data	-	DW      OFFSET RESGROUP:ERR4	101	K02	crit24_text:792,critical_prompt:817	shell-critical
@@ -3990,196 +3990,196 @@ COMMAND.ASM	119	119	DRVNUM	data	-	DB      " drive "	101	K02	crit24_text:792,crit
 COMMAND.ASM	120	120	DRVLET	data	-	DB      "A"	101	K02	crit24_text:792,critical_prompt:817	shell-critical
 COMMAND.ASM	121	121	NEWLIN	data	-	DB      13,10,"$"	101	K02	crit24_text:792,critical_prompt:817	shell-critical
 COMMAND.ASM	122	122	REQUEST	data	-	DB      "Abort, Retry, Ignore? $"	101	K02	crit24_text:792,critical_prompt:817	shell-critical
-COMMAND.ASM	123	123	BADFAT	data	-	DB      13,10,"File allocation table bad,$"	123	C01	main:2872	-
-COMMAND.ASM	124	124	COMBAD	data	-	DB      13,10,"Invalid COMMAND.COM"	123	C01	main:2872	-
-COMMAND.ASM	125	125	NEEDCOM	data	-	DB      13,10,"Insert DOS disk in "	123	C01	main:2872	-
-COMMAND.ASM	126	126	-	switch	-	IF      IBMVER	123	C01	main:2872	-
-COMMAND.ASM	127	127	-	data	     IBMVER	DB      "drive A"	123	C01	main:2872	-
-COMMAND.ASM	128	128	-	switch	     IBMVER	ELSE	123	C01	main:2872	-
-COMMAND.ASM	129	129	-	data	!(     IBMVER)	DB      "default drive"	123	C01	main:2872	-
-COMMAND.ASM	130	130	-	switch	!(     IBMVER)	ENDIF	123	C01	main:2872	-
-COMMAND.ASM	131	131	PROMPT	data	-	DB      13,10,"and strike any key when ready",13,10,"$"	123	C01	main:2872	-
-COMMAND.ASM	132	132	NEEDBAT	data	-	DB      13,10,"Insert disk with batch file$"	123	C01	main:2872	-
-COMMAND.ASM	133	133	ENDBATMES	data	-	DB    13,10,"Terminate batch job (Y/N)? $"	123	C01	main:2872	-
-COMMAND.ASM	134	134	LOADING	data	-	DB      0	123	C01	main:2872	-
-COMMAND.ASM	135	135	BATFCB	data	-	DB      1,"AUTOEXECBAT"	123	C01	main:2872	-
-COMMAND.ASM	136	136	-	data	-	DB      21 DUP(?)	123	C01	main:2872	-
-COMMAND.ASM	137	137	-	data	-	DW      0	123	C01	main:2872	-
-COMMAND.ASM	138	138	-	data	-	DW      0	123	C01	main:2872	-
-COMMAND.ASM	139	139	PARMTAB	data	-	DW      10 DUP(-1)	123	C01	main:2872	-
-COMMAND.ASM	140	140	BATCH	data	-	DB      1	123	C01	main:2872	-
-COMMAND.ASM	141	141	COMFCB	data	-	DB      COMDRV,"COMMAND COM"	123	C01	main:2872	-
-COMMAND.ASM	142	142	-	data	-	DB      25 DUP(?)	123	C01	main:2872	-
-COMMAND.ASM	143	143	TRANS	data	-	DW      OFFSET TRANGROUP:COMMAND	123	C01	main:2872	-
-COMMAND.ASM	144	144	TRNSEG	data	-	DW      ?	123	C01	main:2872	-
-COMMAND.ASM	145	145	BATBYT	data	-	DB      ?	123	C01	main:2872	-
-COMMAND.ASM	146	146	MEMSIZ	data	-	DW      ?	123	C01	main:2872	-
-COMMAND.ASM	147	147	SUM	data	-	DW      ?	123	C01	main:2872	-
-COMMAND.ASM	148	148	INITADD	data	-	DB      4 DUP(?)	123	C01	main:2872	-
-COMMAND.ASM	149	149	RESDATASIZE	directive	-	EQU     $-ZERO	123	C01	main:2872	-
-COMMAND.ASM	150	150	-	directive	-	DATARES ENDS	123	C01	main:2872	-
-COMMAND.ASM	151	151	-	blank	-	-	123	C01	main:2872	-
-COMMAND.ASM	152	152	-	note	-	-	123	C01	main:2872	-
-COMMAND.ASM	153	153	-	blank	-	-	123	C01	main:2872	-
-COMMAND.ASM	154	154	TRANDATA	directive	-	SEGMENT BYTE	154	C02	prompt_loop:2431	-
-COMMAND.ASM	155	155	-	directive	-	ORG     0	154	C02	prompt_loop:2431	-
-COMMAND.ASM	156	156	ZERO	directive	-	EQU     $	154	C02	prompt_loop:2431	-
-COMMAND.ASM	157	157	BADNAM	data	-	DB      "Bad command or file name",13,10,"$"	154	C02	prompt_loop:2431	-
-COMMAND.ASM	158	158	MISNAM	data	-	DB      "Missing file name$"	154	C02	prompt_loop:2431	-
-COMMAND.ASM	159	159	RENERR	data	-	DB      "Duplicate file name or "	154	C02	prompt_loop:2431	-
-COMMAND.ASM	160	160	NOTFND	data	-	DB      "File not found$"	154	C02	prompt_loop:2431	-
-COMMAND.ASM	161	161	EXEBAD	data	-	DB      "Error in EXE file$"	154	C02	prompt_loop:2431	-
-COMMAND.ASM	162	162	NOSPACE	data	-	DB      "Insufficient disk space",13,10,"$"	154	C02	prompt_loop:2431	-
-COMMAND.ASM	163	163	FULDIR	data	-	DB      "File creation error",13,10,"$"	154	C02	prompt_loop:2431	-
-COMMAND.ASM	164	164	OVERWR	data	-	DB      "File cannot be copied onto itself",13,10,"$"	154	C02	prompt_loop:2431	-
-COMMAND.ASM	165	165	LOSTERR	data	-	DB      "Content of destination lost before copy",13,10,"$"	154	C02	prompt_loop:2431	-
-COMMAND.ASM	166	166	COPIED	data	-	DB      " File(s) copied$"	154	C02	prompt_loop:2431	-
-COMMAND.ASM	167	167	DIRMES	data	-	DB      " File(s)$"	154	C02	prompt_loop:2431	-
-COMMAND.ASM	168	168	TOOBIG	data	-	DB      "Program too big to fit in memory$"	154	C02	prompt_loop:2431	-
-COMMAND.ASM	169	169	BADDRV	data	-	DB      "Invalid drive specification$"	154	C02	prompt_loop:2431	-
-COMMAND.ASM	170	170	PAUSMES	data	-	DB      "Strike a key when ready . . . $"	154	C02	prompt_loop:2431	-
-COMMAND.ASM	171	171	BADSWT	data	-	DB      "Illegal switch",13,10,"$"	154	C02	prompt_loop:2431	-
-COMMAND.ASM	172	172	WEEKTAB	data	-	DB      "SunMonTueWedThuFriSat"	154	C02	prompt_loop:2431	-
-COMMAND.ASM	173	173	BADDAT	data	-	DB      13,10,"Invalid date$"	154	C02	prompt_loop:2431	-
-COMMAND.ASM	174	174	CURDAT	data	-	DB      "Current date is $"	154	C02	prompt_loop:2431	-
-COMMAND.ASM	175	175	NEWDAT	data	-	DB      13,10,"Enter new date: $"	154	C02	prompt_loop:2431	-
-COMMAND.ASM	176	176	BADTIM	data	-	DB      13,10,"Invalid time$"	154	C02	prompt_loop:2431	-
-COMMAND.ASM	177	177	CURTIM	data	-	DB      "Current time is $"	154	C02	prompt_loop:2431	-
-COMMAND.ASM	178	178	NEWTIM	data	-	DB      13,10,"Enter new time: $"	154	C02	prompt_loop:2431	-
-COMMAND.ASM	179	179	SUREMES	data	-	DB      "Are you sure (Y/N)? $"	154	C02	prompt_loop:2431	-
-COMMAND.ASM	180	180	-	blank	-	-	154	C02	prompt_loop:2431	-
-COMMAND.ASM	181	181	COMTAB	data	-	DB      4,"DIR",1	154	C02	prompt_loop:2431	-
-COMMAND.ASM	182	182	-	data	-	DW      OFFSET TRANGROUP:CATALOG	154	C02	prompt_loop:2431	-
-COMMAND.ASM	183	183	-	data	-	DB      7,"RENAME",1	154	C02	prompt_loop:2431	-
-COMMAND.ASM	184	184	-	data	-	DW      OFFSET TRANGROUP:RENAME	154	C02	prompt_loop:2431	-
-COMMAND.ASM	185	185	-	data	-	DB      4,"REN",1	154	C02	prompt_loop:2431	-
-COMMAND.ASM	186	186	-	data	-	DW      OFFSET TRANGROUP:RENAME	154	C02	prompt_loop:2431	-
-COMMAND.ASM	187	187	-	data	-	DB      6,"ERASE",1	154	C02	prompt_loop:2431	-
-COMMAND.ASM	188	188	-	data	-	DW      OFFSET TRANGROUP:ERASE	154	C02	prompt_loop:2431	-
-COMMAND.ASM	189	189	-	data	-	DB      4,"DEL",1	154	C02	prompt_loop:2431	-
-COMMAND.ASM	190	190	-	data	-	DW      OFFSET TRANGROUP:ERASE	154	C02	prompt_loop:2431	-
-COMMAND.ASM	191	191	-	data	-	DB      5,"TYPE",1	154	C02	prompt_loop:2431	-
-COMMAND.ASM	192	192	-	data	-	DW      OFFSET TRANGROUP:TYPEFIL	154	C02	prompt_loop:2431	-
-COMMAND.ASM	193	193	-	data	-	DB      4,"REM",1	154	C02	prompt_loop:2431	-
-COMMAND.ASM	194	194	-	data	-	DW      OFFSET TRANGROUP:COMMAND	154	C02	prompt_loop:2431	-
-COMMAND.ASM	195	195	-	data	-	DB      5,"COPY",1	154	C02	prompt_loop:2431	-
-COMMAND.ASM	196	196	-	data	-	DW      OFFSET TRANGROUP:COPY	154	C02	prompt_loop:2431	-
-COMMAND.ASM	197	197	-	data	-	DB      6,"PAUSE",1	154	C02	prompt_loop:2431	-
-COMMAND.ASM	198	198	-	data	-	DW      OFFSET TRANGROUP:PAUSE	154	C02	prompt_loop:2431	-
-COMMAND.ASM	199	199	-	data	-	DB      5,"DATE",0	154	C02	prompt_loop:2431	-
-COMMAND.ASM	200	200	-	data	-	DW      OFFSET TRANGROUP:DATE	154	C02	prompt_loop:2431	-
-COMMAND.ASM	201	201	-	data	-	DB      5,"TIME",0	154	C02	prompt_loop:2431	-
-COMMAND.ASM	202	202	-	data	-	DW      OFFSET TRANGROUP:TIME	154	C02	prompt_loop:2431	-
-COMMAND.ASM	203	203	-	data	-	DB      0	154	C02	prompt_loop:2431	-
-COMMAND.ASM	204	204	-	blank	-	-	154	C02	prompt_loop:2431	-
-COMMAND.ASM	205	205	COMBUF	data	-	DB      128,1,13	154	C02	prompt_loop:2431	-
-COMMAND.ASM	206	206	-	blank	-	-	154	C02	prompt_loop:2431	-
-COMMAND.ASM	207	207	TRANDATASIZE	directive	-	EQU     $-ZERO	154	C02	prompt_loop:2431	-
-COMMAND.ASM	208	208	-	directive	-	TRANDATA        ENDS	154	C02	prompt_loop:2431	-
-COMMAND.ASM	209	209	-	blank	-	-	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	210	210	-	note	-	-	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	211	211	TRANSPACE	directive	-	SEGMENT BYTE	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	212	212	-	directive	-	ORG     0	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	213	213	ZERO	directive	-	=       $	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	214	214	-	data	-	DB      128 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	215	215	TPA	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	216	216	RESSEG	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	217	217	CHKDRV	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	218	218	FILTYP	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	219	219	CURDRV	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	220	220	PARM1	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	221	221	PARM2	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	222	222	COMSW	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	223	223	ARG1S	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	224	224	ARG2S	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	225	225	FLAGER	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	226	226	CFLAG	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	227	227	SPECDRV	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	228	228	BYTCNT	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	229	229	NXTADD	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	230	230	LINCNT	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	231	231	LINLEN	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	232	232	FILECNT	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	233	233	EXEFCB	directive	-	LABEL WORD	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	234	234	IDLEN	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	235	235	ID	data	-	DB      8 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	236	236	COM	data	-	DB      3 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	237	237	DEST	data	-	DB      37 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	238	238	DESTNAME	data	-	DB     11 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	239	239	DIRBUF	data	-	DB      37 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	240	240	BITS	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	241	241	FULLSCR	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	242	242	EXEEND	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	243	244	-	note	-	-	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	245	245	RUNVAR	directive	-	LABEL WORD	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	246	246	RELPT	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	247	247	RELSEG	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	248	248	PSIZE	directive	-	LABEL   WORD	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	249	249	PAGES	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	250	250	RELCNT	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	251	251	HEADSIZ	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	252	252	-	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	253	253	LOADLOW	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	254	254	INITSS	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	255	255	INITSP	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	256	256	-	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	257	257	INITIP	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	258	258	INITCS	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	259	259	RELTAB	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	260	260	RUNVARSIZ	directive	-	EQU     $-RUNVAR	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	261	261	-	blank	-	-	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	262	262	-	data	-	DB      80H DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	263	263	STACK	directive	-	LABEL   WORD	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	264	264	-	blank	-	-	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	265	265	PRETRLEN	directive	-	EQU     $-ZERO	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	266	266	-	blank	-	-	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	267	267	-	directive	-	ORG     RUNVAR-ZERO	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	268	268	-	blank	-	-	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	269	269	SRCPT	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	270	270	INEXACT	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	271	271	APPEND	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	272	272	NOWRITE	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	273	273	ASCII	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	274	274	PLUS	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	275	275	SOURCE	data	-	DB      11 DUP(?)	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	276	276	TRANSPACESIZE	directive	-	EQU     $-ZERO	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	277	277	-	directive	-	TRANSPACE       ENDS	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	278	279	-	blank	-	-	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	280	280	-	note	-	-	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	281	281	-	blank	-	-	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	282	282	CODERES	directive	-	SEGMENT	209	C02	prompt_loop:2431,do_launch:1467	-
-COMMAND.ASM	283	283	-	directive	-	ASSUME  CS:RESGROUP,DS:RESGROUP,ES:RESGROUP,SS:RESGROUP	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	284	284	-	directive	-	ORG     0	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	285	285	ZERO	directive	-	=       $	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	286	286	PARMBUF	directive	-	LABEL   WORD	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	287	287	-	blank	-	-	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	288	288	-	directive	-	ORG     100H	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	289	289	-	blank	-	-	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	290	290	RSTACK	directive	-	LABEL   WORD	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	291	291	-	blank	-	-	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	292	292	PROGSTART	label	-	-	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	293	293	-	edge	-	JMP     CONPROC	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	294	294	-	blank	-	-	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	295	295	LTPA	data	-	DW      0	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	296	296	MYSEG	data	-	DW      0	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	297	297	-	blank	-	-	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	298	298	CONTC	label	-	-	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	299	303	-	code	-	MOV,MOV,MOV,MOV,STI	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	304	304	-	edge	-	CALL    SETVECT	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	305	305	-	code	-	MOV	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	306	306	-	edge	-	INT     33	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	307	307	-	code	-	TEST	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	308	308	-	edge	-	JZ      LODCOM	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	309	309	ASKEND	label	-	-	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	310	311	-	code	-	MOV,MOV	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	312	312	-	edge	-	INT     33	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	313	313	-	code	-	MOV	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	314	314	-	edge	-	INT     33	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	315	316	-	code	-	AND,CMP	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	317	317	-	edge	-	JZ      LODCOM	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	318	318	-	code	-	CMP	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	319	319	-	edge	-	JNZ     ASKEND	283	C01	main:2872,ctrlc_handler:633	interrupts
-COMMAND.ASM	320	320	-	code	-	MOV	283	C01	main:2872,ctrlc_handler:633	interrupts
+COMMAND.ASM	123	123	BADFAT	data	-	DB      13,10,"File allocation table bad,$"	123	C01	main:2871	-
+COMMAND.ASM	124	124	COMBAD	data	-	DB      13,10,"Invalid COMMAND.COM"	123	C01	main:2871	-
+COMMAND.ASM	125	125	NEEDCOM	data	-	DB      13,10,"Insert DOS disk in "	123	C01	main:2871	-
+COMMAND.ASM	126	126	-	switch	-	IF      IBMVER	123	C01	main:2871	-
+COMMAND.ASM	127	127	-	data	     IBMVER	DB      "drive A"	123	C01	main:2871	-
+COMMAND.ASM	128	128	-	switch	     IBMVER	ELSE	123	C01	main:2871	-
+COMMAND.ASM	129	129	-	data	!(     IBMVER)	DB      "default drive"	123	C01	main:2871	-
+COMMAND.ASM	130	130	-	switch	!(     IBMVER)	ENDIF	123	C01	main:2871	-
+COMMAND.ASM	131	131	PROMPT	data	-	DB      13,10,"and strike any key when ready",13,10,"$"	123	C01	main:2871	-
+COMMAND.ASM	132	132	NEEDBAT	data	-	DB      13,10,"Insert disk with batch file$"	123	C01	main:2871	-
+COMMAND.ASM	133	133	ENDBATMES	data	-	DB    13,10,"Terminate batch job (Y/N)? $"	123	C01	main:2871	-
+COMMAND.ASM	134	134	LOADING	data	-	DB      0	123	C01	main:2871	-
+COMMAND.ASM	135	135	BATFCB	data	-	DB      1,"AUTOEXECBAT"	123	C01	main:2871	-
+COMMAND.ASM	136	136	-	data	-	DB      21 DUP(?)	123	C01	main:2871	-
+COMMAND.ASM	137	137	-	data	-	DW      0	123	C01	main:2871	-
+COMMAND.ASM	138	138	-	data	-	DW      0	123	C01	main:2871	-
+COMMAND.ASM	139	139	PARMTAB	data	-	DW      10 DUP(-1)	123	C01	main:2871	-
+COMMAND.ASM	140	140	BATCH	data	-	DB      1	123	C01	main:2871	-
+COMMAND.ASM	141	141	COMFCB	data	-	DB      COMDRV,"COMMAND COM"	123	C01	main:2871	-
+COMMAND.ASM	142	142	-	data	-	DB      25 DUP(?)	123	C01	main:2871	-
+COMMAND.ASM	143	143	TRANS	data	-	DW      OFFSET TRANGROUP:COMMAND	123	C01	main:2871	-
+COMMAND.ASM	144	144	TRNSEG	data	-	DW      ?	123	C01	main:2871	-
+COMMAND.ASM	145	145	BATBYT	data	-	DB      ?	123	C01	main:2871	-
+COMMAND.ASM	146	146	MEMSIZ	data	-	DW      ?	123	C01	main:2871	-
+COMMAND.ASM	147	147	SUM	data	-	DW      ?	123	C01	main:2871	-
+COMMAND.ASM	148	148	INITADD	data	-	DB      4 DUP(?)	123	C01	main:2871	-
+COMMAND.ASM	149	149	RESDATASIZE	directive	-	EQU     $-ZERO	123	C01	main:2871	-
+COMMAND.ASM	150	150	-	directive	-	DATARES ENDS	123	C01	main:2871	-
+COMMAND.ASM	151	151	-	blank	-	-	123	C01	main:2871	-
+COMMAND.ASM	152	152	-	note	-	-	123	C01	main:2871	-
+COMMAND.ASM	153	153	-	blank	-	-	123	C01	main:2871	-
+COMMAND.ASM	154	154	TRANDATA	directive	-	SEGMENT BYTE	154	C02	prompt_loop:2430	-
+COMMAND.ASM	155	155	-	directive	-	ORG     0	154	C02	prompt_loop:2430	-
+COMMAND.ASM	156	156	ZERO	directive	-	EQU     $	154	C02	prompt_loop:2430	-
+COMMAND.ASM	157	157	BADNAM	data	-	DB      "Bad command or file name",13,10,"$"	154	C02	prompt_loop:2430	-
+COMMAND.ASM	158	158	MISNAM	data	-	DB      "Missing file name$"	154	C02	prompt_loop:2430	-
+COMMAND.ASM	159	159	RENERR	data	-	DB      "Duplicate file name or "	154	C02	prompt_loop:2430	-
+COMMAND.ASM	160	160	NOTFND	data	-	DB      "File not found$"	154	C02	prompt_loop:2430	-
+COMMAND.ASM	161	161	EXEBAD	data	-	DB      "Error in EXE file$"	154	C02	prompt_loop:2430	-
+COMMAND.ASM	162	162	NOSPACE	data	-	DB      "Insufficient disk space",13,10,"$"	154	C02	prompt_loop:2430	-
+COMMAND.ASM	163	163	FULDIR	data	-	DB      "File creation error",13,10,"$"	154	C02	prompt_loop:2430	-
+COMMAND.ASM	164	164	OVERWR	data	-	DB      "File cannot be copied onto itself",13,10,"$"	154	C02	prompt_loop:2430	-
+COMMAND.ASM	165	165	LOSTERR	data	-	DB      "Content of destination lost before copy",13,10,"$"	154	C02	prompt_loop:2430	-
+COMMAND.ASM	166	166	COPIED	data	-	DB      " File(s) copied$"	154	C02	prompt_loop:2430	-
+COMMAND.ASM	167	167	DIRMES	data	-	DB      " File(s)$"	154	C02	prompt_loop:2430	-
+COMMAND.ASM	168	168	TOOBIG	data	-	DB      "Program too big to fit in memory$"	154	C02	prompt_loop:2430	-
+COMMAND.ASM	169	169	BADDRV	data	-	DB      "Invalid drive specification$"	154	C02	prompt_loop:2430	-
+COMMAND.ASM	170	170	PAUSMES	data	-	DB      "Strike a key when ready . . . $"	154	C02	prompt_loop:2430	-
+COMMAND.ASM	171	171	BADSWT	data	-	DB      "Illegal switch",13,10,"$"	154	C02	prompt_loop:2430	-
+COMMAND.ASM	172	172	WEEKTAB	data	-	DB      "SunMonTueWedThuFriSat"	154	C02	prompt_loop:2430	-
+COMMAND.ASM	173	173	BADDAT	data	-	DB      13,10,"Invalid date$"	154	C02	prompt_loop:2430	-
+COMMAND.ASM	174	174	CURDAT	data	-	DB      "Current date is $"	154	C02	prompt_loop:2430	-
+COMMAND.ASM	175	175	NEWDAT	data	-	DB      13,10,"Enter new date: $"	154	C02	prompt_loop:2430	-
+COMMAND.ASM	176	176	BADTIM	data	-	DB      13,10,"Invalid time$"	154	C02	prompt_loop:2430	-
+COMMAND.ASM	177	177	CURTIM	data	-	DB      "Current time is $"	154	C02	prompt_loop:2430	-
+COMMAND.ASM	178	178	NEWTIM	data	-	DB      13,10,"Enter new time: $"	154	C02	prompt_loop:2430	-
+COMMAND.ASM	179	179	SUREMES	data	-	DB      "Are you sure (Y/N)? $"	154	C02	prompt_loop:2430	-
+COMMAND.ASM	180	180	-	blank	-	-	154	C02	prompt_loop:2430	-
+COMMAND.ASM	181	181	COMTAB	data	-	DB      4,"DIR",1	154	C02	prompt_loop:2430	-
+COMMAND.ASM	182	182	-	data	-	DW      OFFSET TRANGROUP:CATALOG	154	C02	prompt_loop:2430	-
+COMMAND.ASM	183	183	-	data	-	DB      7,"RENAME",1	154	C02	prompt_loop:2430	-
+COMMAND.ASM	184	184	-	data	-	DW      OFFSET TRANGROUP:RENAME	154	C02	prompt_loop:2430	-
+COMMAND.ASM	185	185	-	data	-	DB      4,"REN",1	154	C02	prompt_loop:2430	-
+COMMAND.ASM	186	186	-	data	-	DW      OFFSET TRANGROUP:RENAME	154	C02	prompt_loop:2430	-
+COMMAND.ASM	187	187	-	data	-	DB      6,"ERASE",1	154	C02	prompt_loop:2430	-
+COMMAND.ASM	188	188	-	data	-	DW      OFFSET TRANGROUP:ERASE	154	C02	prompt_loop:2430	-
+COMMAND.ASM	189	189	-	data	-	DB      4,"DEL",1	154	C02	prompt_loop:2430	-
+COMMAND.ASM	190	190	-	data	-	DW      OFFSET TRANGROUP:ERASE	154	C02	prompt_loop:2430	-
+COMMAND.ASM	191	191	-	data	-	DB      5,"TYPE",1	154	C02	prompt_loop:2430	-
+COMMAND.ASM	192	192	-	data	-	DW      OFFSET TRANGROUP:TYPEFIL	154	C02	prompt_loop:2430	-
+COMMAND.ASM	193	193	-	data	-	DB      4,"REM",1	154	C02	prompt_loop:2430	-
+COMMAND.ASM	194	194	-	data	-	DW      OFFSET TRANGROUP:COMMAND	154	C02	prompt_loop:2430	-
+COMMAND.ASM	195	195	-	data	-	DB      5,"COPY",1	154	C02	prompt_loop:2430	-
+COMMAND.ASM	196	196	-	data	-	DW      OFFSET TRANGROUP:COPY	154	C02	prompt_loop:2430	-
+COMMAND.ASM	197	197	-	data	-	DB      6,"PAUSE",1	154	C02	prompt_loop:2430	-
+COMMAND.ASM	198	198	-	data	-	DW      OFFSET TRANGROUP:PAUSE	154	C02	prompt_loop:2430	-
+COMMAND.ASM	199	199	-	data	-	DB      5,"DATE",0	154	C02	prompt_loop:2430	-
+COMMAND.ASM	200	200	-	data	-	DW      OFFSET TRANGROUP:DATE	154	C02	prompt_loop:2430	-
+COMMAND.ASM	201	201	-	data	-	DB      5,"TIME",0	154	C02	prompt_loop:2430	-
+COMMAND.ASM	202	202	-	data	-	DW      OFFSET TRANGROUP:TIME	154	C02	prompt_loop:2430	-
+COMMAND.ASM	203	203	-	data	-	DB      0	154	C02	prompt_loop:2430	-
+COMMAND.ASM	204	204	-	blank	-	-	154	C02	prompt_loop:2430	-
+COMMAND.ASM	205	205	COMBUF	data	-	DB      128,1,13	154	C02	prompt_loop:2430	-
+COMMAND.ASM	206	206	-	blank	-	-	154	C02	prompt_loop:2430	-
+COMMAND.ASM	207	207	TRANDATASIZE	directive	-	EQU     $-ZERO	154	C02	prompt_loop:2430	-
+COMMAND.ASM	208	208	-	directive	-	TRANDATA        ENDS	154	C02	prompt_loop:2430	-
+COMMAND.ASM	209	209	-	blank	-	-	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	210	210	-	note	-	-	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	211	211	TRANSPACE	directive	-	SEGMENT BYTE	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	212	212	-	directive	-	ORG     0	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	213	213	ZERO	directive	-	=       $	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	214	214	-	data	-	DB      128 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	215	215	TPA	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	216	216	RESSEG	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	217	217	CHKDRV	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	218	218	FILTYP	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	219	219	CURDRV	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	220	220	PARM1	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	221	221	PARM2	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	222	222	COMSW	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	223	223	ARG1S	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	224	224	ARG2S	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	225	225	FLAGER	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	226	226	CFLAG	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	227	227	SPECDRV	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	228	228	BYTCNT	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	229	229	NXTADD	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	230	230	LINCNT	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	231	231	LINLEN	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	232	232	FILECNT	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	233	233	EXEFCB	directive	-	LABEL WORD	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	234	234	IDLEN	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	235	235	ID	data	-	DB      8 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	236	236	COM	data	-	DB      3 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	237	237	DEST	data	-	DB      37 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	238	238	DESTNAME	data	-	DB     11 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	239	239	DIRBUF	data	-	DB      37 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	240	240	BITS	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	241	241	FULLSCR	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	242	242	EXEEND	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	243	244	-	note	-	-	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	245	245	RUNVAR	directive	-	LABEL WORD	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	246	246	RELPT	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	247	247	RELSEG	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	248	248	PSIZE	directive	-	LABEL   WORD	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	249	249	PAGES	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	250	250	RELCNT	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	251	251	HEADSIZ	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	252	252	-	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	253	253	LOADLOW	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	254	254	INITSS	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	255	255	INITSP	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	256	256	-	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	257	257	INITIP	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	258	258	INITCS	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	259	259	RELTAB	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	260	260	RUNVARSIZ	directive	-	EQU     $-RUNVAR	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	261	261	-	blank	-	-	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	262	262	-	data	-	DB      80H DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	263	263	STACK	directive	-	LABEL   WORD	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	264	264	-	blank	-	-	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	265	265	PRETRLEN	directive	-	EQU     $-ZERO	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	266	266	-	blank	-	-	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	267	267	-	directive	-	ORG     RUNVAR-ZERO	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	268	268	-	blank	-	-	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	269	269	SRCPT	data	-	DW      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	270	270	INEXACT	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	271	271	APPEND	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	272	272	NOWRITE	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	273	273	ASCII	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	274	274	PLUS	data	-	DB      1 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	275	275	SOURCE	data	-	DB      11 DUP(?)	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	276	276	TRANSPACESIZE	directive	-	EQU     $-ZERO	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	277	277	-	directive	-	TRANSPACE       ENDS	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	278	279	-	blank	-	-	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	280	280	-	note	-	-	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	281	281	-	blank	-	-	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	282	282	CODERES	directive	-	SEGMENT	209	C02	prompt_loop:2430,do_launch:1467	-
+COMMAND.ASM	283	283	-	directive	-	ASSUME  CS:RESGROUP,DS:RESGROUP,ES:RESGROUP,SS:RESGROUP	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	284	284	-	directive	-	ORG     0	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	285	285	ZERO	directive	-	=       $	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	286	286	PARMBUF	directive	-	LABEL   WORD	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	287	287	-	blank	-	-	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	288	288	-	directive	-	ORG     100H	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	289	289	-	blank	-	-	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	290	290	RSTACK	directive	-	LABEL   WORD	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	291	291	-	blank	-	-	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	292	292	PROGSTART	label	-	-	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	293	293	-	edge	-	JMP     CONPROC	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	294	294	-	blank	-	-	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	295	295	LTPA	data	-	DW      0	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	296	296	MYSEG	data	-	DW      0	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	297	297	-	blank	-	-	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	298	298	CONTC	label	-	-	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	299	303	-	code	-	MOV,MOV,MOV,MOV,STI	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	304	304	-	edge	-	CALL    SETVECT	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	305	305	-	code	-	MOV	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	306	306	-	edge	-	INT     33	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	307	307	-	code	-	TEST	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	308	308	-	edge	-	JZ      LODCOM	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	309	309	ASKEND	label	-	-	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	310	311	-	code	-	MOV,MOV	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	312	312	-	edge	-	INT     33	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	313	313	-	code	-	MOV	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	314	314	-	edge	-	INT     33	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	315	316	-	code	-	AND,CMP	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	317	317	-	edge	-	JZ      LODCOM	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	318	318	-	code	-	CMP	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	319	319	-	edge	-	JNZ     ASKEND	283	C01	main:2871,ctrlc_handler:633	interrupts
+COMMAND.ASM	320	320	-	code	-	MOV	283	C01	main:2871,ctrlc_handler:633	interrupts
 COMMAND.ASM	321	321	LODCOM	label	-	-	321	C01	-	-
 COMMAND.ASM	322	325	-	code	-	MOV,MOV,MOV,MOV	321	C01	-	-
 COMMAND.ASM	326	326	-	edge	-	CALL    SETVECT	321	C01	-	-
@@ -4290,120 +4290,120 @@ COMMAND.ASM	494	494	-	edge	-	LOOP    CHK	431	C01	-	-
 COMMAND.ASM	495	495	-	code	-	POP	431	C01	-	-
 COMMAND.ASM	496	496	-	edge	-	RET	431	C01	-	-
 COMMAND.ASM	497	497	-	blank	-	-	431	C01	-	-
-COMMAND.ASM	498	498	SETVECT	label	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	499	500	-	code	-	MOV,MOV	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	501	501	-	edge	-	INT     21H	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	502	503	-	code	-	MOV,MOV	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	504	504	-	edge	-	INT     21H	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	505	506	-	code	-	MOV,MOV	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	507	507	-	edge	-	INT     33	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	508	509	-	code	-	MOV,MOV	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	510	510	-	edge	-	INT     33	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	511	511	-	edge	-	RET	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	512	512	RESCODESIZE	directive	-	EQU     $-ZERO	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	513	513	-	directive	-	CODERES ENDS	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	514	514	-	blank	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	515	517	-	note	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	518	518	-	blank	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	519	519	INIT	directive	-	SEGMENT BYTE	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	520	520	-	blank	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	521	521	-	directive	-	ORG     0	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	522	522	ZERO	directive	-	=       $	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	523	523	CONPROC	label	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	524	524	-	code	-	MOV	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	525	525	-	blank	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	526	526	-	switch	-	IF      HIGHMEM	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	527	536	-	code	     HIGHMEM	MOV,SUB,MOV,MOV,MOV,MOV,MOV,REP,MOV,MOV	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	537	537	-	switch	     HIGHMEM	ENDIF	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	538	538	-	blank	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	539	539	-	switch	-	IF      NOT HIGHMEM	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	540	543	-	code	     NOT HIGHMEM	MOV,ADD,MOV,MOV	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	544	544	-	switch	     NOT HIGHMEM	ENDIF	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	545	545	-	blank	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	546	549	-	code	-	MOV,MOV,SUB,MOV	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	550	550	-	edge	-	CALL    SETVECT	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	551	551	-	edge	-	CALL    LOADCOM	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	552	552	-	edge	-	CALL    CHKSUM	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	553	553	-	code	-	MOV	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	554	554	-	blank	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	555	555	-	switch	-	IF MSVER	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	556	556	-	switch	MSVER	IF      HIGHMEM	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	557	559	-	code	MSVER&     HIGHMEM	PUSH,PUSH,POP	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	560	560	-	switch	MSVER&     HIGHMEM	ENDIF	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	561	562	-	code	MSVER	MOV,MOV	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	563	563	-	edge	MSVER	INT     33	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	564	564	-	switch	MSVER	IF      HIGHMEM	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	565	565	-	code	MSVER&     HIGHMEM	POP	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	566	566	-	switch	MSVER&     HIGHMEM	ENDIF	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	567	567	-	switch	MSVER	ENDIF	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	568	568	-	blank	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	569	570	-	code	-	MOV,MOV	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	571	571	-	edge	-	INT     33	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	572	573	-	code	-	MOV,OR	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	574	574	-	edge	-	JZ      DRV0	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	575	579	-	code	-	MOV,MOV,MOV,MOV,MOV	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	580	580	-	edge	-	CALL    DWORD PTR DS:[INITADD]	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	581	581	-	blank	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	582	582	-	switch	-	IF IBMVER	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	583	584	-	code	IBMVER	MOV,MOV	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	585	585	-	edge	IBMVER	INT     33	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	586	586	-	switch	IBMVER	ENDIF	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	587	587	-	blank	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	588	588	DRV0	label	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	589	589	-	edge	-	JMP     HAVCOM	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	590	591	-	blank	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	592	592	-	switch	-	IF MSVER	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	593	593	HEADER	data	MSVER	DB      13,10,"Command v. 1.17"	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	594	594	-	switch	MSVER	IF      HIGHMEM	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	595	595	-	data	MSVER&     HIGHMEM	DB      "H"	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	596	596	-	switch	MSVER&     HIGHMEM	ENDIF	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	597	597	-	data	MSVER	DB      13,10,"$"	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	598	598	-	switch	MSVER	ENDIF	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	599	599	-	blank	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	600	600	-	switch	-	IF IBMVER	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	601	601	HEADER	data	IBMVER	DB      13,10,13,10,"The IBM Personal Computer DOS",13,10	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	602	602	-	data	IBMVER	DB      "Version 1.10 (C)Copyright IBM Corp 1981, 1982",13,10,"$"	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	603	603	-	data	IBMVER	DB      "Licensed Material - Program Property of IBM"	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	604	604	-	switch	IBMVER	ENDIF	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	605	605	-	blank	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	606	606	INITSIZE	directive	-	EQU     $-ZERO	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	607	607	-	directive	-	INIT    ENDS	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	608	608	-	blank	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	609	611	-	note	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	612	612	-	blank	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	613	613	TAIL	directive	-	SEGMENT PARA	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	614	614	-	directive	-	ORG     0	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	615	615	TRANSTART	directive	-	LABEL   WORD	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	616	616	-	directive	-	TAIL    ENDS	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	617	617	-	blank	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	618	621	-	note	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	622	622	-	blank	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	623	623	TRANCODE	directive	-	SEGMENT PARA	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	624	624	-	directive	-	ASSUME  CS:TRANGROUP,DS:TRANGROUP,ES:TRANGROUP,SS:TRANGROUP	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	625	625	-	blank	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	626	626	WSWITCH	directive	-	EQU     1	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	627	627	PSWITCH	directive	-	EQU     2	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	628	628	VSWITCH	directive	-	EQU     4	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	629	629	ASWITCH	directive	-	EQU     8	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	630	630	BSWITCH	directive	-	EQU     10H	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	631	631	-	blank	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	632	632	-	directive	-	ORG     0	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	633	633	ZERO	directive	-	=       $	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	634	634	-	blank	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	635	635	-	directive	-	ORG     100H	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	636	636	-	blank	-	-	498	C01	main:2872,tsr_handler:597,ctrlc_handler:633	startup
-COMMAND.ASM	637	637	SETDRV	label	-	-	637	C02	prompt_loop:2431,select_drive:166	drive
-COMMAND.ASM	638	638	-	code	-	MOV	637	C02	prompt_loop:2431,select_drive:166	drive
-COMMAND.ASM	639	639	-	edge	-	INT     21H	637	C02	prompt_loop:2431,select_drive:166	drive
-COMMAND.ASM	640	640	COMMAND	label	-	-	637	C02	prompt_loop:2431,select_drive:166	drive
-COMMAND.ASM	641	649	-	code	-	CLD,MOV,MOV,MOV,MOV,MOV,STI,MOV,MOV	637	C02	prompt_loop:2431,select_drive:166	drive
-COMMAND.ASM	650	650	-	edge	-	INT     33	637	C02	prompt_loop:2431,select_drive:166	drive
-COMMAND.ASM	651	655	-	code	-	MOV,SUB,MOV,MUL,OR	637	C02	prompt_loop:2431,select_drive:166	drive
-COMMAND.ASM	656	656	-	edge	-	JZ      SAVSIZ	637	C02	prompt_loop:2431,select_drive:166	drive
-COMMAND.ASM	657	657	-	code	-	MOV	637	C02	prompt_loop:2431,select_drive:166	drive
-COMMAND.ASM	658	658	SAVSIZ	label	-	-	637	C02	prompt_loop:2431,select_drive:166	drive
-COMMAND.ASM	659	659	-	code	-	MOV	637	C02	prompt_loop:2431,select_drive:166	drive
-COMMAND.ASM	660	660	-	edge	-	CALL    CRLF2	637	C02	prompt_loop:2431,select_drive:166	drive
+COMMAND.ASM	498	498	SETVECT	label	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	499	500	-	code	-	MOV,MOV	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	501	501	-	edge	-	INT     21H	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	502	503	-	code	-	MOV,MOV	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	504	504	-	edge	-	INT     21H	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	505	506	-	code	-	MOV,MOV	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	507	507	-	edge	-	INT     33	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	508	509	-	code	-	MOV,MOV	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	510	510	-	edge	-	INT     33	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	511	511	-	edge	-	RET	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	512	512	RESCODESIZE	directive	-	EQU     $-ZERO	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	513	513	-	directive	-	CODERES ENDS	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	514	514	-	blank	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	515	517	-	note	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	518	518	-	blank	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	519	519	INIT	directive	-	SEGMENT BYTE	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	520	520	-	blank	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	521	521	-	directive	-	ORG     0	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	522	522	ZERO	directive	-	=       $	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	523	523	CONPROC	label	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	524	524	-	code	-	MOV	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	525	525	-	blank	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	526	526	-	switch	-	IF      HIGHMEM	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	527	536	-	code	     HIGHMEM	MOV,SUB,MOV,MOV,MOV,MOV,MOV,REP,MOV,MOV	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	537	537	-	switch	     HIGHMEM	ENDIF	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	538	538	-	blank	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	539	539	-	switch	-	IF      NOT HIGHMEM	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	540	543	-	code	     NOT HIGHMEM	MOV,ADD,MOV,MOV	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	544	544	-	switch	     NOT HIGHMEM	ENDIF	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	545	545	-	blank	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	546	549	-	code	-	MOV,MOV,SUB,MOV	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	550	550	-	edge	-	CALL    SETVECT	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	551	551	-	edge	-	CALL    LOADCOM	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	552	552	-	edge	-	CALL    CHKSUM	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	553	553	-	code	-	MOV	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	554	554	-	blank	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	555	555	-	switch	-	IF MSVER	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	556	556	-	switch	MSVER	IF      HIGHMEM	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	557	559	-	code	MSVER&     HIGHMEM	PUSH,PUSH,POP	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	560	560	-	switch	MSVER&     HIGHMEM	ENDIF	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	561	562	-	code	MSVER	MOV,MOV	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	563	563	-	edge	MSVER	INT     33	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	564	564	-	switch	MSVER	IF      HIGHMEM	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	565	565	-	code	MSVER&     HIGHMEM	POP	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	566	566	-	switch	MSVER&     HIGHMEM	ENDIF	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	567	567	-	switch	MSVER	ENDIF	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	568	568	-	blank	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	569	570	-	code	-	MOV,MOV	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	571	571	-	edge	-	INT     33	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	572	573	-	code	-	MOV,OR	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	574	574	-	edge	-	JZ      DRV0	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	575	579	-	code	-	MOV,MOV,MOV,MOV,MOV	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	580	580	-	edge	-	CALL    DWORD PTR DS:[INITADD]	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	581	581	-	blank	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	582	582	-	switch	-	IF IBMVER	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	583	584	-	code	IBMVER	MOV,MOV	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	585	585	-	edge	IBMVER	INT     33	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	586	586	-	switch	IBMVER	ENDIF	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	587	587	-	blank	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	588	588	DRV0	label	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	589	589	-	edge	-	JMP     HAVCOM	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	590	591	-	blank	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	592	592	-	switch	-	IF MSVER	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	593	593	HEADER	data	MSVER	DB      13,10,"Command v. 1.17"	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	594	594	-	switch	MSVER	IF      HIGHMEM	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	595	595	-	data	MSVER&     HIGHMEM	DB      "H"	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	596	596	-	switch	MSVER&     HIGHMEM	ENDIF	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	597	597	-	data	MSVER	DB      13,10,"$"	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	598	598	-	switch	MSVER	ENDIF	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	599	599	-	blank	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	600	600	-	switch	-	IF IBMVER	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	601	601	HEADER	data	IBMVER	DB      13,10,13,10,"The IBM Personal Computer DOS",13,10	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	602	602	-	data	IBMVER	DB      "Version 1.10 (C)Copyright IBM Corp 1981, 1982",13,10,"$"	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	603	603	-	data	IBMVER	DB      "Licensed Material - Program Property of IBM"	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	604	604	-	switch	IBMVER	ENDIF	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	605	605	-	blank	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	606	606	INITSIZE	directive	-	EQU     $-ZERO	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	607	607	-	directive	-	INIT    ENDS	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	608	608	-	blank	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	609	611	-	note	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	612	612	-	blank	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	613	613	TAIL	directive	-	SEGMENT PARA	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	614	614	-	directive	-	ORG     0	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	615	615	TRANSTART	directive	-	LABEL   WORD	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	616	616	-	directive	-	TAIL    ENDS	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	617	617	-	blank	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	618	621	-	note	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	622	622	-	blank	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	623	623	TRANCODE	directive	-	SEGMENT PARA	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	624	624	-	directive	-	ASSUME  CS:TRANGROUP,DS:TRANGROUP,ES:TRANGROUP,SS:TRANGROUP	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	625	625	-	blank	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	626	626	WSWITCH	directive	-	EQU     1	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	627	627	PSWITCH	directive	-	EQU     2	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	628	628	VSWITCH	directive	-	EQU     4	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	629	629	ASWITCH	directive	-	EQU     8	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	630	630	BSWITCH	directive	-	EQU     10H	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	631	631	-	blank	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	632	632	-	directive	-	ORG     0	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	633	633	ZERO	directive	-	=       $	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	634	634	-	blank	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	635	635	-	directive	-	ORG     100H	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	636	636	-	blank	-	-	498	C01	main:2871,tsr_handler:597,ctrlc_handler:633	startup
+COMMAND.ASM	637	637	SETDRV	label	-	-	637	C02	prompt_loop:2430,select_drive:166	drive
+COMMAND.ASM	638	638	-	code	-	MOV	637	C02	prompt_loop:2430,select_drive:166	drive
+COMMAND.ASM	639	639	-	edge	-	INT     21H	637	C02	prompt_loop:2430,select_drive:166	drive
+COMMAND.ASM	640	640	COMMAND	label	-	-	637	C02	prompt_loop:2430,select_drive:166	drive
+COMMAND.ASM	641	649	-	code	-	CLD,MOV,MOV,MOV,MOV,MOV,STI,MOV,MOV	637	C02	prompt_loop:2430,select_drive:166	drive
+COMMAND.ASM	650	650	-	edge	-	INT     33	637	C02	prompt_loop:2430,select_drive:166	drive
+COMMAND.ASM	651	655	-	code	-	MOV,SUB,MOV,MUL,OR	637	C02	prompt_loop:2430,select_drive:166	drive
+COMMAND.ASM	656	656	-	edge	-	JZ      SAVSIZ	637	C02	prompt_loop:2430,select_drive:166	drive
+COMMAND.ASM	657	657	-	code	-	MOV	637	C02	prompt_loop:2430,select_drive:166	drive
+COMMAND.ASM	658	658	SAVSIZ	label	-	-	637	C02	prompt_loop:2430,select_drive:166	drive
+COMMAND.ASM	659	659	-	code	-	MOV	637	C02	prompt_loop:2430,select_drive:166	drive
+COMMAND.ASM	660	660	-	edge	-	CALL    CRLF2	637	C02	prompt_loop:2430,select_drive:166	drive
 COMMAND.ASM	661	661	GETCOM	label	-	-	661	C03	batch_line:1280,batch_byte:1267	batch,batch-args
 COMMAND.ASM	662	662	-	code	-	MOV	661	C03	batch_line:1280,batch_byte:1267	batch,batch-args
 COMMAND.ASM	663	663	-	edge	-	INT     21H	661	C03	batch_line:1280,batch_byte:1267	batch,batch-args
@@ -4475,99 +4475,99 @@ COMMAND.ASM	742	744	-	code	-	SUB,MOV,MOV	661	C03	batch_line:1280,batch_byte:1267
 COMMAND.ASM	745	745	-	edge	-	CALL    GETBATBYT	661	C03	batch_line:1280,batch_byte:1267	batch,batch-args
 COMMAND.ASM	746	747	-	code	-	PUSH,POP	661	C03	batch_line:1280,batch_byte:1267	batch,batch-args
 COMMAND.ASM	748	748	-	directive	-	ASSUME DS:TRANGROUP	661	C03	batch_line:1280,batch_byte:1267	batch,batch-args
-COMMAND.ASM	749	749	DOCOM	label	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	750	750	-	note	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	751	751	-	code	-	MOV	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	752	752	-	edge	-	CALL    OUT	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	753	755	-	code	-	MOV,MOV,MOV	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	756	756	-	edge	-	INT     21H	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	757	757	-	code	-	CMP	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	758	758	-	edge	-	JZ      BADCOMJ1	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	759	759	-	code	-	CMP	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	760	760	-	edge	-	JNZ     DRVGD	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	761	761	-	edge	-	JMP     DRVBAD	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	762	762	DRVGD	label	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	763	774	-	code	-	MOV,MOV,MOV,MOV,INC,REPNE,MOV,SUB,MOV,MOV,MOV,PUSH	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	775	775	COMTAIL	label	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	776	778	-	code	-	LODSB,STOSB,CMP	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	779	779	-	edge	-	LOOPNZ  COMTAIL	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	780	782	-	code	-	NOT,MOV,POP	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	783	785	-	note	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	786	786	-	code	-	MOV	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	787	787	-	edge	-	CALL    SWITCH	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	788	790	-	code	-	MOV,MOV,MOV	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	791	791	-	edge	-	INT     21H	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	792	792	-	code	-	MOV	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	793	793	-	edge	-	CALL    SWITCH	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	794	796	-	code	-	MOV,MOV,MOV	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	797	797	-	edge	-	INT     21H	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	798	798	-	code	-	MOV	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	799	799	-	edge	-	CALL    SWITCH	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	800	803	-	code	-	MOV,MOV,MOV,OR	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	804	804	-	edge	-	JZ      OK	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	805	805	-	edge	-	JMP     DRVCHK	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	806	806	OK	code	-	DEC	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	807	807	-	edge	-	JNZ     FNDCOM	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	808	808	-	edge	-	JMP     GETCOM	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	809	809	-	blank	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	810	810	RETSW	label	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	811	811	-	code	-	XCHG	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	812	812	-	edge	-	RET	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	813	813	-	blank	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	814	814	SWITCH	label	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	815	815	-	code	-	XOR	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	816	816	SWLOOP	label	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	817	817	-	edge	-	CALL    SCANOFF	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	818	818	-	code	-	CMP	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	819	819	-	edge	-	JNZ     RETSW	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	820	820	-	code	-	INC	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	821	821	-	edge	-	CALL    SCANOFF	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	822	822	-	code	-	INC	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	823	823	-	note	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	824	824	-	code	-	CMP	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	825	825	-	edge	-	JB      SAVCHR	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	826	826	-	code	-	CMP	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	827	827	-	edge	-	JA      SAVCHR	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	828	828	-	code	-	SUB	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	829	829	SAVCHR	label	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	830	832	-	code	-	MOV,MOV,REPNE	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	833	833	-	edge	-	JNZ     BADSW	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	834	836	-	code	-	MOV,SHL,OR	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	837	837	-	edge	-	JMP     SHORT SWLOOP	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	838	838	-	blank	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	839	839	BADSW	label	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	840	840	-	code	-	MOV	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	841	841	-	edge	-	JMP     SHORT SWLOOP	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	842	842	-	blank	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	843	843	SWLIST	data	-	DB      "BAVPW"	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	844	844	SWCOUNT	directive	-	EQU     $-SWLIST	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	845	845	-	blank	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	846	846	DRVBAD	label	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	847	847	-	code	-	MOV	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	848	848	-	edge	-	JMP     ERROR	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	849	849	-	blank	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	850	850	FNDCOM	label	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	851	852	-	code	-	MOV,MOV	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	853	853	FINDCOM	label	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	854	855	-	code	-	MOV,MOV	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	856	856	-	edge	-	JCXZ    EXTERNAL	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	857	863	-	code	-	REPE,LAHF,ADD,SAHF,LODSB,MOV,LODSW	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	864	864	-	edge	-	JNZ     FINDCOM	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	865	866	-	code	-	MOV,CMP	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	867	867	-	edge	-	JZ      NOCHECK	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	868	870	-	code	-	MOV,OR,CMP	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	871	871	-	edge	-	JZ      DRVBAD	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	872	872	NOCHECK	edge	-	CALL    DX	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	873	873	COMJMP	edge	-	JMP     COMMAND	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	874	874	-	blank	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	875	875	BADCOMJ	edge	-	JMP     BADCOM	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	876	876	-	blank	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	877	877	SETDRV1	label	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	878	878	-	edge	-	JMP     SETDRV	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	879	879	-	blank	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	880	880	DRVCHK	label	-	-	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	881	882	-	code	-	DEC,DEC	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
-COMMAND.ASM	883	883	-	edge	-	JZ      SETDRV1	749	C02	prompt_loop:2431,matches_word:2408,parse29:301	dir,dir-switches
+COMMAND.ASM	749	749	DOCOM	label	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	750	750	-	note	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	751	751	-	code	-	MOV	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	752	752	-	edge	-	CALL    OUT	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	753	755	-	code	-	MOV,MOV,MOV	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	756	756	-	edge	-	INT     21H	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	757	757	-	code	-	CMP	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	758	758	-	edge	-	JZ      BADCOMJ1	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	759	759	-	code	-	CMP	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	760	760	-	edge	-	JNZ     DRVGD	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	761	761	-	edge	-	JMP     DRVBAD	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	762	762	DRVGD	label	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	763	774	-	code	-	MOV,MOV,MOV,MOV,INC,REPNE,MOV,SUB,MOV,MOV,MOV,PUSH	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	775	775	COMTAIL	label	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	776	778	-	code	-	LODSB,STOSB,CMP	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	779	779	-	edge	-	LOOPNZ  COMTAIL	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	780	782	-	code	-	NOT,MOV,POP	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	783	785	-	note	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	786	786	-	code	-	MOV	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	787	787	-	edge	-	CALL    SWITCH	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	788	790	-	code	-	MOV,MOV,MOV	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	791	791	-	edge	-	INT     21H	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	792	792	-	code	-	MOV	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	793	793	-	edge	-	CALL    SWITCH	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	794	796	-	code	-	MOV,MOV,MOV	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	797	797	-	edge	-	INT     21H	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	798	798	-	code	-	MOV	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	799	799	-	edge	-	CALL    SWITCH	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	800	803	-	code	-	MOV,MOV,MOV,OR	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	804	804	-	edge	-	JZ      OK	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	805	805	-	edge	-	JMP     DRVCHK	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	806	806	OK	code	-	DEC	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	807	807	-	edge	-	JNZ     FNDCOM	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	808	808	-	edge	-	JMP     GETCOM	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	809	809	-	blank	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	810	810	RETSW	label	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	811	811	-	code	-	XCHG	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	812	812	-	edge	-	RET	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	813	813	-	blank	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	814	814	SWITCH	label	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	815	815	-	code	-	XOR	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	816	816	SWLOOP	label	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	817	817	-	edge	-	CALL    SCANOFF	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	818	818	-	code	-	CMP	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	819	819	-	edge	-	JNZ     RETSW	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	820	820	-	code	-	INC	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	821	821	-	edge	-	CALL    SCANOFF	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	822	822	-	code	-	INC	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	823	823	-	note	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	824	824	-	code	-	CMP	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	825	825	-	edge	-	JB      SAVCHR	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	826	826	-	code	-	CMP	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	827	827	-	edge	-	JA      SAVCHR	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	828	828	-	code	-	SUB	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	829	829	SAVCHR	label	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	830	832	-	code	-	MOV,MOV,REPNE	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	833	833	-	edge	-	JNZ     BADSW	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	834	836	-	code	-	MOV,SHL,OR	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	837	837	-	edge	-	JMP     SHORT SWLOOP	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	838	838	-	blank	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	839	839	BADSW	label	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	840	840	-	code	-	MOV	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	841	841	-	edge	-	JMP     SHORT SWLOOP	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	842	842	-	blank	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	843	843	SWLIST	data	-	DB      "BAVPW"	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	844	844	SWCOUNT	directive	-	EQU     $-SWLIST	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	845	845	-	blank	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	846	846	DRVBAD	label	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	847	847	-	code	-	MOV	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	848	848	-	edge	-	JMP     ERROR	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	849	849	-	blank	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	850	850	FNDCOM	label	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	851	852	-	code	-	MOV,MOV	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	853	853	FINDCOM	label	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	854	855	-	code	-	MOV,MOV	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	856	856	-	edge	-	JCXZ    EXTERNAL	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	857	863	-	code	-	REPE,LAHF,ADD,SAHF,LODSB,MOV,LODSW	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	864	864	-	edge	-	JNZ     FINDCOM	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	865	866	-	code	-	MOV,CMP	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	867	867	-	edge	-	JZ      NOCHECK	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	868	870	-	code	-	MOV,OR,CMP	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	871	871	-	edge	-	JZ      DRVBAD	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	872	872	NOCHECK	edge	-	CALL    DX	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	873	873	COMJMP	edge	-	JMP     COMMAND	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	874	874	-	blank	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	875	875	BADCOMJ	edge	-	JMP     BADCOM	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	876	876	-	blank	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	877	877	SETDRV1	label	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	878	878	-	edge	-	JMP     SETDRV	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	879	879	-	blank	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	880	880	DRVCHK	label	-	-	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	881	882	-	code	-	DEC,DEC	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
+COMMAND.ASM	883	883	-	edge	-	JZ      SETDRV1	749	C02	prompt_loop:2430,matches_word:2407,parse29:301	dir,dir-switches
 COMMAND.ASM	884	884	EXTERNAL	label	-	-	884	C01	do_launch:1467	loader,exe
 COMMAND.ASM	885	890	-	code	-	MOV,MOV,MOV,MOV,MOV,MOV	884	C01	do_launch:1467	loader,exe
 COMMAND.ASM	891	891	-	edge	-	INT     33	884	C01	do_launch:1467	loader,exe
@@ -4862,195 +4862,195 @@ COMMAND.ASM	1318	1318	-	edge	-	JMP     SHORT TYPELP	1284	C02	do_type:1194	type
 COMMAND.ASM	1319	1319	-	blank	-	-	1284	C02	do_type:1194	type
 COMMAND.ASM	1320	1320	RET30	edge	-	RET	1284	C02	do_type:1194	type
 COMMAND.ASM	1321	1321	-	blank	-	-	1284	C02	do_type:1194	type
-COMMAND.ASM	1322	1322	COPY	label	-	-	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1323	1326	-	code	-	XOR,MOV,MOV,MOV	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1327	1327	-	edge	-	CALL    SWITCH	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1328	1329	-	code	-	MOV,MOV	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1330	1330	-	edge	-	CALL    PARSNAM	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1331	1332	-	code	-	MOV,MOV	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1333	1333	-	note	-	-	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1334	1334	SCANNAM	label	-	-	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1335	1335	-	edge	-	CALL    PARSE	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1336	1336	-	edge	-	JNZ     SCANNAM	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1337	1337	GETDEST	label	-	-	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1338	1340	-	code	-	MOV,MOV,XOR	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1341	1341	-	edge	-	CALL    PARSNAM	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1342	1342	-	code	-	MOV	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1343	1343	-	edge	-	JNZ     HAVDESTNAM	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1344	1347	-	code	-	INC,MOV,MOV,REP	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1348	1348	HAVDESTNAM	label	-	-	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1349	1350	-	code	-	OR,AND	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1351	1351	-	edge	-	JZ      NOVER	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1352	1353	-	code	-	MOV,MOV	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1354	1354	-	edge	-	INT     33	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1355	1355	NOVER	label	-	-	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1356	1358	-	code	-	MOV,MOV,MOV	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1359	1359	-	edge	-	CALL    BUILDNAME	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1360	1364	-	code	-	MOV,MOV,MOV,REPNE,MOV	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1365	1365	-	edge	-	JZ      AMBIG	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1366	1366	-	code	-	DEC	1322	C04	do_copy:2319,next_operand:2247,copy_skip:2212	copy-modes
-COMMAND.ASM	1367	1367	AMBIG	label	-	-	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1368	1378	-	code	-	MOV,MOV,XOR,AND,OR,MOV,MOV,SHL,OR,MOV,MOV	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1379	1379	-	edge	-	CALL    SETASC	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1380	1380	-	code	-	MOV	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1381	1381	-	edge	-	CALL    SETASC	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1382	1383	-	code	-	MOV,MOV	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1384	1384	-	edge	-	CALL    SEARCH	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1385	1385	MULTDEST	label	-	-	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1386	1386	-	edge	-	JZ      FIRSTSRC	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1387	1387	-	code	-	TEST	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1388	1388	-	edge	-	JNZ     ENDCOPY	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1389	1391	-	code	-	XOR,MOV,MOV	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1392	1392	NEXTSNG	label	-	-	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1393	1394	-	code	-	MOV,MOV	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1395	1395	-	edge	-	CALL    PARSESRC	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1396	1397	-	code	-	MOV,MOV	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1398	1398	-	edge	-	JZ      SNGCLOS	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1399	1399	-	code	-	MOV	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1400	1400	-	edge	-	CALL    SEARCH	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1401	1401	-	edge	-	JNZ     NEXTSNG	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1402	1402	READSNG	label	-	-	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1403	1403	-	edge	-	CALL    CHECKREAD	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1404	1404	SNGLOOP	label	-	-	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1405	1405	-	edge	-	CALL    SEARCHNEXT	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1406	1406	-	edge	-	JZ      READSNG	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1407	1407	-	edge	-	JMP     SHORT NEXTSNG	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1408	1408	-	blank	-	-	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1409	1409	SNGCLOS	label	-	-	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1410	1410	-	edge	-	CALL    CLOSEFIL	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1411	1411	ENDCOPY	label	-	-	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1412	1413	-	code	-	MOV,XOR	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1414	1414	-	edge	-	CALL    DISP32BITS	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1415	1416	-	code	-	MOV,MOV	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1417	1417	-	edge	-	INT     21H	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1418	1418	-	edge	-	JMP     COMMAND	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1419	1419	-	blank	-	-	1367	C04	copy_matches:2272,join:2033,each_source:1988	copy-wild,copy-omitted
-COMMAND.ASM	1420	1420	FIRSTSRC	label	-	-	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1421	1427	-	code	-	MOV,MOV,MOV,REP,MOV,MOV,MOV	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1428	1428	-	edge	-	CALL    BUILDNAME	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1429	1434	-	code	-	XOR,MOV,MOV,MOV,MOV,TEST	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1435	1435	-	edge	-	JZ      NOPRT	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1436	1436	-	code	-	MOV	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1437	1437	-	edge	-	CALL    SHONAME	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1438	1438	-	edge	-	CALL    CRLF2	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1439	1439	NOPRT	label	-	-	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1440	1440	-	edge	-	CALL    COMPNAME	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1441	1441	-	edge	-	JNZ     DOREAD	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1442	1443	-	code	-	TEST,MOV	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1444	1444	-	edge	-	JZ      COPERRJ	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1445	1447	-	code	-	MOV,MOV,MOV	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1448	1448	-	edge	-	INT     33	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1449	1449	-	code	-	CMP	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1450	1450	-	edge	-	JZ      BINARYAPP	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1451	1451	-	note	-	-	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1452	1452	-	code	-	MOV	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1453	1453	-	edge	-	CALL    READIN	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1454	1454	-	edge	-	CALL    FLSHFIL	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1455	1455	-	code	-	MOV	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1456	1456	-	edge	-	CALL    FLSHFIL	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1457	1457	-	edge	-	JMP     SHORT SNGLCHK	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1458	1458	-	blank	-	-	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1459	1459	SNGLOOPJ	edge	-	JMP    SNGLOOP	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1460	1460	-	blank	-	-	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1461	1461	COPERRJ	edge	-	JMP     COPERR	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1462	1462	-	blank	-	-	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1463	1463	BINARYAPP	label	-	-	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1464	1469	-	code	-	MOV,MOV,MOV,MOVSW,MOVSW,MOV	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1470	1470	-	edge	-	JMP     SHORT SNGLCHK	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1471	1471	DOREAD	label	-	-	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1472	1472	-	edge	-	CALL    READIN	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1473	1473	SNGLCHK	label	-	-	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1474	1474	-	code	-	TEST	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1475	1475	-	edge	-	JZ      SNGLOOPJ	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1476	1476	-	code	-	MOV	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1477	1477	MULTAPP	label	-	-	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1478	1478	-	edge	-	CALL    PARSE	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1479	1479	-	edge	-	JZ      MULTCLOS	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1480	1483	-	code	-	PUSH,MOV,MOV,MOV	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1484	1484	-	edge	-	CALL    BUILDNAME	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1485	1485	-	edge	-	CALL    CHECKREAD	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1486	1486	-	code	-	POP	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1487	1487	-	edge	-	JMP     SHORT MULTAPP	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1488	1488	MULTCLOS	label	-	-	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1489	1489	-	edge	-	CALL    CLOSEFIL	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1490	1491	-	code	-	MOV,MOV	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1492	1492	-	edge	-	CALL    SEARCHNEXT	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1493	1493	-	edge	-	JMP     MULTDEST	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1494	1494	-	blank	-	-	1420	C04	join:2033,visit_source:1973,write_source:1909	copy-concat,copy-many
-COMMAND.ASM	1495	1495	PARSE	label	-	-	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1496	1496	-	code	-	MOV	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1497	1497	PARSESRC	label	-	-	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1498	1498	-	edge	-	CALL    SCANOFF	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1499	1499	-	code	-	CMP	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1500	1500	-	edge	-	JNZ     RETZF	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1501	1502	-	code	-	MOV,INC	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1503	1503	PARSNAM	label	-	-	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1504	1504	-	code	-	MOV	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1505	1505	-	edge	-	INT     33	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1506	1507	-	code	-	CMP,MOV	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1508	1508	-	edge	-	JZ      COPERRJ	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1509	1511	-	code	-	XCHG,MOV,OR	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1512	1512	-	edge	-	JNZ     PARSW	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1513	1515	-	code	-	MOV,INC,MOV	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1516	1516	PARSW	label	-	-	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1517	1518	-	code	-	PUSH,PUSH	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1519	1519	-	edge	-	CALL    SWITCH	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1520	1520	-	code	-	OR	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1521	1521	-	edge	-	CALL    SETASC	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1522	1524	-	code	-	POP,POP,CMP	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1525	1525	-	edge	-	RET	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1526	1526	-	blank	-	-	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1527	1527	RETZF	label	-	-	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1528	1528	-	code	-	XOR	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1529	1529	RET35	edge	-	RET	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1530	1530	-	blank	-	-	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1531	1531	SEARCHNEXT	label	-	-	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1532	1533	-	code	-	MOV,DEC	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1534	1534	-	edge	-	JNZ     RET35	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1535	1535	-	code	-	MOV	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1536	1536	SEARCH	label	-	-	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1537	1539	-	code	-	PUSH,MOV,MOV	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1540	1540	-	edge	-	INT     33	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1541	1542	-	code	-	POP,MOV	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1543	1543	-	edge	-	INT     33	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1544	1544	-	code	-	OR	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1545	1545	-	edge	-	RET	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1546	1546	-	blank	-	-	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1547	1547	SETASC	label	-	-	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1548	1552	-	note	-	-	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1553	1553	-	code	-	AND	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1554	1554	-	edge	-	JPE     LOADSW	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1555	1557	-	code	-	AND,MOV,OR	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1558	1558	LOADSW	label	-	-	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1559	1560	-	code	-	MOV,OR	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1561	1561	-	edge	-	RET	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1562	1562	-	blank	-	-	1495	C04	next_operand:2247,copy_scan_switch:2157,copy_run_setasc:2171	copy-modes
-COMMAND.ASM	1563	1563	BUILDNAME	label	-	-	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1564	1568	-	note	-	-	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1569	1569	-	code	-	MOV	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1570	1570	BUILDNAM	label	-	-	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1571	1572	-	code	-	LODSB,CMP	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1573	1573	-	edge	-	JNZ     NOTAMBIG	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1574	1574	-	code	-	MOV	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1575	1575	NOTAMBIG	label	-	-	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1576	1577	-	code	-	STOSB,INC	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1578	1578	-	edge	-	LOOP    BUILDNAM	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1579	1579	-	edge	-	RET	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1580	1580	-	blank	-	-	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1581	1581	COMPNAME	label	-	-	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1582	1585	-	code	-	MOV,MOV,MOV,REPE	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1586	1586	-	edge	-	RET	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1587	1587	-	blank	-	-	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1588	1588	CHECKREAD	label	-	-	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1589	1589	-	note	-	-	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1590	1590	-	edge	-	CALL    COMPNAME	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1591	1591	-	edge	-	JNZ     READIN	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1592	1592	-	code	-	CMP	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1593	1593	-	edge	-	JNZ     RET40	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1594	1595	-	code	-	MOV,MOV	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1596	1596	-	edge	-	INT     33	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1597	1597	RET40	edge	-	RET	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
-COMMAND.ASM	1598	1598	-	blank	-	-	1563	C04	substitute:1672,match_names:2126,expand_wildcard:2103	copy-wild
+COMMAND.ASM	1322	1322	COPY	label	-	-	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1323	1326	-	code	-	XOR,MOV,MOV,MOV	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1327	1327	-	edge	-	CALL    SWITCH	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1328	1329	-	code	-	MOV,MOV	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1330	1330	-	edge	-	CALL    PARSNAM	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1331	1332	-	code	-	MOV,MOV	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1333	1333	-	note	-	-	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1334	1334	SCANNAM	label	-	-	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1335	1335	-	edge	-	CALL    PARSE	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1336	1336	-	edge	-	JNZ     SCANNAM	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1337	1337	GETDEST	label	-	-	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1338	1340	-	code	-	MOV,MOV,XOR	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1341	1341	-	edge	-	CALL    PARSNAM	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1342	1342	-	code	-	MOV	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1343	1343	-	edge	-	JNZ     HAVDESTNAM	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1344	1347	-	code	-	INC,MOV,MOV,REP	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1348	1348	HAVDESTNAM	label	-	-	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1349	1350	-	code	-	OR,AND	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1351	1351	-	edge	-	JZ      NOVER	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1352	1353	-	code	-	MOV,MOV	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1354	1354	-	edge	-	INT     33	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1355	1355	NOVER	label	-	-	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1356	1358	-	code	-	MOV,MOV,MOV	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1359	1359	-	edge	-	CALL    BUILDNAME	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1360	1364	-	code	-	MOV,MOV,MOV,REPNE,MOV	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1365	1365	-	edge	-	JZ      AMBIG	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1366	1366	-	code	-	DEC	1322	C04	do_copy:2318,next_operand:2246,copy_skip:2211	copy-modes
+COMMAND.ASM	1367	1367	AMBIG	label	-	-	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1368	1378	-	code	-	MOV,MOV,XOR,AND,OR,MOV,MOV,SHL,OR,MOV,MOV	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1379	1379	-	edge	-	CALL    SETASC	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1380	1380	-	code	-	MOV	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1381	1381	-	edge	-	CALL    SETASC	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1382	1383	-	code	-	MOV,MOV	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1384	1384	-	edge	-	CALL    SEARCH	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1385	1385	MULTDEST	label	-	-	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1386	1386	-	edge	-	JZ      FIRSTSRC	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1387	1387	-	code	-	TEST	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1388	1388	-	edge	-	JNZ     ENDCOPY	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1389	1391	-	code	-	XOR,MOV,MOV	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1392	1392	NEXTSNG	label	-	-	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1393	1394	-	code	-	MOV,MOV	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1395	1395	-	edge	-	CALL    PARSESRC	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1396	1397	-	code	-	MOV,MOV	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1398	1398	-	edge	-	JZ      SNGCLOS	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1399	1399	-	code	-	MOV	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1400	1400	-	edge	-	CALL    SEARCH	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1401	1401	-	edge	-	JNZ     NEXTSNG	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1402	1402	READSNG	label	-	-	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1403	1403	-	edge	-	CALL    CHECKREAD	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1404	1404	SNGLOOP	label	-	-	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1405	1405	-	edge	-	CALL    SEARCHNEXT	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1406	1406	-	edge	-	JZ      READSNG	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1407	1407	-	edge	-	JMP     SHORT NEXTSNG	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1408	1408	-	blank	-	-	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1409	1409	SNGCLOS	label	-	-	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1410	1410	-	edge	-	CALL    CLOSEFIL	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1411	1411	ENDCOPY	label	-	-	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1412	1413	-	code	-	MOV,XOR	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1414	1414	-	edge	-	CALL    DISP32BITS	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1415	1416	-	code	-	MOV,MOV	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1417	1417	-	edge	-	INT     21H	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1418	1418	-	edge	-	JMP     COMMAND	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1419	1419	-	blank	-	-	1367	C04	copy_matches:2271,join:2032,each_source:1988	copy-wild,copy-omitted
+COMMAND.ASM	1420	1420	FIRSTSRC	label	-	-	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1421	1427	-	code	-	MOV,MOV,MOV,REP,MOV,MOV,MOV	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1428	1428	-	edge	-	CALL    BUILDNAME	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1429	1434	-	code	-	XOR,MOV,MOV,MOV,MOV,TEST	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1435	1435	-	edge	-	JZ      NOPRT	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1436	1436	-	code	-	MOV	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1437	1437	-	edge	-	CALL    SHONAME	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1438	1438	-	edge	-	CALL    CRLF2	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1439	1439	NOPRT	label	-	-	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1440	1440	-	edge	-	CALL    COMPNAME	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1441	1441	-	edge	-	JNZ     DOREAD	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1442	1443	-	code	-	TEST,MOV	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1444	1444	-	edge	-	JZ      COPERRJ	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1445	1447	-	code	-	MOV,MOV,MOV	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1448	1448	-	edge	-	INT     33	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1449	1449	-	code	-	CMP	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1450	1450	-	edge	-	JZ      BINARYAPP	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1451	1451	-	note	-	-	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1452	1452	-	code	-	MOV	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1453	1453	-	edge	-	CALL    READIN	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1454	1454	-	edge	-	CALL    FLSHFIL	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1455	1455	-	code	-	MOV	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1456	1456	-	edge	-	CALL    FLSHFIL	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1457	1457	-	edge	-	JMP     SHORT SNGLCHK	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1458	1458	-	blank	-	-	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1459	1459	SNGLOOPJ	edge	-	JMP    SNGLOOP	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1460	1460	-	blank	-	-	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1461	1461	COPERRJ	edge	-	JMP     COPERR	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1462	1462	-	blank	-	-	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1463	1463	BINARYAPP	label	-	-	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1464	1469	-	code	-	MOV,MOV,MOV,MOVSW,MOVSW,MOV	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1470	1470	-	edge	-	JMP     SHORT SNGLCHK	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1471	1471	DOREAD	label	-	-	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1472	1472	-	edge	-	CALL    READIN	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1473	1473	SNGLCHK	label	-	-	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1474	1474	-	code	-	TEST	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1475	1475	-	edge	-	JZ      SNGLOOPJ	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1476	1476	-	code	-	MOV	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1477	1477	MULTAPP	label	-	-	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1478	1478	-	edge	-	CALL    PARSE	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1479	1479	-	edge	-	JZ      MULTCLOS	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1480	1483	-	code	-	PUSH,MOV,MOV,MOV	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1484	1484	-	edge	-	CALL    BUILDNAME	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1485	1485	-	edge	-	CALL    CHECKREAD	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1486	1486	-	code	-	POP	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1487	1487	-	edge	-	JMP     SHORT MULTAPP	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1488	1488	MULTCLOS	label	-	-	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1489	1489	-	edge	-	CALL    CLOSEFIL	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1490	1491	-	code	-	MOV,MOV	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1492	1492	-	edge	-	CALL    SEARCHNEXT	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1493	1493	-	edge	-	JMP     MULTDEST	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1494	1494	-	blank	-	-	1420	C04	join:2032,visit_source:1973,write_source:1909	copy-concat,copy-many
+COMMAND.ASM	1495	1495	PARSE	label	-	-	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1496	1496	-	code	-	MOV	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1497	1497	PARSESRC	label	-	-	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1498	1498	-	edge	-	CALL    SCANOFF	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1499	1499	-	code	-	CMP	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1500	1500	-	edge	-	JNZ     RETZF	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1501	1502	-	code	-	MOV,INC	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1503	1503	PARSNAM	label	-	-	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1504	1504	-	code	-	MOV	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1505	1505	-	edge	-	INT     33	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1506	1507	-	code	-	CMP,MOV	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1508	1508	-	edge	-	JZ      COPERRJ	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1509	1511	-	code	-	XCHG,MOV,OR	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1512	1512	-	edge	-	JNZ     PARSW	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1513	1515	-	code	-	MOV,INC,MOV	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1516	1516	PARSW	label	-	-	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1517	1518	-	code	-	PUSH,PUSH	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1519	1519	-	edge	-	CALL    SWITCH	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1520	1520	-	code	-	OR	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1521	1521	-	edge	-	CALL    SETASC	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1522	1524	-	code	-	POP,POP,CMP	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1525	1525	-	edge	-	RET	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1526	1526	-	blank	-	-	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1527	1527	RETZF	label	-	-	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1528	1528	-	code	-	XOR	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1529	1529	RET35	edge	-	RET	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1530	1530	-	blank	-	-	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1531	1531	SEARCHNEXT	label	-	-	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1532	1533	-	code	-	MOV,DEC	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1534	1534	-	edge	-	JNZ     RET35	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1535	1535	-	code	-	MOV	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1536	1536	SEARCH	label	-	-	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1537	1539	-	code	-	PUSH,MOV,MOV	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1540	1540	-	edge	-	INT     33	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1541	1542	-	code	-	POP,MOV	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1543	1543	-	edge	-	INT     33	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1544	1544	-	code	-	OR	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1545	1545	-	edge	-	RET	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1546	1546	-	blank	-	-	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1547	1547	SETASC	label	-	-	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1548	1552	-	note	-	-	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1553	1553	-	code	-	AND	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1554	1554	-	edge	-	JPE     LOADSW	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1555	1557	-	code	-	AND,MOV,OR	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1558	1558	LOADSW	label	-	-	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1559	1560	-	code	-	MOV,OR	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1561	1561	-	edge	-	RET	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1562	1562	-	blank	-	-	1495	C04	next_operand:2246,copy_scan_switch:2156,copy_run_setasc:2170	copy-modes
+COMMAND.ASM	1563	1563	BUILDNAME	label	-	-	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1564	1568	-	note	-	-	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1569	1569	-	code	-	MOV	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1570	1570	BUILDNAM	label	-	-	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1571	1572	-	code	-	LODSB,CMP	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1573	1573	-	edge	-	JNZ     NOTAMBIG	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1574	1574	-	code	-	MOV	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1575	1575	NOTAMBIG	label	-	-	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1576	1577	-	code	-	STOSB,INC	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1578	1578	-	edge	-	LOOP    BUILDNAM	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1579	1579	-	edge	-	RET	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1580	1580	-	blank	-	-	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1581	1581	COMPNAME	label	-	-	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1582	1585	-	code	-	MOV,MOV,MOV,REPE	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1586	1586	-	edge	-	RET	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1587	1587	-	blank	-	-	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1588	1588	CHECKREAD	label	-	-	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1589	1589	-	note	-	-	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1590	1590	-	edge	-	CALL    COMPNAME	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1591	1591	-	edge	-	JNZ     READIN	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1592	1592	-	code	-	CMP	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1593	1593	-	edge	-	JNZ     RET40	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1594	1595	-	code	-	MOV,MOV	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1596	1596	-	edge	-	INT     33	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1597	1597	RET40	edge	-	RET	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
+COMMAND.ASM	1598	1598	-	blank	-	-	1563	C04	substitute:1672,match_names:2125,expand_wildcard:2102	copy-wild
 COMMAND.ASM	1599	1599	READIN	label	-	-	1599	C04	read_console:1816,write_source:1909,logical_eof:1761	copy-con,copy-modes
 COMMAND.ASM	1600	1604	-	note	-	-	1599	C04	read_console:1816,write_source:1909,logical_eof:1761	copy-con,copy-modes
 COMMAND.ASM	1605	1605	-	blank	-	-	1599	C04	read_console:1816,write_source:1909,logical_eof:1761	copy-con,copy-modes
@@ -5078,65 +5078,65 @@ COMMAND.ASM	1647	1647	-	edge	-	JB      RET40	1599	C04	read_console:1816,write_so
 COMMAND.ASM	1648	1648	-	edge	-	CALL    FLSHFIL	1599	C04	read_console:1816,write_source:1909,logical_eof:1761	copy-con,copy-modes
 COMMAND.ASM	1649	1649	-	edge	-	JMP     SHORT COPYLP	1599	C04	read_console:1816,write_source:1909,logical_eof:1761	copy-con,copy-modes
 COMMAND.ASM	1650	1650	-	blank	-	-	1599	C04	read_console:1816,write_source:1909,logical_eof:1761	copy-con,copy-modes
-COMMAND.ASM	1651	1651	CLOSEFIL	label	-	-	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1652	1655	-	code	-	MOV,MOV,OR,OR	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1656	1656	-	edge	-	JZ      RET50	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1657	1657	-	code	-	MOV	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1658	1658	-	edge	-	CALL    SETASC	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1659	1659	-	edge	-	JZ      BINCLOS	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1660	1660	-	code	-	CMP	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1661	1661	-	edge	-	JNZ     PUTZ	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1662	1662	-	edge	-	CALL    FLSHFIL	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1663	1663	-	code	-	XOR	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1664	1664	PUTZ	label	-	-	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1665	1669	-	code	-	PUSH,MOV,MOV,POP,INC	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1670	1670	BINCLOS	label	-	-	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1671	1671	-	edge	-	CALL    FLSHFIL	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1672	1672	-	code	-	CMP	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1673	1673	-	edge	-	JNZ     NODATE	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1674	1677	-	code	-	MOV,MOV,MOVSW,MOVSW	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1678	1678	NODATE	label	-	-	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1679	1680	-	code	-	MOV,MOV	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1681	1681	-	edge	-	INT     21H	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1682	1682	-	code	-	INC	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1683	1683	RET50	edge	-	RET	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1684	1684	-	blank	-	-	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1685	1685	FLSHFIL	label	-	-	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1686	1691	-	note	-	-	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1692	1692	-	blank	-	-	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1693	1695	-	code	-	MOV,XCHG,OR	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1696	1696	-	edge	-	JNZ     EXISTS	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1697	1697	-	code	-	CMP	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1698	1698	-	edge	-	JNZ     SKPMAK	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1699	1700	-	code	-	MOV,MOV	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1701	1701	-	edge	-	INT     21H	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1702	1703	-	code	-	MOV,OR	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1704	1704	-	edge	-	JNZ     COPERR	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1705	1705	SKPMAK	label	-	-	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1706	1710	-	code	-	XOR,MOV,MOV,INC,MOV	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1711	1711	EXISTS	label	-	-	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1712	1714	-	code	-	XOR,XCHG,CMP	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1715	1715	-	edge	-	JNZ     SEEKEND	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1716	1719	-	code	-	XOR,PUSH,MOV,MOV	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1720	1720	-	edge	-	INT     33	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1721	1723	-	code	-	POP,MOV,MOV	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1724	1724	-	edge	-	INT     21H	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1725	1725	-	code	-	OR	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1726	1726	-	edge	-	JZ      RET60	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1727	1728	-	code	-	MOV,MOV	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1729	1729	-	edge	-	INT     21H	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1730	1730	-	code	-	MOV	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1731	1731	-	edge	-	INT     33	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1732	1732	-	code	-	MOV	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1733	1733	COPERR	label	-	-	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1734	1734	-	code	-	MOV	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1735	1735	-	edge	-	INT     21H	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1736	1736	-	edge	-	JMP     ENDCOPY	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1737	1737	-	blank	-	-	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1738	1738	SEEKEND	label	-	-	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1739	1740	-	code	-	ADD,ADC	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1741	1741	RET60	edge	-	RET	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
-COMMAND.ASM	1742	1742	-	blank	-	-	1651	C04	join:2033,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1651	1651	CLOSEFIL	label	-	-	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1652	1655	-	code	-	MOV,MOV,OR,OR	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1656	1656	-	edge	-	JZ      RET50	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1657	1657	-	code	-	MOV	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1658	1658	-	edge	-	CALL    SETASC	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1659	1659	-	edge	-	JZ      BINCLOS	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1660	1660	-	code	-	CMP	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1661	1661	-	edge	-	JNZ     PUTZ	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1662	1662	-	edge	-	CALL    FLSHFIL	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1663	1663	-	code	-	XOR	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1664	1664	PUTZ	label	-	-	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1665	1669	-	code	-	PUSH,MOV,MOV,POP,INC	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1670	1670	BINCLOS	label	-	-	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1671	1671	-	edge	-	CALL    FLSHFIL	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1672	1672	-	code	-	CMP	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1673	1673	-	edge	-	JNZ     NODATE	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1674	1677	-	code	-	MOV,MOV,MOVSW,MOVSW	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1678	1678	NODATE	label	-	-	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1679	1680	-	code	-	MOV,MOV	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1681	1681	-	edge	-	INT     21H	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1682	1682	-	code	-	INC	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1683	1683	RET50	edge	-	RET	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1684	1684	-	blank	-	-	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1685	1685	FLSHFIL	label	-	-	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1686	1691	-	note	-	-	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1692	1692	-	blank	-	-	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1693	1695	-	code	-	MOV,XCHG,OR	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1696	1696	-	edge	-	JNZ     EXISTS	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1697	1697	-	code	-	CMP	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1698	1698	-	edge	-	JNZ     SKPMAK	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1699	1700	-	code	-	MOV,MOV	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1701	1701	-	edge	-	INT     21H	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1702	1703	-	code	-	MOV,OR	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1704	1704	-	edge	-	JNZ     COPERR	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1705	1705	SKPMAK	label	-	-	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1706	1710	-	code	-	XOR,MOV,MOV,INC,MOV	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1711	1711	EXISTS	label	-	-	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1712	1714	-	code	-	XOR,XCHG,CMP	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1715	1715	-	edge	-	JNZ     SEEKEND	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1716	1719	-	code	-	XOR,PUSH,MOV,MOV	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1720	1720	-	edge	-	INT     33	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1721	1723	-	code	-	POP,MOV,MOV	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1724	1724	-	edge	-	INT     21H	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1725	1725	-	code	-	OR	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1726	1726	-	edge	-	JZ      RET60	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1727	1728	-	code	-	MOV,MOV	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1729	1729	-	edge	-	INT     21H	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1730	1730	-	code	-	MOV	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1731	1731	-	edge	-	INT     33	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1732	1732	-	code	-	MOV	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1733	1733	COPERR	label	-	-	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1734	1734	-	code	-	MOV	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1735	1735	-	edge	-	INT     21H	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1736	1736	-	edge	-	JMP     ENDCOPY	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1737	1737	-	blank	-	-	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1738	1738	SEEKEND	label	-	-	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1739	1740	-	code	-	ADD,ADC	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1741	1741	RET60	edge	-	RET	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
+COMMAND.ASM	1742	1742	-	blank	-	-	1651	C04	join:2032,set_size:1782,write_at:1717	copy-full
 COMMAND.ASM	1743	1743	GETBATBYT	label	-	-	1743	C03	batch_byte:1267,batch_line:1280	batch
 COMMAND.ASM	1744	1746	-	note	-	-	1743	C03	batch_byte:1267,batch_line:1280	batch
 COMMAND.ASM	1747	1747	-	directive	-	ASSUME  DS:RESGROUP	1743	C03	batch_byte:1267,batch_line:1280	batch
@@ -5150,214 +5150,214 @@ COMMAND.ASM	1757	1758	-	code	-	MOV,MOV	1743	C03	batch_byte:1267,batch_line:1280	
 COMMAND.ASM	1759	1759	RET70	edge	-	RET	1743	C03	batch_byte:1267,batch_line:1280	batch
 COMMAND.ASM	1760	1760	-	directive	-	ASSUME  DS:TRANGROUP	1743	C03	batch_byte:1267,batch_line:1280	batch
 COMMAND.ASM	1761	1761	-	blank	-	-	1743	C03	batch_byte:1267,batch_line:1280	batch
-COMMAND.ASM	1762	1762	SCANOFF	label	-	-	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1763	1763	-	code	-	LODSB	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1764	1764	-	edge	-	CALL    DELIM	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1765	1765	-	edge	-	JZ      SCANOFF	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1766	1766	-	code	-	DEC	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1767	1767	-	edge	-	RET	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1768	1768	-	blank	-	-	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1769	1769	DELIM	label	-	-	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1770	1770	-	code	-	CMP	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1771	1771	-	edge	-	JZ      RET80	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1772	1772	-	code	-	CMP	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1773	1773	-	edge	-	JZ      RET80	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1774	1774	-	code	-	CMP	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1775	1775	-	edge	-	JZ      RET80	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1776	1776	-	code	-	CMP	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1777	1777	RET80	edge	-	RET	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1778	1778	-	blank	-	-	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1779	1779	PAUSE	label	-	-	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1780	1781	-	code	-	MOV,MOV	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1782	1782	-	edge	-	INT     33	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1783	1783	-	code	-	MOV	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1784	1784	-	edge	-	INT     33	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1785	1785	RET90	edge	-	RET	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1786	1786	-	blank	-	-	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1787	1788	-	note	-	-	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1789	1789	-	blank	-	-	1762	C02	delim:1238,do_pause:2422	batch
-COMMAND.ASM	1790	1790	DATINIT	label	-	-	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1791	1796	-	code	-	PUSH,PUSH,MOV,MOV,MOV,MOV	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1797	1797	-	edge	-	CALL    DATE	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1798	1798	-	edge	-	CALL    TIME	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1799	1800	-	code	-	POP,POP	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1801	1801	YYY	directive	-	PROC    FAR	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1802	1802	-	edge	-	RET	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1803	1803	-	directive	-	YYY     ENDP	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1804	1804	-	blank	-	-	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1805	1805	-	note	-	-	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1806	1806	-	blank	-	-	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1807	1807	DATE	label	-	-	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1808	1808	-	code	-	MOV	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1809	1809	-	edge	-	CALL    SCANOFF	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1810	1810	-	code	-	CMP	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1811	1811	-	edge	-	JZ      PRMTDAT	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1812	1812	-	code	-	MOV	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1813	1813	-	edge	-	CALL    INLINE	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1814	1814	-	edge	-	JMP     COMDAT	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1815	1815	-	blank	-	-	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1816	1816	PRMTDAT	label	-	-	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1817	1818	-	code	-	MOV,MOV	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1819	1819	-	edge	-	INT     33	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1820	1820	-	code	-	MOV	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1821	1821	-	edge	-	INT     33	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1822	1828	-	code	-	CBW,MOV,SHL,ADD,ADD,MOV,MOV	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1829	1829	-	edge	-	CALL    OUTCNT	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1830	1830	-	code	-	MOV	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1831	1831	-	edge	-	CALL    OUT	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1832	1838	-	code	-	MOV,MOV,MOV,DIV,XCHG,XCHG,MOV	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1839	1839	-	edge	-	CALL    SHOW	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1840	1840	GETDAT	label	-	-	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1841	1842	-	code	-	MOV,MOV	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1843	1843	-	edge	-	CALL    GETBUF	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1844	1844	COMDAT	edge	-	JZ      RET90	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1845	1845	-	edge	-	JC      DATERR	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1846	1847	-	code	-	LODSB,CMP	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1848	1848	-	edge	-	JZ      SEPGD	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1849	1849	-	code	-	CMP	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1850	1850	-	edge	-	JNZ     DATERR	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1851	1851	SEPGD	edge	-	CALL    GETNUM	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1852	1852	-	edge	-	JC      DATERR	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1853	1854	-	code	-	MOV,CMP	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1855	1855	-	edge	-	JZ      BIAS	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1856	1858	-	code	-	MOV,MUL,MOV	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1859	1859	-	edge	-	CALL    GETNUM	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1860	1860	-	edge	-	JC      DATERR	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1861	1861	BIAS	label	-	-	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1862	1866	-	code	-	MOV,MOV,ADD,LODSB,CMP	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1867	1867	-	edge	-	JNZ     DATERR	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1868	1868	-	code	-	MOV	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1869	1869	-	edge	-	INT     33	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1870	1870	-	code	-	OR	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1871	1871	-	edge	-	JNZ     DATERR	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1872	1872	-	edge	-	JMP     RET90	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1873	1873	DATERR	label	-	-	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1874	1875	-	code	-	MOV,MOV	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1876	1876	-	edge	-	INT     33	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1877	1877	-	edge	-	JMP     GETDAT	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1878	1878	-	blank	-	-	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1879	1879	-	note	-	-	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1880	1880	-	blank	-	-	1790	C05	do_clock:2849,prompt_clock:2808,parse_date_value:2712	datetime,startup
-COMMAND.ASM	1881	1881	TIME	label	-	-	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1882	1882	-	code	-	MOV	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1883	1883	-	edge	-	CALL    SCANOFF	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1884	1884	-	code	-	CMP	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1885	1885	-	edge	-	JZ      PRMTTIM	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1886	1886	-	code	-	MOV	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1887	1887	-	edge	-	CALL    INLINE	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1888	1888	-	edge	-	JMP     COMTIM	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1889	1889	-	blank	-	-	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1890	1890	PRMTTIM	label	-	-	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1891	1892	-	code	-	MOV,MOV	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1893	1893	-	edge	-	INT     33	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1894	1894	-	code	-	MOV	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1895	1895	-	edge	-	INT     33	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1896	1896	-	code	-	MOV	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1897	1897	-	edge	-	CALL    SHOW	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1898	1898	GETTIM	label	-	-	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1899	1901	-	code	-	XOR,MOV,MOV	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1902	1902	-	edge	-	CALL    GETBUF	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1903	1903	COMTIM	edge	-	JZ      RET100	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1904	1904	-	edge	-	JC      TIMERR	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1905	1908	-	code	-	MOV,XOR,LODSB,CMP	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1909	1909	-	edge	-	JZ      SAVTIM	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1910	1910	-	code	-	CMP	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1911	1911	-	edge	-	JNZ     TIMERR	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1912	1912	-	code	-	MOV	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1913	1913	-	edge	-	CALL    GETNUM	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1914	1914	-	edge	-	JC      TIMERR	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1915	1917	-	code	-	MOV,LODSB,CMP	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1918	1918	-	edge	-	JZ      SAVTIM	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1919	1919	-	code	-	CMP	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1920	1920	-	edge	-	JNZ     TIMERR	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1921	1921	-	edge	-	CALL    GETNUM	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1922	1922	-	edge	-	JC      TIMERR	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1923	1925	-	code	-	MOV,LODSB,CMP	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1926	1926	-	edge	-	JNZ     TIMERR	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1927	1927	SAVTIM	label	-	-	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1928	1928	-	code	-	MOV	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1929	1929	-	edge	-	INT     33	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1930	1930	-	code	-	OR	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1931	1931	-	edge	-	JZ      RET100	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1932	1932	TIMERR	label	-	-	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1933	1934	-	code	-	MOV,MOV	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1935	1935	-	edge	-	INT     33	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1936	1936	-	edge	-	JMP     GETTIM	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1937	1937	-	blank	-	-	1881	C05	parse_time_value:2750,set_time:2653	datetime
-COMMAND.ASM	1938	1938	GETBUF	label	-	-	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1939	1939	-	code	-	MOV	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1940	1940	-	edge	-	INT     33	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1941	1942	-	code	-	MOV,MOV	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1943	1943	-	edge	-	INT     33	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1944	1944	-	edge	-	CALL    CRLF2	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1945	1946	-	code	-	MOV,CMP	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1947	1947	-	edge	-	JZ      RET100	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1948	1948	INLINE	label	-	-	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1949	1949	-	edge	-	CALL    GETNUM	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1950	1950	-	edge	-	JC      RET100	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1951	1953	-	code	-	MOV,LODSB,CMP	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1954	1954	-	edge	-	JZ      NEXT	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1955	1955	-	code	-	CMP	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1956	1956	-	edge	-	JNZ     DATESEP	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1957	1958	-	code	-	DEC,MOV	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1959	1959	RET100	edge	-	RET	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1960	1960	DATESEP	label	-	-	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1961	1962	-	code	-	CMP,STC	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1963	1963	-	edge	-	JNZ     RET100	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1964	1964	NEXT	edge	-	CALL    GETNUM	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1965	1965	-	code	-	MOV	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1966	1966	-	edge	-	RET	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1967	1967	-	blank	-	-	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1968	1968	GETNUM	label	-	-	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1969	1969	-	edge	-	CALL    INDIG	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1970	1970	-	edge	-	JC      RET100	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1971	1971	-	code	-	MOV	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1972	1972	-	edge	-	CALL    INDIG	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1973	1973	-	edge	-	JC      OKRET	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1974	1975	-	code	-	AAD,MOV	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1976	1976	OKRET	label	-	-	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1977	1977	-	code	-	OR	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1978	1978	RET110	edge	-	RET	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1979	1979	-	blank	-	-	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1980	1980	INDIG	label	-	-	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1981	1982	-	code	-	MOV,SUB	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1983	1983	-	edge	-	JC      RET110	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1984	1985	-	code	-	CMP,CMC	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1986	1986	-	edge	-	JC      RET110	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1987	1987	-	code	-	INC	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1988	1988	-	edge	-	RET	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1989	1989	-	blank	-	-	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1990	1990	SHOW	label	-	-	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1991	1992	-	code	-	MOV,MOV	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1993	1993	-	edge	-	CALL    OUT2	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1994	1994	-	code	-	MOV	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1995	1995	-	edge	-	CALL    OUT	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1996	1996	-	code	-	MOV	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1997	1997	-	edge	-	CALL    OUT2	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1998	1998	-	code	-	MOV	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	1999	1999	-	edge	-	CALL    OUT	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	2000	2000	-	code	-	MOV	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	2001	2001	-	edge	-	CALL    OUT2	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	2002	2002	-	code	-	CMP	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	2003	2003	-	edge	-	JNZ     SKIPIT	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	2004	2004	-	code	-	MOV	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	2005	2005	-	edge	-	CALL    OUT	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	2006	2006	SKIPIT	code	-	MOV	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	2007	2007	OUT2	label	-	-	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	2008	2011	-	code	-	AAM,XCHG,OR,CMP	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	2012	2012	-	edge	-	JNZ     NOSUP	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	2013	2013	-	code	-	SUB	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	2014	2014	NOSUP	label	-	-	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	2015	2015	-	code	-	MOV	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	2016	2016	-	edge	-	CALL    OUT	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	2017	2017	-	code	-	MOV	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	2018	2018	OUT	label	-	-	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	2019	2019	-	note	-	-	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	2020	2022	-	code	-	XCHG,PUSH,MOV	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	2023	2023	-	edge	-	INT     33	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	2024	2025	-	code	-	POP,XCHG	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	2026	2026	-	edge	-	RET	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
-COMMAND.ASM	2027	2027	-	blank	-	-	1938	C05	dt_read_line:2787,read_number:2570,print_current_date:2663,print_current_time:2690	datetime
+COMMAND.ASM	1762	1762	SCANOFF	label	-	-	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1763	1763	-	code	-	LODSB	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1764	1764	-	edge	-	CALL    DELIM	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1765	1765	-	edge	-	JZ      SCANOFF	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1766	1766	-	code	-	DEC	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1767	1767	-	edge	-	RET	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1768	1768	-	blank	-	-	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1769	1769	DELIM	label	-	-	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1770	1770	-	code	-	CMP	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1771	1771	-	edge	-	JZ      RET80	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1772	1772	-	code	-	CMP	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1773	1773	-	edge	-	JZ      RET80	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1774	1774	-	code	-	CMP	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1775	1775	-	edge	-	JZ      RET80	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1776	1776	-	code	-	CMP	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1777	1777	RET80	edge	-	RET	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1778	1778	-	blank	-	-	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1779	1779	PAUSE	label	-	-	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1780	1781	-	code	-	MOV,MOV	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1782	1782	-	edge	-	INT     33	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1783	1783	-	code	-	MOV	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1784	1784	-	edge	-	INT     33	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1785	1785	RET90	edge	-	RET	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1786	1786	-	blank	-	-	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1787	1788	-	note	-	-	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1789	1789	-	blank	-	-	1762	C02	delim:1238,do_pause:2421	batch
+COMMAND.ASM	1790	1790	DATINIT	label	-	-	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1791	1796	-	code	-	PUSH,PUSH,MOV,MOV,MOV,MOV	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1797	1797	-	edge	-	CALL    DATE	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1798	1798	-	edge	-	CALL    TIME	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1799	1800	-	code	-	POP,POP	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1801	1801	YYY	directive	-	PROC    FAR	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1802	1802	-	edge	-	RET	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1803	1803	-	directive	-	YYY     ENDP	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1804	1804	-	blank	-	-	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1805	1805	-	note	-	-	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1806	1806	-	blank	-	-	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1807	1807	DATE	label	-	-	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1808	1808	-	code	-	MOV	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1809	1809	-	edge	-	CALL    SCANOFF	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1810	1810	-	code	-	CMP	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1811	1811	-	edge	-	JZ      PRMTDAT	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1812	1812	-	code	-	MOV	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1813	1813	-	edge	-	CALL    INLINE	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1814	1814	-	edge	-	JMP     COMDAT	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1815	1815	-	blank	-	-	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1816	1816	PRMTDAT	label	-	-	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1817	1818	-	code	-	MOV,MOV	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1819	1819	-	edge	-	INT     33	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1820	1820	-	code	-	MOV	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1821	1821	-	edge	-	INT     33	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1822	1828	-	code	-	CBW,MOV,SHL,ADD,ADD,MOV,MOV	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1829	1829	-	edge	-	CALL    OUTCNT	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1830	1830	-	code	-	MOV	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1831	1831	-	edge	-	CALL    OUT	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1832	1838	-	code	-	MOV,MOV,MOV,DIV,XCHG,XCHG,MOV	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1839	1839	-	edge	-	CALL    SHOW	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1840	1840	GETDAT	label	-	-	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1841	1842	-	code	-	MOV,MOV	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1843	1843	-	edge	-	CALL    GETBUF	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1844	1844	COMDAT	edge	-	JZ      RET90	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1845	1845	-	edge	-	JC      DATERR	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1846	1847	-	code	-	LODSB,CMP	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1848	1848	-	edge	-	JZ      SEPGD	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1849	1849	-	code	-	CMP	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1850	1850	-	edge	-	JNZ     DATERR	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1851	1851	SEPGD	edge	-	CALL    GETNUM	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1852	1852	-	edge	-	JC      DATERR	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1853	1854	-	code	-	MOV,CMP	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1855	1855	-	edge	-	JZ      BIAS	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1856	1858	-	code	-	MOV,MUL,MOV	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1859	1859	-	edge	-	CALL    GETNUM	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1860	1860	-	edge	-	JC      DATERR	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1861	1861	BIAS	label	-	-	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1862	1866	-	code	-	MOV,MOV,ADD,LODSB,CMP	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1867	1867	-	edge	-	JNZ     DATERR	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1868	1868	-	code	-	MOV	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1869	1869	-	edge	-	INT     33	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1870	1870	-	code	-	OR	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1871	1871	-	edge	-	JNZ     DATERR	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1872	1872	-	edge	-	JMP     RET90	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1873	1873	DATERR	label	-	-	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1874	1875	-	code	-	MOV,MOV	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1876	1876	-	edge	-	INT     33	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1877	1877	-	edge	-	JMP     GETDAT	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1878	1878	-	blank	-	-	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1879	1879	-	note	-	-	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1880	1880	-	blank	-	-	1790	C05	do_clock:2848,prompt_clock:2807,parse_date_value:2711	datetime,startup
+COMMAND.ASM	1881	1881	TIME	label	-	-	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1882	1882	-	code	-	MOV	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1883	1883	-	edge	-	CALL    SCANOFF	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1884	1884	-	code	-	CMP	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1885	1885	-	edge	-	JZ      PRMTTIM	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1886	1886	-	code	-	MOV	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1887	1887	-	edge	-	CALL    INLINE	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1888	1888	-	edge	-	JMP     COMTIM	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1889	1889	-	blank	-	-	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1890	1890	PRMTTIM	label	-	-	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1891	1892	-	code	-	MOV,MOV	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1893	1893	-	edge	-	INT     33	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1894	1894	-	code	-	MOV	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1895	1895	-	edge	-	INT     33	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1896	1896	-	code	-	MOV	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1897	1897	-	edge	-	CALL    SHOW	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1898	1898	GETTIM	label	-	-	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1899	1901	-	code	-	XOR,MOV,MOV	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1902	1902	-	edge	-	CALL    GETBUF	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1903	1903	COMTIM	edge	-	JZ      RET100	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1904	1904	-	edge	-	JC      TIMERR	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1905	1908	-	code	-	MOV,XOR,LODSB,CMP	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1909	1909	-	edge	-	JZ      SAVTIM	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1910	1910	-	code	-	CMP	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1911	1911	-	edge	-	JNZ     TIMERR	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1912	1912	-	code	-	MOV	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1913	1913	-	edge	-	CALL    GETNUM	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1914	1914	-	edge	-	JC      TIMERR	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1915	1917	-	code	-	MOV,LODSB,CMP	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1918	1918	-	edge	-	JZ      SAVTIM	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1919	1919	-	code	-	CMP	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1920	1920	-	edge	-	JNZ     TIMERR	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1921	1921	-	edge	-	CALL    GETNUM	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1922	1922	-	edge	-	JC      TIMERR	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1923	1925	-	code	-	MOV,LODSB,CMP	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1926	1926	-	edge	-	JNZ     TIMERR	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1927	1927	SAVTIM	label	-	-	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1928	1928	-	code	-	MOV	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1929	1929	-	edge	-	INT     33	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1930	1930	-	code	-	OR	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1931	1931	-	edge	-	JZ      RET100	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1932	1932	TIMERR	label	-	-	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1933	1934	-	code	-	MOV,MOV	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1935	1935	-	edge	-	INT     33	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1936	1936	-	edge	-	JMP     GETTIM	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1937	1937	-	blank	-	-	1881	C05	parse_time_value:2749,set_time:2652	datetime
+COMMAND.ASM	1938	1938	GETBUF	label	-	-	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1939	1939	-	code	-	MOV	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1940	1940	-	edge	-	INT     33	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1941	1942	-	code	-	MOV,MOV	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1943	1943	-	edge	-	INT     33	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1944	1944	-	edge	-	CALL    CRLF2	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1945	1946	-	code	-	MOV,CMP	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1947	1947	-	edge	-	JZ      RET100	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1948	1948	INLINE	label	-	-	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1949	1949	-	edge	-	CALL    GETNUM	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1950	1950	-	edge	-	JC      RET100	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1951	1953	-	code	-	MOV,LODSB,CMP	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1954	1954	-	edge	-	JZ      NEXT	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1955	1955	-	code	-	CMP	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1956	1956	-	edge	-	JNZ     DATESEP	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1957	1958	-	code	-	DEC,MOV	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1959	1959	RET100	edge	-	RET	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1960	1960	DATESEP	label	-	-	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1961	1962	-	code	-	CMP,STC	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1963	1963	-	edge	-	JNZ     RET100	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1964	1964	NEXT	edge	-	CALL    GETNUM	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1965	1965	-	code	-	MOV	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1966	1966	-	edge	-	RET	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1967	1967	-	blank	-	-	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1968	1968	GETNUM	label	-	-	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1969	1969	-	edge	-	CALL    INDIG	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1970	1970	-	edge	-	JC      RET100	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1971	1971	-	code	-	MOV	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1972	1972	-	edge	-	CALL    INDIG	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1973	1973	-	edge	-	JC      OKRET	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1974	1975	-	code	-	AAD,MOV	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1976	1976	OKRET	label	-	-	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1977	1977	-	code	-	OR	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1978	1978	RET110	edge	-	RET	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1979	1979	-	blank	-	-	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1980	1980	INDIG	label	-	-	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1981	1982	-	code	-	MOV,SUB	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1983	1983	-	edge	-	JC      RET110	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1984	1985	-	code	-	CMP,CMC	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1986	1986	-	edge	-	JC      RET110	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1987	1987	-	code	-	INC	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1988	1988	-	edge	-	RET	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1989	1989	-	blank	-	-	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1990	1990	SHOW	label	-	-	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1991	1992	-	code	-	MOV,MOV	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1993	1993	-	edge	-	CALL    OUT2	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1994	1994	-	code	-	MOV	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1995	1995	-	edge	-	CALL    OUT	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1996	1996	-	code	-	MOV	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1997	1997	-	edge	-	CALL    OUT2	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1998	1998	-	code	-	MOV	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	1999	1999	-	edge	-	CALL    OUT	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	2000	2000	-	code	-	MOV	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	2001	2001	-	edge	-	CALL    OUT2	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	2002	2002	-	code	-	CMP	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	2003	2003	-	edge	-	JNZ     SKIPIT	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	2004	2004	-	code	-	MOV	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	2005	2005	-	edge	-	CALL    OUT	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	2006	2006	SKIPIT	code	-	MOV	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	2007	2007	OUT2	label	-	-	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	2008	2011	-	code	-	AAM,XCHG,OR,CMP	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	2012	2012	-	edge	-	JNZ     NOSUP	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	2013	2013	-	code	-	SUB	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	2014	2014	NOSUP	label	-	-	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	2015	2015	-	code	-	MOV	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	2016	2016	-	edge	-	CALL    OUT	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	2017	2017	-	code	-	MOV	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	2018	2018	OUT	label	-	-	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	2019	2019	-	note	-	-	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	2020	2022	-	code	-	XCHG,PUSH,MOV	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	2023	2023	-	edge	-	INT     33	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	2024	2025	-	code	-	POP,XCHG	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	2026	2026	-	edge	-	RET	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
+COMMAND.ASM	2027	2027	-	blank	-	-	1938	C05	dt_read_line:2786,read_number:2569,print_current_date:2662,print_current_time:2689	datetime
 COMMAND.ASM	2028	2028	EXELOAD	label	-	-	2028	C01	load_mz:1340,do_exe:1404	exe
 COMMAND.ASM	2029	2033	-	code	-	MOV,ADD,MOV,MOV,MOV	2028	C01	load_mz:1340,do_exe:1404	exe
 COMMAND.ASM	2034	2034	-	edge	-	INT     33	2028	C01	load_mz:1340,do_exe:1404	exe

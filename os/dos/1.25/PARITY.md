@@ -203,14 +203,16 @@ buffer, length and printer echo.
 
 ### COPY
 
-`BUILDNAME` now substitutes a literal source into a wildcard destination before
+`BUILDNAME` substitutes a literal source into a wildcard destination before
 ambiguity is decided. `copy_matches` prints each source in the `SHONAME` layout,
 stops after the first self-copy, and prints the completed destination count,
-including zero. A fixed destination now reports one copy for a `+` list or a
-wildcard source, rather than counting source operands. Empty wildcard searches
-report zero without the literal-source `File not found` message. The
-source-built `COMMAND.ASM` was run with the same three commands on a disposable
-generated-kernel image; the messages and name display matched these cases.
+including zero. A fixed destination reports one copy for a `+` list or wildcard
+source rather than counting source operands. A source-built COMMAND comparison
+runs literal, repeated-source, wildcard and missing-source commands on separate
+disks generated with the same AndLang kernel and fixtures. The tested outcomes
+and copy-count messages match. In particular, a missing literal source reports
+zero copies without `File not found`; the port's earlier extra message was
+removed after the differential exposed it.
 
 | Remaining difference | Evidence needed |
 | --- | --- |

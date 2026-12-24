@@ -2011,7 +2011,6 @@ fn each_source(matched: *mut u8) -> u8 {
                 load_name(COPY_FILE.as_mut_ptr(), sf)
                 const result = visit_source(ascii)
                 if result != 0 {
-                    if result == 1 { print_msg(NOT_FND.as_mut_ptr()) }
                     return result
                 }
             }
