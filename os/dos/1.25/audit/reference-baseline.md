@@ -131,6 +131,15 @@ to the existing marker. In particular, the original long-token assertion is
 correct: SI points at the slash after consuming the overlong extension. The
 AndLang implementation matches the source-built reference behavior.
 
+The same fixture also checks numeric, valid and invalid drive prefixes. For
+`1:FOO/`, MAKEFCB returns AL `FFh`, leaves SI at the slash (offset 5), stores
+drive byte `F1h` (the source byte minus `40h`), and parses `FOO` into the name
+field. The `A:FOO/` and `Z:FOO/` cases check drive bytes 1 and 26 and AL values
+0 and `FFh`. It then runs all 16 combinations of AL bits 0-3 on empty input,
+checking defaulted or preserved drive, name and extension bytes plus the guard
+byte after the FCB. Both the source-built reference and port run this shared
+fixture; a successful boundary test requires every assertion to pass.
+
 The source was checked directly at `msdos-ref/v1.25/source/MSDOS.ASM` lines
 3189-3335: GETWORD/MUSTGETWORD repeatedly call GETLET after CX reaches zero,
 so overlong tokens are consumed fully; `*` fills the remainder of its field

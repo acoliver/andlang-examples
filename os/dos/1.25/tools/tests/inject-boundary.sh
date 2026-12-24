@@ -5,8 +5,8 @@
 #
 # Layout of the shipped image (verified against FAT1/root directory):
 #   the kernel chain, then CONFIG.SYS, AUTOEXEC.BAT and HELLO.COM.
-#   Clusters 80..89 are free and are used here: BNDRY.COM as the chain
-#   80..84 -> 88 -> 89 (seven clusters, at most 7168 bytes), BND.DAT
+#   Clusters 80..90 are free and are used here: BNDRY.COM as the chain
+#   80..84 -> 88 -> 89 -> 90 (eight clusters, at most 8192 bytes), BND.DAT
 #   as the two-cluster chain 85 -> 87, BND2.DAT at 86. Data sector for
 #   cluster c is 33 + (c-2)*2.
 #
@@ -42,7 +42,7 @@ fat_value() {
     fi
 }
 
-for c in 80 81 82 83 84 85 86 87 88 89; do
+for c in 80 81 82 83 84 85 86 87 88 89 90; do
     v=$(fat_value "$c")
     if [[ $v -ne 0 ]]; then
         echo "inject-boundary: cluster $c not free (FAT entry $v)" >&2
@@ -71,7 +71,7 @@ fat_set() {
     fi
 }
 
-# BNDRY.COM chain 80 -> 84 -> 88 -> 89 (EOC), BND.DAT
+# BNDRY.COM chain 80 -> 84 -> 88 -> 89 -> 90 (EOC), BND.DAT
 # chain 85 -> 87 (EOC), BND2.DAT 86 -> EOC.
 for base in 512 5120; do
     fat_set 80 81 "$base"
@@ -80,16 +80,17 @@ for base in 512 5120; do
     fat_set 83 84 "$base"
     fat_set 84 88 "$base"
     fat_set 88 89 "$base"
-    fat_set 89 0xFFF "$base"
+    fat_set 89 90 "$base"
+    fat_set 90 0xFFF "$base"
     fat_set 85 87 "$base"
     fat_set 86 0xFFF "$base"
     fat_set 87 0xFFF "$base"
 done
 
-# Data: BNDRY.COM spans clusters 80..84 (sectors 189..198) and 88..89
-# (sectors 205..208); BND.DAT uses clusters 85 (sector 199) and 87
+# Data: BNDRY.COM spans clusters 80..84 (sectors 189..198) and 88..90
+# (sectors 205..210); BND.DAT uses clusters 85 (sector 199) and 87
 # (sector 203); BND2.DAT uses cluster 86 (sector 201).
-[[ $size -le 7168 ]] || { echo "inject-boundary: BNDRY.COM too large ($size bytes)" >&2; exit 1; }
+[[ $size -le 8192 ]] || { echo "inject-boundary: BNDRY.COM too large ($size bytes)" >&2; exit 1; }
 dd if=/tmp/BNDRY.COM of="$dst" bs=512 seek=189 count=2 conv=notrunc status=none
 dd if=/tmp/BNDRY.COM of="$dst" bs=512 seek=191 skip=2 conv=notrunc status=none
 dd if=/tmp/BNDRY.COM of="$dst" bs=512 seek=193 skip=4 conv=notrunc status=none
@@ -97,6 +98,7 @@ dd if=/tmp/BNDRY.COM of="$dst" bs=512 seek=195 skip=6 conv=notrunc status=none
 dd if=/tmp/BNDRY.COM of="$dst" bs=512 seek=197 skip=8 count=2 conv=notrunc status=none
 dd if=/tmp/BNDRY.COM of="$dst" bs=512 seek=205 skip=10 count=2 conv=notrunc status=none
 dd if=/tmp/BNDRY.COM of="$dst" bs=512 seek=207 skip=12 conv=notrunc status=none
+dd if=/tmp/BNDRY.COM of="$dst" bs=512 seek=209 skip=14 count=2 conv=notrunc status=none
 printf '\xcc%.0s' $(seq 1 1024) | dd of="$dst" bs=512 seek=199 conv=notrunc status=none
 printf '\xcc%.0s' $(seq 1 1024) | dd of="$dst" bs=512 seek=203 conv=notrunc status=none
 printf '\xcc%.0s' $(seq 1 1024) | dd of="$dst" bs=512 seek=201 conv=notrunc status=none
@@ -118,4 +120,4 @@ make_entry BNDRY COM "$size" 80 | dd of="$dst" bs=1 seek=$((19 * 512 + 160)) con
 make_entry BND DAT 2048 85 | dd of="$dst" bs=1 seek=$((19 * 512 + 192)) conv=notrunc status=none
 make_entry BND2 DAT 1024 86 | dd of="$dst" bs=1 seek=$((19 * 512 + 224)) conv=notrunc status=none
 
-echo "injected BNDRY.COM ($size bytes @ cluster 80..84 -> 88 -> 89), BND.DAT (2048 bytes @ cluster 85 -> 87) and BND2.DAT (1024 bytes @ cluster 86) into $dst"
+echo "injected BNDRY.COM ($size bytes @ cluster 80..84 -> 88 -> 89 -> 90), BND.DAT (2048 bytes @ cluster 85 -> 87) and BND2.DAT (1024 bytes @ cluster 86) into $dst"

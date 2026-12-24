@@ -5056,31 +5056,20 @@ fn parse29() {
             const c = PARSE29_INBUF[PARSE29_POS as usize]
             if c == 0x20 || c == 9 { PARSE29_POS = PARSE29_POS + 1 } else { break }
         }
-        // Drive specifier: a letter followed by ':'.
-        var have_drive = false
+        // MAKEFCB stores every byte before ':' as a drive value. The
+        // range check only controls AL; even an invalid value remains
+        // in the FCB and the name starts after the colon.
         if PARSE29_POS + 1 < PARSE29_LEN {
             const c0 = upper_parse(PARSE29_INBUF[PARSE29_POS as usize])
             const c1 = PARSE29_INBUF[(PARSE29_POS + 1) as usize]
             if c1 == 0x3A && !is_parse_delim(c0) && !is_parse_ctrl(c0) {
                 const drv = c0 - 0x40
+                std.ptr.write(PARSE29_FCB.as_mut_ptr(), drv)
                 if drv < 1 || drv > drive_count() {
                     PARSE29_RESULT = 0xFF
-                } else {
-                    std.ptr.write(PARSE29_FCB.as_mut_ptr(), drv)
-                    have_drive = true
                 }
                 PARSE29_POS = PARSE29_POS + 2
             }
-        }
-        if !have_drive && PARSE29_RESULT == 0xFF {
-            // The original still stores the drive byte and continues
-            // parsing the name even after an illegal drive; the
-            // result stays 0xFF and COMMAND reports the bad drive.
-            // PARSE29_POS still points at the drive letter (the
-            // colon was already consumed by the check above only
-            // when a valid drive was found), so back up over it.
-            std.ptr.write(PARSE29_FCB.as_mut_ptr(), upper_parse(PARSE29_INBUF[PARSE29_POS as usize]) - 0x40)
-            PARSE29_POS = PARSE29_POS + 2
         }
         // Name field (8 bytes) starting at FCB offset 1.
         PARSE29_FPOS = 1

@@ -387,6 +387,113 @@ start:
         jnz     fail_nul_block_write
         cmp     word [nul_fcb+33], 22
         jne     fail_nul_block_write
+        ; Check numeric, valid and invalid drive specifiers. All
+        ; retain FOO; the numeric case also checks SI on the slash.
+        mov     si, parse_numeric_drive
+        xor     bx, bx
+.parse_drive_case:
+        mov     di, parse_fcb
+        xor     al, al
+        mov     ah, 0x29
+        push    bx
+        int     0x21
+        pop     bx
+        mov     dl, [parse_drive_values+bx]
+        cmp     byte [parse_fcb], dl
+        jne     .parse_drive_value_fail
+        mov     dl, [parse_drive_results+bx]
+        cmp     al, dl
+        jne     .parse_drive_result_fail
+        cmp     dword [parse_fcb+1], 0x204F4F46
+        jne     .parse_drive_name_fail
+        inc     bx
+        cmp     bx, 1
+        jne     .next_drive
+        cmp     si, parse_numeric_drive_end-1
+        jne     .parse_drive_si_fail
+.next_drive:
+        inc     si
+        cmp     bx, 3
+        jb      .parse_drive_case
+        jmp     .parse_drives_done
+.parse_drive_value_fail:
+        mov     dl, 'd'
+        jmp     fail_parse_marker
+.parse_drive_result_fail:
+        mov     dl, 'a'
+        jmp     fail_parse_marker
+.parse_drive_name_fail:
+        mov     dl, 'n'
+        jmp     fail_parse_marker
+.parse_drive_si_fail:
+        mov     dl, 'i'
+        jmp     fail_parse_marker
+
+.parse_drives_done:
+
+        ; Check all AL default/skip-bit combinations without markers.
+        mov     byte [parse_fcb+16], 0xA5
+        xor     bx, bx
+.parse_flags:
+        mov     byte [parse_fcb], 0x5A
+        mov     byte [parse_fcb+1], 'A'
+        mov     byte [parse_fcb+8], 'H'
+        mov     byte [parse_fcb+9], 'X'
+        mov     byte [parse_fcb+11], 'Z'
+        mov     si, parse_empty
+        mov     di, parse_fcb
+        mov     al, bl
+        mov     ah, 0x29
+        push    bx
+        int     0x21
+        pop     bx
+        test    al, al
+        jnz     .parse_flags_fail
+        test    bl, 2
+        jz      .default_drive_zero
+        cmp     byte [parse_fcb], 0x5A
+        jne     .parse_flags_fail
+        jmp     .default_name
+.default_drive_zero:
+        cmp     byte [parse_fcb], 0
+        jne     .parse_flags_fail
+.default_name:
+        test    bl, 4
+        jz      .default_name_blank
+        cmp     byte [parse_fcb+1], 'A'
+        jne     .parse_flags_fail
+        cmp     byte [parse_fcb+8], 'H'
+        jne     .parse_flags_fail
+        jmp     .default_ext
+.default_name_blank:
+        cmp     byte [parse_fcb+1], ' '
+        jne     .parse_flags_fail
+        cmp     byte [parse_fcb+8], ' '
+        jne     .parse_flags_fail
+.default_ext:
+        test    bl, 8
+        jz      .default_ext_blank
+        cmp     byte [parse_fcb+9], 'X'
+        jne     .parse_flags_fail
+        cmp     byte [parse_fcb+11], 'Z'
+        jne     .parse_flags_fail
+        jmp     .default_guard
+.default_ext_blank:
+        cmp     byte [parse_fcb+9], ' '
+        jne     .parse_flags_fail
+        cmp     byte [parse_fcb+11], ' '
+        jne     .parse_flags_fail
+.default_guard:
+        cmp     byte [parse_fcb+16], 0xA5
+        jne     .parse_flags_fail
+        inc     bl
+        cmp     bl, 16
+        jb      .parse_flags
+        jmp     .parse_flags_done
+.parse_flags_fail:
+        jmp     fail_parse_skip
+.parse_flags_done:
+
         mov     ah, 0x02
         mov     dl, 'K'
         int     0x21
@@ -2301,6 +2408,21 @@ parse_probe_al: db 0
 
 parse_fcb:
         times   17 db 0
+parse_drive_values:
+        db      0xF1, 1, 26
+parse_drive_results:
+        db      0xFF, 0, 0xFF
+parse_numeric_drive:
+        db      '1:FOO/'
+parse_numeric_drive_end:
+parse_valid_drive:
+        db      'A:FOO/'
+parse_valid_drive_end:
+parse_invalid_drive:
+        db      'Z:FOO/'
+parse_invalid_drive_end:
+parse_empty:
+        db      0
 parse_long:
         db      'ABCDEFGHIJKL.XYZLONG'
 parse_long_end:
