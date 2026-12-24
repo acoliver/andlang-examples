@@ -19,14 +19,14 @@ STDDOS.ASM	20	20	-	blank	-	-	1	B01	-	-
 STDDOS.ASM	21	21	-	directive	-	INCLUDE MSDOS.ASM	1	B01	-	-
 STDDOS.ASM	22	22	-	blank	-	-	1	B01	-	-
 STDDOS.ASM	23	23	-	EOF	-	-	1	B01	-	-
-MSDOS.ASM	1	2	-	note	-	-	1	B01	main:6488	-
-MSDOS.ASM	3	4	-	blank	-	-	1	B01	main:6488	-
-MSDOS.ASM	5	33	-	note	-	-	1	B01	main:6488	-
-MSDOS.ASM	34	35	-	blank	-	-	1	B01	main:6488	-
-MSDOS.ASM	36	36	-	note	-	-	1	B01	main:6488	-
-MSDOS.ASM	37	37	-	blank	-	-	1	B01	main:6488	-
-MSDOS.ASM	38	45	-	note	-	-	1	B01	main:6488	-
-MSDOS.ASM	46	46	-	blank	-	-	1	B01	main:6488	-
+MSDOS.ASM	1	2	-	note	-	-	1	B01	main:6501	-
+MSDOS.ASM	3	4	-	blank	-	-	1	B01	main:6501	-
+MSDOS.ASM	5	33	-	note	-	-	1	B01	main:6501	-
+MSDOS.ASM	34	35	-	blank	-	-	1	B01	main:6501	-
+MSDOS.ASM	36	36	-	note	-	-	1	B01	main:6501	-
+MSDOS.ASM	37	37	-	blank	-	-	1	B01	main:6501	-
+MSDOS.ASM	38	45	-	note	-	-	1	B01	main:6501	-
+MSDOS.ASM	46	46	-	blank	-	-	1	B01	main:6501	-
 MSDOS.ASM	47	47	-	switch	-	IF      IBM	47	K03	buffered_input:866,device_id:3771	devices
 MSDOS.ASM	48	48	ESCCH	directive	     IBM	EQU     0	47	K03	buffered_input:866,device_id:3771	devices
 MSDOS.ASM	49	49	CANCEL	directive	     IBM	EQU     1BH	47	K03	buffered_input:866,device_id:3771	devices
@@ -103,22 +103,22 @@ MSDOS.ASM	146	146	DSKSIZ	directive	-	=       MAXCLUS	98	K04	get_dpb:1955,pack_dp
 MSDOS.ASM	147	147	-	blank	-	-	98	K04	get_dpb:1955,pack_dpb:4504	diskpt
 MSDOS.ASM	148	149	-	note	-	-	98	K04	get_dpb:1955,pack_dpb:4504	diskpt
 MSDOS.ASM	150	150	-	blank	-	-	98	K04	get_dpb:1955,pack_dpb:4504	diskpt
-MSDOS.ASM	151	151	CODE	directive	-	SEGMENT	151	B01	main:6488	boot
-MSDOS.ASM	152	152	-	directive	-	CODE    ENDS	151	B01	main:6488	boot
-MSDOS.ASM	153	153	-	blank	-	-	151	B01	main:6488	boot
-MSDOS.ASM	154	154	CONSTANTS	directive	-	SEGMENT BYTE	151	B01	main:6488	boot
-MSDOS.ASM	155	155	-	directive	-	CONSTANTS       ENDS	151	B01	main:6488	boot
-MSDOS.ASM	156	156	-	blank	-	-	151	B01	main:6488	boot
-MSDOS.ASM	157	157	DATA	directive	-	SEGMENT WORD	151	B01	main:6488	boot
-MSDOS.ASM	158	158	-	directive	-	DATA    ENDS	151	B01	main:6488	boot
-MSDOS.ASM	159	159	-	blank	-	-	151	B01	main:6488	boot
-MSDOS.ASM	160	160	DOSGROUP	directive	-	GROUP   CODE,CONSTANTS,DATA	151	B01	main:6488	boot
-MSDOS.ASM	161	161	-	blank	-	-	151	B01	main:6488	boot
-MSDOS.ASM	162	162	SEGBIOS	directive	-	SEGMENT	151	B01	main:6488	boot
-MSDOS.ASM	163	163	-	directive	-	SEGBIOS ENDS	151	B01	main:6488	boot
-MSDOS.ASM	164	165	-	blank	-	-	151	B01	main:6488	boot
-MSDOS.ASM	166	166	-	note	-	-	151	B01	main:6488	boot
-MSDOS.ASM	167	167	-	blank	-	-	151	B01	main:6488	boot
+MSDOS.ASM	151	151	CODE	directive	-	SEGMENT	151	B01	main:6501	boot
+MSDOS.ASM	152	152	-	directive	-	CODE    ENDS	151	B01	main:6501	boot
+MSDOS.ASM	153	153	-	blank	-	-	151	B01	main:6501	boot
+MSDOS.ASM	154	154	CONSTANTS	directive	-	SEGMENT BYTE	151	B01	main:6501	boot
+MSDOS.ASM	155	155	-	directive	-	CONSTANTS       ENDS	151	B01	main:6501	boot
+MSDOS.ASM	156	156	-	blank	-	-	151	B01	main:6501	boot
+MSDOS.ASM	157	157	DATA	directive	-	SEGMENT WORD	151	B01	main:6501	boot
+MSDOS.ASM	158	158	-	directive	-	DATA    ENDS	151	B01	main:6501	boot
+MSDOS.ASM	159	159	-	blank	-	-	151	B01	main:6501	boot
+MSDOS.ASM	160	160	DOSGROUP	directive	-	GROUP   CODE,CONSTANTS,DATA	151	B01	main:6501	boot
+MSDOS.ASM	161	161	-	blank	-	-	151	B01	main:6501	boot
+MSDOS.ASM	162	162	SEGBIOS	directive	-	SEGMENT	151	B01	main:6501	boot
+MSDOS.ASM	163	163	-	directive	-	SEGBIOS ENDS	151	B01	main:6501	boot
+MSDOS.ASM	164	165	-	blank	-	-	151	B01	main:6501	boot
+MSDOS.ASM	166	166	-	note	-	-	151	B01	main:6501	boot
+MSDOS.ASM	167	167	-	blank	-	-	151	B01	main:6501	boot
 MSDOS.ASM	168	168	-	switch	-	IF      IBM	168	I01	-	-
 MSDOS.ASM	169	169	BIOSSEG	directive	     IBM	EQU     60H	168	I01	-	-
 MSDOS.ASM	170	170	-	switch	     IBM	ENDIF	168	I01	-	-
@@ -164,13 +164,13 @@ MSDOS.ASM	209	209	-	directive	-	STKPTRS ENDS	196	K01	int21_handler:4249	interrup
 MSDOS.ASM	210	210	-	blank	-	-	196	K01	int21_handler:4249	interrupts
 MSDOS.ASM	211	211	-	note	-	-	196	K01	int21_handler:4249	interrupts
 MSDOS.ASM	212	212	-	blank	-	-	196	K01	int21_handler:4249	interrupts
-MSDOS.ASM	213	213	CODE	directive	-	SEGMENT	213	B01	main:6488	boot
-MSDOS.ASM	214	214	-	directive	-	ASSUME  CS:DOSGROUP,DS:DOSGROUP,ES:DOSGROUP,SS:DOSGROUP	213	B01	main:6488	boot
-MSDOS.ASM	215	215	-	blank	-	-	213	B01	main:6488	boot
-MSDOS.ASM	216	216	-	directive	-	ORG     0	213	B01	main:6488	boot
-MSDOS.ASM	217	217	CODSTRT	directive	-	EQU     $	213	B01	main:6488	boot
-MSDOS.ASM	218	218	-	edge	-	JMP     DOSINIT	213	B01	main:6488	boot
-MSDOS.ASM	219	219	-	blank	-	-	213	B01	main:6488	boot
+MSDOS.ASM	213	213	CODE	directive	-	SEGMENT	213	B01	main:6501	boot
+MSDOS.ASM	214	214	-	directive	-	ASSUME  CS:DOSGROUP,DS:DOSGROUP,ES:DOSGROUP,SS:DOSGROUP	213	B01	main:6501	boot
+MSDOS.ASM	215	215	-	blank	-	-	213	B01	main:6501	boot
+MSDOS.ASM	216	216	-	directive	-	ORG     0	213	B01	main:6501	boot
+MSDOS.ASM	217	217	CODSTRT	directive	-	EQU     $	213	B01	main:6501	boot
+MSDOS.ASM	218	218	-	edge	-	JMP     DOSINIT	213	B01	main:6501	boot
+MSDOS.ASM	219	219	-	blank	-	-	213	B01	main:6501	boot
 MSDOS.ASM	220	220	ESCCHAR	data	-	DB      ESCCH	220	K03	esc_copy:850,buffered_input:866	-
 MSDOS.ASM	221	221	ESCTAB	label	-	-	220	K03	esc_copy:850,buffered_input:866	-
 MSDOS.ASM	222	222	-	switch	-	IF      NOT IBM	220	K03	esc_copy:850,buffered_input:866	-
@@ -204,58 +204,58 @@ MSDOS.ASM	249	249	-	data	     IBM	DB      65	220	K03	esc_copy:850,buffered_input
 MSDOS.ASM	250	250	-	switch	     IBM	ENDIF	220	K03	esc_copy:850,buffered_input:866	-
 MSDOS.ASM	251	251	-	blank	-	-	220	K03	esc_copy:850,buffered_input:866	-
 MSDOS.ASM	252	252	ESCTABLEN	directive	-	EQU   $-ESCTAB	220	K03	esc_copy:850,buffered_input:866	-
-MSDOS.ASM	253	253	-	switch	-	IF      NOT IBM	253	B01	main:6488	-
-MSDOS.ASM	254	254	HEADER	data	     NOT IBM	DB      13,10,"MS-DOS version 1.25"	253	B01	main:6488	-
-MSDOS.ASM	255	255	-	switch	     NOT IBM	IF      HIGHMEM	253	B01	main:6488	-
-MSDOS.ASM	256	256	-	data	     NOT IBM&     HIGHMEM	DB      "H"	253	B01	main:6488	-
-MSDOS.ASM	257	257	-	switch	     NOT IBM&     HIGHMEM	ENDIF	253	B01	main:6488	-
-MSDOS.ASM	258	258	-	switch	     NOT IBM	IF      DSKTEST	253	B01	main:6488	-
-MSDOS.ASM	259	259	-	data	     NOT IBM&     DSKTEST	DB      "D"	253	B01	main:6488	-
-MSDOS.ASM	260	260	-	switch	     NOT IBM&     DSKTEST	ENDIF	253	B01	main:6488	-
-MSDOS.ASM	261	261	-	blank	     NOT IBM	-	253	B01	main:6488	-
-MSDOS.ASM	262	262	-	data	     NOT IBM	DB      13,10	253	B01	main:6488	-
-MSDOS.ASM	263	263	-	data	     NOT IBM	DB      "Copyright 1981,82 Microsoft, Inc.",13,10,"$"	253	B01	main:6488	-
-MSDOS.ASM	264	264	-	switch	     NOT IBM	ENDIF	253	B01	main:6488	-
-MSDOS.ASM	265	265	-	blank	-	-	253	B01	main:6488	-
-MSDOS.ASM	266	266	QUIT	label	-	-	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	267	267	-	code	-	MOV	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	268	268	-	edge	-	JMP     SHORT SAVREGS	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	269	269	-	blank	-	-	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	270	270	COMMAND	label	-	-	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	271	271	-	code	-	CMP	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	272	272	-	edge	-	JBE     SAVREGS	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	273	273	BADCALL	label	-	-	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	274	274	-	code	-	MOV	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	275	275	IRET	edge	-	IRET	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	276	276	-	blank	-	-	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	277	277	ENTRY	label	-	-	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	278	285	-	code	-	POP,POP,POP,PUSHF,CLI,PUSH,PUSH,CMP	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	286	286	-	edge	-	JA      BADCALL	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	287	287	-	code	-	MOV	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	288	288	SAVREGS	label	-	-	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	289	297	-	code	-	PUSH,PUSH,PUSH,PUSH,PUSH,PUSH,PUSH,PUSH,PUSH	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	298	298	-	blank	-	-	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	299	299	-	switch	-	IF      DSKTEST	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	300	305	-	code	     DSKTEST	MOV,MOV,MOV,MOV,POP,PUSH	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	306	306	-	switch	     DSKTEST	ENDIF	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	307	307	-	blank	-	-	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	308	311	-	code	-	MOV,MOV,MOV,MOV	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	312	312	REDISP	label	-	-	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	313	319	-	code	-	MOV,STI,MOV,MOV,SHL,CLD,CMP	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	320	320	-	edge	-	JLE     SAMSTK	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	321	321	-	code	-	MOV	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	322	322	SAMSTK	label	-	-	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	323	323	-	edge	-	CALL    CS:[BX+DISPATCH]	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	324	324	LEAVE	label	-	-	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	325	329	-	code	-	CLI,MOV,MOV,MOV,MOV	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	330	330	-	blank	-	-	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	331	331	-	switch	-	IF      DSKTEST	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	332	335	-	code	     DSKTEST	MOV,MOV,MOV,MOV	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	336	336	-	switch	     DSKTEST	ENDIF	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	337	337	-	blank	-	-	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	338	346	-	code	-	POP,POP,POP,POP,POP,POP,POP,POP,POP	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	347	347	-	edge	-	IRET	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
-MSDOS.ASM	348	348	-	note	-	-	266	K01	int20_handler:5174,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	253	253	-	switch	-	IF      NOT IBM	253	B01	main:6501	-
+MSDOS.ASM	254	254	HEADER	data	     NOT IBM	DB      13,10,"MS-DOS version 1.25"	253	B01	main:6501	-
+MSDOS.ASM	255	255	-	switch	     NOT IBM	IF      HIGHMEM	253	B01	main:6501	-
+MSDOS.ASM	256	256	-	data	     NOT IBM&     HIGHMEM	DB      "H"	253	B01	main:6501	-
+MSDOS.ASM	257	257	-	switch	     NOT IBM&     HIGHMEM	ENDIF	253	B01	main:6501	-
+MSDOS.ASM	258	258	-	switch	     NOT IBM	IF      DSKTEST	253	B01	main:6501	-
+MSDOS.ASM	259	259	-	data	     NOT IBM&     DSKTEST	DB      "D"	253	B01	main:6501	-
+MSDOS.ASM	260	260	-	switch	     NOT IBM&     DSKTEST	ENDIF	253	B01	main:6501	-
+MSDOS.ASM	261	261	-	blank	     NOT IBM	-	253	B01	main:6501	-
+MSDOS.ASM	262	262	-	data	     NOT IBM	DB      13,10	253	B01	main:6501	-
+MSDOS.ASM	263	263	-	data	     NOT IBM	DB      "Copyright 1981,82 Microsoft, Inc.",13,10,"$"	253	B01	main:6501	-
+MSDOS.ASM	264	264	-	switch	     NOT IBM	ENDIF	253	B01	main:6501	-
+MSDOS.ASM	265	265	-	blank	-	-	253	B01	main:6501	-
+MSDOS.ASM	266	266	QUIT	label	-	-	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	267	267	-	code	-	MOV	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	268	268	-	edge	-	JMP     SHORT SAVREGS	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	269	269	-	blank	-	-	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	270	270	COMMAND	label	-	-	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	271	271	-	code	-	CMP	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	272	272	-	edge	-	JBE     SAVREGS	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	273	273	BADCALL	label	-	-	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	274	274	-	code	-	MOV	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	275	275	IRET	edge	-	IRET	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	276	276	-	blank	-	-	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	277	277	ENTRY	label	-	-	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	278	285	-	code	-	POP,POP,POP,PUSHF,CLI,PUSH,PUSH,CMP	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	286	286	-	edge	-	JA      BADCALL	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	287	287	-	code	-	MOV	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	288	288	SAVREGS	label	-	-	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	289	297	-	code	-	PUSH,PUSH,PUSH,PUSH,PUSH,PUSH,PUSH,PUSH,PUSH	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	298	298	-	blank	-	-	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	299	299	-	switch	-	IF      DSKTEST	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	300	305	-	code	     DSKTEST	MOV,MOV,MOV,MOV,POP,PUSH	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	306	306	-	switch	     DSKTEST	ENDIF	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	307	307	-	blank	-	-	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	308	311	-	code	-	MOV,MOV,MOV,MOV	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	312	312	REDISP	label	-	-	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	313	319	-	code	-	MOV,STI,MOV,MOV,SHL,CLD,CMP	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	320	320	-	edge	-	JLE     SAMSTK	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	321	321	-	code	-	MOV	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	322	322	SAMSTK	label	-	-	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	323	323	-	edge	-	CALL    CS:[BX+DISPATCH]	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	324	324	LEAVE	label	-	-	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	325	329	-	code	-	CLI,MOV,MOV,MOV,MOV	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	330	330	-	blank	-	-	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	331	331	-	switch	-	IF      DSKTEST	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	332	335	-	code	     DSKTEST	MOV,MOV,MOV,MOV	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	336	336	-	switch	     DSKTEST	ENDIF	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	337	337	-	blank	-	-	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	338	346	-	code	-	POP,POP,POP,POP,POP,POP,POP,POP,POP	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	347	347	-	edge	-	IRET	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
+MSDOS.ASM	348	348	-	note	-	-	266	K01	int20_handler:5187,int21_handler:4249,dispatch21:4272	call5,interrupts
 MSDOS.ASM	349	349	DISPATCH	data	-	DW     ABORT	349	K01	dispatch21:4272	-
 MSDOS.ASM	350	350	-	data	-	DW      CONIN	349	K01	dispatch21:4272	-
 MSDOS.ASM	351	351	-	data	-	DW      CONOUT	349	K01	dispatch21:4272	-
@@ -857,14 +857,14 @@ MSDOS.ASM	1351	1351	-	code	-	CMP	1290	K05	disk_read_lba:1696,disk_write_lba:1717
 MSDOS.ASM	1352	1352	-	edge	-	JZ      DWRITE	1290	K05	disk_read_lba:1696,disk_write_lba:1717,verify_lba:1755	shell-critical
 MSDOS.ASM	1353	1353	-	edge	-	RET	1290	K05	disk_read_lba:1696,disk_write_lba:1717,verify_lba:1755	shell-critical
 MSDOS.ASM	1354	1355	-	blank	-	-	1290	K05	disk_read_lba:1696,disk_write_lba:1717,verify_lba:1755	shell-critical
-MSDOS.ASM	1356	1356	ABORT	label	-	-	1356	K01	abort_to_shell:5333,int22_handler:5259	interrupts
-MSDOS.ASM	1357	1368	-	code	-	LDS,MOV,XOR,MOV,MOV,MOV,MOVSW,MOVSW,MOVSW,MOVSW,MOVSW,MOVSW	1356	K01	abort_to_shell:5333,int22_handler:5259	interrupts
-MSDOS.ASM	1369	1369	ERROR	label	-	-	1356	K01	abort_to_shell:5333,int22_handler:5259	interrupts
-MSDOS.ASM	1370	1372	-	code	-	MOV,MOV,MOV	1356	K01	abort_to_shell:5333,int22_handler:5259	interrupts
-MSDOS.ASM	1373	1373	-	edge	-	CALL    WRTFATS	1356	K01	abort_to_shell:5333,int22_handler:5259	interrupts
-MSDOS.ASM	1374	1392	-	code	-	XOR,CLI,MOV,MOV,MOV,MOV,MOV,MOVSW,MOVSW,POP,POP,POP,POP,POP,POP,POP,POP,POP,STI	1356	K01	abort_to_shell:5333,int22_handler:5259	interrupts
-MSDOS.ASM	1393	1393	-	edge	-	JMP     CS:DWORD PTR [EXITHOLD]	1356	K01	abort_to_shell:5333,int22_handler:5259	interrupts
-MSDOS.ASM	1394	1395	-	blank	-	-	1356	K01	abort_to_shell:5333,int22_handler:5259	interrupts
+MSDOS.ASM	1356	1356	ABORT	label	-	-	1356	K01	abort_to_shell:5346,int22_handler:5272	interrupts
+MSDOS.ASM	1357	1368	-	code	-	LDS,MOV,XOR,MOV,MOV,MOV,MOVSW,MOVSW,MOVSW,MOVSW,MOVSW,MOVSW	1356	K01	abort_to_shell:5346,int22_handler:5272	interrupts
+MSDOS.ASM	1369	1369	ERROR	label	-	-	1356	K01	abort_to_shell:5346,int22_handler:5272	interrupts
+MSDOS.ASM	1370	1372	-	code	-	MOV,MOV,MOV	1356	K01	abort_to_shell:5346,int22_handler:5272	interrupts
+MSDOS.ASM	1373	1373	-	edge	-	CALL    WRTFATS	1356	K01	abort_to_shell:5346,int22_handler:5272	interrupts
+MSDOS.ASM	1374	1392	-	code	-	XOR,CLI,MOV,MOV,MOV,MOV,MOV,MOVSW,MOVSW,POP,POP,POP,POP,POP,POP,POP,POP,POP,STI	1356	K01	abort_to_shell:5346,int22_handler:5272	interrupts
+MSDOS.ASM	1393	1393	-	edge	-	JMP     CS:DWORD PTR [EXITHOLD]	1356	K01	abort_to_shell:5346,int22_handler:5272	interrupts
+MSDOS.ASM	1394	1395	-	blank	-	-	1356	K01	abort_to_shell:5346,int22_handler:5272	interrupts
 MSDOS.ASM	1396	1396	SEQRD	label	-	-	1396	K07	fcb_seq_work:4840,rnd_work:4770,fcb_read_random_block27:4539,fcb_write_random_block28:4668	rndwrt
 MSDOS.ASM	1397	1397	-	edge	-	CALL    GETREC	1396	K07	fcb_seq_work:4840,rnd_work:4770,fcb_read_random_block27:4539,fcb_write_random_block28:4668	rndwrt
 MSDOS.ASM	1398	1398	-	edge	-	CALL    LOAD	1396	K07	fcb_seq_work:4840,rnd_work:4770,fcb_read_random_block27:4539,fcb_write_random_block28:4668	rndwrt
@@ -1966,128 +1966,128 @@ MSDOS.ASM	3184	3184	-	edge	-	JZ      RET20	3122	K03	bios_stat:612,in_:742,raw_co
 MSDOS.ASM	3185	3185	-	edge	-	CALL    OUT	3122	K03	bios_stat:612,in_:742,raw_console:621,bios_print:641,str_out:974	auxprn
 MSDOS.ASM	3186	3186	-	edge	-	JMP     SHORT OUTMES	3122	K03	bios_stat:612,in_:742,raw_console:621,bios_print:641,str_out:974	auxprn
 MSDOS.ASM	3187	3188	-	blank	-	-	3122	K03	bios_stat:612,in_:742,raw_console:621,bios_print:641,str_out:974	auxprn
-MSDOS.ASM	3189	3189	MAKEFCB	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3190	3190	DRVBIT	directive	-	EQU     2	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3191	3191	NAMBIT	directive	-	EQU     4	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3192	3192	EXTBIT	directive	-	EQU     8	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3193	3194	-	code	-	MOV,TEST	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3195	3195	-	edge	-	JNZ     DEFDRV	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3196	3196	-	code	-	MOV	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3197	3197	DEFDRV	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3198	3202	-	code	-	INC,MOV,TEST,XCHG,MOV	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3203	3203	-	edge	-	JZ      FILLB	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3204	3205	-	code	-	ADD,XOR	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3206	3206	FILLB	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3207	3209	-	code	-	REP,MOV,TEST	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3210	3210	-	edge	-	JZ      FILLB2	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3211	3212	-	code	-	ADD,XOR	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3213	3213	FILLB2	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3214	3219	-	code	-	REP,XCHG,STOSW,STOSW,SUB,TEST	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3220	3220	-	edge	-	JZ      SKPSPC	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3221	3221	-	edge	-	CALL    SCANB	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3222	3222	-	edge	-	CALL    DELIM	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3223	3223	-	edge	-	JNZ     NOSCAN	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3224	3224	-	code	-	INC	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3225	3225	SKPSPC	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3226	3226	-	edge	-	CALL    SCANB	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3227	3227	NOSCAN	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3228	3228	-	edge	-	CALL    GETLET	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3229	3229	-	edge	-	JBE     NODRV	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3230	3230	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3231	3231	-	edge	-	JNZ     NODRV	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3232	3233	-	code	-	INC,SUB	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3234	3234	-	edge	-	JBE     BADDRV	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3235	3235	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3236	3236	-	edge	-	JBE     HAVDRV	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3237	3237	BADDRV	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3238	3238	-	code	-	MOV	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3239	3239	HAVDRV	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3240	3242	-	code	-	STOSB,INC,DEC	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3243	3243	NODRV	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3244	3246	-	code	-	DEC,INC,MOV	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3247	3247	-	edge	-	CALL    GETWORD	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3248	3248	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3249	3249	-	edge	-	JNZ     NODOT	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3250	3251	-	code	-	INC,MOV	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3252	3252	-	edge	-	CALL    MUSTGETWORD	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3253	3253	NODOT	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3254	3256	-	code	-	LDS,MOV,MOV	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3257	3257	-	edge	-	RET	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3258	3258	-	blank	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3259	3259	NONAM	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3260	3261	-	code	-	ADD,DEC	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3262	3262	-	edge	-	RET	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3263	3263	-	blank	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3264	3264	GETWORD	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3265	3265	-	edge	-	CALL    GETLET	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3266	3266	-	edge	-	JBE     NONAM	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3267	3267	-	code	-	DEC	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3268	3268	MUSTGETWORD	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3269	3269	-	edge	-	CALL    GETLET	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3270	3270	-	edge	-	JBE     FILLNAM	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3271	3271	-	edge	-	JCXZ    MUSTGETWORD	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3272	3273	-	code	-	DEC,CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3274	3274	-	edge	-	JNZ     NOSTAR	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3275	3276	-	code	-	MOV,REP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3277	3277	NOSTAR	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3278	3279	-	code	-	STOSB,CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3280	3280	-	edge	-	JNZ     MUSTGETWORD	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3281	3281	-	code	-	OR	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3282	3282	-	edge	-	JMP     MUSTGETWORD	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3283	3283	FILLNAM	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3284	3286	-	code	-	MOV,REP,DEC	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3287	3287	RET21	edge	-	RET	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3288	3288	-	blank	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3289	3289	SCANB	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3290	3290	-	code	-	LODSB	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3291	3291	-	edge	-	CALL    SPCHK	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3292	3292	-	edge	-	JZ      SCANB	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3293	3293	-	code	-	DEC	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3294	3294	-	edge	-	RET	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3295	3295	-	blank	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3296	3296	GETLET	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3297	3298	-	note	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3299	3301	-	code	-	LODSB,AND,CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3302	3302	-	edge	-	JB      CHK	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3303	3303	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3304	3304	-	edge	-	JA      CHK	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3305	3305	-	code	-	SUB	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3306	3306	CHK	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3307	3307	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3308	3308	-	edge	-	JZ      RET21	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3309	3309	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3310	3310	-	edge	-	JZ      RET21	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3311	3311	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3312	3312	-	edge	-	JZ      RET21	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3313	3313	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3314	3314	-	edge	-	JZ      RET21	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3315	3315	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3316	3316	-	edge	-	JZ      RET21	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3317	3317	-	blank	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3318	3318	-	switch	-	IF      IBM	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3319	3319	DELIM	label	     IBM	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3320	3320	-	switch	     IBM	ENDIF	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3321	3321	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3322	3322	-	edge	-	JZ      RET21	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3323	3323	-	switch	-	IF      NOT IBM	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3324	3324	DELIM	label	     NOT IBM	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3325	3325	-	switch	     NOT IBM	ENDIF	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3326	3326	-	blank	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3327	3327	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3328	3328	-	edge	-	JZ      RET101	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3329	3329	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3330	3330	-	edge	-	JZ      RET101	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3331	3331	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3332	3332	-	edge	-	JZ      RET101	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3333	3333	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3334	3334	-	edge	-	JZ      RET101	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3335	3335	SPCHK	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3336	3336	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3337	3337	-	edge	-	JZ      RET101	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3338	3338	-	note	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3339	3339	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3340	3340	RET101	edge	-	RET	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
-MSDOS.ASM	3341	3341	-	blank	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5150	dir-switches
+MSDOS.ASM	3189	3189	MAKEFCB	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3190	3190	DRVBIT	directive	-	EQU     2	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3191	3191	NAMBIT	directive	-	EQU     4	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3192	3192	EXTBIT	directive	-	EQU     8	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3193	3194	-	code	-	MOV,TEST	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3195	3195	-	edge	-	JNZ     DEFDRV	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3196	3196	-	code	-	MOV	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3197	3197	DEFDRV	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3198	3202	-	code	-	INC,MOV,TEST,XCHG,MOV	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3203	3203	-	edge	-	JZ      FILLB	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3204	3205	-	code	-	ADD,XOR	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3206	3206	FILLB	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3207	3209	-	code	-	REP,MOV,TEST	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3210	3210	-	edge	-	JZ      FILLB2	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3211	3212	-	code	-	ADD,XOR	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3213	3213	FILLB2	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3214	3219	-	code	-	REP,XCHG,STOSW,STOSW,SUB,TEST	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3220	3220	-	edge	-	JZ      SKPSPC	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3221	3221	-	edge	-	CALL    SCANB	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3222	3222	-	edge	-	CALL    DELIM	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3223	3223	-	edge	-	JNZ     NOSCAN	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3224	3224	-	code	-	INC	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3225	3225	SKPSPC	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3226	3226	-	edge	-	CALL    SCANB	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3227	3227	NOSCAN	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3228	3228	-	edge	-	CALL    GETLET	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3229	3229	-	edge	-	JBE     NODRV	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3230	3230	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3231	3231	-	edge	-	JNZ     NODRV	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3232	3233	-	code	-	INC,SUB	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3234	3234	-	edge	-	JBE     BADDRV	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3235	3235	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3236	3236	-	edge	-	JBE     HAVDRV	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3237	3237	BADDRV	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3238	3238	-	code	-	MOV	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3239	3239	HAVDRV	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3240	3242	-	code	-	STOSB,INC,DEC	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3243	3243	NODRV	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3244	3246	-	code	-	DEC,INC,MOV	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3247	3247	-	edge	-	CALL    GETWORD	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3248	3248	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3249	3249	-	edge	-	JNZ     NODOT	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3250	3251	-	code	-	INC,MOV	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3252	3252	-	edge	-	CALL    MUSTGETWORD	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3253	3253	NODOT	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3254	3256	-	code	-	LDS,MOV,MOV	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3257	3257	-	edge	-	RET	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3258	3258	-	blank	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3259	3259	NONAM	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3260	3261	-	code	-	ADD,DEC	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3262	3262	-	edge	-	RET	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3263	3263	-	blank	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3264	3264	GETWORD	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3265	3265	-	edge	-	CALL    GETLET	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3266	3266	-	edge	-	JBE     NONAM	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3267	3267	-	code	-	DEC	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3268	3268	MUSTGETWORD	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3269	3269	-	edge	-	CALL    GETLET	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3270	3270	-	edge	-	JBE     FILLNAM	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3271	3271	-	edge	-	JCXZ    MUSTGETWORD	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3272	3273	-	code	-	DEC,CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3274	3274	-	edge	-	JNZ     NOSTAR	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3275	3276	-	code	-	MOV,REP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3277	3277	NOSTAR	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3278	3279	-	code	-	STOSB,CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3280	3280	-	edge	-	JNZ     MUSTGETWORD	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3281	3281	-	code	-	OR	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3282	3282	-	edge	-	JMP     MUSTGETWORD	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3283	3283	FILLNAM	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3284	3286	-	code	-	MOV,REP,DEC	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3287	3287	RET21	edge	-	RET	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3288	3288	-	blank	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3289	3289	SCANB	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3290	3290	-	code	-	LODSB	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3291	3291	-	edge	-	CALL    SPCHK	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3292	3292	-	edge	-	JZ      SCANB	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3293	3293	-	code	-	DEC	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3294	3294	-	edge	-	RET	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3295	3295	-	blank	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3296	3296	GETLET	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3297	3298	-	note	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3299	3301	-	code	-	LODSB,AND,CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3302	3302	-	edge	-	JB      CHK	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3303	3303	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3304	3304	-	edge	-	JA      CHK	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3305	3305	-	code	-	SUB	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3306	3306	CHK	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3307	3307	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3308	3308	-	edge	-	JZ      RET21	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3309	3309	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3310	3310	-	edge	-	JZ      RET21	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3311	3311	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3312	3312	-	edge	-	JZ      RET21	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3313	3313	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3314	3314	-	edge	-	JZ      RET21	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3315	3315	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3316	3316	-	edge	-	JZ      RET21	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3317	3317	-	blank	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3318	3318	-	switch	-	IF      IBM	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3319	3319	DELIM	label	     IBM	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3320	3320	-	switch	     IBM	ENDIF	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3321	3321	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3322	3322	-	edge	-	JZ      RET21	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3323	3323	-	switch	-	IF      NOT IBM	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3324	3324	DELIM	label	     NOT IBM	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3325	3325	-	switch	     NOT IBM	ENDIF	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3326	3326	-	blank	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3327	3327	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3328	3328	-	edge	-	JZ      RET101	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3329	3329	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3330	3330	-	edge	-	JZ      RET101	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3331	3331	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3332	3332	-	edge	-	JZ      RET101	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3333	3333	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3334	3334	-	edge	-	JZ      RET101	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3335	3335	SPCHK	label	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3336	3336	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3337	3337	-	edge	-	JZ      RET101	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3338	3338	-	note	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3339	3339	-	code	-	CMP	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3340	3340	RET101	edge	-	RET	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
+MSDOS.ASM	3341	3341	-	blank	-	-	3189	K06	parse29:4986,parse29_field:5109,is_parse_delim:5163,is_parse_skip_delim:5156	dir-switches
 MSDOS.ASM	3342	3342	SETVECT	label	-	-	3342	K01	dispatch21:4272	critical
 MSDOS.ASM	3343	3349	-	code	-	XOR,MOV,MOV,SHL,SHL,MOV,MOV	3342	K01	dispatch21:4272	critical
 MSDOS.ASM	3350	3350	-	edge	-	RET	3342	K01	dispatch21:4272	critical
@@ -2235,21 +2235,21 @@ MSDOS.ASM	3614	3614	-	code	-	XOR	3592	K08	dos_time:1137,set_time_work:1253	clock
 MSDOS.ASM	3615	3615	-	edge	-	RET	3592	K08	dos_time:1137,set_time_work:1253	clockset
 MSDOS.ASM	3616	3617	-	blank	-	-	3592	K08	dos_time:1137,set_time_work:1253	clockset
 MSDOS.ASM	3618	3618	-	note	-	-	3592	K08	dos_time:1137,set_time_work:1253	clockset
-MSDOS.ASM	3619	3619	DIVOV	label	-	-	3619	K01	divide_overflow:5190,divov_handler:5180	interrupts
-MSDOS.ASM	3620	3622	-	code	-	PUSH,PUSH,MOV	3619	K01	divide_overflow:5190,divov_handler:5180	interrupts
-MSDOS.ASM	3623	3623	-	edge	-	CALL    OUTMES	3619	K01	divide_overflow:5190,divov_handler:5180	interrupts
-MSDOS.ASM	3624	3625	-	code	-	POP,POP	3619	K01	divide_overflow:5190,divov_handler:5180	interrupts
-MSDOS.ASM	3626	3626	-	edge	-	INT     23H	3619	K01	divide_overflow:5190,divov_handler:5180	interrupts
-MSDOS.ASM	3627	3627	-	edge	-	IRET	3619	K01	divide_overflow:5190,divov_handler:5180	interrupts
-MSDOS.ASM	3628	3628	-	blank	-	-	3619	K01	divide_overflow:5190,divov_handler:5180	interrupts
-MSDOS.ASM	3629	3629	CODSIZ	directive	-	EQU     $-CODSTRT	3619	K01	divide_overflow:5190,divov_handler:5180	interrupts
-MSDOS.ASM	3630	3630	-	directive	-	CODE    ENDS	3619	K01	divide_overflow:5190,divov_handler:5180	interrupts
-MSDOS.ASM	3631	3632	-	blank	-	-	3619	K01	divide_overflow:5190,divov_handler:5180	interrupts
-MSDOS.ASM	3633	3633	-	note	-	-	3619	K01	divide_overflow:5190,divov_handler:5180	interrupts
-MSDOS.ASM	3634	3634	CONSTANTS	directive	-	SEGMENT BYTE	3619	K01	divide_overflow:5190,divov_handler:5180	interrupts
-MSDOS.ASM	3635	3635	-	directive	-	ORG     0	3619	K01	divide_overflow:5190,divov_handler:5180	interrupts
-MSDOS.ASM	3636	3636	CONSTRT	directive	-	EQU     $	3619	K01	divide_overflow:5190,divov_handler:5180	interrupts
-MSDOS.ASM	3637	3637	-	blank	-	-	3619	K01	divide_overflow:5190,divov_handler:5180	interrupts
+MSDOS.ASM	3619	3619	DIVOV	label	-	-	3619	K01	divide_overflow:5203,divov_handler:5193	interrupts
+MSDOS.ASM	3620	3622	-	code	-	PUSH,PUSH,MOV	3619	K01	divide_overflow:5203,divov_handler:5193	interrupts
+MSDOS.ASM	3623	3623	-	edge	-	CALL    OUTMES	3619	K01	divide_overflow:5203,divov_handler:5193	interrupts
+MSDOS.ASM	3624	3625	-	code	-	POP,POP	3619	K01	divide_overflow:5203,divov_handler:5193	interrupts
+MSDOS.ASM	3626	3626	-	edge	-	INT     23H	3619	K01	divide_overflow:5203,divov_handler:5193	interrupts
+MSDOS.ASM	3627	3627	-	edge	-	IRET	3619	K01	divide_overflow:5203,divov_handler:5193	interrupts
+MSDOS.ASM	3628	3628	-	blank	-	-	3619	K01	divide_overflow:5203,divov_handler:5193	interrupts
+MSDOS.ASM	3629	3629	CODSIZ	directive	-	EQU     $-CODSTRT	3619	K01	divide_overflow:5203,divov_handler:5193	interrupts
+MSDOS.ASM	3630	3630	-	directive	-	CODE    ENDS	3619	K01	divide_overflow:5203,divov_handler:5193	interrupts
+MSDOS.ASM	3631	3632	-	blank	-	-	3619	K01	divide_overflow:5203,divov_handler:5193	interrupts
+MSDOS.ASM	3633	3633	-	note	-	-	3619	K01	divide_overflow:5203,divov_handler:5193	interrupts
+MSDOS.ASM	3634	3634	CONSTANTS	directive	-	SEGMENT BYTE	3619	K01	divide_overflow:5203,divov_handler:5193	interrupts
+MSDOS.ASM	3635	3635	-	directive	-	ORG     0	3619	K01	divide_overflow:5203,divov_handler:5193	interrupts
+MSDOS.ASM	3636	3636	CONSTRT	directive	-	EQU     $	3619	K01	divide_overflow:5203,divov_handler:5193	interrupts
+MSDOS.ASM	3637	3637	-	blank	-	-	3619	K01	divide_overflow:5203,divov_handler:5193	interrupts
 MSDOS.ASM	3638	3638	IONAME	label	-	-	3638	K03	device_id:3771,con_out:686	devices
 MSDOS.ASM	3639	3639	-	switch	-	IF      NOT IBM	3638	K03	device_id:3771,con_out:686	devices
 MSDOS.ASM	3640	3640	-	data	     NOT IBM	DB      "PRN ","LST ","NUL ","AUX ","CON "	3638	K03	device_id:3771,con_out:686	devices
@@ -2281,15 +2281,15 @@ MSDOS.ASM	3665	3665	MONTH	data	-	DB      0	3664	K08	readtime:1158	-
 MSDOS.ASM	3666	3666	YEAR	data	-	DW      0	3664	K08	readtime:1158	-
 MSDOS.ASM	3667	3667	DAYCNT	data	-	DW      -1	3664	K08	readtime:1158	-
 MSDOS.ASM	3668	3668	WEEKDAY	data	-	DB      0	3664	K08	readtime:1158	-
-MSDOS.ASM	3669	3669	CURDRV	data	-	DB      0	3669	B01	main:6488	-
-MSDOS.ASM	3670	3670	DRVTAB	data	-	DW      0	3669	B01	main:6488	-
-MSDOS.ASM	3671	3671	DOSLEN	directive	-	EQU     CODSIZ+($-CONSTRT)	3669	B01	main:6488	-
-MSDOS.ASM	3672	3672	-	directive	-	CONSTANTS       ENDS	3669	B01	main:6488	-
-MSDOS.ASM	3673	3673	-	blank	-	-	3669	B01	main:6488	-
-MSDOS.ASM	3674	3674	DATA	directive	-	SEGMENT WORD	3669	B01	main:6488	-
-MSDOS.ASM	3675	3675	-	note	-	-	3669	B01	main:6488	-
-MSDOS.ASM	3676	3676	-	blank	-	-	3669	B01	main:6488	-
-MSDOS.ASM	3677	3677	-	directive	-	ORG     0	3669	B01	main:6488	-
+MSDOS.ASM	3669	3669	CURDRV	data	-	DB      0	3669	B01	main:6501	-
+MSDOS.ASM	3670	3670	DRVTAB	data	-	DW      0	3669	B01	main:6501	-
+MSDOS.ASM	3671	3671	DOSLEN	directive	-	EQU     CODSIZ+($-CONSTRT)	3669	B01	main:6501	-
+MSDOS.ASM	3672	3672	-	directive	-	CONSTANTS       ENDS	3669	B01	main:6501	-
+MSDOS.ASM	3673	3673	-	blank	-	-	3669	B01	main:6501	-
+MSDOS.ASM	3674	3674	DATA	directive	-	SEGMENT WORD	3669	B01	main:6501	-
+MSDOS.ASM	3675	3675	-	note	-	-	3669	B01	main:6501	-
+MSDOS.ASM	3676	3676	-	blank	-	-	3669	B01	main:6501	-
+MSDOS.ASM	3677	3677	-	directive	-	ORG     0	3669	B01	main:6501	-
 MSDOS.ASM	3678	3678	INBUF	data	-	DB      128 DUP (?)	3678	K06	fcb_stage_in:4028,fcb_search:2201	-
 MSDOS.ASM	3679	3679	CONBUF	data	-	DB      131 DUP (?)	3678	K06	fcb_stage_in:4028,fcb_search:2201	-
 MSDOS.ASM	3680	3680	LASTENT	data	-	DW      ?	3678	K06	fcb_stage_in:4028,fcb_search:2201	-
@@ -2420,61 +2420,61 @@ MSDOS.ASM	3893	3893	-	edge	-	JNZ     BADINITJ	3755	K04	init_drive:1827,apply_bpb
 MSDOS.ASM	3894	3901	-	code	-	ADD,MOV,SHR,MOV,ADD,MOV,MOV,CMP	3755	K04	init_drive:1827,apply_bpb_layout:1583,init_drive_nobpb:1910	drive-geometry
 MSDOS.ASM	3902	3902	-	edge	-	JNZ     SETEND	3755	K04	init_drive:1827,apply_bpb_layout:1583,init_drive_nobpb:1910	drive-geometry
 MSDOS.ASM	3903	3903	-	code	-	MOV	3755	K04	init_drive:1827,apply_bpb_layout:1583,init_drive_nobpb:1910	drive-geometry
-MSDOS.ASM	3904	3904	MEMSCAN	label	-	-	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3905	3905	-	code	-	INC	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3906	3906	-	edge	-	JZ      SETEND	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3907	3913	-	code	-	MOV,MOV,NOT,MOV,CMP,NOT,MOV	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3914	3914	-	edge	-	JZ      MEMSCAN	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3915	3915	SETEND	label	-	-	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3916	3916	-	switch	-	IF      HIGHMEM	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3917	3919	-	code	     HIGHMEM	SUB,MOV,MOV	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3920	3920	-	switch	     HIGHMEM	ENDIF	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3921	3921	-	switch	-	IF      NOT HIGHMEM	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3922	3922	-	code	     NOT HIGHMEM	MOV	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3923	3923	-	switch	     NOT HIGHMEM	ENDIF	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3924	3926	-	note	-	-	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3927	3927	-	code	-	MOV	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3928	3928	-	switch	-	IF      HIGHMEM	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3929	3935	-	code	     HIGHMEM	MOV,XOR,MOV,MOV,PUSH,POP,REP	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3936	3936	-	switch	     HIGHMEM	ENDIF	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3937	3962	-	code	-	XOR,MOV,MOV,MOV,MOV,STOSW,MOV,MOV,MOV,MOV,MOV,MOV,MOV,REP,MOV,MOV,MOV,MOV,STOSW,MOV,STOSW,STOSW,STOSW,MOV,MOV,MOV	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3963	3963	-	switch	-	IF      NOT IBM	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3964	3964	-	code	     NOT IBM	MOV	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3965	3965	-	edge	     NOT IBM	CALL    OUTMES	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3966	3966	-	switch	     NOT IBM	ENDIF	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3967	3970	-	code	-	PUSH,POP,PUSH,POP	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3971	3971	-	note	-	-	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3972	3975	-	code	-	MOV,CBW,XCHG,MOV	3904	B01	memscan:573,main:6488,setmem:4088	boot
-MSDOS.ASM	3976	3976	FATPOINT	label	-	-	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	3977	3979	-	code	-	MOV,MOVSW,ADD	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	3980	3980	-	edge	-	LOOP    FATPOINT	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	3981	3985	-	code	-	POP,MOV,MOV,SUB,CMP	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	3986	3986	-	edge	-	JBE     MOVJMP	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	3987	3991	-	code	-	DEC,ADD,ADD,INC,STD	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	3992	3992	MOVJMP	label	-	-	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	3993	3993	-	code	-	MOV	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	3994	3994	-	edge	-	JMP     MOVFAT	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	3995	3995	-	blank	-	-	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	3996	3996	FIGFATSIZ	label	-	-	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	3997	3999	-	code	-	MUL,ADD,ADD	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	4000	4000	FIGMAX	label	-	-	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	4001	4001	-	note	-	-	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	4002	4016	-	code	-	SUB,NEG,MOV,SHR,INC,MOV,INC,MOV,SHR,ADC,MOV,ADD,DEC,XOR,DIV	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	4017	4017	-	edge	-	RET	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	4018	4018	-	blank	-	-	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	4019	4019	BADMES	label	-	-	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	4020	4020	-	data	-	DB      13,10,"INIT TABLE BAD",13,10,"$"	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	4021	4021	-	blank	-	-	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	4022	4022	FATSIZTAB	label	-	-	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	4023	4023	-	data	-	DW      0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	4024	4024	-	blank	-	-	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	4025	4025	DRVCNT	data	-	DB      0	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	4026	4026	-	blank	-	-	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	4027	4027	MEMSTRT	directive	-	LABEL   WORD	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	4028	4028	ADJFAC	directive	-	EQU     DIRBUF-MEMSTRT	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	4029	4029	-	directive	-	DATA    ENDS	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	4030	4030	-	directive	-	END	3976	B01	main:6488,init_drive:1827	-
-MSDOS.ASM	4031	4031	-	EOF	-	-	3976	B01	main:6488,init_drive:1827	-
+MSDOS.ASM	3904	3904	MEMSCAN	label	-	-	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3905	3905	-	code	-	INC	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3906	3906	-	edge	-	JZ      SETEND	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3907	3913	-	code	-	MOV,MOV,NOT,MOV,CMP,NOT,MOV	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3914	3914	-	edge	-	JZ      MEMSCAN	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3915	3915	SETEND	label	-	-	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3916	3916	-	switch	-	IF      HIGHMEM	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3917	3919	-	code	     HIGHMEM	SUB,MOV,MOV	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3920	3920	-	switch	     HIGHMEM	ENDIF	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3921	3921	-	switch	-	IF      NOT HIGHMEM	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3922	3922	-	code	     NOT HIGHMEM	MOV	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3923	3923	-	switch	     NOT HIGHMEM	ENDIF	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3924	3926	-	note	-	-	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3927	3927	-	code	-	MOV	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3928	3928	-	switch	-	IF      HIGHMEM	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3929	3935	-	code	     HIGHMEM	MOV,XOR,MOV,MOV,PUSH,POP,REP	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3936	3936	-	switch	     HIGHMEM	ENDIF	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3937	3962	-	code	-	XOR,MOV,MOV,MOV,MOV,STOSW,MOV,MOV,MOV,MOV,MOV,MOV,MOV,REP,MOV,MOV,MOV,MOV,STOSW,MOV,STOSW,STOSW,STOSW,MOV,MOV,MOV	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3963	3963	-	switch	-	IF      NOT IBM	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3964	3964	-	code	     NOT IBM	MOV	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3965	3965	-	edge	     NOT IBM	CALL    OUTMES	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3966	3966	-	switch	     NOT IBM	ENDIF	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3967	3970	-	code	-	PUSH,POP,PUSH,POP	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3971	3971	-	note	-	-	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3972	3975	-	code	-	MOV,CBW,XCHG,MOV	3904	B01	memscan:573,main:6501,setmem:4088	boot
+MSDOS.ASM	3976	3976	FATPOINT	label	-	-	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	3977	3979	-	code	-	MOV,MOVSW,ADD	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	3980	3980	-	edge	-	LOOP    FATPOINT	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	3981	3985	-	code	-	POP,MOV,MOV,SUB,CMP	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	3986	3986	-	edge	-	JBE     MOVJMP	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	3987	3991	-	code	-	DEC,ADD,ADD,INC,STD	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	3992	3992	MOVJMP	label	-	-	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	3993	3993	-	code	-	MOV	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	3994	3994	-	edge	-	JMP     MOVFAT	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	3995	3995	-	blank	-	-	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	3996	3996	FIGFATSIZ	label	-	-	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	3997	3999	-	code	-	MUL,ADD,ADD	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	4000	4000	FIGMAX	label	-	-	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	4001	4001	-	note	-	-	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	4002	4016	-	code	-	SUB,NEG,MOV,SHR,INC,MOV,INC,MOV,SHR,ADC,MOV,ADD,DEC,XOR,DIV	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	4017	4017	-	edge	-	RET	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	4018	4018	-	blank	-	-	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	4019	4019	BADMES	label	-	-	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	4020	4020	-	data	-	DB      13,10,"INIT TABLE BAD",13,10,"$"	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	4021	4021	-	blank	-	-	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	4022	4022	FATSIZTAB	label	-	-	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	4023	4023	-	data	-	DW      0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	4024	4024	-	blank	-	-	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	4025	4025	DRVCNT	data	-	DB      0	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	4026	4026	-	blank	-	-	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	4027	4027	MEMSTRT	directive	-	LABEL   WORD	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	4028	4028	ADJFAC	directive	-	EQU     DIRBUF-MEMSTRT	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	4029	4029	-	directive	-	DATA    ENDS	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	4030	4030	-	directive	-	END	3976	B01	main:6501,init_drive:1827	-
+MSDOS.ASM	4031	4031	-	EOF	-	-	3976	B01	main:6501,init_drive:1827	-
 IO.ASM	1	6	-	note	-	-	1	I01	-	-
 IO.ASM	7	7	INTINP	directive	-	EQU 1	1	I01	-	-
 IO.ASM	8	10	-	note	-	-	1	I01	-	-
@@ -2564,81 +2564,81 @@ IO.ASM	126	126	-	edge	-	JMP MAPDEV	109	I01	-	-
 IO.ASM	127	127	MAPDEV	label	-	-	109	I01	-	-
 IO.ASM	128	128	-	edge	-	RET L	109	I01	-	-
 IO.ASM	129	129	-	blank	-	-	109	I01	-	-
-IO.ASM	130	130	INIT	label	-	-	130	I01	main:6488,load_com:4154	boot
-IO.ASM	131	133	-	code	-	XOR,MOV,MOV	130	I01	main:6488,load_com:4154	boot
-IO.ASM	134	134	-	blank	-	-	130	I01	main:6488,load_com:4154	boot
-IO.ASM	135	135	-	switch	-	IF INTINP-1	130	I01	main:6488,load_com:4154	boot
-IO.ASM	136	137	-	code	INTINP-1	MOV,OUTB	130	I01	main:6488,load_com:4154	boot
-IO.ASM	138	138	-	switch	INTINP-1	ENDIF	130	I01	main:6488,load_com:4154	boot
-IO.ASM	139	139	-	blank	-	-	130	I01	main:6488,load_com:4154	boot
-IO.ASM	140	140	-	switch	-	IF INTINP	130	I01	main:6488,load_com:4154	boot
-IO.ASM	141	144	-	code	INTINP	DI,MOV,MOV,EI	130	I01	main:6488,load_com:4154	boot
-IO.ASM	145	145	-	switch	INTINP	ENDIF	130	I01	main:6488,load_com:4154	boot
-IO.ASM	146	146	-	blank	-	-	130	I01	main:6488,load_com:4154	boot
-IO.ASM	147	150	-	code	-	MOV,MOV,PUSH,POP	130	I01	main:6488,load_com:4154	boot
-IO.ASM	151	153	-	note	-	-	130	I01	main:6488,load_com:4154	boot
-IO.ASM	154	156	-	code	-	MOV,MOV,UP	130	I01	main:6488,load_com:4154	boot
-IO.ASM	157	157	INITSTC	label	-	-	130	I01	main:6488,load_com:4154	boot
-IO.ASM	158	163	-	code	-	LODB,OUT,LODB,OUT,LODB,OUT	130	I01	main:6488,load_com:4154	boot
-IO.ASM	164	164	-	edge	-	LOOP INITSTC	130	I01	main:6488,load_com:4154	boot
-IO.ASM	165	165	-	blank	-	-	130	I01	main:6488,load_com:4154	boot
-IO.ASM	166	166	-	switch	-	IF SERIAL	130	I01	main:6488,load_com:4154	boot
-IO.ASM	167	167	-	code	SERIAL	MOV	130	I01	main:6488,load_com:4154	boot
-IO.ASM	168	168	SERINIT	label	SERIAL	-	130	I01	main:6488,load_com:4154	boot
-IO.ASM	169	171	-	code	SERIAL	LODB,OUT,OUT	130	I01	main:6488,load_com:4154	boot
-IO.ASM	172	172	-	edge	SERIAL	LOOP SERINIT	130	I01	main:6488,load_com:4154	boot
-IO.ASM	173	176	-	code	SERIAL	LODB,OUT,LODB,OUT	130	I01	main:6488,load_com:4154	boot
-IO.ASM	177	177	-	switch	SERIAL	ENDIF	130	I01	main:6488,load_com:4154	boot
-IO.ASM	178	180	-	note	-	-	130	I01	main:6488,load_com:4154	boot
-IO.ASM	181	187	-	code	-	MOV,MOV,MOV,SUB,MOV,REP,MOVSW	130	I01	main:6488,load_com:4154	boot
-IO.ASM	188	188	-	blank	-	-	130	I01	main:6488,load_com:4154	boot
-IO.ASM	189	190	-	code	-	MOV,MOV	130	I01	main:6488,load_com:4154	boot
-IO.ASM	191	191	-	edge	-	CALL 0,DOSSEG	130	I01	main:6488,load_com:4154	boot
-IO.ASM	192	195	-	note	-	-	130	I01	main:6488,load_com:4154	boot
-IO.ASM	196	198	-	code	-	SUB,MOV,MOV	130	I01	main:6488,load_com:4154	boot
-IO.ASM	199	199	-	blank	-	-	130	I01	main:6488,load_com:4154	boot
-IO.ASM	200	201	-	code	-	MOV,MOV	130	I01	main:6488,load_com:4154	boot
-IO.ASM	202	202	-	edge	-	INT 33	130	I01	main:6488,load_com:4154	boot
-IO.ASM	203	204	-	code	-	MOV,MOV	130	I01	main:6488,load_com:4154	boot
-IO.ASM	205	207	-	note	-	-	130	I01	main:6488,load_com:4154	boot
-IO.ASM	208	211	-	code	-	MOV,MOV,MOV,MOV	130	I01	main:6488,load_com:4154	boot
-IO.ASM	212	212	-	edge	-	INT 33	130	I01	main:6488,load_com:4154	boot
-IO.ASM	213	213	-	code	-	OR	130	I01	main:6488,load_com:4154	boot
-IO.ASM	214	214	-	edge	-	JNZ COMERR	130	I01	main:6488,load_com:4154	boot
-IO.ASM	215	220	-	code	-	XOR,MOV,MOV,INC,MOV,MOV	130	I01	main:6488,load_com:4154	boot
-IO.ASM	221	221	-	edge	-	INT 33	130	I01	main:6488,load_com:4154	boot
-IO.ASM	222	222	-	edge	-	JCXZ COMERR	130	I01	main:6488,load_com:4154	boot
-IO.ASM	223	223	-	code	-	TEST	130	I01	main:6488,load_com:4154	boot
-IO.ASM	224	224	-	edge	-	JZ COMERR	130	I01	main:6488,load_com:4154	boot
-IO.ASM	225	227	-	note	-	-	130	I01	main:6488,load_com:4154	boot
-IO.ASM	228	235	-	code	-	MOV,MOV,MOV,MOV,XOR,PUSH,MOV,MOV	130	I01	main:6488,load_com:4154	boot
-IO.ASM	236	236	-	edge	-	INT 33	130	I01	main:6488,load_com:4154	boot
-IO.ASM	237	239	-	code	-	PUSH,MOV,PUSH	130	I01	main:6488,load_com:4154	boot
-IO.ASM	240	240	-	edge	-	RET L	130	I01	main:6488,load_com:4154	boot
-IO.ASM	241	241	-	blank	-	-	130	I01	main:6488,load_com:4154	boot
-IO.ASM	242	242	COMERR	label	-	-	130	I01	main:6488,load_com:4154	boot
-IO.ASM	243	244	-	code	-	MOV,MOV	130	I01	main:6488,load_com:4154	boot
-IO.ASM	245	245	-	edge	-	INT 33	130	I01	main:6488,load_com:4154	boot
-IO.ASM	246	246	-	code	-	EI	130	I01	main:6488,load_com:4154	boot
-IO.ASM	247	247	STALL	edge	-	JP STALL	130	I01	main:6488,load_com:4154	boot
-IO.ASM	248	248	-	blank	-	-	130	I01	main:6488,load_com:4154	boot
-IO.ASM	249	249	STCTAB	data	-	DB 17H	130	I01	main:6488,load_com:4154	boot
-IO.ASM	250	250	-	data	-	DW 84F3H	130	I01	main:6488,load_com:4154	boot
-IO.ASM	251	251	-	data	-	DB 1	130	I01	main:6488,load_com:4154	boot
-IO.ASM	252	252	-	data	-	DW 0138H	130	I01	main:6488,load_com:4154	boot
-IO.ASM	253	253	-	data	-	DB 2	130	I01	main:6488,load_com:4154	boot
-IO.ASM	254	254	-	data	-	DW 0038H	130	I01	main:6488,load_com:4154	boot
-IO.ASM	255	255	-	data	-	DB 3	130	I01	main:6488,load_com:4154	boot
-IO.ASM	256	256	-	data	-	DW 0008H	130	I01	main:6488,load_com:4154	boot
-IO.ASM	257	257	-	blank	-	-	130	I01	main:6488,load_com:4154	boot
-IO.ASM	258	258	-	switch	-	IF SERIAL	130	I01	main:6488,load_com:4154	boot
-IO.ASM	259	259	-	data	SERIAL	DB 0B7H, 77H, 4EH, 37H, PRNBAUD, AUXBAUD	130	I01	main:6488,load_com:4154	boot
-IO.ASM	260	260	-	switch	SERIAL	ENDIF	130	I01	main:6488,load_com:4154	boot
-IO.ASM	261	261	-	blank	-	-	130	I01	main:6488,load_com:4154	boot
-IO.ASM	262	262	BADCOM	data	-	DB 13,10,"Error in loading Command Interpreter",13,10,"$"	130	I01	main:6488,load_com:4154	boot
-IO.ASM	263	263	FCB	data	-	DB 1,"COMMAND COM"	130	I01	main:6488,load_com:4154	boot
-IO.ASM	264	264	-	data	-	DS 25	130	I01	main:6488,load_com:4154	boot
-IO.ASM	265	267	-	note	-	-	130	I01	main:6488,load_com:4154	boot
+IO.ASM	130	130	INIT	label	-	-	130	I01	main:6501,load_com:4154	boot
+IO.ASM	131	133	-	code	-	XOR,MOV,MOV	130	I01	main:6501,load_com:4154	boot
+IO.ASM	134	134	-	blank	-	-	130	I01	main:6501,load_com:4154	boot
+IO.ASM	135	135	-	switch	-	IF INTINP-1	130	I01	main:6501,load_com:4154	boot
+IO.ASM	136	137	-	code	INTINP-1	MOV,OUTB	130	I01	main:6501,load_com:4154	boot
+IO.ASM	138	138	-	switch	INTINP-1	ENDIF	130	I01	main:6501,load_com:4154	boot
+IO.ASM	139	139	-	blank	-	-	130	I01	main:6501,load_com:4154	boot
+IO.ASM	140	140	-	switch	-	IF INTINP	130	I01	main:6501,load_com:4154	boot
+IO.ASM	141	144	-	code	INTINP	DI,MOV,MOV,EI	130	I01	main:6501,load_com:4154	boot
+IO.ASM	145	145	-	switch	INTINP	ENDIF	130	I01	main:6501,load_com:4154	boot
+IO.ASM	146	146	-	blank	-	-	130	I01	main:6501,load_com:4154	boot
+IO.ASM	147	150	-	code	-	MOV,MOV,PUSH,POP	130	I01	main:6501,load_com:4154	boot
+IO.ASM	151	153	-	note	-	-	130	I01	main:6501,load_com:4154	boot
+IO.ASM	154	156	-	code	-	MOV,MOV,UP	130	I01	main:6501,load_com:4154	boot
+IO.ASM	157	157	INITSTC	label	-	-	130	I01	main:6501,load_com:4154	boot
+IO.ASM	158	163	-	code	-	LODB,OUT,LODB,OUT,LODB,OUT	130	I01	main:6501,load_com:4154	boot
+IO.ASM	164	164	-	edge	-	LOOP INITSTC	130	I01	main:6501,load_com:4154	boot
+IO.ASM	165	165	-	blank	-	-	130	I01	main:6501,load_com:4154	boot
+IO.ASM	166	166	-	switch	-	IF SERIAL	130	I01	main:6501,load_com:4154	boot
+IO.ASM	167	167	-	code	SERIAL	MOV	130	I01	main:6501,load_com:4154	boot
+IO.ASM	168	168	SERINIT	label	SERIAL	-	130	I01	main:6501,load_com:4154	boot
+IO.ASM	169	171	-	code	SERIAL	LODB,OUT,OUT	130	I01	main:6501,load_com:4154	boot
+IO.ASM	172	172	-	edge	SERIAL	LOOP SERINIT	130	I01	main:6501,load_com:4154	boot
+IO.ASM	173	176	-	code	SERIAL	LODB,OUT,LODB,OUT	130	I01	main:6501,load_com:4154	boot
+IO.ASM	177	177	-	switch	SERIAL	ENDIF	130	I01	main:6501,load_com:4154	boot
+IO.ASM	178	180	-	note	-	-	130	I01	main:6501,load_com:4154	boot
+IO.ASM	181	187	-	code	-	MOV,MOV,MOV,SUB,MOV,REP,MOVSW	130	I01	main:6501,load_com:4154	boot
+IO.ASM	188	188	-	blank	-	-	130	I01	main:6501,load_com:4154	boot
+IO.ASM	189	190	-	code	-	MOV,MOV	130	I01	main:6501,load_com:4154	boot
+IO.ASM	191	191	-	edge	-	CALL 0,DOSSEG	130	I01	main:6501,load_com:4154	boot
+IO.ASM	192	195	-	note	-	-	130	I01	main:6501,load_com:4154	boot
+IO.ASM	196	198	-	code	-	SUB,MOV,MOV	130	I01	main:6501,load_com:4154	boot
+IO.ASM	199	199	-	blank	-	-	130	I01	main:6501,load_com:4154	boot
+IO.ASM	200	201	-	code	-	MOV,MOV	130	I01	main:6501,load_com:4154	boot
+IO.ASM	202	202	-	edge	-	INT 33	130	I01	main:6501,load_com:4154	boot
+IO.ASM	203	204	-	code	-	MOV,MOV	130	I01	main:6501,load_com:4154	boot
+IO.ASM	205	207	-	note	-	-	130	I01	main:6501,load_com:4154	boot
+IO.ASM	208	211	-	code	-	MOV,MOV,MOV,MOV	130	I01	main:6501,load_com:4154	boot
+IO.ASM	212	212	-	edge	-	INT 33	130	I01	main:6501,load_com:4154	boot
+IO.ASM	213	213	-	code	-	OR	130	I01	main:6501,load_com:4154	boot
+IO.ASM	214	214	-	edge	-	JNZ COMERR	130	I01	main:6501,load_com:4154	boot
+IO.ASM	215	220	-	code	-	XOR,MOV,MOV,INC,MOV,MOV	130	I01	main:6501,load_com:4154	boot
+IO.ASM	221	221	-	edge	-	INT 33	130	I01	main:6501,load_com:4154	boot
+IO.ASM	222	222	-	edge	-	JCXZ COMERR	130	I01	main:6501,load_com:4154	boot
+IO.ASM	223	223	-	code	-	TEST	130	I01	main:6501,load_com:4154	boot
+IO.ASM	224	224	-	edge	-	JZ COMERR	130	I01	main:6501,load_com:4154	boot
+IO.ASM	225	227	-	note	-	-	130	I01	main:6501,load_com:4154	boot
+IO.ASM	228	235	-	code	-	MOV,MOV,MOV,MOV,XOR,PUSH,MOV,MOV	130	I01	main:6501,load_com:4154	boot
+IO.ASM	236	236	-	edge	-	INT 33	130	I01	main:6501,load_com:4154	boot
+IO.ASM	237	239	-	code	-	PUSH,MOV,PUSH	130	I01	main:6501,load_com:4154	boot
+IO.ASM	240	240	-	edge	-	RET L	130	I01	main:6501,load_com:4154	boot
+IO.ASM	241	241	-	blank	-	-	130	I01	main:6501,load_com:4154	boot
+IO.ASM	242	242	COMERR	label	-	-	130	I01	main:6501,load_com:4154	boot
+IO.ASM	243	244	-	code	-	MOV,MOV	130	I01	main:6501,load_com:4154	boot
+IO.ASM	245	245	-	edge	-	INT 33	130	I01	main:6501,load_com:4154	boot
+IO.ASM	246	246	-	code	-	EI	130	I01	main:6501,load_com:4154	boot
+IO.ASM	247	247	STALL	edge	-	JP STALL	130	I01	main:6501,load_com:4154	boot
+IO.ASM	248	248	-	blank	-	-	130	I01	main:6501,load_com:4154	boot
+IO.ASM	249	249	STCTAB	data	-	DB 17H	130	I01	main:6501,load_com:4154	boot
+IO.ASM	250	250	-	data	-	DW 84F3H	130	I01	main:6501,load_com:4154	boot
+IO.ASM	251	251	-	data	-	DB 1	130	I01	main:6501,load_com:4154	boot
+IO.ASM	252	252	-	data	-	DW 0138H	130	I01	main:6501,load_com:4154	boot
+IO.ASM	253	253	-	data	-	DB 2	130	I01	main:6501,load_com:4154	boot
+IO.ASM	254	254	-	data	-	DW 0038H	130	I01	main:6501,load_com:4154	boot
+IO.ASM	255	255	-	data	-	DB 3	130	I01	main:6501,load_com:4154	boot
+IO.ASM	256	256	-	data	-	DW 0008H	130	I01	main:6501,load_com:4154	boot
+IO.ASM	257	257	-	blank	-	-	130	I01	main:6501,load_com:4154	boot
+IO.ASM	258	258	-	switch	-	IF SERIAL	130	I01	main:6501,load_com:4154	boot
+IO.ASM	259	259	-	data	SERIAL	DB 0B7H, 77H, 4EH, 37H, PRNBAUD, AUXBAUD	130	I01	main:6501,load_com:4154	boot
+IO.ASM	260	260	-	switch	SERIAL	ENDIF	130	I01	main:6501,load_com:4154	boot
+IO.ASM	261	261	-	blank	-	-	130	I01	main:6501,load_com:4154	boot
+IO.ASM	262	262	BADCOM	data	-	DB 13,10,"Error in loading Command Interpreter",13,10,"$"	130	I01	main:6501,load_com:4154	boot
+IO.ASM	263	263	FCB	data	-	DB 1,"COMMAND COM"	130	I01	main:6501,load_com:4154	boot
+IO.ASM	264	264	-	data	-	DS 25	130	I01	main:6501,load_com:4154	boot
+IO.ASM	265	267	-	note	-	-	130	I01	main:6501,load_com:4154	boot
 IO.ASM	268	268	GETTIME	label	-	-	268	K08	dos_time:1137,set_time_work:1253,set_date_work:1231	clockset
 IO.ASM	269	274	-	code	-	MOV,OUT,MOV,OUT,MOV,OUT	268	K08	dos_time:1137,set_time_work:1253,set_date_work:1231	clockset
 IO.ASM	275	275	-	edge	-	CALL STCTIME	268	K08	dos_time:1137,set_time_work:1253,set_date_work:1231	clockset
@@ -3030,37 +3030,37 @@ IO.ASM	891	891	-	data	-	DB 10H	817	K02	disk_read_lba:1696,disk_write_lba:1717,cr
 IO.ASM	892	892	-	data	-	DB 20H	817	K02	disk_read_lba:1696,disk_write_lba:1717,critical_error:1655	crit-media
 IO.ASM	893	893	-	data	-	DB 7	817	K02	disk_read_lba:1696,disk_write_lba:1717,critical_error:1655	crit-media
 IO.ASM	894	894	-	note	-	-	817	K02	disk_read_lba:1696,disk_write_lba:1717,critical_error:1655	crit-media
-IO.ASM	895	907	-	note	-	-	895	K02	abs_disk_work:5212	absolute
-IO.ASM	908	908	DIRECTREAD	label	-	-	895	K02	abs_disk_work:5212	absolute
-IO.ASM	909	909	-	blank	-	-	895	K02	abs_disk_work:5212	absolute
-IO.ASM	910	910	-	switch	-	IF WD1791	895	K02	abs_disk_work:5212	absolute
-IO.ASM	911	911	-	edge	WD1791	CALL GETIODRIVER	895	K02	abs_disk_work:5212	absolute
-IO.ASM	912	912	-	edge	WD1791	JC DIRECTRET	895	K02	abs_disk_work:5212	absolute
-IO.ASM	913	913	-	switch	WD1791	ENDIF	895	K02	abs_disk_work:5212	absolute
-IO.ASM	914	914	-	blank	-	-	895	K02	abs_disk_work:5212	absolute
-IO.ASM	915	915	-	edge	-	CALL 7*3,BIOSSEG	895	K02	abs_disk_work:5212	absolute
-IO.ASM	916	916	-	edge	-	JMPS DIRECTRET	895	K02	abs_disk_work:5212	absolute
-IO.ASM	917	917	-	blank	-	-	895	K02	abs_disk_work:5212	absolute
-IO.ASM	918	918	DIRECTWRITE	label	-	-	895	K02	abs_disk_work:5212	absolute
-IO.ASM	919	919	-	blank	-	-	895	K02	abs_disk_work:5212	absolute
-IO.ASM	920	920	-	switch	-	IF WD1791	895	K02	abs_disk_work:5212	absolute
-IO.ASM	921	921	-	edge	WD1791	CALL GETIODRIVER	895	K02	abs_disk_work:5212	absolute
-IO.ASM	922	922	-	edge	WD1791	JC DIRECTRET	895	K02	abs_disk_work:5212	absolute
-IO.ASM	923	923	-	switch	WD1791	ENDIF	895	K02	abs_disk_work:5212	absolute
-IO.ASM	924	924	-	blank	-	-	895	K02	abs_disk_work:5212	absolute
-IO.ASM	925	925	-	edge	-	CALL 8*3,BIOSSEG	895	K02	abs_disk_work:5212	absolute
-IO.ASM	926	926	DIRECTRET	label	-	-	895	K02	abs_disk_work:5212	absolute
-IO.ASM	927	928	-	code	-	SEG,MOV	895	K02	abs_disk_work:5212	absolute
-IO.ASM	929	929	-	edge	-	RET L	895	K02	abs_disk_work:5212	absolute
-IO.ASM	930	930	-	blank	-	-	895	K02	abs_disk_work:5212	absolute
-IO.ASM	931	931	-	switch	-	IF WD1791	895	K02	abs_disk_work:5212	absolute
-IO.ASM	932	932	GETIODRIVER	label	WD1791	-	895	K02	abs_disk_work:5212	absolute
-IO.ASM	933	936	-	code	WD1791	SEG,MOV,PUSH,PUSH	895	K02	abs_disk_work:5212	absolute
-IO.ASM	937	937	-	edge	WD1791	CALL 9*3,BIOSSEG	895	K02	abs_disk_work:5212	absolute
-IO.ASM	938	939	-	code	WD1791	POP,POP	895	K02	abs_disk_work:5212	absolute
-IO.ASM	940	940	-	edge	WD1791	RET	895	K02	abs_disk_work:5212	absolute
-IO.ASM	941	941	-	switch	WD1791	ENDIF	895	K02	abs_disk_work:5212	absolute
-IO.ASM	942	954	-	note	-	-	895	K02	abs_disk_work:5212	absolute
+IO.ASM	895	907	-	note	-	-	895	K02	abs_disk_work:5225	absolute
+IO.ASM	908	908	DIRECTREAD	label	-	-	895	K02	abs_disk_work:5225	absolute
+IO.ASM	909	909	-	blank	-	-	895	K02	abs_disk_work:5225	absolute
+IO.ASM	910	910	-	switch	-	IF WD1791	895	K02	abs_disk_work:5225	absolute
+IO.ASM	911	911	-	edge	WD1791	CALL GETIODRIVER	895	K02	abs_disk_work:5225	absolute
+IO.ASM	912	912	-	edge	WD1791	JC DIRECTRET	895	K02	abs_disk_work:5225	absolute
+IO.ASM	913	913	-	switch	WD1791	ENDIF	895	K02	abs_disk_work:5225	absolute
+IO.ASM	914	914	-	blank	-	-	895	K02	abs_disk_work:5225	absolute
+IO.ASM	915	915	-	edge	-	CALL 7*3,BIOSSEG	895	K02	abs_disk_work:5225	absolute
+IO.ASM	916	916	-	edge	-	JMPS DIRECTRET	895	K02	abs_disk_work:5225	absolute
+IO.ASM	917	917	-	blank	-	-	895	K02	abs_disk_work:5225	absolute
+IO.ASM	918	918	DIRECTWRITE	label	-	-	895	K02	abs_disk_work:5225	absolute
+IO.ASM	919	919	-	blank	-	-	895	K02	abs_disk_work:5225	absolute
+IO.ASM	920	920	-	switch	-	IF WD1791	895	K02	abs_disk_work:5225	absolute
+IO.ASM	921	921	-	edge	WD1791	CALL GETIODRIVER	895	K02	abs_disk_work:5225	absolute
+IO.ASM	922	922	-	edge	WD1791	JC DIRECTRET	895	K02	abs_disk_work:5225	absolute
+IO.ASM	923	923	-	switch	WD1791	ENDIF	895	K02	abs_disk_work:5225	absolute
+IO.ASM	924	924	-	blank	-	-	895	K02	abs_disk_work:5225	absolute
+IO.ASM	925	925	-	edge	-	CALL 8*3,BIOSSEG	895	K02	abs_disk_work:5225	absolute
+IO.ASM	926	926	DIRECTRET	label	-	-	895	K02	abs_disk_work:5225	absolute
+IO.ASM	927	928	-	code	-	SEG,MOV	895	K02	abs_disk_work:5225	absolute
+IO.ASM	929	929	-	edge	-	RET L	895	K02	abs_disk_work:5225	absolute
+IO.ASM	930	930	-	blank	-	-	895	K02	abs_disk_work:5225	absolute
+IO.ASM	931	931	-	switch	-	IF WD1791	895	K02	abs_disk_work:5225	absolute
+IO.ASM	932	932	GETIODRIVER	label	WD1791	-	895	K02	abs_disk_work:5225	absolute
+IO.ASM	933	936	-	code	WD1791	SEG,MOV,PUSH,PUSH	895	K02	abs_disk_work:5225	absolute
+IO.ASM	937	937	-	edge	WD1791	CALL 9*3,BIOSSEG	895	K02	abs_disk_work:5225	absolute
+IO.ASM	938	939	-	code	WD1791	POP,POP	895	K02	abs_disk_work:5225	absolute
+IO.ASM	940	940	-	edge	WD1791	RET	895	K02	abs_disk_work:5225	absolute
+IO.ASM	941	941	-	switch	WD1791	ENDIF	895	K02	abs_disk_work:5225	absolute
+IO.ASM	942	954	-	note	-	-	895	K02	abs_disk_work:5225	absolute
 IO.ASM	955	955	SEEK	label	-	-	955	I03	int13_transfer:1475	-
 IO.ASM	956	958	-	code	-	MOV,CBW,MOV	955	I03	int13_transfer:1475	-
 IO.ASM	959	959	-	blank	-	-	955	I03	int13_transfer:1475	-

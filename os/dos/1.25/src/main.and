@@ -5047,7 +5047,7 @@ fn parse29() {
             }
             if PARSE29_POS < PARSE29_LEN {
                 const c = PARSE29_INBUF[PARSE29_POS as usize]
-                if is_parse_delim(c) && c != 0x20 && c != 9 {
+                if is_parse_skip_delim(c) {
                     PARSE29_POS = PARSE29_POS + 1
                 }
             }
@@ -5141,7 +5141,20 @@ fn parse29_field(count: u16) {
                 remaining = remaining - 1
             }
         }
+        // GETWORD keeps calling GETLET after the field is full. It consumes
+        // the rest of the token but leaves its terminating byte for MAKEFCB.
+        while PARSE29_POS < PARSE29_LEN {
+            const c = upper_parse(PARSE29_INBUF[PARSE29_POS as usize])
+            if is_parse_delim(c) || is_parse_ctrl(c) { break }
+            PARSE29_POS = PARSE29_POS + 1
+        }
     }
+}
+
+// MAKEFCB's one-shot DELIM set is narrower than GETLET's field set.
+@unchecked
+fn is_parse_skip_delim(c: u8) -> bool {
+    c == 0x2B || c == 0x3D || c == 0x3B || c == 0x2C || c == 9 || c == 0x20
 }
 
 // GETLET's delimiter set: '.', '"', '/', '[', ']', ':', '+', '=', ';',

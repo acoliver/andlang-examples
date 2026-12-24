@@ -1,3 +1,4 @@
+
 ; FCB transfer-boundary fixture for DOS 1.25 AH=0Fh/10h and AH=27h/28h.
 ;
 ; Runs against a disposable copy of build/dos125.img where the injector
@@ -106,6 +107,132 @@
         mov     sp, 0xF000
 
 start:
+        ; AH=29h MAKEFCB: retain the source's token consumption and
+        ; output contract for overlong names, wildcard expansion, and
+        ; AL default/skip bits. MSDOS.ASM GETWORD/MUSTGETWORD keeps
+        ; calling GETLET after CX reaches zero, so SI lands on the
+        ; delimiter after the complete token, not after 8/3 bytes.
+        mov     byte [parse_fcb], 3
+        mov     si, parse_long
+        mov     [parse_probe_start], si
+        mov     di, parse_fcb
+        mov     al, 0
+        mov     ah, 0x29
+        int     0x21
+        mov     [parse_probe_si], si
+        mov     [parse_probe_al], al
+        mov     byte [parse_probe_case], 'L'
+        call    print_parse_probe
+        test    al, al
+        jnz     fail_parse_long
+        cmp     byte [si], '/'
+        jne     fail_parse_si_long
+        cmp     byte [parse_fcb], 0
+        jne     fail_parse_long
+        cmp     dword [parse_fcb+1], 0x44434241
+        jne     fail_parse_long
+        cmp     dword [parse_fcb+5], 0x48474645
+        jne     fail_parse_long
+        cmp     word [parse_fcb+9], 0x5958
+        jne     fail_parse_long
+        cmp     byte [parse_fcb+11], 'Z'
+        jne     fail_parse_long
+        cmp     byte [parse_fcb+12], 0
+        jne     fail_parse_long
+        cmp     byte [parse_fcb+15], 0
+        jne     fail_parse_long
+        ; '*' fills the rest of its field with '?' and is ambiguous;
+        ; the extension token is still consumed through its delimiter.
+        mov     si, parse_star
+        mov     [parse_probe_start], si
+        mov     di, parse_fcb
+        xor     al, al
+        mov     ah, 0x29
+        int     0x21
+        mov     [parse_probe_si], si
+        mov     [parse_probe_al], al
+        mov     byte [parse_probe_case], 'W'
+        call    print_parse_probe
+        cmp     al, 1
+        jne     fail_parse_star
+        cmp     si, parse_star_end
+        jne     fail_parse_star
+        cmp     dword [parse_fcb+1], 0x3F3F4241
+        jne     fail_parse_star
+        cmp     dword [parse_fcb+5], 0x3F3F3F3F
+        jne     fail_parse_star
+        cmp     word [parse_fcb+9], 0x4F54
+        jne     fail_parse_star
+        cmp     byte [parse_fcb+11], 'O'
+        jne     fail_parse_star
+        ; AL=0Fh skips one delimiter and defaults drive/name/extension.
+        ; An empty name after the skipped delimiter preserves defaults.
+        mov     byte [parse_fcb], 2
+        mov     dword [parse_fcb+1], 0x4E414D45
+        mov     dword [parse_fcb+5], 0x20202045
+        mov     word [parse_fcb+9], 0x5854
+        mov     byte [parse_fcb+11], 'T'
+        mov     byte [parse_fcb+16], 0xA5
+        mov     si, parse_skip
+        mov     [parse_probe_start], si
+        mov     di, parse_fcb
+        mov     al, 0x0F
+        mov     ah, 0x29
+        int     0x21
+        mov     [parse_probe_si], si
+        mov     [parse_probe_al], al
+        mov     byte [parse_probe_case], 'S'
+        call    print_parse_probe
+        test    al, al
+        jnz     fail_parse_skip
+        cmp     si, parse_skip_end
+        jne     fail_parse_skip
+        cmp     byte [parse_fcb], 2
+        jne     fail_parse_skip
+        cmp     dword [parse_fcb+1], 0x4E414D45
+        jne     fail_parse_skip
+        cmp     dword [parse_fcb+5], 0x20202045
+        jne     fail_parse_skip
+        cmp     word [parse_fcb+9], 0x5854
+        jne     fail_parse_skip
+        cmp     byte [parse_fcb+11], 'T'
+        jne     fail_parse_skip
+        cmp     byte [parse_fcb+12], 0
+        jne     fail_parse_skip
+        cmp     byte [parse_fcb+16], 0xA5
+        jne     fail_parse_skip
+
+        ; The AL bit-0 one-shot skip set excludes '.' and '/'. GETLET
+        ; still treats both as terminators, so SI remains on each byte.
+        mov     si, parse_dot
+        mov     [parse_probe_start], si
+        mov     di, parse_fcb
+        mov     al, 1
+        mov     ah, 0x29
+        int     0x21
+        mov     [parse_probe_si], si
+        mov     [parse_probe_al], al
+        mov     byte [parse_probe_case], 'D'
+        call    print_parse_probe
+        test    al, al
+        jnz     fail_parse_skip
+        cmp     si, parse_dot+1
+        jne     fail_parse_skip
+        mov     si, parse_slash
+        mov     [parse_probe_start], si
+        mov     di, parse_fcb
+        mov     al, 1
+        mov     ah, 0x29
+        int     0x21
+        mov     [parse_probe_si], si
+        mov     [parse_probe_al], al
+        mov     byte [parse_probe_case], 'R'
+        call    print_parse_probe
+        test    al, al
+        jnz     fail_parse_skip
+        cmp     si, parse_slash
+        jne     fail_parse_skip
+
         ; K07. OPENDEV resets ordinary FCB state but preserves NR/RR.
         ; Check both initial open and reopen after close with new cursors.
         mov     byte [nul_fcb+12], 0xA5
@@ -1604,6 +1731,21 @@ fail_nul_open:
         jmp     fail
 fail_nul_reopen:
         mov     ah, 0x02
+fail_parse_si_long:
+        mov     dl, 'i'
+        jmp     fail_parse_marker
+fail_parse_long:
+        mov     dl, 'l'
+        jmp     fail_parse_marker
+fail_parse_star:
+        mov     dl, 'w'
+        jmp     fail_parse_marker
+fail_parse_skip:
+        mov     dl, 's'
+fail_parse_marker:
+        mov     ah, 0x02
+        int     0x21
+        jmp     fail
         mov     dl, 'p'
         int     0x21
         jmp     fail
@@ -2075,6 +2217,70 @@ check_nul_open:
         jne     fail_nul_open
         ret
 
+; Print observed AH=29h outputs as case, SI-input displacement, AL, and all FCB bytes.
+print_parse_probe:
+        push    ax
+        push    bx
+        push    cx
+        push    dx
+        push    si
+        push    di
+        mov     ah, 0x02
+        mov     dl, [parse_probe_case]
+        int     0x21
+        mov     ax, [parse_probe_si]
+        sub     ax, [parse_probe_start]
+        call    print_hex_word
+        mov     al, [parse_probe_al]
+        xor     ah, ah
+        call    print_hex_byte
+        mov     si, parse_fcb
+        mov     cx, 16
+.fcb:
+        lodsb
+        xor     ah, ah
+        call    print_hex_byte
+        loop    .fcb
+        mov     dl, 10
+        mov     ah, 0x02
+        int     0x21
+        pop     di
+        pop     si
+        pop     dx
+        pop     cx
+        pop     bx
+        pop     ax
+        ret
+
+print_hex_word:
+        push    ax
+        mov     al, ah
+        call    print_hex_byte
+        pop     ax
+print_hex_byte:
+        push    ax
+        push    bx
+        mov     bl, al
+        shr     al, 4
+        call    print_hex_digit
+        mov     al, bl
+        and     al, 0x0F
+        call    print_hex_digit
+        pop     bx
+        pop     ax
+        ret
+print_hex_digit:
+        and     al, 0x0F
+        add     al, '0'
+        cmp     al, '9'
+        jbe     .digit
+        add     al, 7
+.digit:
+        mov     dl, al
+        mov     ah, 0x02
+        int     0x21
+        ret
+
 check_nul_reopen:
         cmp     byte [nul_fcb+32], 0x69
         jne     fail_nul_reopen
@@ -2087,6 +2293,30 @@ check_nul_reopen:
         cmp     byte [nul_fcb+24], 0xFD
         jne     fail_nul_reopen
         ret
+
+parse_probe_case: db 0
+parse_probe_start: dw 0
+parse_probe_si: dw 0
+parse_probe_al: db 0
+
+parse_fcb:
+        times   17 db 0
+parse_long:
+        db      'ABCDEFGHIJKL.XYZLONG'
+parse_long_end:
+        db      '/'
+parse_dot:
+        db      '.'
+parse_slash:
+        db      '/'
+parse_star:
+        db      'AB*.TOOL'
+parse_star_end:
+        db      '/'
+parse_skip:
+        db      ','
+parse_skip_end:
+
 
 nul_fcb:
         db      0, 'NUL        '

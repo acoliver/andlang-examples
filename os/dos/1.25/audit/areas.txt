@@ -62,7 +62,7 @@
 2874 K03 esc_copy,find_old,copy_each - Copy, skip, re-edit and insert modes
 2988 K03 buf_out,con_out,in_chk,ctrlc - Ctrl-Z, pause, printer echo, break, tab and cursor state
 3122 K03 bios_stat,in_,raw_console,bios_print,str_out auxprn Status, echo, ZF, raw, list and dollar terminator
-3189 K06 parse29,parse29_field,is_parse_delim dir-switches Defaults, device and drive syntax, wildcard fill, separators and returned SI
+3189 K06 parse29,parse29_field,is_parse_delim,is_parse_skip_delim dir-switches Defaults, device and drive syntax, wildcard fill, separators and returned SI
 3342 K01 dispatch21 critical Set and replace IVT entry
 3353 K01 newbase26,setmem,seed_exit_table hello,call5 PSP identity, memory top, vectors and long call
 3412 K08 date16,readtime,compute_weekday clockset Packed date, rollover and leap adjustment

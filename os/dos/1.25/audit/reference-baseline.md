@@ -83,16 +83,74 @@ range, and the generated code then explicitly supplies the same record size,
 file size, date/time, and device id.
 
 Observed final comparison: the source-built reference printed
-`KABCDEFGHIJKL MNOPQRSTUVWXYZ0123`; the AndLang port printed the same marker,
-and `tools/ref125/compare.sh` ended with
-`PASS: source-built reference and AndLang port produced identical FCB
-boundary/reopen marker`. The reference run printed the K07 marker before the
-existing FCB marker sequence, establishing expected behavior from the pinned
-source-built kernel. The source build emitted OpenWatcom warnings W249, W1014,
-and W1023 (missing end directive, stack segment, and start address); QEMU
-exited by the harness timeout as expected for the idle reference BIOS harness.
-Each run used a newly created reference disk and a disposable copy of the port
-image. The port runner injected fixtures only into that disposable copy.
+`KABCDEFGHIJKL MNOPQRSTUVWXYZ0123`; the AndLang port printed the same marker.
+The comparison also requires all five AH=29h probe lines to match exactly.
+
+## AH=29h MAKEFCB boundary observation
+
+`tools/tests/boundary.asm` calls INT 21h AH=29h before the existing FCB
+marker sequence. It checks overlong name and extension tokens, wildcard
+expansion and ambiguity, AL=0Fh delimiter-skip/default-field behavior, the
+returned SI location, drive/name/extension bytes, and bytes beyond the 16-byte
+FCB. It also probes AL bit 0 with `.` and `/`, which are GETLET terminators
+but are not members of the one-shot DELIM skip set. The fixture is shared by
+the source-built MSVER and AndLang runners.
+
+The source evidence is `msdos-ref/v1.25/source/MSDOS.ASM` lines 3189-3335.
+MAKEFCB returns AL from DL (0 unambiguous, 1 ambiguous, FFh invalid drive),
+updates SI to the terminator position, and writes the selected drive/name/
+extension fields plus four zero bytes. GETWORD and MUSTGETWORD continue
+calling GETLET after the field count reaches zero, consuming the remainder of
+overlong tokens; `*` pads the current field with `?` and marks ambiguity.
+MAKEFCB's one-shot DELIM skip after AL bit 0 is narrower than GETLET's field
+terminators: it skips `+`, `=`, `;`, `,`, tab, or space, not `.` or `/`.
+
+The fixture prints a shared hex probe immediately after each of five AH=29h
+calls, before evaluating its assertions. Each line is the case ID, 16-bit
+SI-minus-input displacement, AL, and all 16 FCB bytes. Both source-built MSVER
+and AndLang guests produced these exact compact lines:
+
+```text
+L00140000414243444546474858595A00000000
+W0008010041423F3F3F3F3F3F544F4F00000000
+S00010002454D414E4520202054585400000000
+D00010000202020202020202020202000000000
+R00000000202020202020202020202000000000
+```
+
+`L` is `ABCDEFGHIJKL.XYZLONG/`: SI advances 20 bytes to `/`, AL is 0, and
+the FCB contains `ABCDEFGH` / `XYZ`. `W` is `AB*.TOOL/`: SI advances 8
+bytes to `/`, AL is 1, and the fields are `AB??????` / `TOO`. `S` uses AL
+`0Fh` and a leading comma: SI advances one byte past the comma, AL is 0, and
+the drive/name/extension defaults remain `2` / `NAME` / `EXT`. `D` starts on
+`.` with AL bit 0: SI advances one byte because MAKEFCB recognizes the dot as
+the name/extension separator; `R` starts on `/` with AL bit 0 and SI remains
+at the slash. Both return AL 0 and blank name/extension fields. The comparison
+script checks all five complete SI/AL/FCB lines in both outputs, in addition
+to the existing marker. In particular, the original long-token assertion is
+correct: SI points at the slash after consuming the overlong extension. The
+AndLang implementation matches the source-built reference behavior.
+
+The source was checked directly at `msdos-ref/v1.25/source/MSDOS.ASM` lines
+3189-3335: GETWORD/MUSTGETWORD repeatedly call GETLET after CX reaches zero,
+so overlong tokens are consumed fully; `*` fills the remainder of its field
+with `?`; MAKEFCB returns AL from DL and stores SI through `SPSAVE`. The
+one-shot `DELIM` set is `+`, `=`, `;`, `,`, tab, and space. Dot and slash are
+GETLET terminators but are not in the one-shot skip set. The AndLang helper
+`is_parse_skip_delim` has the same set.
+
+The probes pass against both the source-built reference and the AndLang port.
+The port's final VGA capture wraps probe output and can scroll startup banners
+out of view, so the comparison removes whitespace before checking each full
+probe record. The boundary runner retains startup-banner guards by checking
+its earlier VGA poll captures; its marker assertion allows leading screen
+padding while anchoring the complete marker and prompt. Final runs of
+`bash tools/ref125/compare.sh` and `bash tools/check-standalone.sh` passed.
+The standalone run verified its output checksums, including
+`build/dos125.img` and `build/dos125.com`. The reference emitted OpenWatcom
+warnings W249, W1014, and W1023; QEMU exited by the harness timeout as
+expected for its idle BIOS harness. No upstream source was changed and no
+historical binary was used.
 
 ## Verification limits
 

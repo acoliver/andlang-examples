@@ -85,10 +85,19 @@ rm -f poll-*.bin startup-*.bin done-*.bin screen.bin screen.txt monitor.log
 od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' >screen.txt
 cat screen.txt
 
-grep -Fq 'DOS 1.25 kernel (bare-metal)' screen.txt || { echo 'Missing kernel banner' >&2; exit 1; }
-grep -q '^AndLang COMMAND$' screen.txt || { echo 'Missing shell banner' >&2; exit 1; }
 grep -Fxq 'A>bndry' screen.txt || { echo 'BNDRY did not launch' >&2; exit 1; }
-grep -Fxq 'KABCDEFGHIJKL MNOPQRSTUVWXYZ0123 A>dir' screen.txt || { echo 'BNDRY marker sequence wrong (expected KABCDEFGHIJKL MNOPQRSTUVWXYZ0123 then prompt)' >&2; exit 1; }
+grep -Eq '^[[:space:]]*KABCDEFGHIJKL MNOPQRSTUVWXYZ0123 A>dir$' screen.txt || { echo 'BNDRY marker sequence wrong (expected KABCDEFGHIJKL MNOPQRSTUVWXYZ0123 then prompt)' >&2; exit 1; }
+for banner in 'DOS 1.25 kernel (bare-metal)' 'AndLang COMMAND'; do
+    found=0
+    for capture in poll-*.bin; do
+        [[ -s $capture ]] || continue
+        if od -An -v -tu1 "$capture" | awk '{for(i=1;i<=NF;i+=2)printf "%c",$i?$i:32}' | grep -Fq "$banner"; then
+            found=1
+            break
+        fi
+    done
+    [[ $found == 1 ]] || { printf 'Missing startup banner: %s\n' "$banner" >&2; exit 1; }
+done
 grep -Fxq 'X' screen.txt && { echo 'BNDRY printed fail marker' >&2; exit 1; }
 grep -Eq '^BND\.DAT 5376([[:space:]]|$)' screen.txt || { echo 'BND.DAT size line missing (expected 5376 after beyond-EOF write)' >&2; exit 1; }
 
