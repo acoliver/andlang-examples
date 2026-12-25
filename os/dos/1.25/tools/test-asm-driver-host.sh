@@ -58,10 +58,17 @@ fn prn_put_hex2(_n: u8) {}
 fn prn_putc(_c: u8) {}
 static mut CAPTURE: [u8; 64] = [0; 64]
 static mut CAPTURE_LEN: u16 = 0
+static mut CAPTURE_ADDR: [u16; 32] = [0; 32]
+static mut CAPTURE_ADDR_LEN: u16 = 0
+static mut CAPTURE_LOCATIONS: u8 = 0
 
 @unchecked
 fn write_prn_line() {
     unsafe {
+        if CAPTURE_LOCATIONS != 0 && LINE_BYTES_LEN > 0 {
+            std.ptr.write(CAPTURE_ADDR.as_mut_ptr().offset(CAPTURE_ADDR_LEN as! isize), LINE_START)
+            CAPTURE_ADDR_LEN = CAPTURE_ADDR_LEN + 1
+        }
         var i: u16 = 0
         while i < LINE_BYTES_LEN {
             std.ptr.write(CAPTURE.as_mut_ptr().offset(CAPTURE_LEN as! isize), LINE_BYTES[i as usize])
@@ -340,6 +347,52 @@ fn main() {
         const fixed_expected: [u8; 45] = [0x9B,0xD9,0xE0, 0x9B,0xD9,0xE1, 0x9B,0xD9,0xF8, 0x9B,0xD9,0xF2, 0x9B,0xD9,0xF3, 0x9B,0xD9,0xF4, 0x9B,0xD9,0xF1, 0x9B,0xD9,0xF9, 0x9B,0xD9,0xFA, 0x9B,0xD9,0xFD, 0x9B,0xD9,0xFC, 0x9B,0xD9,0xE2, 0x9B,0xD9,0xE4, 0x9B,0xD9,0xF6, 0x9B,0xD9,0xF7]
         i = 0
         while i < 45 { if CAPTURE[i as usize] != fixed_expected[i as usize] { fail(224 + i as! u8) }; i = i + 1 }
+
+        const x87_stack = "ORG 400H\r\nFXCH ST\r\nFXCH ST(7)\r\nFFREE ST(0)\r\nFLD ST(1)\r\nFST ST\r\nFSTP ST(7)\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(x87_stack.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(x87_stack.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 { fail(ERR_COUNT as! u8) }
+        if DONE_FLAG == 0 { fail(231) }
+        if LC != 0x0412 { fail(232) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x0412 || CAPTURE_LEN != 18 || CAPTURE_ADDR_LEN != 6 { fail(251) }
+        const stack_locations: [u16; 6] = [0x0400,0x0403,0x0406,0x0409,0x040C,0x040F]
+        i = 0
+        while i < 6 { if CAPTURE_ADDR[i as usize] != stack_locations[i as usize] { fail(247 + i as! u8) }; i = i + 1 }
+        const stack_expected: [u8; 18] = [0x9B,0xD9,0xC8, 0x9B,0xD9,0xCF, 0x9B,0xDD,0xC0, 0x9B,0xD9,0xC1, 0x9B,0xDD,0xD0, 0x9B,0xDD,0xDF]
+        i = 0
+        while i < 18 { if CAPTURE[i as usize] != stack_expected[i as usize] { fail(252 + i as! u8) }; i = i + 1 }
+
+        const x87_stack_bad = "ORG 420H\r\nFXCH ST(8)\r\nFFREE [BX]\r\nFLD ST(-1)\r\nFSTP ST(0), ST(1)\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(x87_stack_bad.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(x87_stack_bad.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 4 || DONE_FLAG == 0 || LC != 0x0420 { fail(245) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 4 || LC != 0x0420 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(246) }
 
         const no_wait_x87 = "ORG 380H\r\nFNCHS\r\nFNABS\r\nFNPREM\r\nFNPTAN\r\nFNPATAN\r\nFNXTRACT\r\nFNYL2X\r\nFNYL2XP1\r\nFNSQRT\r\nFNSCALE\r\nFNRNDINT\r\nFNFCLEX\r\nFNFTST\r\nFNDECSTP\r\nFNINCSTP\r\nEND\r\n"
         source_len = 0

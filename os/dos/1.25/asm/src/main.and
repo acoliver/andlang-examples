@@ -25,7 +25,11 @@
 // IDIV, PUSH/POP, LEA/LDS/LES/XLAT, JMP/CALL (near relative,
 // indirect, far), all conditional jumps and LOOP forms,
 // INT/INTO, IN/OUT, the one-byte flag and miscellaneous
-// instructions, CBW/CWD, AAM/AAD. Directives: DB/DW/DD/DS,
+// instructions, CBW/CWD, AAM/AAD. The 8087 stack-register
+// forms include FXCH, FFREE, FLD ST(n), FST ST(n), and
+// FSTP ST(n). ST means ST(0); indexes 0 through 7 are valid.
+// These forms emit the assembler's WAIT prefix. 8087 memory
+// operands remain unsupported. Directives: DB/DW/DD/DS,
 // ORG/PUT, EQU, END, EVEN, and no-op SEGMENT/ENDS/ASSUME/
 // PUBLIC/EXTRN/PROC/ENDP/TITLE/PAGE. IF/ELSE/ENDIF nest up
 // to 8 deep and evaluate expressions with the normal
@@ -653,6 +657,11 @@ fn mnemonic_id() -> u16 {
     if tok_eq6(70, 78, 70, 84, 83, 84) { return 198 }
     if tok_eq8(70, 78, 68, 69, 67, 83, 84, 80) { return 199 }
     if tok_eq8(70, 78, 73, 78, 67, 83, 84, 80) { return 200 }
+    if tok_eq4(70, 88, 67, 72) { return 201 }
+    if tok_eq5(70, 70, 82, 69, 69) { return 202 }
+    if tok_eq3(70, 76, 68) { return 203 }
+    if tok_eq3(70, 83, 84) { return 204 }
+    if tok_eq4(70, 83, 84, 80) { return 205 }
     0
 }
 
@@ -1498,6 +1507,59 @@ fn do_esc() {
         }
     }
 }
+@unchecked
+fn parse_x87_register() -> bool {
+    unsafe {
+        skip_ws()
+        if read_ident() != 2 || !tok_eq2(83, 84) {
+            report_error(ERR_OP.as_mut_ptr())
+            return false
+        }
+        OP1_VAL = 0
+        skip_ws()
+        if peek_ch() == 40 {
+            P = P + 1
+            skip_ws()
+            OP1_VAL = parse_expr()
+            if EXPR_OK == 0 || peek_ch() != 41 || OP1_VAL > 7 {
+                report_error(ERR_OP.as_mut_ptr())
+                return false
+            }
+            P = P + 1
+        }
+        skip_ws()
+        if !at_eol() {
+            report_error(ERR_OP.as_mut_ptr())
+            return false
+        }
+        true
+    }
+}
+
+@unchecked
+fn do_x87_stack(id: u16) {
+    unsafe {
+        if !parse_x87_register() { return }
+        emit_byte(0x9B)
+        if id == 201 {
+            emit_byte(0xD9)
+            emit_byte((0xC8 + OP1_VAL) as! u8)
+        } else if id == 202 {
+            emit_byte(0xDD)
+            emit_byte((0xC0 + OP1_VAL) as! u8)
+        } else if id == 203 {
+            emit_byte(0xD9)
+            emit_byte((0xC0 + OP1_VAL) as! u8)
+        } else if id == 204 {
+            emit_byte(0xDD)
+            emit_byte((0xD0 + OP1_VAL) as! u8)
+        } else if id == 205 {
+            emit_byte(0xDD)
+            emit_byte((0xD8 + OP1_VAL) as! u8)
+        }
+    }
+}
+
 
 @unchecked
 fn do_8087_fixed(id: u16) {
@@ -2337,6 +2399,7 @@ fn dispatch(id: u16) {
         else if id == 10 { do_test() }
         else if id == 11 || id == 12 { do_inc_dec(id) }
         else if (id >= 148 && id <= 170) || (id >= 171 && id <= 200) { do_8087_fixed(id) }
+        else if id >= 201 && id <= 205 { do_x87_stack(id) }
         else if id == 13 || id == 14 { do_neg_not(id) }
         else if id == 15 || id == 17 || id == 18 || id == 19 || id == 20 || id == 21 || id == 22 { do_shift(id) }
         else if id == 23 { do_push() }
