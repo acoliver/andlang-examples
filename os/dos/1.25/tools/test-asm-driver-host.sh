@@ -387,8 +387,8 @@ fn main() {
         LC = 0
         run_pass(1)
         if ERR_COUNT != 0 { fail(247) }
-        if DONE_FLAG == 0 { fail(248) }
-        if LC != 0x047C { fail(248) }
+        if DONE_FLAG == 0 { fail(246) }
+        if LC != 0x047C { fail(245) }
         REC_LEN = 0
         CAPTURE_LEN = 0
         CAPTURE_ADDR_LEN = 0
@@ -538,6 +538,49 @@ fn main() {
         if CAPTURE_ADDR[0] != 0x04C0 || CAPTURE_ADDR[1] != 0x04C2 || CAPTURE_ADDR[2] != 0x04C4 { fail(224) }
         if CAPTURE[0] != 0xD8 || CAPTURE[1] != 0xC1 || CAPTURE[2] != 0xDC || CAPTURE[3] != 0xF2 || CAPTURE[4] != 0xDE || CAPTURE[5] != 0xE3 { fail(225) }
 
+        const x87_memory_forms = "ORG 500H\r\nFADD S [BX]\r\nFMUL L [BP+4]\r\nFSUB S [DI]\r\nFSUBR S [1234H]\r\nFDIV L [SI]\r\nFDIVR S [BP]\r\nFNDIV S [BX+SI]\r\nFNDIVR S [BP+DI]\r\nFNFLD S [BX]\r\nFNFST L [DI]\r\nFNFSTP T [BX]\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(x87_memory_forms.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(x87_memory_forms.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0520 { fail(230) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x0520 || CAPTURE_LEN != 32 || CAPTURE_ADDR_LEN != 11 { fail(231) }
+        const memory_arith_locations: [u16; 11] = [0x0500,0x0503,0x0507,0x050A,0x050F,0x0512,0x0516,0x0518,0x051A,0x051C,0x051E]
+        const memory_arith_expected: [u8; 32] = [0x9B,0xD8,0x07, 0x9B,0xDC,0x4E,0x04, 0x9B,0xD8,0x25, 0x9B,0xD8,0x2E,0x34,0x12, 0x9B,0xDC,0x34, 0x9B,0xD8,0x7E,0x00, 0xD8,0x30, 0xD8,0x3B, 0xD9,0x07, 0xDD,0x15, 0xDB,0x3F]
+        i = 0
+        while i < 11 { if CAPTURE_ADDR[i as usize] != memory_arith_locations[i as usize] { fail(232) }; i = i + 1 }
+        i = 0
+        while i < 32 { if CAPTURE[i as usize] != memory_arith_expected[i as usize] { fail(233 + i as! u8) }; i = i + 1 }
+        const x87_memory_forms_bad = "FADD W [BX]\r\nFMUL T [BX]\r\nFNFST W [BX]\r\nFNFST T [BX]\r\nFNFLD X [BX]\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(x87_memory_forms_bad.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(x87_memory_forms_bad.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 5 || DONE_FLAG == 0 || LC != 0 { fail(234) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 5 || REC_LEN != 0 || CAPTURE_LEN != 0 || LC != 0 { fail(235) }
+
         const no_wait_x87 = "ORG 380H\r\nFNCHS\r\nFNABS\r\nFNPREM\r\nFNPTAN\r\nFNPATAN\r\nFNXTRACT\r\nFNYL2X\r\nFNYL2XP1\r\nFNSQRT\r\nFNSCALE\r\nFNRNDINT\r\nFNFCLEX\r\nFNFTST\r\nFNDECSTP\r\nFNINCSTP\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(no_wait_x87.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
@@ -557,6 +600,26 @@ fn main() {
         const no_wait_expected: [u8; 30] = [0xD9,0xE0, 0xD9,0xE1, 0xD9,0xF8, 0xD9,0xF2, 0xD9,0xF3, 0xD9,0xF4, 0xD9,0xF1, 0xD9,0xF9, 0xD9,0xFA, 0xD9,0xFD, 0xD9,0xFC, 0xD9,0xE2, 0xD9,0xE4, 0xD9,0xF6, 0xD9,0xF7]
         i = 0
         while i < 30 { if CAPTURE[i as usize] != no_wait_expected[i as usize] { fail(242 + i as! u8) }; i = i + 1 }
+
+        const no_wait_stack = "ORG 3C0H\r\nFNFLD ST(1)\r\nFNFST ST(2)\r\nFNFSTP ST(3)\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(no_wait_stack.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(no_wait_stack.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x03C6 { fail(180) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 0 || LC != 0x03C6 || CAPTURE_LEN != 6 { fail(181) }
+        const no_wait_stack_expected: [u8; 6] = [0xD9,0xC1,0xDD,0xD2,0xDD,0xDB]
+        i = 0
+        while i < 6 { if CAPTURE[i as usize] != no_wait_stack_expected[i as usize] { fail(182 + i as! u8) }; i = i + 1 }
 
         const x87_negative = "FCHS AX\r\nFNABS AX\r\nFCHSX\r\nFNCHSX\r\nEND\r\n"
         source_len = 0

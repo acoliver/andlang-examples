@@ -691,6 +691,9 @@ fn mnemonic_id() -> u16 {
     if tok_eq7(70, 78, 83, 85, 66, 82, 80) { return 227 }
     if tok_eq6(70, 78, 68, 73, 86, 80) { return 228 }
     if tok_eq7(70, 78, 68, 73, 86, 82, 80) { return 229 }
+    if tok_eq5(70, 78, 70, 76, 68) { return 230 }
+    if tok_eq6(70, 78, 70, 83, 84, 80) { return 231 }
+    if tok_eq5(70, 78, 70, 83, 84) { return 232 }
     0
 }
 
@@ -1615,6 +1618,8 @@ fn parse_x87_register() -> bool {
 @unchecked
 fn do_x87_stack(id: u16) {
     unsafe {
+        const op_id = if id == 230 { 203 } else if id == 231 { 205 } else if id == 232 { 204 } else { id }
+        const no_wait = id >= 230
         skip_ws()
         const save = P
         if read_ident() == 1 {
@@ -1628,16 +1633,16 @@ fn do_x87_stack(id: u16) {
                 }
                 var opcode: u16 = 0
                 var reg_field: u16 = 0
-                if id == 203 {
+                if op_id == 203 {
                     if size == 87 { opcode = 0xDF; reg_field = 0 }
                     else if size == 83 { opcode = 0xD9; reg_field = 0 }
                     else if size == 76 { opcode = 0xDD; reg_field = 0 }
                     else { opcode = 0xDB; reg_field = 5 }
-                } else if id == 204 {
+                } else if op_id == 204 {
                     if size == 83 { opcode = 0xD9; reg_field = 2 }
                     else if size == 76 { opcode = 0xDD; reg_field = 2 }
                     else { report_error(ERR_OP.as_mut_ptr()); return }
-                } else if id == 205 {
+                } else if op_id == 205 {
                     if size == 87 { opcode = 0xDF; reg_field = 3 }
                     else if size == 83 { opcode = 0xD9; reg_field = 3 }
                     else if size == 76 { opcode = 0xDD; reg_field = 3 }
@@ -1646,7 +1651,7 @@ fn do_x87_stack(id: u16) {
                     report_error(ERR_OP.as_mut_ptr())
                     return
                 }
-                emit_byte(0x9B)
+                if !no_wait { emit_byte(0x9B) }
                 emit_byte(opcode as! u8)
                 emit_mem_op(reg_field, OP_RM, OP_HAS_DISP, OP_DISP, OP_DIRECT)
                 return
@@ -1655,20 +1660,20 @@ fn do_x87_stack(id: u16) {
         }
         P = save
         if !parse_x87_register() { return }
-        emit_byte(0x9B)
-        if id == 201 {
+        if !no_wait { emit_byte(0x9B) }
+        if op_id == 201 {
             emit_byte(0xD9)
             emit_byte((0xC8 + OP1_VAL) as! u8)
-        } else if id == 202 {
+        } else if op_id == 202 {
             emit_byte(0xDD)
             emit_byte((0xC0 + OP1_VAL) as! u8)
-        } else if id == 203 {
+        } else if op_id == 203 {
             emit_byte(0xD9)
             emit_byte((0xC0 + OP1_VAL) as! u8)
-        } else if id == 204 {
+        } else if op_id == 204 {
             emit_byte(0xDD)
             emit_byte((0xD0 + OP1_VAL) as! u8)
-        } else if id == 205 {
+        } else if op_id == 205 {
             emit_byte(0xDD)
             emit_byte((0xD8 + OP1_VAL) as! u8)
         }
@@ -1704,6 +1709,29 @@ fn parse_x87_index() -> bool {
 fn do_x87_arith(id: u16) {
     unsafe {
         const op_id = if id >= 218 { id - 12 } else { id }
+        const save = P
+        const size_len = read_ident()
+        const size = if size_len == 1 { rd(TOKBUF.as_mut_ptr(), 0) } else { 0 }
+        if size == 83 || size == 76 {
+            skip_ws()
+            if peek_ch() == 91 {
+                if !parse_operand() || OP_KIND != 5 || !at_eol() || op_id >= 212 {
+                    report_error(ERR_OP.as_mut_ptr())
+                    return
+                }
+                var reg_field: u16 = 0
+                if op_id == 207 { reg_field = 1 }
+                else if op_id == 208 { reg_field = 4 }
+                else if op_id == 209 { reg_field = 5 }
+                else if op_id == 210 { reg_field = 6 }
+                else if op_id == 211 { reg_field = 7 }
+                if id < 218 { emit_byte(0x9B) }
+                emit_byte(if size == 83 { 0xD8 } else { 0xDC })
+                emit_mem_op(reg_field, OP_RM, OP_HAS_DISP, OP_DISP, OP_DIRECT)
+                return
+            }
+        }
+        P = save
         if !parse_x87_index() { return }
         const first = OP_VAL
         if !expect_comma() || !parse_x87_index() {
@@ -2583,7 +2611,7 @@ fn dispatch(id: u16) {
         else if id == 10 { do_test() }
         else if id == 11 || id == 12 { do_inc_dec(id) }
         else if (id >= 148 && id <= 170) || (id >= 171 && id <= 200) { do_8087_fixed(id) }
-        else if id >= 201 && id <= 205 { do_x87_stack(id) }
+        else if (id >= 201 && id <= 205) || (id >= 230 && id <= 232) { do_x87_stack(id) }
         else if id >= 206 && id <= 229 { do_x87_arith(id) }
         else if id == 13 || id == 14 { do_neg_not(id) }
         else if id == 15 || id == 17 || id == 18 || id == 19 || id == 20 || id == 21 || id == 22 { do_shift(id) }

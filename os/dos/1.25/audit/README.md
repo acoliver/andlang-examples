@@ -97,7 +97,7 @@ numbers, so insertions before the lookup do not create false misses. The
 lookup remains textual: it does not prove emission, operand validity,
 reachability, or guest COM behavior. These host assertions are not a full
 reference comparison or guest executable test.
-The same source-line driver checks the 15 added 8087 fixed-operation descriptors in both passes, plus the corresponding 15 FN spellings that omit the 9B wait prefix. These aliases do not increase the original descriptor count. The emitted bytes are checked against ASM.ASM's fixed operation bytes at lines 3534, 3550, 3554, 3567, 3606, 3653-3657, 3662, 3681-3683, 3696, 3710-3717; the wait-prefix behavior is checked separately. The stack-register cases cover FXCH, FFREE, FLD, FST and FSTP, with both passes checking exact bytes and locations. Together with the earlier matches, guest lookup covers 42 of 70 original descriptors, leaving 28 absent. The register cases do not implement the memory forms. Operand-bearing FLD1 and invalid FNWAIT remain rejected without bytes. These host assertions do not run a guest COM.
+The same source-line driver checks the 15 added 8087 fixed-operation descriptors in both passes, plus the corresponding 15 FN spellings that omit the 9B wait prefix. These aliases do not increase the original descriptor count. The emitted bytes are checked against ASM.ASM's fixed operation bytes at lines 3534, 3550, 3554, 3567, 3606, 3653-3657, 3662, 3681-3683, 3696, 3710-3717; the wait-prefix behavior is checked separately. The stack-register cases cover FXCH, FFREE, FLD, FST and FSTP, with both passes checking exact bytes and locations. FNFLD, FNFST and FNFSTP register cases also check that the wait prefix is omitted. Together with the earlier matches, guest lookup covers 42 of 70 original descriptors, leaving 28 absent. Operand-bearing FLD1 and invalid FNWAIT remain rejected without bytes. These host assertions do not run a guest COM.
 
 
 The host source-line driver now covers the pinned 8087 register arithmetic
@@ -110,16 +110,23 @@ non-ST operands, plus invalid pop direction, are rejected in both passes
 without bytes. The pinned `ASM.ASM` arithmetic descriptors are at lines
 3582-3601; `NDPOP` parses the optional no-wait N at 1292-1303, `HAVNDP`
 checks register count and direction at 1366-1418, and the `NOOPS` path applies
-the reverse-direction bit at 1434. This evidence covers register forms only;
-8087 memory arithmetic and guest COM execution remain unverified.
+the reverse-direction bit at 1434. The source-line driver also checks the
+memory forms of FADD, FMUL, FSUB, FSUBR, FDIV and FDIVR with S and L sizes,
+including direct, based, indexed and BP-based addressing. Exact encodings and
+line addresses are checked in both passes. FNDIV and FNDIVR fixtures verify
+that FN arithmetic aliases omit 9B; in particular, `FNDIV S [BX+SI]` emits
+`D8 30`. `MEMOP`/`FORMATTAB` at lines 1450-1518 determine format and opcode
+fields, and `NOOPS` at lines 1432-1445 handles reversed subtraction and
+division register routes. Unsupported sizes remain rejected. This is host
+source-line evidence only; it does not run the guest COM.
 
 The source-line driver also checks FLD, FST and FSTP memory operands. The
 implemented sizes match `FORMATTAB` and the original descriptors: FLD accepts
 W (integer 16), S (real 32), L (real 64) and T (extended 80); FST accepts S
 and L; FSTP accepts W, S, L and T. FST W/T are invalid. Waiting forms emit
 9B before the escape opcode; `HAVNDP` at lines 1366-1372 emits that prefix
-unless the mnemonic is an FN spelling. The guest currently implements the
-waiting FLD/FST/FSTP forms only. `MEMOP`/`FORMATTAB` at lines 1450-1518
+unless the mnemonic is an FN spelling. The guest implements waiting and
+FN-prefixed FLD/FST/FSTP memory forms. `MEMOP`/`FORMATTAB` at lines 1450-1518
 select the original size/format encoding. `GETVAL` lines 499-514 selects no
 displacement, signed disp8 or disp16. A known expression is narrowed when its
 value sign-extends from 8 bits; an undefined symbol forces disp16, while a
