@@ -190,6 +190,57 @@ fn main() {
             i = i + 1
         }
 
+        const io_aliases = "ORG 2B0H\r\nINB 80H\r\nINB DX\r\nINW 81H\r\nINW DX\r\nOUTB 82H\r\nOUTB DX\r\nOUTW 83H\r\nOUTW DX\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(io_aliases.as_ptr().offset(source_len as! isize)) != 0 {
+            source_len = source_len + 1
+        }
+        i = 0
+        while i < source_len {
+            std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(io_aliases.as_ptr().offset(i as! isize)))
+            i = i + 1
+        }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x02BC { fail(70) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 0 || LC != 0x02BC || CAPTURE_LEN != 12 { fail(71) }
+        const io_expected: [u8; 12] = [0xE4, 0x80, 0xEC, 0xE5, 0x81, 0xED, 0xE6, 0x82, 0xEE, 0xE7, 0x83, 0xEF]
+        i = 0
+        while i < 12 {
+            if CAPTURE[i as usize] != io_expected[i as usize] { fail(72 + i as! u8) }
+            i = i + 1
+        }
+
+        const io_near_misses = "ORG 2D0H\r\nINBX 80H\r\nINWX 80H\r\nOUTBX 80H\r\nOUTWX 80H\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(io_near_misses.as_ptr().offset(source_len as! isize)) != 0 {
+            source_len = source_len + 1
+        }
+        i = 0
+        while i < source_len {
+            std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(io_near_misses.as_ptr().offset(i as! isize)))
+            i = i + 1
+        }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 4 || DONE_FLAG == 0 || LC != 0x02D0 { fail(84) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 4 || LC != 0x02D0 || REC_LEN != 0 { fail(85) }
+
         const near_misses = "ORG 2B0H\r\nDIX AX\r\nDOWNX AX\r\nEIX AX\r\nHALTX AX\r\nLOCKX AX\r\nUPX AX\r\nWAITX AX\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(near_misses.as_ptr().offset(source_len as! isize)) != 0 {

@@ -64,13 +64,14 @@ ASM table: REP, REPZ, REPE, REPNZ and REPNE. They emit their original F3/F2
 prefix byte as a source-line record, so a following string instruction receives
 the prefix in the assembled byte stream. It also recognizes DI, DOWN, EI,
 HALT, LOCK, UP and WAIT. These emit FA, FD, FB, F4, F0, FC and 9B; the
-aliases reuse the existing CLI, STD, STI, HLT and CLD emission routes. The
-full source-line driver checks two-pass locations and exact bytes, and rejects
-longer near-miss spellings. LOCK is emitted as a standalone F0 byte. Prefix
-attachment and segment-override syntax remain unsupported, and this host test
-does not execute the guest COM. The audit has 9 unmapped 8086 spellings left:
-ALIGN, DM, ESC, INB, INW, OUTB, OUTW, SBC and SEG. The updated lookup routes
-are recorded in [tables.tsv](tables.tsv).
+aliases reuse the existing CLI, STD, STI, HLT and CLD emission routes. INB,
+INW, OUTB and OUTW accept the immediate-port and DX-port forms from the pinned
+GRP4 routes, emitting E4/E5/E6/E7 plus the immediate byte, or EC/ED/EE/EF for
+DX. The full source-line driver checks both passes and exact bytes, rejects
+longer near-miss spellings. LOCK is emitted as a standalone F0 byte. Prefix attachment and segment-override syntax
+remain unsupported, and this host test does not execute the guest COM. The
+audit has 5 unmapped 8086 spellings left: ALIGN, DM, ESC, SBC and SEG. The
+updated lookup routes are recorded in [tables.tsv](tables.tsv).
 
 ## Reproduce the checks
 

@@ -474,7 +474,11 @@ fn mnemonic_id() -> u16 {
     if tok_eq4(73, 82, 69, 84) { return 29 }
     if tok_eq3(73, 78, 84) { return 30 }
     if tok_eq4(73, 78, 84, 79) { return 31 }
+    if tok_eq3(73, 78, 66) { return 139 }
+    if tok_eq3(73, 78, 87) { return 140 }
     if tok_eq2(73, 78) { return 32 }
+    if tok_eq4(79, 85, 84, 66) { return 141 }
+    if tok_eq4(79, 85, 84, 87) { return 142 }
     if tok_eq3(79, 85, 84) { return 33 }
     if tok_eq3(76, 69, 65) { return 34 }
     if tok_eq3(76, 68, 83) { return 35 }
@@ -1908,6 +1912,24 @@ fn do_in_out(is_in: bool) {
 }
 
 @unchecked
+fn do_port_alias(id: u16) {
+    unsafe {
+        if !parse_one() { return }
+        const opcode = if id == 139 { 0xE4 } else if id == 140 { 0xE5 } else if id == 141 { 0xE6 } else { 0xE7 }
+        if OP1_KIND == 4 {
+            emit_byte(opcode)
+            emit_byte((OP1_VAL & 0xFF) as! u8)
+            return
+        }
+        if OP1_KIND == 2 && OP1_REG == 2 {
+            emit_byte(opcode | 8)
+            return
+        }
+        report_error(ERR_OP.as_mut_ptr())
+    }
+}
+
+@unchecked
 fn do_single(opcode: u8) {
     unsafe { emit_byte(opcode) }
 }
@@ -2179,6 +2201,7 @@ fn dispatch(id: u16) {
         else if id == 31 { do_single(0xCE) }
         else if id == 32 { do_in_out(true) }
         else if id == 33 { do_in_out(false) }
+        else if id >= 139 && id <= 142 { do_port_alias(id) }
         else if id == 34 || id == 35 || id == 36 { do_lea_lds_les(id) }
         else if id == 37 { do_single(0xD7) }
         else if id == 38 { do_loop(0xE2) }
