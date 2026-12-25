@@ -5431,79 +5431,79 @@ COMMAND.ASM	2163	2163	COMLEN	directive	-	EQU     TRANDATASIZE+TRANCODESIZE-102H	
 COMMAND.ASM	2164	2164	TRNLEN	directive	-	EQU     (PRETRLEN+TRANCODESIZE+TRANDATASIZE+15)/16	2028	C01	load_mz:1364,do_exe:1428	exe
 COMMAND.ASM	2165	2165	-	directive	-	END     PROGSTART	2028	C01	load_mz:1364,do_exe:1428	exe
 COMMAND.ASM	2166	2166	-	EOF	-	-	2028	C01	load_mz:1364,do_exe:1428	exe
-TRANS.ASM	1	4	-	note	-	-	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	5	5	-	directive	-	ORG 100H	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	6	6	EOF	directive	-	EQU 1AH	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	7	7	EOL	directive	-	EQU 0DH	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	8	8	FCB	directive	-	EQU 5CH	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	9	9	SYSTEM	directive	-	EQU 5	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	10	10	OPEN	directive	-	EQU 15	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	11	11	CLOSE	directive	-	EQU 16	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	12	12	SETDMA	directive	-	EQU 26	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	13	13	CREATE	directive	-	EQU 22	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	14	14	DELETE	directive	-	EQU 19	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	15	15	READ	directive	-	EQU 20	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	16	16	WRITE	directive	-	EQU 21	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	17	17	PRNBUF	directive	-	EQU 9	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	18	20	-	code	-	MOV,MOV,MOV	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	21	21	-	edge	-	CALL SYSTEM	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	22	24	-	code	-	MOV,XOR,MOV	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	25	25	CLRFCB	label	-	-	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	26	28	-	code	-	MOV,INC,DEC	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	29	29	-	edge	-	JNZ CLRFCB	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	30	47	-	code	-	MOV,MOV,MOV,MOV,UP,MOV,MOV,REP,MOVB,MOV,MOV,MOV,MOV,MOV,MOV,MOV,MOV,MOV	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	48	48	-	edge	-	CALL SYSTEM	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	49	50	-	code	-	INC,MOV	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	51	51	-	edge	-	JZ ABORTJ	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	52	53	-	code	-	MOV,MOV	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	54	54	-	edge	-	CALL SYSTEM	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	55	56	-	code	-	MOV,MOV	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	57	57	-	edge	-	CALL SYSTEM	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	58	59	-	code	-	INC,MOV	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	60	60	ABORTJ	label	-	-	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	61	61	-	edge	-	JZ ABORT	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	62	63	-	code	-	MOV,MOV	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	64	64	-	edge	-	CALL SYSTEM	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	65	68	-	code	-	MOV,MOV,MOV,MOV	1	T01	main:1531,load_input:1460	work
-TRANS.ASM	69	69	TRANLN	label	-	-	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	70	73	-	code	-	XOR,MOV,MOV,MOV	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	74	74	-	edge	-	CALL LOAD	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	75	75	-	code	-	MOV	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	76	76	-	edge	-	CALL GETOP	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	77	78	-	code	-	MOV,MOV	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	79	79	-	edge	-	CALL GETOP	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	80	80	DOLIN	label	-	-	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	81	81	-	code	-	MOV	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	82	82	-	edge	-	CALL FINDOP	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	83	83	ENLIN	label	-	-	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	84	86	-	code	-	MOV,MOV,CMP	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	87	87	-	edge	-	JNZ NOCOM	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	88	88	-	code	-	MOV	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	89	89	-	edge	-	CALL PUTCH	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	90	90	-	code	-	MOV	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	91	91	NOCOM	label	-	-	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	92	92	-	edge	-	CALL PUTCH	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	93	93	PUTLIN	label	-	-	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	94	94	-	code	-	CMP	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	95	95	-	edge	-	JZ END	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	96	96	-	edge	-	CALL GETCH	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	97	97	-	edge	-	CALL PUTCH	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	98	98	-	code	-	CMP	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	99	99	-	edge	-	JNZ PUTLIN	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	100	100	-	edge	-	JP TRANLN	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	101	101	END	label	-	-	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	102	103	-	code	-	MOV,MOV	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	104	104	FILL	label	-	-	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	105	105	-	edge	-	CALL PUTCH	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	106	106	-	code	-	DEC	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	107	107	-	edge	-	JNZ FILL	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	108	109	-	code	-	MOV,MOV	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	110	110	-	edge	-	CALL SYSTEM	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	111	111	-	code	-	MOV	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	112	112	ABORT	label	-	-	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	113	113	-	code	-	MOV	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	114	114	-	edge	-	CALL SYSTEM	69	T01	translate_line:1223,write_output:1497	work
-TRANS.ASM	115	115	-	edge	-	JMP 0	69	T01	translate_line:1223,write_output:1497	work
+TRANS.ASM	1	4	-	note	-	-	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	5	5	-	directive	-	ORG 100H	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	6	6	EOF	directive	-	EQU 1AH	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	7	7	EOL	directive	-	EQU 0DH	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	8	8	FCB	directive	-	EQU 5CH	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	9	9	SYSTEM	directive	-	EQU 5	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	10	10	OPEN	directive	-	EQU 15	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	11	11	CLOSE	directive	-	EQU 16	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	12	12	SETDMA	directive	-	EQU 26	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	13	13	CREATE	directive	-	EQU 22	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	14	14	DELETE	directive	-	EQU 19	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	15	15	READ	directive	-	EQU 20	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	16	16	WRITE	directive	-	EQU 21	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	17	17	PRNBUF	directive	-	EQU 9	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	18	20	-	code	-	MOV,MOV,MOV	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	21	21	-	edge	-	CALL SYSTEM	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	22	24	-	code	-	MOV,XOR,MOV	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	25	25	CLRFCB	label	-	-	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	26	28	-	code	-	MOV,INC,DEC	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	29	29	-	edge	-	JNZ CLRFCB	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	30	47	-	code	-	MOV,MOV,MOV,MOV,UP,MOV,MOV,REP,MOVB,MOV,MOV,MOV,MOV,MOV,MOV,MOV,MOV,MOV	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	48	48	-	edge	-	CALL SYSTEM	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	49	50	-	code	-	INC,MOV	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	51	51	-	edge	-	JZ ABORTJ	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	52	53	-	code	-	MOV,MOV	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	54	54	-	edge	-	CALL SYSTEM	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	55	56	-	code	-	MOV,MOV	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	57	57	-	edge	-	CALL SYSTEM	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	58	59	-	code	-	INC,MOV	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	60	60	ABORTJ	label	-	-	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	61	61	-	edge	-	JZ ABORT	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	62	63	-	code	-	MOV,MOV	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	64	64	-	edge	-	CALL SYSTEM	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	65	68	-	code	-	MOV,MOV,MOV,MOV	1	T01	main:1533,load_input:1462	work
+TRANS.ASM	69	69	TRANLN	label	-	-	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	70	73	-	code	-	XOR,MOV,MOV,MOV	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	74	74	-	edge	-	CALL LOAD	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	75	75	-	code	-	MOV	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	76	76	-	edge	-	CALL GETOP	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	77	78	-	code	-	MOV,MOV	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	79	79	-	edge	-	CALL GETOP	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	80	80	DOLIN	label	-	-	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	81	81	-	code	-	MOV	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	82	82	-	edge	-	CALL FINDOP	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	83	83	ENLIN	label	-	-	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	84	86	-	code	-	MOV,MOV,CMP	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	87	87	-	edge	-	JNZ NOCOM	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	88	88	-	code	-	MOV	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	89	89	-	edge	-	CALL PUTCH	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	90	90	-	code	-	MOV	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	91	91	NOCOM	label	-	-	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	92	92	-	edge	-	CALL PUTCH	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	93	93	PUTLIN	label	-	-	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	94	94	-	code	-	CMP	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	95	95	-	edge	-	JZ END	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	96	96	-	edge	-	CALL GETCH	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	97	97	-	edge	-	CALL PUTCH	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	98	98	-	code	-	CMP	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	99	99	-	edge	-	JNZ PUTLIN	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	100	100	-	edge	-	JP TRANLN	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	101	101	END	label	-	-	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	102	103	-	code	-	MOV,MOV	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	104	104	FILL	label	-	-	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	105	105	-	edge	-	CALL PUTCH	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	106	106	-	code	-	DEC	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	107	107	-	edge	-	JNZ FILL	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	108	109	-	code	-	MOV,MOV	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	110	110	-	edge	-	CALL SYSTEM	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	111	111	-	code	-	MOV	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	112	112	ABORT	label	-	-	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	113	113	-	code	-	MOV	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	114	114	-	edge	-	CALL SYSTEM	69	T01	translate_line:1223,write_output:1499	work
+TRANS.ASM	115	115	-	edge	-	JMP 0	69	T01	translate_line:1223,write_output:1499	work
 TRANS.ASM	116	116	DELIM	label	-	-	116	T01	is_delim:215,out_put:259,inb:251	-
 TRANS.ASM	117	117	-	edge	-	CALL GETCH	116	T01	is_delim:215,out_put:259,inb:251	-
 TRANS.ASM	118	118	DELCHK	label	-	-	116	T01	is_delim:215,out_put:259,inb:251	-
@@ -6293,49 +6293,49 @@ TRANS.ASM	1167	1167	RWTAB	label	-	-	1095	T02	opcode_name:414,emit_block:1145,emi
 TRANS.ASM	1168	1168	-	data	-	DB 'ABCDEHLBDHSACNZNPMPPII'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
 TRANS.ASM	1169	1169	LENRW	directive	-	EQU $-RWTAB	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
 TRANS.ASM	1170	1170	-	data	-	DB 0,0,0,0,0,0,0,'CELPF',0,'C',0,'Z',0,0,'OEYX'	1095	T02	opcode_name:414,emit_block:1145,emit_exx:1194,emit_register:647	-
-TRANS.ASM	1171	1171	HEADER	data	-	DB 13,10,'Z80 to 8086 Translator  version 2.21',13,10,'$'	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1172	1172	NOROOM	data	-	DB 13,10,'File creation error',13,10,'$'	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1173	1173	NOFILE	data	-	DB 13,10,'File not found',13,10,'$'	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1174	1174	ENDMES	data	-	DB 13,10,'Translation complete',13,10,'$'	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1175	1175	WRTERR	data	-	DB 13,10,'Out of disk space',13,10,'$'	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1176	1176	OPCDER	data	-	DM 13,10,'*** Opcode Error '	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1177	1177	CRLF	data	-	DM 13,10	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1178	1178	LABEL	data	-	DB 'L0000',0	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1179	1179	-	data	-	DM ':',9	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1180	1180	PUTPT	data	-	DS 2	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1181	1181	GETPT	data	-	DS 2	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1182	1182	CHAR	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1183	1183	-	data	-	DB 0	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1184	1184	OPCODE	data	-	DS 80	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1185	1185	OP1	data	-	DS 80	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1186	1186	OP2	data	-	DS 80	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1187	1187	PUTBUF	data	-	DS 128	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1188	1188	GETBUF	data	-	DS 128	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1189	1189	PUTFCB	data	-	DS 33	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1190	1190	-	data	-	DS 50	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1191	1191	STACK	directive	-	EQU $	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1192	1192	-	directive	-	ORG 1	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1193	1193	RSI	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1194	1194	RDI	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1195	1195	ODDPAR	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1196	1196	EVEPAR	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1197	1197	-	data	-	DS 5	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1198	1198	CY	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1199	1199	RAX	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1200	1200	STP	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1201	1201	RBX	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1202	1202	RDX	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1203	1203	RCX	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1204	1204	RBL	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1205	1205	RBH	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1206	1206	RDL	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1207	1207	RDH	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1208	1208	RGCL	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1209	1209	RCH	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1210	1210	RAL	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1211	1211	RIX	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1212	1212	RIY	data	-	DS 1	1171	T01	main:1531,write_output:1497	-
-TRANS.ASM	1213	1213	-	EOF	-	-	1171	T01	main:1531,write_output:1497	-
+TRANS.ASM	1171	1171	HEADER	data	-	DB 13,10,'Z80 to 8086 Translator  version 2.21',13,10,'$'	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1172	1172	NOROOM	data	-	DB 13,10,'File creation error',13,10,'$'	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1173	1173	NOFILE	data	-	DB 13,10,'File not found',13,10,'$'	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1174	1174	ENDMES	data	-	DB 13,10,'Translation complete',13,10,'$'	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1175	1175	WRTERR	data	-	DB 13,10,'Out of disk space',13,10,'$'	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1176	1176	OPCDER	data	-	DM 13,10,'*** Opcode Error '	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1177	1177	CRLF	data	-	DM 13,10	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1178	1178	LABEL	data	-	DB 'L0000',0	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1179	1179	-	data	-	DM ':',9	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1180	1180	PUTPT	data	-	DS 2	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1181	1181	GETPT	data	-	DS 2	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1182	1182	CHAR	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1183	1183	-	data	-	DB 0	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1184	1184	OPCODE	data	-	DS 80	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1185	1185	OP1	data	-	DS 80	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1186	1186	OP2	data	-	DS 80	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1187	1187	PUTBUF	data	-	DS 128	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1188	1188	GETBUF	data	-	DS 128	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1189	1189	PUTFCB	data	-	DS 33	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1190	1190	-	data	-	DS 50	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1191	1191	STACK	directive	-	EQU $	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1192	1192	-	directive	-	ORG 1	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1193	1193	RSI	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1194	1194	RDI	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1195	1195	ODDPAR	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1196	1196	EVEPAR	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1197	1197	-	data	-	DS 5	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1198	1198	CY	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1199	1199	RAX	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1200	1200	STP	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1201	1201	RBX	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1202	1202	RDX	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1203	1203	RCX	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1204	1204	RBL	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1205	1205	RBH	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1206	1206	RDL	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1207	1207	RDH	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1208	1208	RGCL	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1209	1209	RCH	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1210	1210	RAL	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1211	1211	RIX	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1212	1212	RIY	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
+TRANS.ASM	1213	1213	-	EOF	-	-	1171	T01	main:1533,write_output:1499	-
 ASM.ASM	1	3	-	note	-	-	1	A01	main:2526	-
 ASM.ASM	4	4	-	blank	-	-	1	A01	main:2526	-
 ASM.ASM	5	26	-	note	-	-	1	A01	main:2526	-

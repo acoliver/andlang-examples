@@ -500,7 +500,7 @@ fn cond_jmp_name(code: u16) -> (u32, u16) {
 
 @unchecked
 fn is_directive(a: u16, b: u16) -> bool {
-    word_is(a, b, 0x4442, 2) || word_is(a, b, 0x4457, 2) || word_is(a, b, 0x4453, 2)
+    word_is(a, b, 0x444D, 2) || word_is(a, b, 0x4442, 2) || word_is(a, b, 0x4457, 2) || word_is(a, b, 0x4453, 2)
         || word_is(a, b, 0x4946, 2) || word_is(a, b, 0x455155, 3)
         || word_is(a, b, 0x4F5247, 3) || word_is(a, b, 0x454E44, 3)
         || (b - a == 5 && upper(inb(a)) == 69 && upper(inb(a + 1)) == 78
@@ -1266,8 +1266,10 @@ fn translate_line(start: u16, end: u16) -> bool {
         if op_end <= op_start { out_crlf(); return false }
         var comment = end
         var scan = op_end
+        var in_quote = false
         while scan < end {
-            if inb(scan) == 59 { comment = scan; break }
+            if inb(scan) == 39 { in_quote = !in_quote }
+            else if inb(scan) == 59 && !in_quote { comment = scan; break }
             scan = scan + 1
         }
         var arg = op_end

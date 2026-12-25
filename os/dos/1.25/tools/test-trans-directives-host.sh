@@ -51,6 +51,11 @@ fn main() {
         std.ptr.write(INPUT.as_mut_ptr().offset(14), 100)
         std.ptr.write(INPUT.as_mut_ptr().offset(15), 105)
         std.ptr.write(INPUT.as_mut_ptr().offset(16), 102)
+        std.ptr.write(INPUT.as_mut_ptr().offset(17), 68)
+        std.ptr.write(INPUT.as_mut_ptr().offset(18), 77)
+        std.ptr.write(INPUT.as_mut_ptr().offset(19), 68)
+        std.ptr.write(INPUT.as_mut_ptr().offset(20), 77)
+        std.ptr.write(INPUT.as_mut_ptr().offset(21), 88)
     }
     if !is_directive(0, 2) { std.process.exit(1) }
     if !is_directive(3, 8) { std.process.exit(2) }
@@ -58,6 +63,8 @@ fn main() {
     if is_directive(3, 9) { std.process.exit(4) }
     if is_directive(9, 12) { std.process.exit(5) }
     if !is_directive(12, 17) { std.process.exit(6) }
+    if !is_directive(17, 19) { std.process.exit(7) }
+    if is_directive(19, 22) { std.process.exit(8) }
     std.process.exit(0)
 }
 EOF
