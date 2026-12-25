@@ -113,6 +113,22 @@ checks register count and direction at 1366-1418, and the `NOOPS` path applies
 the reverse-direction bit at 1434. This evidence covers register forms only;
 8087 memory arithmetic and guest COM execution remain unverified.
 
+The source-line driver also checks FLD, FST and FSTP memory operands. The
+implemented sizes match `FORMATTAB` and the original descriptors: FLD accepts
+W (integer 16), S (real 32), L (real 64) and T (extended 80); FST accepts S
+and L; FSTP accepts W, S, L and T. FST W/T are invalid. Waiting forms emit
+9B before the escape opcode; `HAVNDP` at lines 1366-1372 emits that prefix
+unless the mnemonic is an FN spelling. The guest currently implements the
+waiting FLD/FST/FSTP forms only. `MEMOP`/`FORMATTAB` at lines 1450-1518
+select the original size/format encoding, while `GETVAL` lines 499-514
+selects no displacement, signed disp8 or disp16 (and forces disp16 for an
+undefined symbol). The guest's shared `emit_mem_op` deliberately emits disp16
+for every explicit displacement, including small values such as `+4`; this
+is an explicit encoding limit, not byte-for-byte displacement parity. Direct
+addresses remain disp16 and `[BP]` uses disp8 zero. The test checks size
+routes, WAIT, direct and based addresses, and the guest's current full-word
+displacement bytes. It does not run the guest COM.
+
 ## Reproduce the checks
 
 From the [project](../README.md), use an unmodified checkout with LF line endings. Set `ref` to the absolute Microsoft repository path. The verifier needs Git, Perl and Digest::SHA. It does not invoke a compiler or emulator.

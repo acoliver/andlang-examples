@@ -27,9 +27,11 @@
 // INT/INTO, IN/OUT, the one-byte flag and miscellaneous
 // instructions, CBW/CWD, AAM/AAD. The 8087 stack-register
 // forms include FXCH, FFREE, FLD ST(n), FST ST(n), FSTP ST(n),
-// and register arithmetic with pop variants. ST means ST(0);
+// and register arithmetic with pop variants. FLD memory forms accept
+// W/S/L/T, FST S/L and FSTP W/S/L/T. Explicit memory displacements
+// use disp16, unlike the reference's disp8 optimization. ST means ST(0);
 // indexes 0 through 7 are valid. Waiting forms emit WAIT;
-// FN-prefixed arithmetic omits it. Memory forms are unsupported. Directives: DB/DW/DD/DS,
+// FN-prefixed arithmetic omits it. Directives: DB/DW/DD/DS,
 // ORG/PUT, EQU, END, EVEN, and no-op SEGMENT/ENDS/ASSUME/
 // PUBLIC/EXTRN/PROC/ENDP/TITLE/PAGE. IF/ELSE/ENDIF nest up
 // to 8 deep and evaluate expressions with the normal
@@ -1563,6 +1565,45 @@ fn parse_x87_register() -> bool {
 @unchecked
 fn do_x87_stack(id: u16) {
     unsafe {
+        skip_ws()
+        const save = P
+        if read_ident() == 1 {
+            const size = rd(TOKBUF.as_mut_ptr(), 0)
+            if size == 87 || size == 83 || size == 76 || size == 84 {
+                skip_ws()
+                if peek_ch() == 91 {
+                if !parse_operand() || OP_KIND != 5 || !at_eol() {
+                    report_error(ERR_OP.as_mut_ptr())
+                    return
+                }
+                var opcode: u16 = 0
+                var reg_field: u16 = 0
+                if id == 203 {
+                    if size == 87 { opcode = 0xDF; reg_field = 0 }
+                    else if size == 83 { opcode = 0xD9; reg_field = 0 }
+                    else if size == 76 { opcode = 0xDD; reg_field = 0 }
+                    else { opcode = 0xDB; reg_field = 5 }
+                } else if id == 204 {
+                    if size == 83 { opcode = 0xD9; reg_field = 2 }
+                    else if size == 76 { opcode = 0xDD; reg_field = 2 }
+                    else { report_error(ERR_OP.as_mut_ptr()); return }
+                } else if id == 205 {
+                    if size == 87 { opcode = 0xDF; reg_field = 3 }
+                    else if size == 83 { opcode = 0xD9; reg_field = 3 }
+                    else if size == 76 { opcode = 0xDD; reg_field = 3 }
+                    else { opcode = 0xDB; reg_field = 7 }
+                } else {
+                    report_error(ERR_OP.as_mut_ptr())
+                    return
+                }
+                emit_byte(0x9B)
+                emit_byte(opcode as! u8)
+                emit_mem_op(reg_field, OP_RM, OP_HAS_DISP, OP_DISP, OP_DIRECT)
+                return
+                }
+            }
+        }
+        P = save
         if !parse_x87_register() { return }
         emit_byte(0x9B)
         if id == 201 {

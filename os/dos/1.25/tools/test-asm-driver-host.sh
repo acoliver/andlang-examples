@@ -374,7 +374,51 @@ fn main() {
         while i < 6 { if CAPTURE_ADDR[i as usize] != stack_locations[i as usize] { fail(247 + i as! u8) }; i = i + 1 }
         const stack_expected: [u8; 18] = [0x9B,0xD9,0xC8, 0x9B,0xD9,0xCF, 0x9B,0xDD,0xC0, 0x9B,0xD9,0xC1, 0x9B,0xDD,0xD0, 0x9B,0xDD,0xDF]
         i = 0
-        while i < 18 { if CAPTURE[i as usize] != stack_expected[i as usize] { fail(252 + i as! u8) }; i = i + 1 }
+        while i < 18 { if CAPTURE[i as usize] != stack_expected[i as usize] { fail(30 + i as! u8) }; i = i + 1 }
+
+        const x87_memory = "ORG 440H\r\nFLD S [BX]\r\nFLD L [BP+1234H]\r\nFLD T [1234H]\r\nFLD W [SI]\r\nFST S [BX+4]\r\nFST L [DI]\r\nFSTP W [BX]\r\nFSTP S [BP+4]\r\nFSTP L [1234H]\r\nFSTP T [BX+SI]\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(x87_memory.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(x87_memory.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 { fail(247) }
+        if DONE_FLAG == 0 { fail(248) }
+        if LC != 0x0468 { fail((LC & 0xFF) as! u8) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x0468 || CAPTURE_ADDR_LEN != 10 { fail(248) }
+        const x87_memory_expected: [u8; 40] = [0x9B,0xD9,0x07, 0x9B,0xDD,0x86,0x34,0x12, 0x9B,0xDB,0x2E,0x34,0x12, 0x9B,0xDF,0x04, 0x9B,0xD9,0x97,0x04,0x00, 0x9B,0xDD,0x15, 0x9B,0xDF,0x1F, 0x9B,0xD9,0x9E,0x04,0x00, 0x9B,0xDD,0x1E,0x34,0x12, 0x9B,0xDB,0x38]
+        i = 0
+        while i < 40 { if CAPTURE[i as usize] != x87_memory_expected[i as usize] { fail(30 + i as! u8) }; i = i + 1 }
+        if CAPTURE_LEN != 40 { fail(249) }
+
+        const x87_memory_bad = "FLD X [BX]\r\nFST W [BX]\r\nFST T [BX]\r\nFSTP X [BX]\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(x87_memory_bad.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(x87_memory_bad.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 4 || DONE_FLAG == 0 || LC != 0 { fail(244) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 4 || REC_LEN != 0 || CAPTURE_LEN != 0 || LC != 0 { fail(245) }
 
         const x87_stack_bad = "ORG 420H\r\nFXCH ST(8)\r\nFFREE [BX]\r\nFLD ST(-1)\r\nFSTP ST(0), ST(1)\r\nEND\r\n"
         source_len = 0
