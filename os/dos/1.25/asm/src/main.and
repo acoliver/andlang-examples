@@ -623,6 +623,36 @@ fn mnemonic_id() -> u16 {
     if tok_eq7(70, 78, 76, 68, 76, 78, 50) { return 164 }
     if tok_eq6(70, 78, 50, 88, 77, 49) { return 165 }
     if tok_eq6(70, 78, 87, 65, 73, 84) { return 166 }
+    if tok_eq4(70, 67, 72, 83) { return 171 }
+    if tok_eq4(70, 65, 66, 83) { return 172 }
+    if tok_eq5(70, 80, 82, 69, 77) { return 173 }
+    if tok_eq5(70, 80, 84, 65, 78) { return 174 }
+    if tok_eq6(70, 80, 65, 84, 65, 78) { return 175 }
+    if tok_eq7(70, 88, 84, 82, 65, 67, 84) { return 176 }
+    if tok_eq5(70, 89, 76, 50, 88) { return 177 }
+    if tok_eq7(70, 89, 76, 50, 88, 80, 49) { return 178 }
+    if tok_eq5(70, 83, 81, 82, 84) { return 179 }
+    if tok_eq6(70, 83, 67, 65, 76, 69) { return 180 }
+    if tok_eq7(70, 82, 78, 68, 73, 78, 84) { return 181 }
+    if tok_eq5(70, 67, 76, 69, 88) { return 182 }
+    if tok_eq4(70, 84, 83, 84) { return 183 }
+    if tok_eq7(70, 68, 69, 67, 83, 84, 80) { return 184 }
+    if tok_eq7(70, 73, 78, 67, 83, 84, 80) { return 185 }
+    if tok_eq5(70, 78, 67, 72, 83) { return 186 }
+    if tok_eq5(70, 78, 65, 66, 83) { return 187 }
+    if tok_eq6(70, 78, 80, 82, 69, 77) { return 188 }
+    if tok_eq6(70, 78, 80, 84, 65, 78) { return 189 }
+    if tok_eq7(70, 78, 80, 65, 84, 65, 78) { return 190 }
+    if tok_eq8(70, 78, 88, 84, 82, 65, 67, 84) { return 191 }
+    if tok_eq6(70, 78, 89, 76, 50, 88) { return 192 }
+    if tok_eq8(70, 78, 89, 76, 50, 88, 80, 49) { return 193 }
+    if tok_eq6(70, 78, 83, 81, 82, 84) { return 194 }
+    if tok_eq7(70, 78, 83, 67, 65, 76, 69) { return 195 }
+    if tok_eq8(70, 78, 82, 78, 68, 73, 78, 84) { return 196 }
+    if tok_eq7(70, 78, 70, 67, 76, 69, 88) { return 197 }
+    if tok_eq6(70, 78, 70, 84, 83, 84) { return 198 }
+    if tok_eq8(70, 78, 68, 69, 67, 83, 84, 80) { return 199 }
+    if tok_eq8(70, 78, 73, 78, 67, 83, 84, 80) { return 200 }
     0
 }
 
@@ -1491,7 +1521,8 @@ fn do_8087_fixed(id: u16) {
             emit_byte(0xD0)
             return
         }
-        if id < 158 { emit_byte(0x9B) }
+        const no_wait = id >= 186
+        if id < 158 || (id >= 171 && id <= 185) { if !no_wait { emit_byte(0x9B) } }
         if id == 148 || id == 158 { emit_byte(0xD9); emit_byte(0xEE) }
         else if id == 149 || id == 159 { emit_byte(0xD9); emit_byte(0xE8) }
         else if id == 150 || id == 160 { emit_byte(0xD9); emit_byte(0xEB) }
@@ -1500,6 +1531,21 @@ fn do_8087_fixed(id: u16) {
         else if id == 153 || id == 163 { emit_byte(0xD9); emit_byte(0xEC) }
         else if id == 154 || id == 164 { emit_byte(0xD9); emit_byte(0xED) }
         else if id == 155 || id == 165 { emit_byte(0xD9); emit_byte(0xF0) }
+        else if id == 171 || id == 186 { emit_byte(0xD9); emit_byte(0xE0) }
+        else if id == 172 || id == 187 { emit_byte(0xD9); emit_byte(0xE1) }
+        else if id == 173 || id == 188 { emit_byte(0xD9); emit_byte(0xF8) }
+        else if id == 174 || id == 189 { emit_byte(0xD9); emit_byte(0xF2) }
+        else if id == 175 || id == 190 { emit_byte(0xD9); emit_byte(0xF3) }
+        else if id == 176 || id == 191 { emit_byte(0xD9); emit_byte(0xF4) }
+        else if id == 177 || id == 192 { emit_byte(0xD9); emit_byte(0xF1) }
+        else if id == 178 || id == 193 { emit_byte(0xD9); emit_byte(0xF9) }
+        else if id == 179 || id == 194 { emit_byte(0xD9); emit_byte(0xFA) }
+        else if id == 180 || id == 195 { emit_byte(0xD9); emit_byte(0xFD) }
+        else if id == 181 || id == 196 { emit_byte(0xD9); emit_byte(0xFC) }
+        else if id == 182 || id == 197 { emit_byte(0xD9); emit_byte(0xE2) }
+        else if id == 183 || id == 198 { emit_byte(0xD9); emit_byte(0xE4) }
+        else if id == 184 || id == 199 { emit_byte(0xD9); emit_byte(0xF6) }
+        else if id == 185 || id == 200 { emit_byte(0xD9); emit_byte(0xF7) }
     }
 }
 
@@ -2290,7 +2336,7 @@ fn dispatch(id: u16) {
         else if id == 2 || id == 3 || id == 4 || id == 5 || id == 6 || id == 7 || id == 8 || id == 9 { do_alu(id) }
         else if id == 10 { do_test() }
         else if id == 11 || id == 12 { do_inc_dec(id) }
-        else if id >= 148 && id <= 170 { do_8087_fixed(id) }
+        else if (id >= 148 && id <= 170) || (id >= 171 && id <= 200) { do_8087_fixed(id) }
         else if id == 13 || id == 14 { do_neg_not(id) }
         else if id == 15 || id == 17 || id == 18 || id == 19 || id == 20 || id == 21 || id == 22 { do_shift(id) }
         else if id == 23 { do_push() }

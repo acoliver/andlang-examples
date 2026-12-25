@@ -319,6 +319,66 @@ fn main() {
         LC = 0
         run_pass(2)
         if ERR_COUNT < 2 || REC_LEN != 0 || CAPTURE_LEN != 0 || LC != 0 { fail(221) }
+        const fixed_x87 = "ORG 340H\r\nFCHS\r\nFABS\r\nFPREM\r\nFPTAN\r\nFPATAN\r\nFXTRACT\r\nFYL2X\r\nFYL2XP1\r\nFSQRT\r\nFSCALE\r\nFRNDINT\r\nFCLEX\r\nFTST\r\nFDECSTP\r\nFINCSTP\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(fixed_x87.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(fixed_x87.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 { fail(222) }
+        if DONE_FLAG == 0 { fail(220) }
+        if LC != 0x036D { fail((LC & 0xFF) as! u8) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 0 || LC != 0x036D || CAPTURE_LEN != 45 { fail(223) }
+        const fixed_expected: [u8; 45] = [0x9B,0xD9,0xE0, 0x9B,0xD9,0xE1, 0x9B,0xD9,0xF8, 0x9B,0xD9,0xF2, 0x9B,0xD9,0xF3, 0x9B,0xD9,0xF4, 0x9B,0xD9,0xF1, 0x9B,0xD9,0xF9, 0x9B,0xD9,0xFA, 0x9B,0xD9,0xFD, 0x9B,0xD9,0xFC, 0x9B,0xD9,0xE2, 0x9B,0xD9,0xE4, 0x9B,0xD9,0xF6, 0x9B,0xD9,0xF7]
+        i = 0
+        while i < 45 { if CAPTURE[i as usize] != fixed_expected[i as usize] { fail(224 + i as! u8) }; i = i + 1 }
+
+        const no_wait_x87 = "ORG 380H\r\nFNCHS\r\nFNABS\r\nFNPREM\r\nFNPTAN\r\nFNPATAN\r\nFNXTRACT\r\nFNYL2X\r\nFNYL2XP1\r\nFNSQRT\r\nFNSCALE\r\nFNRNDINT\r\nFNFCLEX\r\nFNFTST\r\nFNDECSTP\r\nFNINCSTP\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(no_wait_x87.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(no_wait_x87.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x039E { fail(240) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 0 || LC != 0x039E || CAPTURE_LEN != 30 { fail(241) }
+        const no_wait_expected: [u8; 30] = [0xD9,0xE0, 0xD9,0xE1, 0xD9,0xF8, 0xD9,0xF2, 0xD9,0xF3, 0xD9,0xF4, 0xD9,0xF1, 0xD9,0xF9, 0xD9,0xFA, 0xD9,0xFD, 0xD9,0xFC, 0xD9,0xE2, 0xD9,0xE4, 0xD9,0xF6, 0xD9,0xF7]
+        i = 0
+        while i < 30 { if CAPTURE[i as usize] != no_wait_expected[i as usize] { fail(242 + i as! u8) }; i = i + 1 }
+
+        const x87_negative = "FCHS AX\r\nFNABS AX\r\nFCHSX\r\nFNCHSX\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(x87_negative.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(x87_negative.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT < 2 || DONE_FLAG == 0 || LC != 0 { fail(180) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT < 2 || LC != 0 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(181) }
+
         const rejected = "ORG 300H\r\nREPZAX\r\nNOPE AX\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(rejected.as_ptr().offset(source_len as! isize)) != 0 {
