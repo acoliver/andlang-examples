@@ -301,8 +301,8 @@ fn main() {
         CAPTURE_LEN = 0
         LC = 0
         run_pass(2)
-        if ERR_COUNT != 0 || LC != 0x0106 || CAPTURE_LEN != 6 { fail(91) }
-        if CAPTURE[0] != 0xAA || CAPTURE[1] != 0 || CAPTURE[2] != 0x58 || CAPTURE[3] != 0x59 || CAPTURE[4] != 0x34 || CAPTURE[5] != 0x12 { fail(92) }
+        if ERR_COUNT != 0 || LC != 0x0106 || CAPTURE_LEN != 5 { fail(91) }
+        if CAPTURE[0] != 0xAA || CAPTURE[1] != 0x58 || CAPTURE[2] != 0x59 || CAPTURE[3] != 0x34 || CAPTURE[4] != 0x12 { fail(92) }
 
         const bad_align = "ALIGN 2\r\nEND\r\n"
         source_len = 0

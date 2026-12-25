@@ -1944,7 +1944,7 @@ fn do_align() {
             report_error(ERR_OP.as_mut_ptr())
             return
         }
-        if (LC & 1) != 0 { emit_byte(0) }
+        if (LC & 1) != 0 { LC = LC + 1 }
     }
 }
 

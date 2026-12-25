@@ -70,9 +70,10 @@ GRP4 routes, emitting E4/E5/E6/E7 plus the immediate byte, or EC/ED/EE/EF for
 DX. The full source-line driver checks both passes and exact bytes, rejects
 longer near-miss spellings. LOCK is emitted as a standalone F0 byte. Prefix attachment and segment-override syntax
 remain unsupported, and this host test does not execute the guest COM. The
-same driver checks ALIGN at odd and even locations: an odd location emits a
-zero fill byte, and an even location adds no byte. DM follows the pinned
-GRP23 mode-2 route: quoted strings emit bytes and numeric operands emit
+same driver checks ALIGN at odd and even locations. At an odd location it
+advances the address without adding a data byte, matching ASM.ASM's DS pseudo
+operation; at an even location it does nothing. DM follows the pinned GRP23
+mode-2 route: quoted strings emit bytes and numeric operands emit
 little-endian words, unlike DB's byte-valued numeric operands. These
 assertions establish host execution of the guest driver, not a full reference
 comparison or guest COM behavior. The audit has 3 unmapped 8086
