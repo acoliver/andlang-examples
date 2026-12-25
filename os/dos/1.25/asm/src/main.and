@@ -562,6 +562,7 @@ fn mnemonic_id() -> u16 {
     if tok_eq3(74, 78, 71) { return 114 }
     if tok_eq2(74, 71) { return 115 }
     if tok_eq4(74, 78, 76, 69) { return 115 }
+    if tok_eq4(74, 77, 80, 83) { return 116 }
     0
 }
 
@@ -1278,7 +1279,7 @@ fn emit_mem_op(reg_field: u16, rm: u16, has_disp: u8, disp: u16, direct: u8) {
 
 @unchecked
 fn emit_rel8(target: u16) {
-    const disp = (target - (LC + 1)) as! i16
+    const disp = (target as! i32 - (LC as! i32 + 1)) as! i16
     if disp < -128 || disp > 127 {
         if PASS == 2 {
             report_error(ERR_RANGE.as_mut_ptr())
