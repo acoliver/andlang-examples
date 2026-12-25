@@ -892,6 +892,97 @@ fn main() {
         const ea_locations: [u16; 17] = [0x0500,0x0502,0x0505,0x0508,0x050C,0x050F,0x0513,0x0517,0x051B,0x051C,0x051F,0x0523,0x0527,0x052C,0x0530,0x0535,0x053A]
         i = 0
         while i < 17 { if CAPTURE_ADDR[i as usize] != ea_locations[i as usize] { fail(100 + i as! u8) }; i = i + 1 }
+
+        const x87_compare_control = "ORG 700H\r\nFCOM ST(3)\r\nFCOMP ST(2)\r\nFCOM S [BX]\r\nFCOMP L [BP+4]\r\nFCOMPP\r\nFDISI\r\nFENI\r\nFINIT\r\nFXAM\r\nFNCOM ST(1)\r\nFNCOMP S [DI]\r\nFNDISI\r\nFNENI\r\nFNINIT\r\nFNXAM\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(x87_compare_control.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(x87_compare_control.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0728 { fail(90) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x0728 || CAPTURE_LEN != 40 || CAPTURE_ADDR_LEN != 15 { fail(91) }
+        const compare_control_expected: [u8; 40] = [0x9B,0xD8,0xD3, 0x9B,0xD8,0xDA, 0x9B,0xD8,0x17, 0x9B,0xDC,0x5E,0x04, 0x9B,0xDE,0xD9, 0x9B,0xDB,0xE1, 0x9B,0xDB,0xE0, 0x9B,0xDB,0xE3, 0x9B,0xD9,0xE5, 0xD8,0xD1, 0xD8,0x1D, 0xDB,0xE1, 0xDB,0xE0, 0xDB,0xE3, 0xD9,0xE5]
+        i = 0
+        while i < 40 { if CAPTURE[i as usize] != compare_control_expected[i as usize] { fail(92) }; i = i + 1 }
+
+        const x87_compare_bad = "ORG 700H\r\nFCOM\r\nFCOMP T [BX]\r\nFCOMP W [BX]\r\nFCOM AX\r\nFCOMPP ST(0)\r\nFINIT AX\r\nFXAM [BX]\r\nFOP\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(x87_compare_bad.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(x87_compare_bad.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 8 || DONE_FLAG == 0 || LC != 0x0700 { fail(93) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 8 || LC != 0x0700 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(94) }
+
+        const x87_memory_control = "ORG 740H\r\nFBLD [BX]\r\nFBSTP [BP+4]\r\nFLDCW [DI]\r\nFLDENV [BX+SI]\r\nFRSTOR [1234H]\r\nFSAVE [BX]\r\nFSTCW [SI]\r\nFSTENV [BP]\r\nFSTSW [DI]\r\nFNBLD [SI]\r\nFNBSTP [BX]\r\nFNSAVE [DI]\r\nFNSTCW [BX+4]\r\nFNSTENV [DI]\r\nFNSTSW [SI]\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(x87_memory_control.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(x87_memory_control.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x076C { fail(95) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x076C || CAPTURE_LEN != 44 || CAPTURE_ADDR_LEN != 15 { fail(96) }
+        const memory_control_locations: [u16; 15] = [0x0740,0x0743,0x0747,0x074A,0x074D,0x0752,0x0755,0x0758,0x075C,0x075F,0x0761,0x0763,0x0765,0x0768,0x076A]
+        const memory_control_expected: [u8; 44] = [0x9B,0xDF,0x27, 0x9B,0xDF,0x76,0x04, 0x9B,0xD9,0x2D, 0x9B,0xD9,0x20, 0x9B,0xDD,0x26,0x34,0x12, 0x9B,0xDD,0x37, 0x9B,0xD9,0x3C, 0x9B,0xD9,0x76,0x00, 0x9B,0xDD,0x3D, 0xDF,0x24, 0xDF,0x37, 0xDD,0x35, 0xD9,0x7F,0x04, 0xD9,0x35, 0xDD,0x3C]
+        i = 0
+        while i < 15 { if CAPTURE_ADDR[i as usize] != memory_control_locations[i as usize] { fail(97) }; i = i + 1 }
+        i = 0
+        while i < 44 {
+            if CAPTURE[i as usize] != memory_control_expected[i as usize] {
+                print("memory control byte mismatch index={i} actual={CAPTURE[i as usize]} expected={memory_control_expected[i as usize]}")
+                fail(98)
+            }
+            i = i + 1
+        }
+
+        const x87_memory_control_bad = "FBLD T [BX]\r\nFSTSW T [BX]\r\nFLDCW W [BX]\r\nFSTCW AX\r\nFNSTSW AX\r\nFBLD W AX\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(x87_memory_control_bad.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(x87_memory_control_bad.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 6 || DONE_FLAG == 0 || LC != 0 { fail(99) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 6 || LC != 0 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(100) }
     }
     std.process.exit(0)
 }

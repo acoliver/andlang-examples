@@ -194,11 +194,13 @@ for my $f (qw(TRANS ASM)) {
         my $route=clean($src{$f}[$n+1]);
         $route.=';'.clean($src{$f}[$n+2]) if $family eq '8086';
         my $hit=$lookup{$f}{$word} // '-';
+        $hit="intentional rejection: $hit" if $word eq 'FOP';
         my $id=$ndp?'A04':$f eq 'TRANS'?'T02':$word =~ /^(DB|DW|DM|DS|ORG|PUT|IF|ENDIF|END|ALIGN|EQU)$/?'A02':'A03';
         $tables .= line("$f.ASM",$n,$family,$word,$route,$hit,$id);
         $entries{$family}++;
         $total{"${family}_miss"}++ if $hit eq '-';
-        $total{"${family}_hit"}++ if $hit ne '-';
+        $total{"${family}_hit"}++ if $hit ne '-' && $hit !~ /^intentional rejection:/;
+        $total{"${family}_rejected"}++ if $hit =~ /^intentional rejection:/;
     }
     die "short final table" if $left;
 }
