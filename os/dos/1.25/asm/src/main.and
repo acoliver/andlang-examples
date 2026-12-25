@@ -435,6 +435,7 @@ fn tok_eq8(a: u8, b: u8, c: u8, d: u8, e: u8, f: u8, g: u8, h: u8) -> bool {
 @unchecked
 fn mnemonic_id() -> u16 {
     if tok_eq3(77, 79, 86) { return 1 }
+    if tok_eq2(68, 73) { return 132 }
     if tok_eq3(65, 68, 68) { return 2 }
     if tok_eq3(65, 68, 67) { return 3 }
     if tok_eq4(67, 77, 80, 66) { return 117 }
@@ -499,6 +500,10 @@ fn mnemonic_id() -> u16 {
     if tok_eq3(83, 84, 73) { return 51 }
     if tok_eq3(67, 76, 68) { return 52 }
     if tok_eq3(83, 84, 68) { return 53 }
+    if tok_eq4(68, 79, 87, 78) { return 133 }
+    if tok_eq2(69, 73) { return 134 }
+    if tok_eq4(72, 65, 76, 84) { return 135 }
+    if tok_eq4(76, 79, 67, 75) { return 136 }
     if tok_eq4(83, 67, 65, 66) { return 125 }
     if tok_eq4(83, 67, 65, 87) { return 126 }
     if tok_eq5(83, 67, 65, 83, 66) { return 125 }
@@ -588,6 +593,8 @@ fn mnemonic_id() -> u16 {
     if tok_eq4(82, 69, 80, 69) { return 129 }
     if tok_eq5(82, 69, 80, 78, 90) { return 130 }
     if tok_eq5(82, 69, 80, 78, 69) { return 131 }
+    if tok_eq2(85, 80) { return 137 }
+    if tok_eq4(87, 65, 73, 84) { return 138 }
     0
 }
 
@@ -2179,15 +2186,16 @@ fn dispatch(id: u16) {
         else if id == 41 { do_loop(0xE0) }
         else if id == 43 { do_loop(0xE3) }
         else if id == 44 { do_single(0x90) }
-        else if id == 45 { do_single(0xF4) }
+        else if id == 45 || id == 135 { do_single(0xF4) }
         else if id == 46 { do_single(0x9C) }
         else if id == 47 { do_single(0x9D) }
         else if id == 48 { do_single(0xF8) }
         else if id == 49 { do_single(0xF9) }
-        else if id == 50 { do_single(0xFA) }
-        else if id == 51 { do_single(0xFB) }
-        else if id == 52 { do_single(0xFC) }
-        else if id == 53 { do_single(0xFD) }
+        else if id == 50 || id == 132 { do_single(0xFA) }
+        else if id == 51 || id == 134 { do_single(0xFB) }
+        else if id == 52 || id == 137 { do_single(0xFC) }
+        else if id == 53 || id == 133 { do_single(0xFD) }
+        else if id == 136 { do_single(0xF0) }
         else if id == 54 { do_single(0xF5) }
         else if id == 55 { do_single(0x37) }
         else if id == 56 { do_single(0x3F) }
@@ -2217,6 +2225,7 @@ fn dispatch(id: u16) {
         else if id == 126 { do_single(0xAF) }
         else if id == 127 || id == 128 || id == 129 { do_single(0xF3) }
         else if id == 130 || id == 131 { do_single(0xF2) }
+        else if id == 138 { do_single(0x9B) }
         else if id == 65 || id == 66 || id == 67 || id == 68 { do_mul_div(id) }
         else if id == 69 { do_xchg() }
         else if id == 70 { do_data(1) }

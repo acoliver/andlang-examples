@@ -161,6 +161,57 @@ fn main() {
         if ERR_COUNT != 0 || LC != 0x0285 || CAPTURE_LEN != 5 { fail(12) }
         if CAPTURE[0] != 0xF3 || CAPTURE[1] != 0xF3 || CAPTURE[2] != 0xF3 || CAPTURE[3] != 0xF2 || CAPTURE[4] != 0xF2 { fail(13) }
 
+        const no_operand = "ORG 2A0H\r\nDI\r\nDOWN\r\nEI\r\nHALT\r\nLOCK\r\nUP\r\nWAIT\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(no_operand.as_ptr().offset(source_len as! isize)) != 0 {
+            source_len = source_len + 1
+        }
+        i = 0
+        while i < source_len {
+            std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(no_operand.as_ptr().offset(i as! isize)))
+            i = i + 1
+        }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x02A7 { fail(14) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 0 || LC != 0x02A7 || CAPTURE_LEN != 7 { fail(15) }
+        const no_operand_expected: [u8; 7] = [0xFA, 0xFD, 0xFB, 0xF4, 0xF0, 0xFC, 0x9B]
+        i = 0
+        while i < 7 {
+            if CAPTURE[i as usize] != no_operand_expected[i as usize] { fail(60 + i as! u8) }
+            i = i + 1
+        }
+
+        const near_misses = "ORG 2B0H\r\nDIX AX\r\nDOWNX AX\r\nEIX AX\r\nHALTX AX\r\nLOCKX AX\r\nUPX AX\r\nWAITX AX\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(near_misses.as_ptr().offset(source_len as! isize)) != 0 {
+            source_len = source_len + 1
+        }
+        i = 0
+        while i < source_len {
+            std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(near_misses.as_ptr().offset(i as! isize)))
+            i = i + 1
+        }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 7 || DONE_FLAG == 0 || LC != 0x02B0 { fail(16) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 7 || LC != 0x02B0 || REC_LEN != 0 { fail(17) }
+
         const rejected = "ORG 300H\r\nREPZAX\r\nNOPE AX\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(rejected.as_ptr().offset(source_len as! isize)) != 0 {

@@ -59,16 +59,18 @@ The kernel installs vectors at [main](../src/main.and#L6492). The [startup assem
 
 [inputs.tsv](inputs.tsv) pins the tracked AndLang, assembly, shell and Perl inputs below the project, excluding this audit. [test-asm](../tools/test-asm.sh), [test-trans](../tools/test-trans.sh) and [test-hex2bin](../tools/test-hex2bin.sh) exercise native [ASM](../tools/scp/asm.and), [TRANS](../tools/scp/trans.and) and [HEX2BIN](../tools/scp/hex2bin.and). Their results do not transfer to the guest. [test-asm-branches-host](../tools/test-asm-branches-host.sh) compiles selected guest ASM lookup and emission functions for the host, checking JMPS and JP recognition, short-jump bytes, and signed displacement limits; its operand parser is stubbed, so it does not establish guest line parsing. [test-asm-lines-host](../tools/test-asm-lines-host.sh) compiles the guest tokenizer, operand and expression parsers, symbol-table functions, and branch encoders on the host. It checks JP/JMPS/JPE forward and backward encodings after populating the real symbol table through its two-pass API, unresolved-symbol diagnostics, mnemonic boundary rejection and out-of-range short-branch diagnostics. The harness supplies symbol definitions and controls the pass transition directly; it does not execute the complete source-line driver, collect labels from an assembly file, run a guest COM, or test file I/O. [test-asm-driver-host](../tools/test-asm-driver-host.sh) extracts the guest assembler driver and its dependencies for a host executable, then feeds it CRLF assembly text. Pass 1 must discover `BACK` and `FORWARD` and establish their addresses without a prefilled symbol table; pass 2 checks emitted JP/JMPS/JPE bytes and all 20 byte/word string spellings against the original table routes, including the separate SCAS `AE/AF` opcodes. It also checks unresolved-symbol and unknown-mnemonic rejection and output length. The harness captures per-line bytes through the guest PRN-line boundary; it does not read an external assembly file, exercise guest file I/O, or establish behavior of the guest COM or DOS environment. The original assembler's JP/JPE dispatch and encoders are in [ASM.ASM lines 2002-2100](https://github.com/microsoft/MS-DOS/blob/2d04cacc5322951f187bb17e017c12920ac8ebe2/v1.25/source/ASM.ASM#L2002-L2100); the source uses JMPS in local short transfers, for example lines 604 and 611. These host harnesses are focused checks, not full guest executable tests. [test-hex2bin-guest](../tools/test-hex2bin-guest.sh) and [test-scp-guest](../tools/test-scp-guest.sh) are focused guest probes; the latter uses the already-built project kernel, boot sector, COMMAND, ASM and TRANS binaries and checks SCP JP/JPE encodings plus selected TRANS output and diagnostics. [test-work](../tools/test-work.sh) starts with the distribution and types input. [test-image-layout](../tools/test-image-layout.sh) checks host-side disk structure. Injected caller and scripted disk checks can isolate a service, but cannot prove independent creation in the guest or equivalence to DOS. The static inventory claims no runtime results.
 
-The A03 host driver now recognizes the five repeat-prefix spellings in the pinned
+The A03 host driver recognizes the five repeat-prefix spellings in the pinned
 ASM table: REP, REPZ, REPE, REPNZ and REPNE. They emit their original F3/F2
 prefix byte as a source-line record, so a following string instruction receives
-the prefix in the assembled byte stream. The host driver checks both passes,
-addresses and exact bytes, and rejects a longer unknown spelling (REPZAX).
-This does not add segment overrides, LOCK, operand parsing for prefixes, or
-runtime execution of the guest assembler. Against the branch baseline's 21
-unmapped 8086 spellings, these five leave 16: ALIGN, DM, DI, DOWN, EI, ESC,
-HALT, INB, INW, LOCK, OUTB, OUTW, SBC, SEG, UP and WAIT. The five updated
-lookup routes are recorded in [tables.tsv](tables.tsv).
+the prefix in the assembled byte stream. It also recognizes DI, DOWN, EI,
+HALT, LOCK, UP and WAIT. These emit FA, FD, FB, F4, F0, FC and 9B; the
+aliases reuse the existing CLI, STD, STI, HLT and CLD emission routes. The
+full source-line driver checks two-pass locations and exact bytes, and rejects
+longer near-miss spellings. LOCK is emitted as a standalone F0 byte. Prefix
+attachment and segment-override syntax remain unsupported, and this host test
+does not execute the guest COM. The audit has 9 unmapped 8086 spellings left:
+ALIGN, DM, ESC, INB, INW, OUTB, OUTW, SBC and SEG. The updated lookup routes
+are recorded in [tables.tsv](tables.tsv).
 
 ## Reproduce the checks
 
