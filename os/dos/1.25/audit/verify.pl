@@ -154,11 +154,14 @@ for my $i (0..$#io) {
 }
 # Read source-level token comparisons, never an executable. A lookup hit says nothing about emission.
 my %lookup;
-for my $n (437..601) {
+my $in_mnemonic = 0;
+for my $n (1..$#{$input{$port{ASM}}}) {
     my $s=$input{$port{ASM}}[$n];
-    if ($s =~ /tok_eq\d\(([\d, ]+)\).*return (\d+)/) {
+    $in_mnemonic = 1 if $s =~ /^fn mnemonic_id\(/;
+    if ($in_mnemonic && $s =~ /tok_eq\d\(([\d, ]+)\).*return (\d+)/) {
         $lookup{ASM}{pack('C*',split /, /,$1)}="mnemonic_id:$n=$2";
     }
+    last if $in_mnemonic && $s eq '}';
 }
 my $end_if_start=0;
 for my $n (344..409,503..508) {

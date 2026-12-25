@@ -448,6 +448,7 @@ fn mnemonic_id() -> u16 {
     if tok_eq5(76, 79, 68, 83, 87) { return 120 }
     if tok_eq3(83, 85, 66) { return 4 }
     if tok_eq3(83, 66, 66) { return 5 }
+    if tok_eq3(83, 66, 67) { return 5 }
     if tok_eq3(67, 77, 80) { return 6 }
     if tok_eq3(65, 78, 68) { return 7 }
     if tok_eq2(79, 82) { return 8 }
@@ -601,6 +602,8 @@ fn mnemonic_id() -> u16 {
     if tok_eq5(82, 69, 80, 78, 69) { return 131 }
     if tok_eq2(85, 80) { return 137 }
     if tok_eq4(87, 65, 73, 84) { return 138 }
+    if tok_eq3(83, 69, 71) { return 146 }
+    if tok_eq3(69, 83, 67) { return 147 }
     0
 }
 
@@ -1427,6 +1430,39 @@ fn do_mov() {
 }
 
 @unchecked
+fn do_esc() {
+    unsafe {
+        if !parse_two() { return }
+        if OP1_KIND != 4 || OP1_VAL >= 64 {
+            report_error(ERR_OP.as_mut_ptr())
+            return
+        }
+        const reg = OP1_VAL & 7
+        if OP2_KIND == 5 {
+            emit_byte((0xD8 | (OP1_VAL >> 3)) as! u8)
+            emit_mem_op(reg, OP2_RM, OP2_HAS_DISP, OP2_DISP, OP2_DIRECT)
+        } else if OP2_KIND == 4 && OP2_VAL < 8 {
+            emit_byte((0xD8 | (OP1_VAL >> 3)) as! u8)
+            emit_modrm(3, reg, OP2_VAL)
+        } else {
+            report_error(ERR_OP.as_mut_ptr())
+        }
+    }
+}
+
+@unchecked
+fn do_seg() {
+    unsafe {
+        if !parse_one() { return }
+        if OP1_KIND != 3 {
+            report_error(ERR_OP.as_mut_ptr())
+            return
+        }
+        emit_byte((0x26 + (OP1_REG << 3)) as! u8)
+    }
+}
+
+@unchecked
 fn alu_base(id: u16) -> u16 {
     if id == 2 { return 0 }
     if id == 8 { return 1 }
@@ -2233,6 +2269,8 @@ fn dispatch(id: u16) {
         else if id == 52 || id == 137 { do_single(0xFC) }
         else if id == 53 || id == 133 { do_single(0xFD) }
         else if id == 136 { do_single(0xF0) }
+        else if id == 146 { do_seg() }
+        else if id == 147 { do_esc() }
         else if id == 54 { do_single(0xF5) }
         else if id == 55 { do_single(0x37) }
         else if id == 56 { do_single(0x3F) }

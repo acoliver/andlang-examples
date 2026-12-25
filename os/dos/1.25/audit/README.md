@@ -32,7 +32,7 @@ Use `(source, first)` to identify a range. `definition` includes repeated labels
 
 `area` points to the starting line under the corresponding file in [areas.txt](areas.txt). That file gives the guest source path and behaviour to inspect. `guest_candidates` identifies functions and declaration lines **for that area**, not proof that each label, data byte or exit has an equivalent. A dash means no candidate assigned. The [gaps](gaps.md) distinguish known omissions from unknowns and PC adaptations. `nearby_tests` gives `tools/test-NAME.sh` by stem. A dash means no test assigned. Even a named script leaves that particular path unverified unless its assertion is checked separately.
 
-[tables.tsv](tables.tsv) adds 47 INT 21h slots, 11 COMMAND words, 15 board slots and the original spelling and route for each tool table entry. Exact guest lookup misses are 42 of 149 8086 entries including directives, 70 of 70 8087 descriptors and 3 of 59 Z80 entries. The check reads literal comparisons in the guest token functions only. It does not expand prefixes, prove an entry reachable, check operands or count alternate syntax as a match. [services.txt](services.txt) records each AH value, guest branch, test lead and remaining check. For example, to follow a failed disk write from the DOS handler to COMMAND:
+[tables.tsv](tables.tsv) adds 47 INT 21h slots, 11 COMMAND words, 15 board slots and the original spelling and route for each tool table entry. Exact guest lookup misses are 0 of 149 8086 entries including directives, 70 of 70 8087 descriptors and 0 of 59 Z80 entries. The check reads literal comparisons in the guest token functions only. It does not expand prefixes, prove an entry reachable, check operands or count alternate syntax as a match. [services.txt](services.txt) records each AH value, guest branch, test lead and remaining check. For example, to follow a failed disk write from the DOS handler to COMMAND:
 
 ```sh
 awk -F '\t' '$9 == "K02" && ($5 == "edge" || $4 != "-")' audit/ledger.tsv
@@ -74,11 +74,16 @@ same driver checks ALIGN at odd and even locations. At an odd location it
 advances the address without adding a data byte, matching ASM.ASM's DS pseudo
 operation; at an even location it does nothing. DM follows the pinned GRP23
 mode-2 route: quoted strings emit bytes and numeric operands emit
-little-endian words, unlike DB's byte-valued numeric operands. These
-assertions establish host execution of the guest driver, not a full reference
-comparison or guest COM behavior. The audit has 3 unmapped 8086
-spellings left: ESC, SBC and SEG. The updated lookup routes are recorded in
-[tables.tsv](tables.tsv).
+little-endian words, unlike DB's byte-valued numeric operands. The driver now
+checks SBC's SBB encoding route, SEG segment-register prefix bytes, and ESC
+register-immediate and memory forms with exact bytes and locations in both
+passes. Negative cases cover mismatched SBC operands, a non-segment SEG
+operand, and an out-of-range ESC first operand. The audit verifier now finds
+the guest mnemonic lookup by function boundaries rather than fixed line
+numbers, so insertions before the lookup do not create false misses. The
+lookup remains textual: it does not prove emission, operand validity,
+reachability, or guest COM behavior. These host assertions are not a full
+reference comparison or guest executable test.
 
 ## Reproduce the checks
 

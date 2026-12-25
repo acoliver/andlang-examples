@@ -280,6 +280,71 @@ fn main() {
         run_pass(1)
         if ERR_COUNT == 0 || DONE_FLAG == 0 { fail(10) }
 
+        const missing_8086 = "ORG 110H\r\nSBC AL, 1\r\nSEG ES\r\nSEG DS\r\nESC 17, 0\r\nESC 17, [BX+SI+4]\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(missing_8086.as_ptr().offset(source_len as! isize)) != 0 {
+            source_len = source_len + 1
+        }
+        i = 0
+        while i < source_len {
+            std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(missing_8086.as_ptr().offset(i as! isize)))
+            i = i + 1
+        }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 { fail(100) }
+        if LC != 0x0110 + 3 + 1 + 1 + 2 + 4 { fail(111) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 0 || LC != 0x0110 + 11 || REC_LEN != 11 || CAPTURE_LEN != 11 { fail(101) }
+        const esc_expected: [u8; 11] = [0x80, 0xD8, 0x01, 0x26, 0x3E, 0xDA, 0xC8, 0xDA, 0x88, 0x04, 0x00]
+        i = 0
+        while i < 11 {
+            if CAPTURE[i as usize] != esc_expected[i as usize] { fail(102 + i as! u8) }
+            i = i + 1
+        }
+
+        const bad_8086: [*mut u8; 3] = ["SBC AL, AX".as_ptr() as *mut u8, "SEG AX".as_ptr() as *mut u8, "ESC 64, AX".as_ptr() as *mut u8]
+        const bad_end: [u8; 7] = [13, 10, 69, 78, 68, 13, 10]
+
+        i = 0
+        while i < 3 {
+            SRC_LEN = 0
+            while std.ptr.read(bad_8086[i as usize].offset(SRC_LEN as! isize)) != 0 {
+                SRC_LEN = SRC_LEN + 1
+            }
+            var j: u16 = 0
+            while j < SRC_LEN {
+                std.ptr.write(SRCBUF.as_mut_ptr().offset(j as! isize), std.ptr.read(bad_8086[i as usize].offset(j as! isize)))
+                j = j + 1
+            }
+            var k: u16 = 0
+            while k < 7 {
+                std.ptr.write(SRCBUF.as_mut_ptr().offset((SRC_LEN + k) as! isize), bad_end[k as usize])
+                k = k + 1
+            }
+            SRC_LEN = SRC_LEN + 7
+            ERR_COUNT = 0
+            DONE_FLAG = 0
+            SYM_CNT = 0
+            LC = 0
+            run_pass(1)
+            if ERR_COUNT != 1 || DONE_FLAG == 0 || LC != 0 { fail(120 + i as! u8) }
+            ERR_COUNT = 0
+            REC_LEN = 0
+            CAPTURE_LEN = 0
+            LC = 0
+            run_pass(2)
+            if ERR_COUNT != 1 || LC != 0 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(124 + i as! u8) }
+            i = i + 1
+        }
+
         const unresolved = "ORG 200H\r\nJP MISSING\r\nEND\r\n"
         const align_dm = "ORG 100H\r\nDB 0AAH\r\nALIGN\r\nDM \"XY\", 1234H\r\nALIGN\r\nEND\r\n"
         source_len = 0
