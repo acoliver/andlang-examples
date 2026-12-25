@@ -583,6 +583,11 @@ fn mnemonic_id() -> u16 {
     if tok_eq2(74, 71) { return 115 }
     if tok_eq4(74, 78, 76, 69) { return 115 }
     if tok_eq4(74, 77, 80, 83) { return 116 }
+    if tok_eq3(82, 69, 80) { return 127 }
+    if tok_eq4(82, 69, 80, 90) { return 128 }
+    if tok_eq4(82, 69, 80, 69) { return 129 }
+    if tok_eq5(82, 69, 80, 78, 90) { return 130 }
+    if tok_eq5(82, 69, 80, 78, 69) { return 131 }
     0
 }
 
@@ -2210,6 +2215,8 @@ fn dispatch(id: u16) {
         else if id == 124 { do_single(0xAB) }
         else if id == 125 { do_single(0xAE) }
         else if id == 126 { do_single(0xAF) }
+        else if id == 127 || id == 128 || id == 129 { do_single(0xF3) }
+        else if id == 130 || id == 131 { do_single(0xF2) }
         else if id == 65 || id == 66 || id == 67 || id == 68 { do_mul_div(id) }
         else if id == 69 { do_xchg() }
         else if id == 70 { do_data(1) }

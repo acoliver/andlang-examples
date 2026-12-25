@@ -138,7 +138,30 @@ fn main() {
             i = i + 1
         }
 
-        const rejected = "ORG 300H\r\nNOPE AX\r\nEND\r\n"
+        const repeats = "ORG 280H\r\nREP\r\nREPZ\r\nREPE\r\nREPNZ\r\nREPNE\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(repeats.as_ptr().offset(source_len as! isize)) != 0 {
+            source_len = source_len + 1
+        }
+        i = 0
+        while i < source_len {
+            std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(repeats.as_ptr().offset(i as! isize)))
+            i = i + 1
+        }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0285 { fail(11) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 0 || LC != 0x0285 || CAPTURE_LEN != 5 { fail(12) }
+        if CAPTURE[0] != 0xF3 || CAPTURE[1] != 0xF3 || CAPTURE[2] != 0xF3 || CAPTURE[3] != 0xF2 || CAPTURE[4] != 0xF2 { fail(13) }
+
+        const rejected = "ORG 300H\r\nREPZAX\r\nNOPE AX\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(rejected.as_ptr().offset(source_len as! isize)) != 0 {
             source_len = source_len + 1
