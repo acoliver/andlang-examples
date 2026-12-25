@@ -28,9 +28,10 @@
 // instructions, CBW/CWD, AAM/AAD. The 8087 stack-register
 // forms include FXCH, FFREE, FLD ST(n), FST ST(n), FSTP ST(n),
 // and register arithmetic with pop variants. FLD memory forms accept
-// W/S/L/T, FST S/L and FSTP W/S/L/T. Explicit memory displacements
-// use disp16, unlike the reference's disp8 optimization. ST means ST(0);
-// indexes 0 through 7 are valid. Waiting forms emit WAIT;
+// W/S/L/T, FST S/L and FSTP W/S/L/T. Numeric memory displacements use
+// signed disp8 when possible, except direct addresses, which use disp16,
+// and [BP], which uses disp8 zero. Symbolic displacements use disp16. ST
+// means ST(0); indexes 0 through 7 are valid. Waiting forms emit WAIT;
 // FN-prefixed arithmetic omits it. Directives: DB/DW/DD/DS,
 // ORG/PUT, EQU, END, EVEN, and no-op SEGMENT/ENDS/ASSUME/
 // PUBLIC/EXTRN/PROC/ENDP/TITLE/PAGE. IF/ELSE/ENDIF nest up
@@ -39,8 +40,8 @@
 // IF inside a skipped block tracks nesting only). JMP to a
 // label always uses the near (rel16) form; conditional jumps
 // and LOOP use rel8 and report out-of-range targets.
-// Bracketed memory with a displacement always uses a 16-bit
-// displacement. No 80186 instructions, no segment:offset
+// Symbolic bracket displacements use 16 bits even when the resolved
+// displacement would fit in 8 bits. No 80186 instructions, no segment:offset
 // operands, no macros, no relocatable segments (everything is
 // absolute at the ORG address). Unsupported directives and
 // instructions (including INCLUDE, MACRO, ENDM, LOCAL, BYTE,
@@ -290,6 +291,7 @@ static mut OP_RM: u16 = 0
 static mut OP_DISP: u16 = 0
 static mut OP_HAS_DISP: u8 = 0
 static mut OP_DIRECT: u8 = 0
+static mut EXPR_HAS_IDENT: u8 = 0
 static mut OP1_KIND: u16 = 0
 static mut OP1_REG: u16 = 0
 static mut OP1_VAL: u16 = 0
@@ -977,6 +979,7 @@ fn parse_factor() -> u16 {
                 return 0
             }
             ATOM_IDENT = 1
+            EXPR_HAS_IDENT = 1
             const found = find_sym(TOKBUF.as_mut_ptr(), TLEN)
             if found == 0xFFFF {
                 if PASS == 2 {
@@ -1094,6 +1097,7 @@ fn parse_operand() -> bool {
             var index_code: u16 = 0
             var disp: u16 = 0
             var disp_seen = false
+            var force_disp16 = false
             var neg = false
             loop {
                 skip_ws()
@@ -1127,8 +1131,10 @@ fn parse_operand() -> bool {
                         }
                     } else if n > 0 {
                         P = save
+                        EXPR_HAS_IDENT = 0
                         const v = parse_expr()
                         if neg { disp = disp - v } else { disp = disp + v }
+                        if EXPR_HAS_IDENT != 0 { force_disp16 = true }
                         disp_seen = true
                         neg = false
                     } else {
@@ -1136,8 +1142,10 @@ fn parse_operand() -> bool {
                         return false
                     }
                 } else if is_digit(peek_ch()) || peek_ch() == 36 || peek_ch() == 40 || peek_ch() == 45 || peek_ch() == 43 || peek_ch() == 39 {
+                    EXPR_HAS_IDENT = 0
                     const v = parse_expr()
                     if neg { disp = disp - v } else { disp = disp + v }
+                    if EXPR_HAS_IDENT != 0 { force_disp16 = true }
                     disp_seen = true
                     neg = false
                 } else {
@@ -1184,7 +1192,7 @@ fn parse_operand() -> bool {
                 OP_RM = index_code
             }
             OP_DISP = disp
-            OP_HAS_DISP = if disp_seen { 1 } else { 0 }
+            OP_HAS_DISP = if force_disp16 { 2 } else if disp_seen { 1 } else { 0 }
             return true
         }
         if is_alpha(peek_ch()) {
@@ -1389,8 +1397,17 @@ fn emit_mem_op(reg_field: u16, rm: u16, has_disp: u8, disp: u16, direct: u8) {
         m = 0
     } else if has_disp == 0 {
         if rm == 6 { m = 1 } else { m = 0 }
-    } else {
+    } else if has_disp == 2 {
         m = 2
+    } else {
+        const signed_disp = disp as! i16
+        if rm == 6 || signed_disp < -128 || signed_disp > 127 {
+            m = if signed_disp < -128 || signed_disp > 127 { 2 } else { 1 }
+        } else if signed_disp == 0 {
+            m = 0
+        } else {
+            m = 1
+        }
     }
     emit_modrm(m, reg_field, rm)
     if m == 1 {

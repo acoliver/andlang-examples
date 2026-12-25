@@ -120,14 +120,21 @@ and L; FSTP accepts W, S, L and T. FST W/T are invalid. Waiting forms emit
 9B before the escape opcode; `HAVNDP` at lines 1366-1372 emits that prefix
 unless the mnemonic is an FN spelling. The guest currently implements the
 waiting FLD/FST/FSTP forms only. `MEMOP`/`FORMATTAB` at lines 1450-1518
-select the original size/format encoding, while `GETVAL` lines 499-514
-selects no displacement, signed disp8 or disp16 (and forces disp16 for an
-undefined symbol). The guest's shared `emit_mem_op` deliberately emits disp16
-for every explicit displacement, including small values such as `+4`; this
-is an explicit encoding limit, not byte-for-byte displacement parity. Direct
-addresses remain disp16 and `[BP]` uses disp8 zero. The test checks size
-routes, WAIT, direct and based addresses, and the guest's current full-word
-displacement bytes. It does not run the guest COM.
+select the original size/format encoding. `GETVAL` lines 499-514 selects no
+displacement, signed disp8 or disp16. A known expression is narrowed when its
+value sign-extends from 8 bits; an undefined symbol forces disp16, while a
+known BP-based zero uses disp8 zero. In pass 1 this lets backward symbols be
+narrowed and keeps unresolved forward symbols wide. The guest's shared
+`emit_mem_op` now narrows numeric displacements to signed disp8 when possible,
+keeps direct addresses wide, and emits disp8 zero for `[BP]`. It currently
+forces every symbolic bracket displacement to disp16, including known
+backward symbols whose resolved value would fit in a byte. The host driver
+checks numeric based addresses at signed disp8 boundaries (-128, 127, -129,
+128), BP zero, `+4`, and direct addresses. It also checks the same forward and
+backward `TARGET` displacement in MOV and FLD forms; both currently stay wide,
+whereas original GETVAL can narrow the backward reference. The branch driver
+checks forward/backward JP/JMPS/JPE symbol paths. This is not full GETVAL
+parity. These host checks do not run the guest COM.
 
 ## Reproduce the checks
 
