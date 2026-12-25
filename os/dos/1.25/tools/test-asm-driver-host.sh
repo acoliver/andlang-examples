@@ -9,7 +9,8 @@ if [[ ! -x $ANDLANG ]]; then
     exit 1
 fi
 
-work=$(mktemp -d "${TMPDIR:-/tmp}/dos125-asm-driver.XXXXXXXX")
+work="${TMPDIR:-/tmp}/dos125/asm-driver-host"
+mkdir -p "$work"
 export ANDLANG_CACHE_DIR="$work/cache"
 printf 'Guest ASM source-line host evidence: %s\n' "$work"
 source="${ASM_SOURCE:-$script_dir/../asm/src/main.and}"
@@ -56,9 +57,9 @@ fn prn_put_hex4(_n: u16) {}
 fn prn_put_hex2(_n: u8) {}
 @unchecked
 fn prn_putc(_c: u8) {}
-static mut CAPTURE: [u8; 64] = [0; 64]
+static mut CAPTURE: [u8; 128] = [0; 128]
 static mut CAPTURE_LEN: u16 = 0
-static mut CAPTURE_ADDR: [u16; 32] = [0; 32]
+static mut CAPTURE_ADDR: [u16; 128] = [0; 128]
 static mut CAPTURE_ADDR_LEN: u16 = 0
 static mut CAPTURE_LOCATIONS: u8 = 0
 
@@ -84,7 +85,22 @@ fn hex_putc(_c: u8) {}
 fn hex_put_hex2(_v: u8) {}
 @unchecked
 fn hex_put_hex4(_v: u16) {}
-fn fail(code: u8) { std.process.exit(code as! i32) }
+fn fail(code: u8) {
+    print("FAIL code={code} LC={LC} LINE_NO={LINE_NO} ERR_COUNT={ERR_COUNT} REC_LEN={REC_LEN} CAPTURE_LEN={CAPTURE_LEN} CAPTURE_ADDR_LEN={CAPTURE_ADDR_LEN}")
+    var i: u16 = 0
+    while i < CAPTURE_LEN {
+        print(" {CAPTURE[i as usize]}")
+        i = i + 1
+    }
+    println("")
+    i = 0
+    while i < CAPTURE_ADDR_LEN {
+        print(" {CAPTURE_ADDR[i as usize]}")
+        i = i + 1
+    }
+    println("")
+    std.process.exit(code as! i32)
+}
 
 fn main() {
     unsafe {
@@ -338,7 +354,7 @@ fn main() {
         run_pass(1)
         if ERR_COUNT != 0 { fail(222) }
         if DONE_FLAG == 0 { fail(220) }
-        if LC != 0x036D { fail((LC & 0xFF) as! u8) }
+        if LC != 0x036D { fail(245) }
         REC_LEN = 0
         CAPTURE_LEN = 0
         LC = 0
@@ -638,6 +654,67 @@ fn main() {
         LC = 0
         run_pass(2)
         if ERR_COUNT < 2 || LC != 0 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(181) }
+
+        const x87_integer = "ORG 600H\r\nFILD W [BX]\r\nFILD S [BP+4]\r\nFILD L [1234H]\r\nFIST W [DI]\r\nFIST S [BX+SI]\r\nFISTP W [BX]\r\nFISTP S [SI]\r\nFISTP L [BP]\r\nFIADD W [BX]\r\nFIADD S [BX+2]\r\nFIMUL W [DI]\r\nFIMUL S [BP+4]\r\nFISUB W [SI]\r\nFISUB S [1234H]\r\nFISUBR W [BX]\r\nFISUBR S [DI]\r\nFIDIV W [BX]\r\nFIDIV S [SI]\r\nFIDIVR W [BP]\r\nFIDIVR S [BX+DI]\r\nFICOM W [BX]\r\nFICOM S [BP]\r\nFICOMP W [BX]\r\nFICOMP S [DI]\r\nFNILD W [BX]\r\nFNILD L [DI]\r\nFNIST W [SI]\r\nFNISTP S [BX]\r\nFNISTP L [BP+8]\r\nFNIADD W [BX]\r\nFNIMUL S [SI]\r\nFNISUB W [DI]\r\nFNISUBR S [BX+SI]\r\nFNIDIV W [BP]\r\nFNIDIVR S [BX+DI]\r\nFNICOM W [BX]\r\nFNICOMP S [DI]\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(x87_integer.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(x87_integer.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 { fail(240) }
+        if DONE_FLAG == 0 { fail(238) }
+        if LC != 0x066E { fail(241) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 { fail(240) }
+        if LC != 0x066E { fail(242) }
+        if CAPTURE_LEN != 110 { fail(243) }
+        if CAPTURE_ADDR_LEN != 37 { fail(244) }
+        const integer_addresses: [u16; 37] = [0x0600,0x0603,0x0607,0x060C,0x060F,0x0612,0x0615,0x0618,0x061C,0x061F,0x0623,0x0626,0x062A,0x062D,0x0632,0x0635,0x0638,0x063B,0x063E,0x0642,0x0645,0x0648,0x064C,0x064F,0x0652,0x0654,0x0656,0x0658,0x065A,0x065D,0x065F,0x0661,0x0663,0x0665,0x0668,0x066A,0x066C]
+        const integer_expected: [u8; 110] = [0x9B,0xDF,0x07, 0x9B,0xDB,0x46,0x04, 0x9B,0xDF,0x2E,0x34,0x12, 0x9B,0xDF,0x15, 0x9B,0xDB,0x10, 0x9B,0xDF,0x1F, 0x9B,0xDB,0x1C, 0x9B,0xDF,0x7E,0x00, 0x9B,0xDE,0x07, 0x9B,0xDA,0x47,0x02, 0x9B,0xDE,0x0D, 0x9B,0xDA,0x4E,0x04, 0x9B,0xDE,0x24, 0x9B,0xDA,0x26,0x34,0x12, 0x9B,0xDE,0x2F, 0x9B,0xDA,0x2D, 0x9B,0xDE,0x37, 0x9B,0xDA,0x34, 0x9B,0xDE,0x7E,0x00, 0x9B,0xDA,0x39, 0x9B,0xDE,0x17, 0x9B,0xDA,0x56,0x00, 0x9B,0xDE,0x1F, 0x9B,0xDA,0x1D, 0xDF,0x07, 0xDF,0x2D, 0xDF,0x14, 0xDB,0x1F, 0xDF,0x7E,0x08, 0xDE,0x07, 0xDA,0x0C, 0xDE,0x25, 0xDA,0x28, 0xDE,0x76,0x00, 0xDA,0x39, 0xDE,0x17, 0xDA,0x1D]
+        i = 0
+        while i < 37 {
+            if CAPTURE_ADDR[i as usize] != integer_addresses[i as usize] {
+                print("address mismatch index={i} actual={CAPTURE_ADDR[i as usize]} expected={integer_addresses[i as usize]}")
+                fail(242)
+            }
+            i = i + 1
+        }
+        i = 0
+        while i < 110 {
+            if CAPTURE[i as usize] != integer_expected[i as usize] {
+                print("byte mismatch index={i} actual={CAPTURE[i as usize]} expected={integer_expected[i as usize]}")
+                fail(240)
+            }
+            i = i + 1
+        }
+
+        const x87_integer_bad = "FILD T [BX]\r\nFIST L [BX]\r\nFIADD L [BX]\r\nFICOMP L [BX]\r\nFISTP T [BX]\r\nFIADD W BX\r\nFILD W [BX], [SI]\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(x87_integer_bad.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(x87_integer_bad.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 7 || DONE_FLAG == 0 || LC != 0 { fail(244) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 7 || REC_LEN != 0 || CAPTURE_LEN != 0 || LC != 0 { fail(245) }
 
         const rejected = "ORG 300H\r\nREPZAX\r\nNOPE AX\r\nEND\r\n"
         source_len = 0

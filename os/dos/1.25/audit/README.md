@@ -32,7 +32,7 @@ Use `(source, first)` to identify a range. `definition` includes repeated labels
 
 `area` points to the starting line under the corresponding file in [areas.txt](areas.txt). That file gives the guest source path and behaviour to inspect. `guest_candidates` identifies functions and declaration lines **for that area**, not proof that each label, data byte or exit has an equivalent. A dash means no candidate assigned. The [gaps](gaps.md) distinguish known omissions from unknowns and PC adaptations. `nearby_tests` gives `tools/test-NAME.sh` by stem. A dash means no test assigned. Even a named script leaves that particular path unverified unless its assertion is checked separately.
 
-[tables.tsv](tables.tsv) adds 47 INT 21h slots, 11 COMMAND words, 15 board slots and the original spelling and route for each tool table entry. Exact guest lookup misses are 0 of 149 8086 entries including directives, 28 of 70 original 8087 descriptors and 0 of 59 Z80 entries. The 42 original 8087 descriptor hits are F2XM1, FABS, FADD, FADDP, FCHS, FCLEX, FDECSTP, FDIV, FDIVP, FDIVR, FDIVRP, FINCSTP, FLDZ, FLD1, FLDPI, FLDL2T, FLDL2E, FLDLG2, FLDLN2, FMUL, FMULP, FNOP, FPREM, FPATAN, FPTAN, FRNDINT, FSCALE, FSQRT, FSUB, FSUBP, FSUBR, FSUBRP, FTST, FXTRACT, FYL2X, FYL2XP1, FWAIT, FFREE, FLD, FST, FSTP and FXCH. The five added stack-register lookup hits are FFREE, FLD, FST, FSTP and FXCH, bringing the descriptor count to 42 hits and 28 misses. The 27 accepted FN spellings are aliases for those fixed and arithmetic operations, not additional descriptors. The check reads literal comparisons in the guest token functions only. It does not expand prefixes, prove an entry reachable, check operands or count alternate syntax as a match. [services.txt](services.txt) records each AH value, guest branch, test lead and remaining check. For example, to follow a failed disk write from the DOS handler to COMMAND:
+[tables.tsv](tables.tsv) adds 47 INT 21h slots, 11 COMMAND words, 15 board slots and the original spelling and route for each tool table entry. Exact guest lookup misses are 0 of 149 8086 entries including directives, 17 of 70 original 8087 descriptors and 0 of 59 Z80 entries. The 53 original 8087 descriptor hits include the earlier fixed, arithmetic and stack-register forms plus FILD, FIST, FISTP, FIADD, FIMUL, FISUB, FISUBR, FIDIV, FIDIVR, FICOM and FICOMP. The 27 accepted FN spellings are aliases for fixed and arithmetic operations, not additional descriptors. The check reads literal comparisons in the guest token functions only. It does not expand prefixes, prove an entry reachable, check operands or count alternate syntax as a match. [services.txt](services.txt) records each AH value, guest branch, test lead and remaining check. For example, to follow a failed disk write from the DOS handler to COMMAND:
 
 ```sh
 awk -F '\t' '$9 == "K02" && ($5 == "edge" || $4 != "-")' audit/ledger.tsv
@@ -157,3 +157,18 @@ perl audit/verify.pl "$ref/v1.25/source"
 ```
 
 [verify.pl](verify.pl) checks the source set, EOF, range continuity, switch nesting, definitions, service order, candidate functions outside hosted blocks, script paths, ID references and local document links. It regenerates the four TSVs in memory and compares every byte, including the original and port digests. It prints all open counts by ID. Only use `--write` after reviewing a changed baseline and updating the manual maps. Run without the option afterwards. Textual checks cannot establish functional equivalence or validate a human mapping. Source extracts in the inventories carry the [Microsoft MIT notice](source-notice.txt).
+
+
+The source-line host driver now checks the 11 integer-memory descriptors from
+ASM.ASM: FILD, FIST, FISTP, FIADD, FIMUL, FISUB, FISUBR, FIDIV, FIDIVR,
+FICOM and FICOMP. Both passes check 37 instruction locations and 110 emitted
+bytes, including the WAIT prefix for waiting forms and its omission for FN
+aliases, including FNICOM and FNICOMP. The fixture includes FILD L, encoded as `9B DF /5`, and FISTP L,
+encoded as `9B DF /7`; `HAVNDP` lines 1366-1371 controls the prefix, `MEMOP`
+and `FORMATTAB` lines 1452-1503 combine the integer format with the
+instruction descriptor, and the integer routes are listed at lines 3583-3605.
+Invalid extended sizes and non-memory or extra operands are rejected in both
+passes without emitted bytes. The capture arrays each hold 128 entries, above
+the 110-byte and 37-address fixture totals; the host harness prints the byte
+or address index, actual value and expected value on a mismatch. This is host
+source-line evidence only and does not run the guest COM.

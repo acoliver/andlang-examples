@@ -694,6 +694,28 @@ fn mnemonic_id() -> u16 {
     if tok_eq5(70, 78, 70, 76, 68) { return 230 }
     if tok_eq6(70, 78, 70, 83, 84, 80) { return 231 }
     if tok_eq5(70, 78, 70, 83, 84) { return 232 }
+    if tok_eq5(70, 73, 65, 68, 68) { return 233 }
+    if tok_eq4(70, 73, 76, 68) { return 234 }
+    if tok_eq5(70, 73, 83, 85, 66) { return 235 }
+    if tok_eq5(70, 73, 83, 84, 80) { return 236 }
+    if tok_eq4(70, 73, 83, 84) { return 237 }
+    if tok_eq5(70, 73, 77, 85, 76) { return 238 }
+    if tok_eq5(70, 73, 68, 73, 86) { return 239 }
+    if tok_eq6(70, 73, 83, 85, 66, 82) { return 240 }
+    if tok_eq6(70, 73, 68, 73, 86, 82) { return 241 }
+    if tok_eq5(70, 73, 67, 79, 77) { return 242 }
+    if tok_eq6(70, 73, 67, 79, 77, 80) { return 243 }
+    if tok_eq6(70, 78, 73, 65, 68, 68) { return 244 }
+    if tok_eq5(70, 78, 73, 76, 68) { return 245 }
+    if tok_eq6(70, 78, 73, 83, 85, 66) { return 246 }
+    if tok_eq6(70, 78, 73, 83, 84, 80) { return 247 }
+    if tok_eq5(70, 78, 73, 83, 84) { return 248 }
+    if tok_eq6(70, 78, 73, 77, 85, 76) { return 249 }
+    if tok_eq6(70, 78, 73, 68, 73, 86) { return 250 }
+    if tok_eq7(70, 78, 73, 83, 85, 66, 82) { return 251 }
+    if tok_eq7(70, 78, 73, 68, 73, 86, 82) { return 252 }
+    if tok_eq6(70, 78, 73, 67, 79, 77) { return 253 }
+    if tok_eq7(70, 78, 73, 67, 79, 77, 80) { return 254 }
     0
 }
 
@@ -1824,6 +1846,57 @@ fn do_8087_fixed(id: u16) {
 }
 
 @unchecked
+fn do_x87_integer(id: u16) {
+    unsafe {
+        const op_id = if id >= 244 { id - 11 } else { id }
+        const no_wait = id >= 244
+        const size_len = read_ident()
+        const size = if size_len == 1 { rd(TOKBUF.as_mut_ptr(), 0) } else { 0 }
+        skip_ws()
+        if (size != 87 && size != 83 && size != 76) || peek_ch() != 91 {
+            report_error(ERR_OP.as_mut_ptr())
+            return
+        }
+        if !parse_operand() || OP_KIND != 5 || !at_eol() {
+            report_error(ERR_OP.as_mut_ptr())
+            return
+        }
+        var opcode: u16 = 0
+        var reg_field: u16 = 0
+        if op_id == 234 {
+            if size == 87 { opcode = 0xDF; reg_field = 0 }
+            else if size == 83 { opcode = 0xDB; reg_field = 0 }
+            else { opcode = 0xDF; reg_field = 5 }
+        } else if op_id == 236 {
+            if size == 87 { opcode = 0xDF; reg_field = 3 }
+            else if size == 83 { opcode = 0xDB; reg_field = 3 }
+            else { opcode = 0xDF; reg_field = 7 }
+        } else if op_id == 237 {
+            if size == 87 { opcode = 0xDF; reg_field = 2 }
+            else if size == 83 { opcode = 0xDB; reg_field = 2 }
+            else { report_error(ERR_OP.as_mut_ptr()); return }
+        } else {
+            if size == 76 {
+                report_error(ERR_OP.as_mut_ptr())
+                return
+            }
+            opcode = if size == 87 { 0xDE } else { 0xDA }
+            if op_id == 233 { reg_field = 0 }
+            else if op_id == 235 { reg_field = 4 }
+            else if op_id == 238 { reg_field = 1 }
+            else if op_id == 239 { reg_field = 6 }
+            else if op_id == 240 { reg_field = 5 }
+            else if op_id == 241 { reg_field = 7 }
+            else if op_id == 242 { reg_field = 2 }
+            else { reg_field = 3 }
+        }
+        if !no_wait { emit_byte(0x9B) }
+        emit_byte(opcode as! u8)
+        emit_mem_op(reg_field, OP_RM, OP_HAS_DISP, OP_DISP, OP_DIRECT)
+    }
+}
+
+@unchecked
 fn do_seg() {
     unsafe {
         if !parse_one() { return }
@@ -2611,6 +2684,7 @@ fn dispatch(id: u16) {
         else if id == 10 { do_test() }
         else if id == 11 || id == 12 { do_inc_dec(id) }
         else if (id >= 148 && id <= 170) || (id >= 171 && id <= 200) { do_8087_fixed(id) }
+        else if id >= 233 && id <= 254 { do_x87_integer(id) }
         else if (id >= 201 && id <= 205) || (id >= 230 && id <= 232) { do_x87_stack(id) }
         else if id >= 206 && id <= 229 { do_x87_arith(id) }
         else if id == 13 || id == 14 { do_neg_not(id) }
