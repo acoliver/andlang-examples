@@ -281,6 +281,51 @@ fn main() {
         if ERR_COUNT == 0 || DONE_FLAG == 0 { fail(10) }
 
         const unresolved = "ORG 200H\r\nJP MISSING\r\nEND\r\n"
+        const align_dm = "ORG 100H\r\nDB 0AAH\r\nALIGN\r\nDM \"XY\", 1234H\r\nALIGN\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(align_dm.as_ptr().offset(source_len as! isize)) != 0 {
+            source_len = source_len + 1
+        }
+        i = 0
+        while i < source_len {
+            std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(align_dm.as_ptr().offset(i as! isize)))
+            i = i + 1
+        }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0106 { fail(90) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 0 || LC != 0x0106 || CAPTURE_LEN != 6 { fail(91) }
+        if CAPTURE[0] != 0xAA || CAPTURE[1] != 0 || CAPTURE[2] != 0x58 || CAPTURE[3] != 0x59 || CAPTURE[4] != 0x34 || CAPTURE[5] != 0x12 { fail(92) }
+
+        const bad_align = "ALIGN 2\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(bad_align.as_ptr().offset(source_len as! isize)) != 0 {
+            source_len = source_len + 1
+        }
+        i = 0
+        while i < source_len {
+            std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(bad_align.as_ptr().offset(i as! isize)))
+            i = i + 1
+        }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 1 || DONE_FLAG == 0 || LC != 0 { fail(93) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 1 || REC_LEN != 0 || LC != 0 { fail(94) }
+
         source_len = 0
         while std.ptr.read(unresolved.as_ptr().offset(source_len as! isize)) != 0 {
             source_len = source_len + 1
