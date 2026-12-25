@@ -13,61 +13,61 @@ scratch=${TMPDIR:-$root/.andlang-tmp}/dos125
 mkdir -p "$scratch"
 work=$(mktemp -d "$scratch/trans-directives.XXXXXXXX")
 export ANDLANG_CACHE_DIR="$work/cache"
-echo "Guest TRANS host evidence: $work"
+printf 'Guest TRANS host evidence: %s\n' "$work"
 source=${TRANS_SOURCE:-"$script_dir/../trans/src/main.and"}
-cat >"$work/harness.and" <<'EOF'
-static mut INPUT: [u8; 8192] = [0; 8192]
-EOF
-for name in inb upper word_is is_directive; do
-    awk -v name="$name" '
-        $0 ~ "^fn " name "\\(" { copying = 1; depth = 0 }
-        copying {
-            print
-            opens = gsub(/{/, "{")
-            closes = gsub(/}/, "}")
-            depth += opens - closes
-            if (depth == 0) exit
-        }
-    ' "$source" >>"$work/harness.and"
-done
+
+awk '
+    /^fn upper\(/ { copying = 1 }
+    /^fn seed_fcb\(/ { exit }
+    copying { print }
+    !copying && (/^static mut INPUT:/ || /^static mut OUTPUT:/ || /^static mut OUT_POS:/ ||
+        /^static mut OUT_OVERFLOW:/ || /^static mut LABEL_NEXT:/ ||
+        /^static mut WARN_DJNZ:/ || /^static mut WARN_PAR:/ || /^static mut ERR_BIT:/ ||
+        /^static mut OPERR:/) { print }
+' "$source" >"$work/harness.and"
+
 cat >>"$work/harness.and" <<'EOF'
 
-fn main() {
+fn check(input: *mut u8, input_len: u16, expected: *mut u8, expected_len: u16, failure: u8) {
     unsafe {
-        std.ptr.write(INPUT.as_mut_ptr().offset(0), 73)
-        std.ptr.write(INPUT.as_mut_ptr().offset(1), 70)
-        std.ptr.write(INPUT.as_mut_ptr().offset(2), 32)
-        std.ptr.write(INPUT.as_mut_ptr().offset(3), 69)
-        std.ptr.write(INPUT.as_mut_ptr().offset(4), 78)
-        std.ptr.write(INPUT.as_mut_ptr().offset(5), 68)
-        std.ptr.write(INPUT.as_mut_ptr().offset(6), 73)
-        std.ptr.write(INPUT.as_mut_ptr().offset(7), 70)
-        std.ptr.write(INPUT.as_mut_ptr().offset(8), 88)
-        std.ptr.write(INPUT.as_mut_ptr().offset(9), 73)
-        std.ptr.write(INPUT.as_mut_ptr().offset(10), 70)
-        std.ptr.write(INPUT.as_mut_ptr().offset(11), 88)
-        std.ptr.write(INPUT.as_mut_ptr().offset(12), 101)
-        std.ptr.write(INPUT.as_mut_ptr().offset(13), 110)
-        std.ptr.write(INPUT.as_mut_ptr().offset(14), 100)
-        std.ptr.write(INPUT.as_mut_ptr().offset(15), 105)
-        std.ptr.write(INPUT.as_mut_ptr().offset(16), 102)
-        std.ptr.write(INPUT.as_mut_ptr().offset(17), 68)
-        std.ptr.write(INPUT.as_mut_ptr().offset(18), 77)
-        std.ptr.write(INPUT.as_mut_ptr().offset(19), 68)
-        std.ptr.write(INPUT.as_mut_ptr().offset(20), 77)
-        std.ptr.write(INPUT.as_mut_ptr().offset(21), 88)
+        var i: u16 = 0
+        while i < input_len {
+            std.ptr.write(INPUT.as_mut_ptr().offset(i as! isize), std.ptr.read(input.offset(i as! isize)))
+            i = i + 1
+        }
+        OUT_POS = 0
+        OUT_OVERFLOW = false
+        const _ = translate_line(0, input_len)
+        if OUT_OVERFLOW || OUT_POS != expected_len + 2 { std.process.exit(failure as! i32) }
+        i = 0
+        while i < expected_len {
+            if std.ptr.read(OUTPUT.as_mut_ptr().offset(i as! isize)) != std.ptr.read(expected.offset(i as! isize)) {
+                std.process.exit(failure as! i32)
+            }
+            i = i + 1
+        }
+        if std.ptr.read(OUTPUT.as_mut_ptr().offset(expected_len as! isize)) != 13 ||
+            std.ptr.read(OUTPUT.as_mut_ptr().offset((expected_len + 1) as! isize)) != 10 {
+            std.process.exit(failure as! i32)
+        }
     }
-    if !is_directive(0, 2) { std.process.exit(1) }
-    if !is_directive(3, 8) { std.process.exit(2) }
-    if is_directive(3, 7) { std.process.exit(3) }
-    if is_directive(3, 9) { std.process.exit(4) }
-    if is_directive(9, 12) { std.process.exit(5) }
-    if !is_directive(12, 17) { std.process.exit(6) }
-    if !is_directive(17, 19) { std.process.exit(7) }
-    if is_directive(19, 22) { std.process.exit(8) }
+}
+
+fn main() {
+    check("DM 'A,B'".as_ptr() as *mut u8, 8, "DM\t'A,B'".as_ptr() as *mut u8, 8, 1)
+    check("DM 'A;B',C ; tail".as_ptr() as *mut u8, 17, "DM\t'A;B',C \t; tail".as_ptr() as *mut u8, 18, 2)
+    check("dm 'x;y'".as_ptr() as *mut u8, 8, "DM\t'x;y'".as_ptr() as *mut u8, 8, 3)
+    unsafe {
+        std.ptr.write(INPUT.as_mut_ptr(), 68)
+        std.ptr.write(INPUT.as_mut_ptr().offset(1), 77)
+        std.ptr.write(INPUT.as_mut_ptr().offset(2), 88)
+    }
+    if is_directive(0, 3) { std.process.exit(4) }
+    check("LABEL DM 'A;B' ; tail".as_ptr() as *mut u8, 21, "LABEL:\tDM\t'A;B' \t; tail".as_ptr() as *mut u8, 23, 5)
     std.process.exit(0)
 }
 EOF
+
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"
-printf 'TRANS directive host test passed\n'
+printf 'TRANS DM exact-output host test passed\n'
