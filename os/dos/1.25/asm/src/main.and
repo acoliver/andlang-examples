@@ -437,6 +437,14 @@ fn mnemonic_id() -> u16 {
     if tok_eq3(77, 79, 86) { return 1 }
     if tok_eq3(65, 68, 68) { return 2 }
     if tok_eq3(65, 68, 67) { return 3 }
+    if tok_eq4(67, 77, 80, 66) { return 117 }
+    if tok_eq4(67, 77, 80, 87) { return 118 }
+    if tok_eq5(67, 77, 80, 83, 66) { return 117 }
+    if tok_eq5(67, 77, 80, 83, 87) { return 118 }
+    if tok_eq4(76, 79, 68, 66) { return 119 }
+    if tok_eq4(76, 79, 68, 87) { return 120 }
+    if tok_eq5(76, 79, 68, 83, 66) { return 119 }
+    if tok_eq5(76, 79, 68, 83, 87) { return 120 }
     if tok_eq3(83, 85, 66) { return 4 }
     if tok_eq3(83, 66, 66) { return 5 }
     if tok_eq3(67, 77, 80) { return 6 }
@@ -478,6 +486,10 @@ fn mnemonic_id() -> u16 {
     if tok_eq6(76, 79, 79, 80, 78, 90) { return 41 }
     if tok_eq4(74, 67, 88, 90) { return 43 }
     if tok_eq3(78, 79, 80) { return 44 }
+    if tok_eq4(77, 79, 86, 66) { return 121 }
+    if tok_eq4(77, 79, 86, 87) { return 122 }
+    if tok_eq5(77, 79, 86, 83, 66) { return 121 }
+    if tok_eq5(77, 79, 86, 83, 87) { return 122 }
     if tok_eq3(72, 76, 84) { return 45 }
     if tok_eq5(80, 85, 83, 72, 70) { return 46 }
     if tok_eq4(80, 79, 80, 70) { return 47 }
@@ -487,6 +499,14 @@ fn mnemonic_id() -> u16 {
     if tok_eq3(83, 84, 73) { return 51 }
     if tok_eq3(67, 76, 68) { return 52 }
     if tok_eq3(83, 84, 68) { return 53 }
+    if tok_eq4(83, 67, 65, 66) { return 125 }
+    if tok_eq4(83, 67, 65, 87) { return 126 }
+    if tok_eq5(83, 67, 65, 83, 66) { return 125 }
+    if tok_eq5(83, 67, 65, 83, 87) { return 126 }
+    if tok_eq4(83, 84, 79, 66) { return 123 }
+    if tok_eq4(83, 84, 79, 87) { return 124 }
+    if tok_eq5(83, 84, 79, 83, 66) { return 123 }
+    if tok_eq5(83, 84, 79, 83, 87) { return 124 }
     if tok_eq3(67, 77, 67) { return 54 }
     if tok_eq3(65, 65, 65) { return 55 }
     if tok_eq3(65, 65, 83) { return 56 }
@@ -2180,6 +2200,16 @@ fn dispatch(id: u16) {
         }
         else if id == 63 { do_single(0x98) }
         else if id == 64 { do_single(0x99) }
+        else if id == 117 { do_single(0xA6) }
+        else if id == 118 { do_single(0xA7) }
+        else if id == 119 { do_single(0xAC) }
+        else if id == 120 { do_single(0xAD) }
+        else if id == 121 { do_single(0xA4) }
+        else if id == 122 { do_single(0xA5) }
+        else if id == 123 { do_single(0xAA) }
+        else if id == 124 { do_single(0xAB) }
+        else if id == 125 { do_single(0xAE) }
+        else if id == 126 { do_single(0xAF) }
         else if id == 65 || id == 66 || id == 67 || id == 68 { do_mul_div(id) }
         else if id == 69 { do_xchg() }
         else if id == 70 { do_data(1) }

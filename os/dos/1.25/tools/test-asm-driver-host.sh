@@ -56,8 +56,20 @@ fn prn_put_hex4(_n: u16) {}
 fn prn_put_hex2(_n: u8) {}
 @unchecked
 fn prn_putc(_c: u8) {}
+static mut CAPTURE: [u8; 64] = [0; 64]
+static mut CAPTURE_LEN: u16 = 0
+
 @unchecked
-fn write_prn_line() {}
+fn write_prn_line() {
+    unsafe {
+        var i: u16 = 0
+        while i < LINE_BYTES_LEN {
+            std.ptr.write(CAPTURE.as_mut_ptr().offset(CAPTURE_LEN as! isize), LINE_BYTES[i as usize])
+            CAPTURE_LEN = CAPTURE_LEN + 1
+            i = i + 1
+        }
+    }
+}
 
 @unchecked
 fn hex_putc(_c: u8) {}
@@ -96,6 +108,52 @@ fn main() {
         if std.ptr.read(REC.as_mut_ptr().offset(4)) != 0x7A { fail(24) }
         if std.ptr.read(REC.as_mut_ptr().offset(5)) != 0xFC { fail(25) }
         if std.ptr.read(REC.as_mut_ptr().offset(6)) != 0xAA { fail(26) }
+
+        const aliases = "ORG 180H\r\nCMPB\r\nCMPW\r\nCMPSB\r\nCMPSW\r\nLODB\r\nLODW\r\nLODSB\r\nLODSW\r\nMOVB\r\nMOVW\r\nMOVSB\r\nMOVSW\r\nSCAB\r\nSCAW\r\nSCASB\r\nSCASW\r\nSTOB\r\nSTOW\r\nSTOSB\r\nSTOSW\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(aliases.as_ptr().offset(source_len as! isize)) != 0 {
+            source_len = source_len + 1
+        }
+        i = 0
+        while i < source_len {
+            std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(aliases.as_ptr().offset(i as! isize)))
+            i = i + 1
+        }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0194 { fail(8) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 0 || LC != 0x0194 || CAPTURE_LEN != 20 { fail(9) }
+        const expected: [u8; 20] = [0xA6, 0xA7, 0xA6, 0xA7, 0xAC, 0xAD, 0xAC, 0xAD, 0xA4, 0xA5, 0xA4, 0xA5, 0xAE, 0xAF, 0xAE, 0xAF, 0xAA, 0xAB, 0xAA, 0xAB]
+        i = 0
+        while i < 20 {
+            if CAPTURE[i as usize] != expected[i as usize] { fail(40 + i as! u8) }
+            i = i + 1
+        }
+
+        const rejected = "ORG 300H\r\nNOPE AX\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(rejected.as_ptr().offset(source_len as! isize)) != 0 {
+            source_len = source_len + 1
+        }
+        i = 0
+        while i < source_len {
+            std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(rejected.as_ptr().offset(i as! isize)))
+            i = i + 1
+        }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT == 0 || DONE_FLAG == 0 { fail(10) }
 
         const unresolved = "ORG 200H\r\nJP MISSING\r\nEND\r\n"
         source_len = 0
