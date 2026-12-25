@@ -32,7 +32,7 @@ Use `(source, first)` to identify a range. `definition` includes repeated labels
 
 `area` points to the starting line under the corresponding file in [areas.txt](areas.txt). That file gives the guest source path and behaviour to inspect. `guest_candidates` identifies functions and declaration lines **for that area**, not proof that each label, data byte or exit has an equivalent. A dash means no candidate assigned. The [gaps](gaps.md) distinguish known omissions from unknowns and PC adaptations. `nearby_tests` gives `tools/test-NAME.sh` by stem. A dash means no test assigned. Even a named script leaves that particular path unverified unless its assertion is checked separately.
 
-[tables.tsv](tables.tsv) adds 47 INT 21h slots, 11 COMMAND words, 15 board slots and the original spelling and route for each tool table entry. Exact guest lookup misses are 0 of 149 8086 entries including directives, 40 of 70 original 8087 descriptors and 0 of 59 Z80 entries. The 30 original 8087 descriptor hits are F2XM1, FABS, FCHS, FCLEX, FDECSTP, FINCSTP, FLDZ, FLD1, FLDPI, FLDL2T, FLDL2E, FLDLG2, FLDLN2, FNOP, FPREM, FPATAN, FPTAN, FRNDINT, FSCALE, FSQRT, FTST, FXTRACT, FYL2X, FYL2XP1, FWAIT, FFREE, FLD, FST, FSTP and FXCH. The five added stack-register lookup hits are FFREE, FLD, FST, FSTP and FXCH, bringing the descriptor count to 30 hits and 40 misses. The 15 accepted FN spellings are aliases for those fixed operations, not additional descriptors. The check reads literal comparisons in the guest token functions only. It does not expand prefixes, prove an entry reachable, check operands or count alternate syntax as a match. [services.txt](services.txt) records each AH value, guest branch, test lead and remaining check. For example, to follow a failed disk write from the DOS handler to COMMAND:
+[tables.tsv](tables.tsv) adds 47 INT 21h slots, 11 COMMAND words, 15 board slots and the original spelling and route for each tool table entry. Exact guest lookup misses are 0 of 149 8086 entries including directives, 28 of 70 original 8087 descriptors and 0 of 59 Z80 entries. The 42 original 8087 descriptor hits are F2XM1, FABS, FADD, FADDP, FCHS, FCLEX, FDECSTP, FDIV, FDIVP, FDIVR, FDIVRP, FINCSTP, FLDZ, FLD1, FLDPI, FLDL2T, FLDL2E, FLDLG2, FLDLN2, FMUL, FMULP, FNOP, FPREM, FPATAN, FPTAN, FRNDINT, FSCALE, FSQRT, FSUB, FSUBP, FSUBR, FSUBRP, FTST, FXTRACT, FYL2X, FYL2XP1, FWAIT, FFREE, FLD, FST, FSTP and FXCH. The five added stack-register lookup hits are FFREE, FLD, FST, FSTP and FXCH, bringing the descriptor count to 42 hits and 28 misses. The 27 accepted FN spellings are aliases for those fixed and arithmetic operations, not additional descriptors. The check reads literal comparisons in the guest token functions only. It does not expand prefixes, prove an entry reachable, check operands or count alternate syntax as a match. [services.txt](services.txt) records each AH value, guest branch, test lead and remaining check. For example, to follow a failed disk write from the DOS handler to COMMAND:
 
 ```sh
 awk -F '\t' '$9 == "K02" && ($5 == "edge" || $4 != "-")' audit/ledger.tsv
@@ -97,8 +97,21 @@ numbers, so insertions before the lookup do not create false misses. The
 lookup remains textual: it does not prove emission, operand validity,
 reachability, or guest COM behavior. These host assertions are not a full
 reference comparison or guest executable test.
-The same source-line driver checks the 15 added 8087 fixed-operation descriptors in both passes, plus the corresponding 15 FN spellings that omit the 9B wait prefix. These aliases do not increase the original descriptor count. The emitted bytes are checked against ASM.ASM's fixed operation bytes at lines 3534, 3550, 3554, 3567, 3606, 3653-3657, 3662, 3681-3683, 3696, 3710-3717; the wait-prefix behavior is checked separately. The stack-register cases cover FXCH, FFREE, FLD, FST and FSTP, with both passes checking exact bytes and locations. Together with the earlier matches, guest lookup covers 30 of 70 original descriptors, leaving 40 absent. The register cases do not implement the memory forms. Operand-bearing FLD1 and invalid FNWAIT remain rejected without bytes. These host assertions do not run a guest COM.
+The same source-line driver checks the 15 added 8087 fixed-operation descriptors in both passes, plus the corresponding 15 FN spellings that omit the 9B wait prefix. These aliases do not increase the original descriptor count. The emitted bytes are checked against ASM.ASM's fixed operation bytes at lines 3534, 3550, 3554, 3567, 3606, 3653-3657, 3662, 3681-3683, 3696, 3710-3717; the wait-prefix behavior is checked separately. The stack-register cases cover FXCH, FFREE, FLD, FST and FSTP, with both passes checking exact bytes and locations. Together with the earlier matches, guest lookup covers 42 of 70 original descriptors, leaving 28 absent. The register cases do not implement the memory forms. Operand-bearing FLD1 and invalid FNWAIT remain rejected without bytes. These host assertions do not run a guest COM.
 
+
+The host source-line driver now covers the pinned 8087 register arithmetic
+routes for FADD, FMUL, FSUB, FSUBR, FDIV and FDIVR, plus FADDP, FMULP,
+FSUBP, FSUBRP, FDIVP and FDIVRP. It checks both ST, ST(n) and ST(n), ST
+operand directions where valid, exact 9B-prefixed bytes, per-line addresses,
+CRLF input and both passes. FN-prefixed forms omit 9B; selected regular and
+pop variants verify that path. Invalid missing, extra, out-of-range and
+non-ST operands, plus invalid pop direction, are rejected in both passes
+without bytes. The pinned `ASM.ASM` arithmetic descriptors are at lines
+3582-3601; `NDPOP` parses the optional no-wait N at 1292-1303, `HAVNDP`
+checks register count and direction at 1366-1418, and the `NOOPS` path applies
+the reverse-direction bit at 1434. This evidence covers register forms only;
+8087 memory arithmetic and guest COM execution remain unverified.
 
 ## Reproduce the checks
 

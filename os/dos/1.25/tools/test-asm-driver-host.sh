@@ -12,7 +12,7 @@ fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/dos125-asm-driver.XXXXXXXX")
 export ANDLANG_CACHE_DIR="$work/cache"
 printf 'Guest ASM source-line host evidence: %s\n' "$work"
-source="$script_dir/../asm/src/main.and"
+source="${ASM_SOURCE:-$script_dir/../asm/src/main.and}"
 
 awk '
     /^static mut / { if (!in_fn) print; next }
@@ -393,6 +393,72 @@ fn main() {
         LC = 0
         run_pass(2)
         if ERR_COUNT != 4 || LC != 0x0420 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(246) }
+
+        const x87_arith = "ORG 480H\r\nFADD ST, ST(3)\r\nFADD ST(4), ST\r\nFMUL ST, ST(2)\r\nFMUL ST(6), ST\r\nFSUB ST, ST(1)\r\nFSUB ST(7), ST\r\nFSUBR ST, ST(2)\r\nFSUBR ST(5), ST\r\nFDIV ST, ST(3)\r\nFDIV ST(4), ST\r\nFDIVR ST, ST(4)\r\nFDIVR ST(2), ST\r\nFADDP ST(1), ST\r\nFMULP ST(2), ST\r\nFSUBP ST(3), ST\r\nFSUBRP ST(4), ST\r\nFDIVP ST(5), ST\r\nFDIVRP ST(6), ST\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(x87_arith.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(x87_arith.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x04B6 { fail(140) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x04B6 || CAPTURE_LEN != 54 || CAPTURE_ADDR_LEN != 18 { fail(141) }
+        const arithmetic_locations: [u16; 18] = [0x0480,0x0483,0x0486,0x0489,0x048C,0x048F,0x0492,0x0495,0x0498,0x049B,0x049E,0x04A1,0x04A4,0x04A7,0x04AA,0x04AD,0x04B0,0x04B3]
+        const arithmetic_expected: [u8; 54] = [0x9B,0xD8,0xC3, 0x9B,0xDC,0xC4, 0x9B,0xD8,0xCA, 0x9B,0xDC,0xCE, 0x9B,0xD8,0xE1, 0x9B,0xDC,0xEF, 0x9B,0xD8,0xEA, 0x9B,0xDC,0xE5, 0x9B,0xD8,0xF3, 0x9B,0xDC,0xFC, 0x9B,0xD8,0xFC, 0x9B,0xDC,0xF2, 0x9B,0xDE,0xC1, 0x9B,0xDE,0xCA, 0x9B,0xDE,0xEB, 0x9B,0xDE,0xE4, 0x9B,0xDE,0xFD, 0x9B,0xDE,0xF6]
+        i = 0
+        while i < 18 { if CAPTURE_ADDR[i as usize] != arithmetic_locations[i as usize] { fail(142 + i as! u8) }; i = i + 1 }
+        i = 0
+        while i < 54 { if CAPTURE[i as usize] != arithmetic_expected[i as usize] { fail(160 + i as! u8) }; i = i + 1 }
+
+        const x87_arith_bad = "FADD\r\nFADD ST\r\nFMUL ST(8), ST\r\nFSUB ST(1), ST(2)\r\nFDIVP ST, ST(1)\r\nFADDP ST(1), ST(2)\r\nFADD ST, ST, ST(1)\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(x87_arith_bad.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(x87_arith_bad.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 7 || DONE_FLAG == 0 || LC != 0 { fail(220) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 7 || REC_LEN != 0 || CAPTURE_LEN != 0 || LC != 0 { fail(221) }
+
+        const fn_arith = "ORG 4C0H\r\nFNADD ST, ST(1)\r\nFNDIVR ST(2), ST\r\nFNSUBRP ST(3), ST\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(fn_arith.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(fn_arith.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x04C6 { fail(222) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x04C6 || CAPTURE_LEN != 6 || CAPTURE_ADDR_LEN != 3 { fail(223) }
+        if CAPTURE_ADDR[0] != 0x04C0 || CAPTURE_ADDR[1] != 0x04C2 || CAPTURE_ADDR[2] != 0x04C4 { fail(224) }
+        if CAPTURE[0] != 0xD8 || CAPTURE[1] != 0xC1 || CAPTURE[2] != 0xDC || CAPTURE[3] != 0xF2 || CAPTURE[4] != 0xDE || CAPTURE[5] != 0xE3 { fail(225) }
 
         const no_wait_x87 = "ORG 380H\r\nFNCHS\r\nFNABS\r\nFNPREM\r\nFNPTAN\r\nFNPATAN\r\nFNXTRACT\r\nFNYL2X\r\nFNYL2XP1\r\nFNSQRT\r\nFNSCALE\r\nFNRNDINT\r\nFNFCLEX\r\nFNFTST\r\nFNDECSTP\r\nFNINCSTP\r\nEND\r\n"
         source_len = 0

@@ -26,10 +26,10 @@
 // indirect, far), all conditional jumps and LOOP forms,
 // INT/INTO, IN/OUT, the one-byte flag and miscellaneous
 // instructions, CBW/CWD, AAM/AAD. The 8087 stack-register
-// forms include FXCH, FFREE, FLD ST(n), FST ST(n), and
-// FSTP ST(n). ST means ST(0); indexes 0 through 7 are valid.
-// These forms emit the assembler's WAIT prefix. 8087 memory
-// operands remain unsupported. Directives: DB/DW/DD/DS,
+// forms include FXCH, FFREE, FLD ST(n), FST ST(n), FSTP ST(n),
+// and register arithmetic with pop variants. ST means ST(0);
+// indexes 0 through 7 are valid. Waiting forms emit WAIT;
+// FN-prefixed arithmetic omits it. Memory forms are unsupported. Directives: DB/DW/DD/DS,
 // ORG/PUT, EQU, END, EVEN, and no-op SEGMENT/ENDS/ASSUME/
 // PUBLIC/EXTRN/PROC/ENDP/TITLE/PAGE. IF/ELSE/ENDIF nest up
 // to 8 deep and evaluate expressions with the normal
@@ -662,6 +662,30 @@ fn mnemonic_id() -> u16 {
     if tok_eq3(70, 76, 68) { return 203 }
     if tok_eq3(70, 83, 84) { return 204 }
     if tok_eq4(70, 83, 84, 80) { return 205 }
+    if tok_eq4(70, 65, 68, 68) { return 206 }
+    if tok_eq4(70, 77, 85, 76) { return 207 }
+    if tok_eq4(70, 83, 85, 66) { return 208 }
+    if tok_eq5(70, 83, 85, 66, 82) { return 209 }
+    if tok_eq4(70, 68, 73, 86) { return 210 }
+    if tok_eq5(70, 68, 73, 86, 82) { return 211 }
+    if tok_eq5(70, 65, 68, 68, 80) { return 212 }
+    if tok_eq5(70, 77, 85, 76, 80) { return 213 }
+    if tok_eq5(70, 83, 85, 66, 80) { return 214 }
+    if tok_eq6(70, 83, 85, 66, 82, 80) { return 215 }
+    if tok_eq5(70, 68, 73, 86, 80) { return 216 }
+    if tok_eq6(70, 68, 73, 86, 82, 80) { return 217 }
+    if tok_eq5(70, 78, 65, 68, 68) { return 218 }
+    if tok_eq5(70, 78, 77, 85, 76) { return 219 }
+    if tok_eq5(70, 78, 83, 85, 66) { return 220 }
+    if tok_eq6(70, 78, 83, 85, 66, 82) { return 221 }
+    if tok_eq5(70, 78, 68, 73, 86) { return 222 }
+    if tok_eq6(70, 78, 68, 73, 86, 82) { return 223 }
+    if tok_eq6(70, 78, 65, 68, 68, 80) { return 224 }
+    if tok_eq6(70, 78, 77, 85, 76, 80) { return 225 }
+    if tok_eq6(70, 78, 83, 85, 66, 80) { return 226 }
+    if tok_eq7(70, 78, 83, 85, 66, 82, 80) { return 227 }
+    if tok_eq6(70, 78, 68, 73, 86, 80) { return 228 }
+    if tok_eq7(70, 78, 68, 73, 86, 82, 80) { return 229 }
     0
 }
 
@@ -1562,6 +1586,75 @@ fn do_x87_stack(id: u16) {
 
 
 @unchecked
+fn parse_x87_index() -> bool {
+    unsafe {
+        skip_ws()
+        if read_ident() != 2 || !tok_eq2(83, 84) {
+            report_error(ERR_OP.as_mut_ptr())
+            return false
+        }
+        OP_VAL = 0
+        skip_ws()
+        if peek_ch() == 40 {
+            P = P + 1
+            skip_ws()
+            OP_VAL = parse_expr()
+            if EXPR_OK == 0 || peek_ch() != 41 || OP_VAL > 7 {
+                report_error(ERR_OP.as_mut_ptr())
+                return false
+            }
+            P = P + 1
+        }
+        true
+    }
+}
+
+@unchecked
+fn do_x87_arith(id: u16) {
+    unsafe {
+        const op_id = if id >= 218 { id - 12 } else { id }
+        if !parse_x87_index() { return }
+        const first = OP_VAL
+        if !expect_comma() || !parse_x87_index() {
+            report_error(ERR_OP.as_mut_ptr())
+            return
+        }
+        const second = OP_VAL
+        skip_ws()
+        if !at_eol() || (first != 0 && second != 0) || (op_id >= 212 && first == 0) {
+            report_error(ERR_OP.as_mut_ptr())
+            return
+        }
+        var code: u16 = 0
+        if op_id == 206 || op_id == 212 { code = 0x00 }
+        else if op_id == 207 || op_id == 213 { code = 0x08 }
+        else if op_id == 208 { code = 0x20 }
+        else if op_id == 209 { code = 0x28 }
+        else if op_id == 210 { code = 0x30 }
+        else if op_id == 211 { code = 0x38 }
+        else if op_id == 214 { code = 0x28 }
+        else if op_id == 215 { code = 0x20 }
+        else if op_id == 216 { code = 0x38 }
+        else { code = 0x30 }
+        if id < 218 { emit_byte(0x9B) }
+        if op_id >= 212 {
+            emit_byte(0xDE)
+            emit_byte((0xC0 | code | first) as! u8)
+        } else if first == 0 {
+            emit_byte(0xD8)
+            emit_byte((0xC0 | code | second) as! u8)
+        } else {
+            if op_id == 208 { code = 0x28 }
+            else if op_id == 209 { code = 0x20 }
+            else if op_id == 210 { code = 0x38 }
+            else if op_id == 211 { code = 0x30 }
+            emit_byte(0xDC)
+            emit_byte((0xC0 | code | first) as! u8)
+        }
+    }
+}
+
+@unchecked
 fn do_8087_fixed(id: u16) {
     unsafe {
         skip_ws()
@@ -2400,6 +2493,7 @@ fn dispatch(id: u16) {
         else if id == 11 || id == 12 { do_inc_dec(id) }
         else if (id >= 148 && id <= 170) || (id >= 171 && id <= 200) { do_8087_fixed(id) }
         else if id >= 201 && id <= 205 { do_x87_stack(id) }
+        else if id >= 206 && id <= 229 { do_x87_arith(id) }
         else if id == 13 || id == 14 { do_neg_not(id) }
         else if id == 15 || id == 17 || id == 18 || id == 19 || id == 20 || id == 21 || id == 22 { do_shift(id) }
         else if id == 23 { do_push() }
