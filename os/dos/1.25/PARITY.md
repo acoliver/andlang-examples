@@ -243,7 +243,7 @@ subset of its original.
 | --- | --- | --- |
 | `TRANS` | Buffers at most 8,191 input and 16,383 output bytes. The instruction set has not been compared family by family. | Stream input and output. Compare each `OPTAB` family, including warnings and final padding. |
 | `TRANS` | Writes the exact output length. The reference pads the last record with Ctrl-Z. | Pad in `write_output` and compare whole files. |
-| `ASM` | The guest has 8087 lookup and emission paths, and host source-line tests check fixed, stack, arithmetic, integer-memory, real-memory, compare/control and memory-control forms. Positive reference forms missing in the guest include `FNFFREE ST(n)`, `FNFXCH ST(n)`, and operandless `FXCH` (the reference defaults this to `ST(1)`). The guest lookup has `FFREE`/`FXCH` but no `FNFFREE`/`FNFXCH` (`main.and:665-666`); `do_x87_stack` requires `ST` syntax for both (`1713`) while the reference permits operandless `FXCH` and `FNFXCH` (`ASM.ASM:3704-3707`, `1430-1432`). The guest accepts `FLD W [mem]` and `FSTP W [mem]`; the reference descriptors also permit W, selecting FORMATTAB index 0 (`ASM.ASM:3538-3542`, `1465-1479`, `1489-1503`). Their exact emitted bytes still need differential tests. | Add the missing forms and differential cases for every operand class, including exact bytes for the two word forms. See [8087 evidence and limits](#asm-8087-evidence-and-limits). |
+| `ASM` | The guest lacks `FNFREE ST(n)`, `FNXCH ST(n)` and operandless `FXCH` and `FNXCH`. It accepts `FLD W [mem]` and `FSTP W [mem]`, which the reference rejects. | Check the [8087 spellings and operand defaults](#asm-8087-evidence-and-limits) against the reference. Compare bytes for valid forms and diagnostics for both word forms. |
 | `ASM` | `ORG` and `PUT` share one guest location counter (`asm/src/main.and:2901-2903`). The reference changes its PC for `ORG` (1849-59) and handles `PUT` separately (1822-24). | Track logical and output locations separately. |
 | `ASM` | Guest spellings for `SEG`, `LODB` and `STOW` are present; the host driver checks the byte/word string aliases and `SEG` prefix route. | Keep this coverage tied to the host assertions; guest COM execution remains unverified. |
 | `ASM` | No drive or output selection through the extension, and no symbol dump. Source is limited to 28,671 bytes and symbols to 512. Symbols past 512 are not recorded. | Follow the reference's extension fields, enlarge or stream the buffers and report symbol overflow. |
@@ -267,44 +267,72 @@ guest. The integer-memory fixture checks `FILD L [1234H]` as `9B DF /5`
 and `FISTP L [BP]` as `9B DF /7` (the ModR/M byte follows the addressing
 mode); these are distinct from real S/L/T formats.
 
-There are also positive reference forms absent from the guest lookup. The
-source recognizes an `FN` prefix for its 8087 entries and suppresses the
-normal `WAIT` (`ASM.ASM:1292-1305`, `1366-1372`). After stripping the first
-`F` and optional `N`, the remaining suffix selects the table entry: `FREE`
-selects the `F` group plus `ree` (`ASM.ASM:1311-1321`, `3577-3580`), and
-`XCH` selects the `X` group plus `ch` (`ASM.ASM:1311-1321`, `3704-3707`).
-That makes the exact no-wait spellings `FNFFREE` and `FNFXCH`. The guest has
-explicit no-wait names for load/store forms (`main.and:626-632`,
-`661-664`, `694-696`) but not these two; `FNFFREE` requires `ST(n)` as its
-descriptor has `NEEDOP+ONEREG`, while `FNFXCH` accepts the same register
-operand form as `FXCH`. The source's `FXCH` descriptor has `ONEREG` but not
-`NEEDOP` (`ASM.ASM:3704-3707`), so both `FXCH` and `FNFXCH` with no operand
-emit the default `ST(1)` encoding. The guest's `do_x87_stack` always calls
-`parse_x87_register` (`main.and:1712-1717`), so both operandless forms are
-rejected. The host fixture does not assert these forms.
+The [reference parser](https://github.com/microsoft/MS-DOS/blob/2d04cacc5322951f187bb17e017c12920ac8ebe2/v1.25/source/ASM.ASM#L1292-L1331)
+reads `F`, skips an optional `N`, then uses the next letter to select a group
+in `NDPTAB` (`ASM.ASM:3866-3894`). It compares the remaining characters with
+the group's `DM` strings. For a no-wait spelling, replace the initial `F`
+with `FN` and keep the group letter and suffix. For example, `FN` + `F` +
+`"ree"` gives `FNFREE`, and `FN` + `X` + `"ch"` gives `FNXCH`. The `N`
+suppresses the usual `9B` (`ASM.ASM:1366-1372`).
 
-Memory-size syntax was checked separately: the source accepts single-letter
-flags as prefixes to an operand (`ASM.ASM:393-395`, `457-470`), and the
-guest's `do_x87_stack` handles W/S/L/T before bracketed memory
-(`main.and:1676-1681`). The tested `FLD`/`FSTP` W cases below are therefore valid reference
-spellings by FORMATTAB class; exact byte parity remains untested. Other
-flag/mnemonic combinations without an explicit host assertion remain
-untested. The POP path was also checked: the reference accepts memory, 16-bit
-register and segment-register operands (`ASM.ASM:2248-2264`), and the guest
-has branches for those classes (`main.and:2332-2352`); no missing positive
-POP register class was found. This review is source-level, not an execution
-result for those forms.
+These reference spellings have no entry in the [guest lookup](asm/src/main.and#L616-L747).
+The last column shows where the guest accepts a different spelling.
 
-The same host fixture currently accepts `FLD W [SI]` and `FSTP W [BX]`.
-These are not demonstrated acceptance divergences: the reference's memory
-operands use descriptors with format value 7 (`ASM.ASM:3538-3542`). After
-`MEMOP` masks the descriptor and combines the W flag, the FORMATTAB index is
-0 (`ASM.ASM:1465-1479`); entry 0 is `6`, a valid normal-integer format
-(`ASM.ASM:1489-1503`). The earlier citations to `ASM.ASM:3613` and `3672`
-refer to register forms, not these memory descriptors. The fixture does not
-compare exact bytes against the reference, so encoding parity remains
-unverified. The guest routes these through `do_x87_stack`
-(`main.and:1670-1708`), which maps W to integer encodings.
+| `ASM.ASM` line | Group + literal `DM` suffix | Reference | Guest |
+| --- | --- | --- | --- |
+| 3552 | `C` + `"ompp"` | `FNCOMPP` | None |
+| 3554 | `C` + `"lex"` | `FNCLEX` | `FNFCLEX` |
+| 3579 | `F` + `"ree"` | `FNFREE` | None |
+| 3613 | `L` + `"d"` | `FNLD` | `FNFLD` |
+| 3629 | `L` + `"dcw"` | `FNLDCW` | None |
+| 3631 | `L` + `"denv"` | `FNLDENV` | None |
+| 3648 | `N` + `"op"` | `FNNOP` | None |
+| 3664 | `R` + `"stor"` | `FNRSTOR` | None |
+| 3669 | `S` + `"t"` | `FNST` | `FNFST` |
+| 3671 | `S` + `"tp"` | `FNSTP` | `FNFSTP` |
+| 3696 | `T` + `"st"` | `FNTST` | `FNFTST` |
+| 3706 | `X` + `"ch"` | `FNXCH` | None |
+
+The [host driver](tools/test-asm-driver-host.sh#L557-L638) uses the five
+guest spellings at `main.and:661-662,694-696`. `FNNOP` takes the `N` group
+above. `FNOP` takes the `O` group plus `"p"` and the special handling at
+`ASM.ASM:3641-3649,1348-1359`.
+
+`FFREE` and `FNFREE` require a register. Bare `ST` means `ST(0)`
+(`ASM.ASM:931-957,3577-3580`). `FXCH` and `FNXCH` have `ONEREG` without
+`NEEDOP`. With no operand the reference keeps the descriptor's `C9h`,
+which selects `ST(1)` (`ASM.ASM:3704-3707,1428-1446`). The guest recognizes
+`FXCH` and `FFREE` but requires `ST` or `ST(n)` for both
+(`main.and:665-666,1641-1650,1712-1720`). The driver supplies explicit
+registers at line 367. It also treats operandless `FADD` and `FCOM` as
+errors (lines 517 and 919), although neither reference descriptor sets
+`NEEDOP` (`ASM.ASM:3530-3531,3546-3547`).
+
+The reference rejects `FLD W [SI]` and `FSTP W [BX]`. `FLD` and `FSTP`
+share their register and memory descriptors (`ASM.ASM:3613-3614,3671-3672`).
+Both set `REAL+EXTENDED` (`28h+10h`, lines 53-59). Lines 3538-3542 describe
+`FBLD` and `FBSTP` in the `B` group.
+
+[GETFORMAT](https://github.com/microsoft/MS-DOS/blob/2d04cacc5322951f187bb17e017c12920ac8ebe2/v1.25/source/ASM.ASM#L1465-L1503)
+masks the descriptor with `F9h`, shifts right once and masks with `0Ch`.
+That gives 12 for both `FLD` (`F9h`) and `FSTP` (`FFh`). It then ORs in
+`FLAG - 1` (`ASM.ASM:747-748`). Each cell gives the decimal `FORMATTAB`
+index and its value. `80h` sends the operand to `BADFLAG`.
+
+| Real memory operand | W | S | L | T |
+| --- | --- | --- | --- | --- |
+| `FLD`, `FSTP` | 12: `80h` | 13: `0` | 14: `4` | 15: `2Bh` |
+| `FST` (`ASM.ASM:3669-3670`) | 4: `80h` | 5: `0` | 6: `4` | 7: `80h` |
+
+The [guest](asm/src/main.and#L1670-L1708) uses integer encodings for the two
+word forms. The [host fixture](tools/test-asm-driver-host.sh#L395-L419)
+expects `9B DF 04` for `FLD W [SI]` and `9B DF 1F` for `FSTP W [BX]`.
+It checks guest output against fixed bytes without running the reference.
+
+For `POP`, both sources handle memory, 16-bit registers and segment
+registers (`ASM.ASM:2248-2262`, `main.and:2332-2352`). This comparison
+covers the source branches only.
+
 Other operand forms not covered by a host assertion remain unverified, even
 where a mnemonic lookup exists. The host test does not run `ASM.COM` or
 prove equivalence of the complete guest path.
