@@ -402,6 +402,40 @@ fn main() {
         while i < 60 { if CAPTURE[i as usize] != x87_memory_expected[i as usize] { fail(30 + i as! u8) }; i = i + 1 }
         if CAPTURE_LEN != 60 { fail(249) }
 
+        const symbolic_memory = "ORG 0\r\nZERO: DB 0\r\nFLD S [BX+ZERO]\r\nFLD S [BP+ZERO]\r\nFLD S [BX+FORWARD]\r\nFORWARD: DB 0\r\nORG 7FH\r\nPLUS127: DB 0\r\nFLD S [BX+PLUS127]\r\nORG 80H\r\nPLUS128: DB 0\r\nFLD S [BX+PLUS128]\r\nORG 0FF80H\r\nMINUS128: DB 0\r\nFLD S [BX+MINUS128]\r\nORG 0FF7FH\r\nMINUS129: DB 0\r\nFLD S [BX+MINUS129]\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(symbolic_memory.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(symbolic_memory.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LINE_NO = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 { fail(210) }
+        if DONE_FLAG == 0 { fail(253) }
+        if LC != 0xFF85 { fail(254) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LINE_NO = 0
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 { fail(250) }
+        if LC != 0xFF85 { fail(251) }
+        if CAPTURE_ADDR_LEN != 13 { fail(252) }
+        if CAPTURE_LEN != 36 { fail(253) }
+        const symbolic_locations: [u16; 13] = [0x0000,0x0001,0x0004,0x0008,0x000D,0x007F,0x0080,0x0080,0x0081,0xFF80,0xFF81,0xFF7F,0xFF80]
+        i = 0
+        while i < 13 { if CAPTURE_ADDR[i as usize] != symbolic_locations[i as usize] { fail(254) }; i = i + 1 }
+        const symbolic_expected: [u8; 36] = [0x00, 0x9B,0xD9,0x07, 0x9B,0xD9,0x46,0x00, 0x9B,0xD9,0x87,0x0D,0x00, 0x00, 0x00, 0x9B,0xD9,0x47,0x7F, 0x00, 0x9B,0xD9,0x87,0x80,0x00, 0x00, 0x9B,0xD9,0x47,0x80, 0x00, 0x9B,0xD9,0x87,0x7F,0xFF]
+        i = 0
+        while i < 36 { if CAPTURE[i as usize] != symbolic_expected[i as usize] { fail(30 + i as! u8) }; i = i + 1 }
+
         const x87_memory_bad = "FLD X [BX]\r\nFST W [BX]\r\nFST T [BX]\r\nFSTP X [BX]\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(x87_memory_bad.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
@@ -700,7 +734,7 @@ fn main() {
         DONE_FLAG = 0
         LC = 0
         run_pass(1)
-        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x053F { fail(252) }
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x053E { fail(252) }
         REC_LEN = 0
         CAPTURE_LEN = 0
         CAPTURE_ADDR_LEN = 0
@@ -709,12 +743,12 @@ fn main() {
         run_pass(2)
         CAPTURE_LOCATIONS = 0
         if ERR_COUNT != 0 { fail(253) }
-        if LC != 0x053F { fail(254) }
-        if CAPTURE_LEN != 63 { fail(255) }
+        if LC != 0x053E { fail(254) }
+        if CAPTURE_LEN != 62 { fail(255) }
         if CAPTURE_ADDR_LEN != 17 { fail(249) }
-        const ea_expected: [u8; 63] = [0x8B,0x07, 0x8B,0x47,0x04, 0x8B,0x47,0x7F, 0x8B,0x87,0x80,0x00, 0x8B,0x47,0x80, 0x8B,0x87,0x7F,0xFF, 0x8B,0x06,0x34,0x12, 0x8B,0x87,0x1B,0x00, 0x00, 0x9B,0xD9,0x07, 0x9B,0xD9,0x47,0x04, 0x9B,0xD9,0x47,0x7F, 0x9B,0xD9,0x87,0x80,0x00, 0x9B,0xD9,0x47,0x80, 0x9B,0xD9,0x87,0x7F,0xFF, 0x9B,0xD9,0x06,0x34,0x12, 0x9B,0xD9,0x87,0x1B,0x00]
+        const ea_expected: [u8; 62] = [0x8B,0x07, 0x8B,0x47,0x04, 0x8B,0x47,0x7F, 0x8B,0x87,0x80,0x00, 0x8B,0x47,0x80, 0x8B,0x87,0x7F,0xFF, 0x8B,0x06,0x34,0x12, 0x8B,0x87,0x1B,0x00, 0x00, 0x9B,0xD9,0x07, 0x9B,0xD9,0x47,0x04, 0x9B,0xD9,0x47,0x7F, 0x9B,0xD9,0x87,0x80,0x00, 0x9B,0xD9,0x47,0x80, 0x9B,0xD9,0x87,0x7F,0xFF, 0x9B,0xD9,0x06,0x34,0x12, 0x9B,0xD9,0x47,0x1B]
         i = 0
-        while i < 63 { if CAPTURE[i as usize] != ea_expected[i as usize] { fail(30 + i as! u8) }; i = i + 1 }
+        while i < 62 { if CAPTURE[i as usize] != ea_expected[i as usize] { fail(30 + i as! u8) }; i = i + 1 }
         const ea_locations: [u16; 17] = [0x0500,0x0502,0x0505,0x0508,0x050C,0x050F,0x0513,0x0517,0x051B,0x051C,0x051F,0x0523,0x0527,0x052C,0x0530,0x0535,0x053A]
         i = 0
         while i < 17 { if CAPTURE_ADDR[i as usize] != ea_locations[i as usize] { fail(100 + i as! u8) }; i = i + 1 }

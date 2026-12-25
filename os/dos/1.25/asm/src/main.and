@@ -40,8 +40,8 @@
 // IF inside a skipped block tracks nesting only). JMP to a
 // label always uses the near (rel16) form; conditional jumps
 // and LOOP use rel8 and report out-of-range targets.
-// Symbolic bracket displacements use 16 bits even when the resolved
-// displacement would fit in 8 bits. No 80186 instructions, no segment:offset
+// Backward symbolic bracket displacements use signed disp8 when they fit;
+// forward symbols stay disp16 in both passes. No 80186 instructions, no segment:offset
 // operands, no macros, no relocatable segments (everything is
 // absolute at the ORG address). Unsupported directives and
 // instructions (including INCLUDE, MACRO, ENDM, LOCAL, BYTE,
@@ -249,6 +249,7 @@ static mut LINE_BYTES: [u8; 32] = [0; 32]
 static mut SYM_NAMES: [u8; 8192] = [0; 8192]
 static mut SYM_LO: [u8; 512] = [0; 512]
 static mut SYM_HI: [u8; 512] = [0; 512]
+static mut SYM_LINE: [u16; 512] = [0; 512]
 static mut IN_FCB: [u8; 37] = [0; 37]
 static mut HEX_FCB: [u8; 37] = [0; 37]
 static mut PRN_FCB: [u8; 37] = [0; 37]
@@ -792,6 +793,36 @@ fn find_sym(p: *mut u8, len: u16) -> u16 {
 }
 
 @unchecked
+fn symbol_is_forward(p: *mut u8, len: u16) -> bool {
+    unsafe {
+        var i: u16 = 0
+        while i < SYM_CNT {
+            var same = true
+            var k: u16 = 0
+            while k < len {
+                if rd(SYM_NAMES.as_mut_ptr(), (i * 16 + k) as! isize) != rd(p, k as! isize) {
+                    same = false
+                    break
+                }
+                k = k + 1
+            }
+            if same {
+                while k < 16 {
+                    if rd(SYM_NAMES.as_mut_ptr(), (i * 16 + k) as! isize) != 0 {
+                        same = false
+                        break
+                    }
+                    k = k + 1
+                }
+            }
+            if same { return SYM_LINE[i as usize] > LINE_NO }
+            i = i + 1
+        }
+        true
+    }
+}
+
+@unchecked
 fn add_sym(p: *mut u8, len: u16, value: u16) {
     unsafe {
         if find_sym(p, len) != 0xFFFF {
@@ -810,6 +841,7 @@ fn add_sym(p: *mut u8, len: u16, value: u16) {
         }
         wr(SYM_LO.as_mut_ptr(), SYM_CNT as! isize, (value & 0xFF) as! u8)
         wr(SYM_HI.as_mut_ptr(), SYM_CNT as! isize, ((value >> 8) & 0xFF) as! u8)
+        std.ptr.write(SYM_LINE.as_mut_ptr().offset(SYM_CNT as! isize), LINE_NO)
         SYM_CNT = SYM_CNT + 1
     }
 }
@@ -979,15 +1011,16 @@ fn parse_factor() -> u16 {
                 return 0
             }
             ATOM_IDENT = 1
-            EXPR_HAS_IDENT = 1
             const found = find_sym(TOKBUF.as_mut_ptr(), TLEN)
             if found == 0xFFFF {
+                EXPR_HAS_IDENT = 1
                 if PASS == 2 {
                     report_error(ERR_UNDEF.as_mut_ptr())
                     EXPR_OK = 0
                 }
                 return 0
             }
+            if symbol_is_forward(TOKBUF.as_mut_ptr(), TLEN) { EXPR_HAS_IDENT = 1 }
             return found
         }
         report_error(ERR_SYNTAX.as_mut_ptr())

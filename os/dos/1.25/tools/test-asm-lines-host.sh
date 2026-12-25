@@ -35,6 +35,7 @@ extract_function() {
 extract_lines '238,323p'
 cat >>"$work/harness.and" <<'EOF'
 static mut ERROR_COUNT: u16 = 0
+static mut ERR_SYNTAX: [u8; 15] = [0; 15]
 static mut NLEN: u16 = 0
 static mut OUTPUT: [u8; 32] = [0; 32]
 static mut OUT_POS: u16 = 0
@@ -61,7 +62,7 @@ fn emit_word(value: u16) {
 
 EOF
 
-for name in rd wr upper is_ws is_alpha is_digit hex_digit_val div16 mul16 skip_ws at_eol peek_ch read_ident tok_eq2 tok_eq3 tok_eq4 tok_eq5 tok_eq6 tok_eq7 tok_eq8 mnemonic_id reg8_id reg16_id seg_id base_reg_id find_sym add_sym parse_number parse_factor parse_term parse_expr expect_comma parse_operand copy_op1 parse_one emit_rel8 do_jp do_cond_jmp; do
+for name in rd wr upper is_ws is_alpha is_digit hex_digit_val div16 mul16 skip_ws at_eol peek_ch read_ident tok_eq2 tok_eq3 tok_eq4 tok_eq5 tok_eq6 tok_eq7 tok_eq8 mnemonic_id reg8_id reg16_id seg_id base_reg_id find_sym symbol_is_forward add_sym parse_number parse_factor parse_term parse_expr expect_comma parse_operand copy_op1 parse_one emit_rel8 do_jp do_cond_jmp; do
     extract_function "$name"
 done
 
