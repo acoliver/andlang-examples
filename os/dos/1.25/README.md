@@ -73,6 +73,28 @@ the build mounts `$OW` in an `ubuntu:22.04` amd64 container and uses the
 Linux tools in `$OW/binl`. If `nasm` is missing, the build also needs a
 local `qemutest:x86` Docker image.
 
+### Guest ASM footprint check
+
+`bash tools/check-asm-footprint.sh` emits the current guest assembler to a
+new directory under `$TMPDIR/dos125` and reports the generated C size and
+hash plus the explicit global `u8` array capacity in `asm/src/main.and`.
+The current source declares 40,191 bytes across 38 such arrays, already
+above the 28,672-byte COM file budget enforced by `asm/build.sh`. The sum is
+a lower bound on declared static storage; it excludes scalars, other structs,
+alignment, compiler-generated storage, code, library helpers and stack use.
+The emitted C contains these global arrays, but without OpenWatcom this check
+cannot establish which declarations survive optimization or produce a link.
+It therefore flags a budget conflict, not a measured COM size. Only a
+successful fresh OpenWatcom link can establish the final file size.
+
+For a `.COM`, the 256-byte PSP occupies offsets `0000h` through `00ffh`;
+the image begins at `0100h`, and `startup.asm` initializes SP to `fffeh`.
+The segment therefore has fewer than 64 KiB available to image and stack
+combined. The assembly's local arrays also consume stack, so neither the
+static-array lower bound nor generated C source bytes prove that the image
+fits or that runtime stack use stays below the image.
+
+
 ## Make a program on the floppy
 
 Start with a fresh copy of the disk. At `A>`, type `edlin proof.z80`. At
