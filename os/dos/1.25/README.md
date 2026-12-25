@@ -75,24 +75,27 @@ local `qemutest:x86` Docker image.
 
 ### Guest ASM footprint check
 
-`bash tools/check-asm-footprint.sh` emits the current guest assembler to a
-new directory under `$TMPDIR/dos125` and reports the generated C size and
-hash plus the explicit global `u8` array capacity in `asm/src/main.and`.
-The current source declares 40,191 bytes across 38 such arrays, already
-above the 28,672-byte COM file budget enforced by `asm/build.sh`. The sum is
-a lower bound on declared static storage; it excludes scalars, other structs,
-alignment, compiler-generated storage, code, library helpers and stack use.
-The emitted C contains these global arrays, but without OpenWatcom this check
-cannot establish which declarations survive optimization or produce a link.
-It therefore flags a budget conflict, not a measured COM size. Only a
-successful fresh OpenWatcom link can establish the final file size.
+`bash tools/check-asm-footprint.sh` emits current guest assembler C under
+`$TMPDIR/dos125` and reports a source-level static-storage estimate, generated
+C size and hash. The estimate includes recognized integer arrays and mutable
+integer scalars. It is not a COM-size measurement: uninitialized BSS does not
+occupy bytes in the on-disk COM file, and source declarations do not establish
+what the compiler and linker emit. The source-only check succeeds when
+emission succeeds and explicitly leaves link size and runtime segment/stack
+fit unverified.
 
-For a `.COM`, the 256-byte PSP occupies offsets `0000h` through `00ffh`;
-the image begins at `0100h`, and `startup.asm` initializes SP to `fffeh`.
-The segment therefore has fewer than 64 KiB available to image and stack
-combined. The assembly's local arrays also consume stack, so neither the
-static-array lower bound nor generated C source bytes prove that the image
-fits or that runtime stack use stays below the image.
+`asm/build.sh` enforces a 28,672-byte on-disk COM cap. To check a freshly
+linked artifact and its map directly, run
+`bash tools/check-asm-footprint.sh --linked path/to/ASM.COM path/to/ASM.map`.
+This checks the actual file length against that cap; the map is required as
+build evidence, but the check does not interpret its segment layout or prove
+runtime stack safety.
+
+At runtime the 256-byte PSP occupies offsets `0000h` through `00ffh`, the
+COM file loads at `0100h`, and `startup.asm` initializes SP to `fffeh`.
+The PSP, loaded image, runtime BSS and stack must fit in one 64 KiB segment,
+with enough separation for stack growth. The COM file cap alone does not
+establish that runtime condition, nor does the source-only static estimate.
 
 
 ## Make a program on the floppy
