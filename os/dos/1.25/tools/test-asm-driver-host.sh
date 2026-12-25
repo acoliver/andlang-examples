@@ -263,6 +263,62 @@ fn main() {
         run_pass(2)
         if ERR_COUNT != 7 || LC != 0x02B0 || REC_LEN != 0 { fail(17) }
 
+        const x87_constants = "ORG 320H\r\nFLDZ\r\nFLD1\r\nFLDPI\r\nFLDL2T\r\nFLDL2E\r\nFLDLG2\r\nFLDLN2\r\nFNLDZ\r\nFNLD1\r\nFNLDPI\r\nFNLDL2T\r\nFNLDL2E\r\nFNLDLG2\r\nFNLDLN2\r\nFN2XM1\r\nFWAIT\r\nFNOP\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(x87_constants.as_ptr().offset(source_len as! isize)) != 0 {
+            source_len = source_len + 1
+        }
+        i = 0
+        while i < source_len {
+            std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(x87_constants.as_ptr().offset(i as! isize)))
+            i = i + 1
+        }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 { fail(180) }
+        if DONE_FLAG == 0 { fail(179) }
+        if LC != 0x0349 { fail(178) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 0 || LC != 0x0349 || CAPTURE_LEN != 41 { fail(181) }
+        const x87_expected: [u8; 41] = [0x9B,0xD9,0xEE, 0x9B,0xD9,0xE8, 0x9B,0xD9,0xEB, 0x9B,0xD9,0xE9, 0x9B,0xD9,0xEA, 0x9B,0xD9,0xEC, 0x9B,0xD9,0xED, 0xD9,0xEE, 0xD9,0xE8, 0xD9,0xEB, 0xD9,0xE9, 0xD9,0xEA, 0xD9,0xEC, 0xD9,0xED, 0xD9,0xF0, 0x9B, 0x9B,0xD9,0xD0]
+        i = 0
+        while i < 41 {
+            if CAPTURE[i as usize] != x87_expected[i as usize] { fail(182 + i as! u8) }
+            i = i + 1
+        }
+
+        const x87_bad = "FLD1 AX\r\nFNWAIT\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(x87_bad.as_ptr().offset(source_len as! isize)) != 0 {
+            source_len = source_len + 1
+        }
+        i = 0
+        while i < source_len {
+            std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(x87_bad.as_ptr().offset(i as! isize)))
+            i = i + 1
+        }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT < 2 { fail(218) }
+        if DONE_FLAG == 0 { fail(219) }
+        if LC != 0 { fail(220) }
+
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT < 2 || REC_LEN != 0 || CAPTURE_LEN != 0 || LC != 0 { fail(221) }
         const rejected = "ORG 300H\r\nREPZAX\r\nNOPE AX\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(rejected.as_ptr().offset(source_len as! isize)) != 0 {

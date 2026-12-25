@@ -196,7 +196,9 @@ for my $f (qw(TRANS ASM)) {
         my $hit=$lookup{$f}{$word} // '-';
         my $id=$ndp?'A04':$f eq 'TRANS'?'T02':$word =~ /^(DB|DW|DM|DS|ORG|PUT|IF|ENDIF|END|ALIGN|EQU)$/?'A02':'A03';
         $tables .= line("$f.ASM",$n,$family,$word,$route,$hit,$id);
-        $entries{$family}++; $total{"${family}_miss"}++ if $hit eq '-';
+        $entries{$family}++;
+        $total{"${family}_miss"}++ if $hit eq '-';
+        $total{"${family}_hit"}++ if $hit ne '-';
     }
     die "short final table" if $left;
 }

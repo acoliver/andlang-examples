@@ -604,6 +604,25 @@ fn mnemonic_id() -> u16 {
     if tok_eq4(87, 65, 73, 84) { return 138 }
     if tok_eq3(83, 69, 71) { return 146 }
     if tok_eq3(69, 83, 67) { return 147 }
+    if tok_eq4(70, 76, 68, 90) { return 148 }
+    if tok_eq4(70, 76, 68, 49) { return 149 }
+    if tok_eq5(70, 76, 68, 80, 73) { return 150 }
+    if tok_eq6(70, 76, 68, 76, 50, 84) { return 151 }
+    if tok_eq6(70, 76, 68, 76, 50, 69) { return 152 }
+    if tok_eq6(70, 76, 68, 76, 71, 50) { return 153 }
+    if tok_eq6(70, 76, 68, 76, 78, 50) { return 154 }
+    if tok_eq5(70, 50, 88, 77, 49) { return 155 }
+    if tok_eq5(70, 87, 65, 73, 84) { return 156 }
+    if tok_eq4(70, 78, 79, 80) { return 157 }
+    if tok_eq5(70, 78, 76, 68, 90) { return 158 }
+    if tok_eq5(70, 78, 76, 68, 49) { return 159 }
+    if tok_eq6(70, 78, 76, 68, 80, 73) { return 160 }
+    if tok_eq7(70, 78, 76, 68, 76, 50, 84) { return 161 }
+    if tok_eq7(70, 78, 76, 68, 76, 50, 69) { return 162 }
+    if tok_eq7(70, 78, 76, 68, 76, 71, 50) { return 163 }
+    if tok_eq7(70, 78, 76, 68, 76, 78, 50) { return 164 }
+    if tok_eq6(70, 78, 50, 88, 77, 49) { return 165 }
+    if tok_eq6(70, 78, 87, 65, 73, 84) { return 166 }
     0
 }
 
@@ -1451,6 +1470,40 @@ fn do_esc() {
 }
 
 @unchecked
+fn do_8087_fixed(id: u16) {
+    unsafe {
+        skip_ws()
+        if !at_eol() {
+            report_error(ERR_OP.as_mut_ptr())
+            return
+        }
+        if id == 156 {
+            emit_byte(0x9B)
+            return
+        }
+        if id == 166 {
+            report_error(ERR_OP.as_mut_ptr())
+            return
+        }
+        if id == 157 {
+            emit_byte(0x9B)
+            emit_byte(0xD9)
+            emit_byte(0xD0)
+            return
+        }
+        if id < 158 { emit_byte(0x9B) }
+        if id == 148 || id == 158 { emit_byte(0xD9); emit_byte(0xEE) }
+        else if id == 149 || id == 159 { emit_byte(0xD9); emit_byte(0xE8) }
+        else if id == 150 || id == 160 { emit_byte(0xD9); emit_byte(0xEB) }
+        else if id == 151 || id == 161 { emit_byte(0xD9); emit_byte(0xE9) }
+        else if id == 152 || id == 162 { emit_byte(0xD9); emit_byte(0xEA) }
+        else if id == 153 || id == 163 { emit_byte(0xD9); emit_byte(0xEC) }
+        else if id == 154 || id == 164 { emit_byte(0xD9); emit_byte(0xED) }
+        else if id == 155 || id == 165 { emit_byte(0xD9); emit_byte(0xF0) }
+    }
+}
+
+@unchecked
 fn do_seg() {
     unsafe {
         if !parse_one() { return }
@@ -2237,6 +2290,7 @@ fn dispatch(id: u16) {
         else if id == 2 || id == 3 || id == 4 || id == 5 || id == 6 || id == 7 || id == 8 || id == 9 { do_alu(id) }
         else if id == 10 { do_test() }
         else if id == 11 || id == 12 { do_inc_dec(id) }
+        else if id >= 148 && id <= 170 { do_8087_fixed(id) }
         else if id == 13 || id == 14 { do_neg_not(id) }
         else if id == 15 || id == 17 || id == 18 || id == 19 || id == 20 || id == 21 || id == 22 { do_shift(id) }
         else if id == 23 { do_push() }
