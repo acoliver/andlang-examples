@@ -243,10 +243,49 @@ subset of its original.
 | --- | --- | --- |
 | `TRANS` | Buffers at most 8,191 input and 16,383 output bytes. The instruction set has not been compared family by family. | Stream input and output. Compare each `OPTAB` family, including warnings and final padding. |
 | `TRANS` | Writes the exact output length. The reference pads the last record with Ctrl-Z. | Pad in `write_output` and compare whole files. |
-| `ASM` | No 8087 instructions. `HEX2BIN.ASM` also uses `SEG`, `LODB` and `STOW`, which are not recognised. | Add them with expected encodings taken from `ASM.ASM`. |
-| `ASM` | `ORG` and `PUT` both set one location counter. | Track logical address and output address separately. |
+| `ASM` | The guest has 8087 lookup and emission paths, and host source-line tests check fixed, stack, arithmetic, integer-memory, real-memory, compare/control and memory-control forms. Two accepted forms diverge from the reference: guest `FLD W [mem]` and `FSTP W [mem]` are accepted, while the pinned descriptors require `REAL` (`FLD`, `ASM.ASM:3613`) and `REAL+EXTENDED` (`FSTP`, `ASM.ASM:3672`). | Reject those word forms and add explicit differential cases for every operand class. See [8087 evidence and limits](#asm-8087-evidence-and-limits). |
+| `ASM` | `ORG` and `PUT` share one guest location counter (`asm/src/main.and:2901-2903`). The reference changes its PC for `ORG` (1849-59) and handles `PUT` separately (1822-24). | Track logical and output locations separately. |
+| `ASM` | Guest spellings for `SEG`, `LODB` and `STOW` are present; the host driver checks the byte/word string aliases and `SEG` prefix route. | Keep this coverage tied to the host assertions; guest COM execution remains unverified. |
 | `ASM` | No drive or output selection through the extension, and no symbol dump. Source is limited to 28,671 bytes and symbols to 512. Symbols past 512 are not recorded. | Follow the reference's extension fields, enlarge or stream the buffers and report symbol overflow. |
 | `HEX2BIN` | The second word names the output and the third is the adjustment. The reference's second word is the adjustment, and output is always `NAME.COM`. Output positions stop at 32,766. | Restore the reference syntax and use the available segment as the limit. |
+
+#### ASM 8087 evidence and limits
+
+The pinned `ASM.ASM` has 70 8087 table descriptors (lines 3523-3720).
+`audit/verify.pl` finds 69 guest lookup spellings and records `FOP` as an
+intentional rejection. A lookup hit alone does not establish parsing or bytes.
+The guest dispatches the 8087 groups at `asm/src/main.and:2815-2828`.
+`tools/test-asm-driver-host.sh` runs those guest functions in a host harness
+with embedded CRLF source cases. It checks exact host-captured bytes and
+locations for fixed operations, stack-register operations, real arithmetic,
+integer-memory operations, real-memory operations, comparisons, control
+operations and the nine memory-only operations. Its fixture checks `WAIT`
+as `9B`, `FNWAIT` as invalid, and `FN` spellings without the usual `9B`
+prefix. `FNOP` is the exception: both the source route (`ASM.ASM:1348-1364`)
+and guest test produce `9B D9 D0`; `FOP` is rejected by the reference and
+guest. The integer-memory fixture checks `FILD L [1234H]` as `9B DF /5`
+and `FISTP L [BP]` as `9B DF /7` (the ModR/M byte follows the addressing
+mode); these are distinct from real S/L/T formats.
+
+The same host fixture currently accepts `FLD W [SI]` and `FSTP W [BX]`.
+Those are concrete divergences, not missing lookup spellings: the reference
+marks `FLD` as `REAL+EXTENDED` at line 3613 and `FSTP` as
+`REAL+EXTENDED` at line 3672. The guest routes these through
+`do_x87_stack` (`main.and:1670-1708`), which maps W to integer encodings.
+Other operand forms not covered by a host assertion remain unverified, even
+where a mnemonic lookup exists. The host test does not run `ASM.COM` or
+prove equivalence of the complete guest path.
+
+The source loader rejects input when `SRC_LEN >= 28671` (`main.and:3175`),
+and `add_sym` returns silently at 512 symbols (`main.and:880-899`). These
+are source limits, not linked-image measurements. The declared buffers and
+other mutable statics are BSS/storage estimates, not COM file bytes.
+`tools/check-asm-footprint.sh` without `--linked` only emits fresh DOS C and
+reports recognized source statics. No current result here establishes a
+Watcom link, an `ASM.COM` file at or below 28,672 bytes, or PSP/image/BSS/
+stack fit in one 64 KiB segment. C01 remains open in the [source
+audit](audit/gaps.md); it concerns COMMAND's transient region, not ASM, and
+this host harness does not exercise that guest path.
 
 `EDLIN` is an additional AndLang editor. [test-editor.sh](tools/test-editor.sh)
 checks edits and backups, a 254-character insert, exact-limit loads, and
