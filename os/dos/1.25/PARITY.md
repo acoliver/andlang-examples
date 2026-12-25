@@ -243,7 +243,7 @@ subset of its original.
 | --- | --- | --- |
 | `TRANS` | Buffers at most 8,191 input and 16,383 output bytes. The instruction set has not been compared family by family. | Stream input and output. Compare each `OPTAB` family, including warnings and final padding. |
 | `TRANS` | Writes the exact output length. The reference pads the last record with Ctrl-Z. | Pad in `write_output` and compare whole files. |
-| `ASM` | The guest has 8087 lookup and emission paths, and host source-line tests check fixed, stack, arithmetic, integer-memory, real-memory, compare/control and memory-control forms. Two accepted forms diverge from the reference: guest `FLD W [mem]` and `FSTP W [mem]` are accepted, while the pinned descriptors require `REAL` (`FLD`, `ASM.ASM:3613`) and `REAL+EXTENDED` (`FSTP`, `ASM.ASM:3672`). | Reject those word forms and add explicit differential cases for every operand class. See [8087 evidence and limits](#asm-8087-evidence-and-limits). |
+| `ASM` | The guest has 8087 lookup and emission paths, and host source-line tests check fixed, stack, arithmetic, integer-memory, real-memory, compare/control and memory-control forms. Positive reference forms missing in the guest include `FNFFREE ST(n)`, `FNFXCH ST(n)`, and operandless `FXCH` (the reference defaults this to `ST(1)`). The guest lookup has `FFREE`/`FXCH` but no `FNFFREE`/`FNFXCH` (`main.and:665-666`); `do_x87_stack` requires `ST` syntax for both (`1713`) while the reference permits operandless `FXCH` (`ASM.ASM:3547-3549`, `1428-1432`). Two accepted forms diverge from the reference: guest `FLD W [mem]` and `FSTP W [mem]` are accepted, while the pinned descriptors require `REAL` (`FLD`, `ASM.ASM:3613`) and `REAL+EXTENDED` (`FSTP`, `ASM.ASM:3672`). | Add the missing forms and explicit differential cases for every operand class; reject the two word forms. See [8087 evidence and limits](#asm-8087-evidence-and-limits). |
 | `ASM` | `ORG` and `PUT` share one guest location counter (`asm/src/main.and:2901-2903`). The reference changes its PC for `ORG` (1849-59) and handles `PUT` separately (1822-24). | Track logical and output locations separately. |
 | `ASM` | Guest spellings for `SEG`, `LODB` and `STOW` are present; the host driver checks the byte/word string aliases and `SEG` prefix route. | Keep this coverage tied to the host assertions; guest COM execution remains unverified. |
 | `ASM` | No drive or output selection through the extension, and no symbol dump. Source is limited to 28,671 bytes and symbols to 512. Symbols past 512 are not recorded. | Follow the reference's extension fields, enlarge or stream the buffers and report symbol overflow. |
@@ -266,6 +266,29 @@ and guest test produce `9B D9 D0`; `FOP` is rejected by the reference and
 guest. The integer-memory fixture checks `FILD L [1234H]` as `9B DF /5`
 and `FISTP L [BP]` as `9B DF /7` (the ModR/M byte follows the addressing
 mode); these are distinct from real S/L/T formats.
+
+There are also positive reference forms absent from the guest lookup. The
+source recognizes an `FN` prefix for its 8087 entries and suppresses the
+normal `WAIT` (`ASM.ASM:1292-1305`, `1366-1372`). The guest has explicit
+no-wait names for load/store forms (`main.and:626-632`, `661-664`, `694-696`)
+but not `FNFFREE` or `FNFXCH`; those should accept the same register
+operands as `FFREE`/`FXCH`. Separately, the source's `FXCH` descriptor has
+`ONEREG` but not `NEEDOP` (`ASM.ASM:3544-3549`), so `FXCH` with no operand
+emits the default `ST(1)` encoding. The guest's `do_x87_stack` always calls
+`parse_x87_register` (`main.and:1712-1717`), so operandless `FXCH` is
+rejected. The host fixture does not assert any of these three forms.
+
+Memory-size syntax was checked separately: the source accepts single-letter
+flags as prefixes to an operand (`ASM.ASM:393-395`, `457-470`), and the
+guest's `do_x87_stack` handles W/S/L/T before bracketed memory
+(`main.and:1676-1681`). The tested `FLD`/`FSTP` W cases below are therefore
+not missing spellings; they are accepted with the wrong class. Other
+flag/mnemonic combinations without an explicit host assertion remain
+untested. The POP path was also checked: the reference accepts memory, 16-bit
+register and segment-register operands (`ASM.ASM:2248-2264`), and the guest
+has branches for those classes (`main.and:2332-2352`); no missing positive
+POP register class was found. This review is source-level, not an execution
+result for those forms.
 
 The same host fixture currently accepts `FLD W [SI]` and `FSTP W [BX]`.
 Those are concrete divergences, not missing lookup spellings: the reference
