@@ -36,6 +36,7 @@ extract_lines '238,323p'
 cat >>"$work/harness.and" <<'EOF'
 static mut ERROR_COUNT: u16 = 0
 static mut ERR_SYNTAX: [u8; 15] = [0; 15]
+static mut ERR_DUP: [u8; 19] = [0; 19]
 static mut NLEN: u16 = 0
 static mut OUTPUT: [u8; 32] = [0; 32]
 static mut OUT_POS: u16 = 0

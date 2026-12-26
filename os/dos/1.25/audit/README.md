@@ -186,3 +186,12 @@ the NDPN descriptor's no-wait D9 D0 form, while FNOP uses NDPO's special
 route and emits 9B D9 D0. The fixture asserts exact bytes and locations in
 both passes and includes invalid controls. It runs the guest source-line
 driver on the host, not ASM.COM.
+
+The source-line driver also checks a mixed-location fixture against the pinned
+ASM.ASM behavior: ORG changes logical labels and listing addresses, PUT changes
+Intel HEX output addresses, and data emission advances both counters. The case
+uses ORG 100H, PUT 300H, ORG 102H and PUT 201H, with label BACK at 0100H and a
+backward JMP encoded as E9 F9 FF. It compares all three exact Intel HEX records:
+`:0101000011ED`, `:020300002233A6` and `:0402010044E9F9FFD4`, each with CRLF.
+The harness executes the guest pass driver and HEX record formatter on the host,
+not the guest COM.

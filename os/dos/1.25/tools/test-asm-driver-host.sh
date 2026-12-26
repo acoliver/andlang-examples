@@ -9,8 +9,9 @@ if [[ ! -x $ANDLANG ]]; then
     exit 1
 fi
 
-work="${TMPDIR:-/tmp}/dos125/asm-driver-host"
-mkdir -p "$work"
+scratch="${TMPDIR:-/tmp}/dos125"
+mkdir -p "$scratch"
+work=$(mktemp -d "$scratch/asm-driver-host.XXXXXXXX")
 export ANDLANG_CACHE_DIR="$work/cache"
 printf 'Guest ASM source-line host evidence: %s\n' "$work"
 source="${ASM_SOURCE:-$script_dir/../asm/src/main.and}"
@@ -79,14 +80,30 @@ fn write_prn_line() {
     }
 }
 
+static mut HEX_CAPTURE: [u8; 128] = [0; 128]
+static mut HEX_CAPTURE_LEN: u16 = 0
+static mut HEX_CAPTURE_ACTIVE: u8 = 0
 @unchecked
-fn hex_putc(_c: u8) {}
+fn hex_putc(c: u8) {
+    unsafe {
+        if HEX_CAPTURE_ACTIVE != 0 {
+            std.ptr.write(HEX_CAPTURE.as_mut_ptr().offset(HEX_CAPTURE_LEN as! isize), c)
+            HEX_CAPTURE_LEN = HEX_CAPTURE_LEN + 1
+        }
+    }
+}
 @unchecked
-fn hex_put_hex2(_v: u8) {}
+fn hex_put_hex2(v: u8) {
+    hex_putc(hex_char((v >> 4) as! u16))
+    hex_putc(hex_char((v & 15) as! u16))
+}
 @unchecked
-fn hex_put_hex4(_v: u16) {}
+fn hex_put_hex4(v: u16) {
+    hex_put_hex2(((v >> 8) & 0xFF) as! u8)
+    hex_put_hex2((v & 0xFF) as! u8)
+}
 fn fail(code: u8) {
-    print("FAIL code={code} LC={LC} LINE_NO={LINE_NO} ERR_COUNT={ERR_COUNT} REC_LEN={REC_LEN} CAPTURE_LEN={CAPTURE_LEN} CAPTURE_ADDR_LEN={CAPTURE_ADDR_LEN}")
+    print("FAIL code={code} LC={LC} LINE_NO={LINE_NO} ERR_COUNT={ERR_COUNT} REC_LEN={REC_LEN} HEX_CAPTURE_LEN={HEX_CAPTURE_LEN} CAPTURE_LEN={CAPTURE_LEN} CAPTURE_ADDR_LEN={CAPTURE_ADDR_LEN}")
     var i: u16 = 0
     while i < CAPTURE_LEN {
         print(" {CAPTURE[i as usize]}")
@@ -1101,6 +1118,45 @@ fn main() {
         while i < 13 { if CAPTURE_ADDR[i as usize] != omitted_locations[i as usize] { fail(109) }; i = i + 1 }
         i = 0
         while i < 34 { if CAPTURE[i as usize] != omitted_expected[i as usize] { fail(110) }; i = i + 1 }
+
+        const locations = "ORG 100H\r\nBACK: DB 11H\r\nPUT 300H\r\nDB 22H\r\nORG 102H\r\nDB 33H\r\nPUT 201H\r\nDB 44H\r\nJMP BACK\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(locations.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(locations.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0107 { fail(120) }
+        if find_sym("BACK".as_ptr() as *mut u8, 4) != 0x0100 { fail(121) }
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        REC_LEN = 0
+        HEX_CAPTURE_LEN = 0
+        HEX_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        flush_rec()
+        HEX_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x0107 || CAPTURE_LEN != 7 || CAPTURE_ADDR_LEN != 5 { fail(122) }
+        const location_bytes: [u8; 7] = [0x11,0x22,0x33,0x44,0xE9,0xF9,0xFF]
+        const location_lines: [u16; 5] = [0x0100,0x0101,0x0102,0x0103,0x0104]
+        i = 0
+        while i < 7 { if CAPTURE[i as usize] != location_bytes[i as usize] { fail(123) }; i = i + 1 }
+        i = 0
+        while i < 5 { if CAPTURE_ADDR[i as usize] != location_lines[i as usize] { fail(124) }; i = i + 1 }
+        if REC_LEN != 0 || HEX_CAPTURE_LEN != 53 { fail(125) }
+        const hex_records = ":0101000011ED\r\n:020300002233A6\r\n:0402010044E9F9FFD4\r\n"
+        i = 0
+        while i < 53 {
+            if HEX_CAPTURE[i as usize] != std.ptr.read(hex_records.as_ptr().offset(i as! isize)) { fail(126) }
+            i = i + 1
+        }
     }
     std.process.exit(0)
 }

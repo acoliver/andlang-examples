@@ -258,6 +258,7 @@ static mut TAIL: [u8; 132] = [0; 132]
 // Assembly state.
 static mut PASS: u16 = 1
 static mut LC: u16 = 0
+static mut OUT_LC: u16 = 0x100
 static mut LINE_NO: u16 = 0
 static mut ERR_COUNT: u16 = 0
 static mut SRC_LEN: u16 = 0
@@ -1465,16 +1466,17 @@ fn emit_byte(b: u8) {
             if REC_LEN == 16 {
                 flush_rec()
             }
-            if REC_LEN > 0 && REC_ADDR + REC_LEN != LC {
+            if REC_LEN > 0 && REC_ADDR + REC_LEN != OUT_LC {
                 flush_rec()
             }
             if REC_LEN == 0 {
-                REC_ADDR = LC
+                REC_ADDR = OUT_LC
             }
             wr(REC.as_mut_ptr(), REC_LEN as! isize, b)
             REC_LEN = REC_LEN + 1
         }
         LC = LC + 1
+        OUT_LC = OUT_LC + 1
     }
 }
 
@@ -2776,11 +2778,8 @@ fn do_data(width: u16) {
 fn do_ds() {
     unsafe {
         const count = parse_expr()
-        var i: u16 = 0
-        while i < count {
-            emit_word(0)
-            i = i + 1
-        }
+        LC = LC + count
+        OUT_LC = OUT_LC + count
     }
 }
 
@@ -2948,8 +2947,11 @@ fn dispatch(id: u16) {
         else if id == 143 { do_data(2) }
         else if id == 144 { do_align() }
         else if id == 73 { do_ds() }
-        else if id == 74 || id == 75 {
+        else if id == 74 {
             LC = parse_expr()
+        }
+        else if id == 75 {
+            OUT_LC = parse_expr()
         }
         else if id == 77 {
             DONE_FLAG = 1
@@ -3265,8 +3267,13 @@ fn run_pass(pass: u16) {
         PASS = pass
         if pass == 1 {
             LC = 0
+            OUT_LC = 0x100
             SYM_CNT = 0
             ERR_COUNT = 0
+        } else {
+            LC = 0
+            OUT_LC = 0x100
+            REC_LEN = 0
         }
         LINE_POS = 0
         LINE_NO = 0
