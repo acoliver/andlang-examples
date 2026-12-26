@@ -271,6 +271,16 @@ conversion without changing the consumer. The host test calls the guest
 formatter; it does not execute either COM program. The QEMU guest consumer
 check remains open.
 
+The same driver checks a 36-byte source line across seven-byte listing rows.
+It compares all row addresses and bytes, requires the source text on the first
+row only, and checks a following source line with no emitted bytes. The
+expected listing is byte-for-byte, including CRLF. The 36-byte fixture also
+checks both complete Intel HEX records, their checksums, the ten-zero
+type-00 terminator and Ctrl-Z. The 27-byte record fixture remains the stream
+exported to `test-asm-hex2bin-roundtrip-host.sh`; the larger listing case does
+not replace that round-trip input. This is host source-line evidence, not a
+guest COM result.
+
 
 `tools/test-asm-hex2bin-roundtrip-host.sh` now takes the formatter's captured
 stream from that source-line driver and compiles the actual guest

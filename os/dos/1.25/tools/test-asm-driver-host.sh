@@ -28,7 +28,7 @@ awk '
                    name == "fcb_open" || name == "parse29" || name == "reset_source" ||
                    name == "hex_putc" || name == "prn_putc" || name == "hex_put_hex2" ||
                    name == "hex_put_hex4" || name == "prn_put_hex2" || name == "prn_put_hex4" ||
-                   name == "write_prn_line" ||
+                   name == "write_prn_line" || name == "write_prn_chunk" ||
                    name == "seed_fcb" || name == "set_ext" || name == "load_source" ||
                    name == "create_output"
         keep = !excluded
@@ -53,11 +53,27 @@ fn print_str(_p: *mut u8) {}
 @unchecked
 fn print_crlf() {}
 @unchecked
-fn prn_put_hex4(_n: u16) {}
+fn prn_put_hex2(v: u8) {
+    prn_putc(hex_char((v >> 4) as! u16))
+    prn_putc(hex_char((v & 15) as! u16))
+}
 @unchecked
-fn prn_put_hex2(_n: u8) {}
+fn prn_put_hex4(v: u16) {
+    prn_put_hex2(((v >> 8) & 0xFF) as! u8)
+    prn_put_hex2((v & 0xFF) as! u8)
+}
+static mut LISTING_CAPTURE: [u8; 8192] = [0; 8192]
+static mut LISTING_LEN: u16 = 0
+static mut LISTING_ACTIVE: u8 = 0
 @unchecked
-fn prn_putc(_c: u8) {}
+fn prn_putc(c: u8) {
+    unsafe {
+        if LISTING_ACTIVE != 0 {
+            std.ptr.write(LISTING_CAPTURE.as_mut_ptr().offset(LISTING_LEN as! isize), c)
+            LISTING_LEN = LISTING_LEN + 1
+        }
+    }
+}
 static mut CAPTURE: [u8; 128] = [0; 128]
 static mut CAPTURE_LEN: u16 = 0
 static mut CAPTURE_ADDR: [u16; 128] = [0; 128]
@@ -65,17 +81,52 @@ static mut CAPTURE_ADDR_LEN: u16 = 0
 static mut CAPTURE_LOCATIONS: u8 = 0
 
 @unchecked
-fn write_prn_line() {
+fn write_prn_chunk() {
     unsafe {
-        if CAPTURE_LOCATIONS != 0 && LINE_BYTES_LEN > 0 {
+        const address = LINE_START + LINE_BYTES_TOTAL - LINE_BYTES_LEN
+        prn_put_hex4(address)
+        prn_putc(32)
+        var i: u16 = 0
+        while i < LINE_BYTES_LEN {
+            const b = LINE_BYTES[i as usize]
+            prn_put_hex2(b)
+            prn_putc(32)
+            std.ptr.write(CAPTURE.as_mut_ptr().offset(CAPTURE_LEN as! isize), b)
+            CAPTURE_LEN = CAPTURE_LEN + 1
+            i = i + 1
+        }
+        if LINE_BYTES_TOTAL == LINE_BYTES_LEN {
+            var j: u16 = 0
+            while j < LINE_LEN && j < 255 {
+                prn_putc(ORIGBUF[j as usize])
+                j = j + 1
+            }
+        }
+        prn_putc(13)
+        prn_putc(10)
+        if CAPTURE_LOCATIONS != 0 && LINE_BYTES_LEN > 0 && LINE_BYTES_TOTAL == LINE_BYTES_LEN {
             std.ptr.write(CAPTURE_ADDR.as_mut_ptr().offset(CAPTURE_ADDR_LEN as! isize), LINE_START)
             CAPTURE_ADDR_LEN = CAPTURE_ADDR_LEN + 1
         }
-        var i: u16 = 0
-        while i < LINE_BYTES_LEN {
-            std.ptr.write(CAPTURE.as_mut_ptr().offset(CAPTURE_LEN as! isize), LINE_BYTES[i as usize])
-            CAPTURE_LEN = CAPTURE_LEN + 1
-            i = i + 1
+        LINE_BYTES_LEN = 0
+    }
+}
+
+@unchecked
+fn write_prn_line() {
+    unsafe {
+        if LINE_BYTES_LEN > 0 {
+            write_prn_chunk()
+        } else if LINE_BYTES_TOTAL == 0 {
+            prn_put_hex4(LINE_START)
+            prn_putc(32)
+            var j: u16 = 0
+            while j < LINE_LEN && j < 255 {
+                prn_putc(ORIGBUF[j as usize])
+                j = j + 1
+            }
+            prn_putc(13)
+            prn_putc(10)
         }
     }
 }
@@ -1641,6 +1692,82 @@ fn main() {
             i = i + 1
         }
         println("ASM_HEX_STREAM_END")
+
+        const listing_source = "DB \"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ\""
+        source_len = 0
+        while std.ptr.read(listing_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len {
+            std.ptr.write(LINEBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(listing_source.as_ptr().offset(i as! isize)))
+            std.ptr.write(ORIGBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(listing_source.as_ptr().offset(i as! isize)))
+            i = i + 1
+        }
+        LINE_LEN = source_len
+        LINE_TOO_LONG = 0
+        P = 0
+        COND_ACTIVE = 1
+        PASS = 2
+        LC = 0x0123
+        OUT_LC = 0x0500
+        REC_LEN = 0
+        HEX_CAPTURE_LEN = 0
+        HEX_CAPTURE_ACTIVE = 1
+        LISTING_LEN = 0
+        LISTING_ACTIVE = 1
+        process_line()
+        flush_rec()
+        write_eof()
+        HEX_CAPTURE_ACTIVE = 0
+        if LC != 0x0147 || OUT_LC != 0x0524 { fail(186) }
+        const expected_listing = "0123 30 31 32 33 34 35 36 DB \"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ\"\r\n012A 37 38 39 41 42 43 44 \r\n0131 45 46 47 48 49 4A 4B \r\n0138 4C 4D 4E 4F 50 51 52 \r\n013F 53 54 55 56 57 58 59 \r\n0146 5A \r\n"
+        var expected_len: u16 = 0
+        while std.ptr.read(expected_listing.as_ptr().offset(expected_len as! isize)) != 0 { expected_len = expected_len + 1 }
+        if LISTING_LEN != expected_len {
+            print("listing actual length={LISTING_LEN} expected={expected_len}")
+            i = 0
+            while i < LISTING_LEN { print(" {LISTING_CAPTURE[i as usize]}"); i = i + 1 }
+            println("")
+            fail(187)
+        }
+        i = 0
+        while i < expected_len {
+            if LISTING_CAPTURE[i as usize] != std.ptr.read(expected_listing.as_ptr().offset(i as! isize)) {
+                print("listing mismatch index={i} actual={LISTING_CAPTURE[i as usize]} expected={std.ptr.read(expected_listing.as_ptr().offset(i as! isize))}")
+                var k: u16 = 0
+                while k < LISTING_LEN { print(" {LISTING_CAPTURE[k as usize]}"); k = k + 1 }
+                println("")
+                fail(188)
+            }
+            i = i + 1
+        }
+        const empty_source = "NOTE"
+        i = 0
+        while i < 4 {
+            std.ptr.write(ORIGBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(empty_source.as_ptr().offset(i as! isize)))
+            i = i + 1
+        }
+        LINE_START = 0x0147
+        LINE_LEN = 4
+        LINE_BYTES_LEN = 0
+        LINE_BYTES_TOTAL = 0
+        write_prn_line()
+        const expected_empty = "0147 NOTE\r\n"
+        i = 0
+        while std.ptr.read(expected_empty.as_ptr().offset(i as! isize)) != 0 {
+            if LISTING_CAPTURE[(LISTING_LEN - 11 + i) as usize] != std.ptr.read(expected_empty.as_ptr().offset(i as! isize)) { fail(189) }
+            i = i + 1
+        }
+        if i != 11 || LISTING_LEN != expected_len + 11 || HEX_CAPTURE_LEN != 112 { fail(190) }
+        const expected_hex = ":1A050000303132333435363738394142434445464748494A4B4C4D4E4F504C\r\n:0A051A005152535455565758595A80\r\n:0000000000\r\n"
+        i = 0
+        while std.ptr.read(expected_hex.as_ptr().offset(i as! isize)) != 0 {
+            if HEX_CAPTURE[i as usize] != std.ptr.read(expected_hex.as_ptr().offset(i as! isize)) {
+                print("HEX mismatch index={i} actual={HEX_CAPTURE[i as usize]} expected={std.ptr.read(expected_hex.as_ptr().offset(i as! isize))}")
+                fail(191)
+            }
+            i = i + 1
+        }
+        if i + 1 != HEX_CAPTURE_LEN || HEX_CAPTURE[i as usize] != 0x1A { fail(192) }
     }
     std.process.exit(0)
 }

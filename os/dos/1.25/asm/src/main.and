@@ -249,7 +249,7 @@ static mut TOKBUF: [u8; 32] = [0; 32]
 static mut FIRSTBUF: [u8; 32] = [0; 32]
 static mut NUMBUF: [u8; 256] = [0; 256]
 static mut REC: [u8; 26] = [0; 26]
-static mut LINE_BYTES: [u8; 32] = [0; 32]
+static mut LINE_BYTES: [u8; 7] = [0; 7]
 static mut SYM_NAMES: [u8; 8192] = [0; 8192]
 static mut SYM_LO: [u8; 512] = [0; 512]
 static mut SYM_HI: [u8; 512] = [0; 512]
@@ -275,6 +275,7 @@ static mut DONE_FLAG: u8 = 0
 static mut REC_LEN: u16 = 0
 static mut REC_ADDR: u16 = 0
 static mut LINE_BYTES_LEN: u16 = 0
+static mut LINE_BYTES_TOTAL: u16 = 0
 static mut LINE_START: u16 = 0
 static mut DATA_FINAL_SUPPRESS: u8 = 0
 static mut EXPR_OK: u8 = 1
@@ -1440,6 +1441,30 @@ fn prn_put_hex4(v: u16) {
 }
 
 @unchecked
+fn write_prn_chunk() {
+    unsafe {
+        prn_put_hex4(LINE_START + LINE_BYTES_TOTAL - LINE_BYTES_LEN)
+        prn_putc(32)
+        var i: u16 = 0
+        while i < LINE_BYTES_LEN {
+            prn_put_hex2(rd(LINE_BYTES.as_mut_ptr(), i as! isize))
+            prn_putc(32)
+            i = i + 1
+        }
+        if LINE_BYTES_TOTAL == LINE_BYTES_LEN {
+            var j: u16 = 0
+            while j < LINE_LEN && j < 255 {
+                prn_putc(rd(ORIGBUF.as_mut_ptr(), j as! isize))
+                j = j + 1
+            }
+        }
+        prn_putc(13)
+        prn_putc(10)
+        LINE_BYTES_LEN = 0
+    }
+}
+
+@unchecked
 fn flush_rec() {
     unsafe {
         if REC_LEN == 0 { return }
@@ -1480,9 +1505,11 @@ fn write_eof() {
 fn emit_byte(b: u8) {
     unsafe {
         if PASS == 2 {
-            if LINE_BYTES_LEN < 32 {
-                wr(LINE_BYTES.as_mut_ptr(), LINE_BYTES_LEN as! isize, b)
-                LINE_BYTES_LEN = LINE_BYTES_LEN + 1
+            wr(LINE_BYTES.as_mut_ptr(), LINE_BYTES_LEN as! isize, b)
+            LINE_BYTES_LEN = LINE_BYTES_LEN + 1
+            LINE_BYTES_TOTAL = LINE_BYTES_TOTAL + 1
+            if LINE_BYTES_LEN == 7 {
+                write_prn_chunk()
             }
             if REC_LEN == 26 {
                 flush_rec()
@@ -3117,6 +3144,7 @@ fn process_line() {
     unsafe {
         LINE_START = LC
         LINE_BYTES_LEN = 0
+        LINE_BYTES_TOTAL = 0
         if LINE_TOO_LONG != 0 {
             report_error(ERR_LONG.as_mut_ptr())
             if PASS == 2 { write_prn_line() }
@@ -3230,21 +3258,19 @@ fn process_line() {
 @unchecked
 fn write_prn_line() {
     unsafe {
-        prn_put_hex4(LINE_START)
-        prn_putc(32)
-        var i: u16 = 0
-        while i < LINE_BYTES_LEN {
-            prn_put_hex2(rd(LINE_BYTES.as_mut_ptr(), i as! isize))
+        if LINE_BYTES_LEN > 0 {
+            write_prn_chunk()
+        } else if LINE_BYTES_TOTAL == 0 {
+            prn_put_hex4(LINE_START)
             prn_putc(32)
-            i = i + 1
+            var j: u16 = 0
+            while j < LINE_LEN && j < 255 {
+                prn_putc(rd(ORIGBUF.as_mut_ptr(), j as! isize))
+                j = j + 1
+            }
+            prn_putc(13)
+            prn_putc(10)
         }
-        var j: u16 = 0
-        while j < LINE_LEN && j < 255 {
-            prn_putc(rd(ORIGBUF.as_mut_ptr(), j as! isize))
-            j = j + 1
-        }
-        prn_putc(13)
-        prn_putc(10)
     }
 }
 
