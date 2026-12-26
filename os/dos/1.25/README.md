@@ -222,7 +222,7 @@ setting and that the right disk is inserted before pressing `R`.
 | --- | --- |
 | `EDLIN NOTE.TXT` | `H` or `?` lists commands. `I` inserts, `A` appends, `L` lists, `R` replaces and `D` deletes. `W` writes, `E` ends and `Q` quits, asking first if the text changed. Saving over a file first tries to rename it to `.BAK`. |
 | `TRANS NAME` | Reads `NAME.Z80` and writes `NAME.ASM`. Check the warnings and operands before assembling. |
-| `ASM NAME` | Assembles `NAME.ASM` into `.PRN` and `.HEX`. Read the diagnostics before converting. |
+| `ASM NAME [/S]` | Assembles `NAME.ASM` into `.PRN` and `.HEX`. `/S` appends the alphabetically ordered symbol table to `.PRN`. Read the diagnostics before converting. |
 | `HEX2BIN NAME` | Reads `NAME.HEX` and writes `NAME.COM`, subtracting `100h` from addresses. `HEX2BIN input output adjustment` takes a signed hexadecimal adjustment. Record checksums are not checked, and an error can leave partial output. |
 
 `TRANS`, `ASM` and `HEX2BIN` implement parts of the Seattle Computer

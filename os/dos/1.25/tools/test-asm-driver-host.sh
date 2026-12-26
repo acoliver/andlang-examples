@@ -172,6 +172,64 @@ fn fail(code: u8) {
 
 fn main() {
     unsafe {
+        const symbols = "ORG 100H\r\nBETA EQU 1234H\r\nSTART: DB 0\r\nALPHA EQU 2\r\nEND\r\n"
+        var symbol_len: u16 = 0
+        while std.ptr.read(symbols.as_ptr().offset(symbol_len as! isize)) != 0 { symbol_len = symbol_len + 1 }
+        var symbol_pos: u16 = 0
+        while symbol_pos < symbol_len {
+            std.ptr.write(SRCBUF.as_mut_ptr().offset(symbol_pos as! isize), std.ptr.read(symbols.as_ptr().offset(symbol_pos as! isize)))
+            symbol_pos = symbol_pos + 1
+        }
+        SRC_LEN = symbol_len
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || SYM_CNT != 3 { fail(200) }
+        run_pass(2)
+        SYM_REQUEST = 83
+        LISTING_ACTIVE = 1
+        LISTING_LEN = 0
+        write_symbol_table()
+        LISTING_ACTIVE = 0
+        const expected_symbols = "\r\nSymbol Table\r\n\r\nALPHA\t0002\tBETA\t1234\tSTART\t0100\t"
+        var expected_symbol_len: u16 = 0
+        while std.ptr.read(expected_symbols.as_ptr().offset(expected_symbol_len as! isize)) != 0 { expected_symbol_len = expected_symbol_len + 1 }
+        if LISTING_LEN != expected_symbol_len { fail(201) }
+        symbol_pos = 0
+        while symbol_pos < expected_symbol_len {
+            if LISTING_CAPTURE[symbol_pos as usize] != std.ptr.read(expected_symbols.as_ptr().offset(symbol_pos as! isize)) { fail(202) }
+            symbol_pos = symbol_pos + 1
+        }
+        SYM_REQUEST = 0
+        LISTING_LEN = 0
+        LISTING_ACTIVE = 1
+        write_symbol_table()
+        LISTING_ACTIVE = 0
+        if LISTING_LEN != 0 { fail(203) }
+        std.ptr.write(SRCBUF.as_mut_ptr(), 69)
+        std.ptr.write(SRCBUF.as_mut_ptr().offset(1), 78)
+        std.ptr.write(SRCBUF.as_mut_ptr().offset(2), 68)
+        std.ptr.write(SRCBUF.as_mut_ptr().offset(3), 13)
+        std.ptr.write(SRCBUF.as_mut_ptr().offset(4), 10)
+        SRC_LEN = 5
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        run_pass(1)
+        run_pass(2)
+        SYM_REQUEST = 83
+        LISTING_LEN = 0
+        LISTING_ACTIVE = 1
+        write_symbol_table()
+        LISTING_ACTIVE = 0
+        if LISTING_LEN != 18 { fail(204) }
+        const empty_expected = "\r\nSymbol Table\r\n\r\n"
+        var empty_pos: u16 = 0
+        while empty_pos < LISTING_LEN {
+            if LISTING_CAPTURE[empty_pos as usize] != std.ptr.read(empty_expected.as_ptr().offset(empty_pos as! isize)) { fail(205) }
+            empty_pos = empty_pos + 1
+        }
+
         const source_text = "ORG 100H\r\nJP FORWARD\r\nBACK: JMPS FORWARD\r\nJPE BACK\r\nFORWARD: DB 0AAH\r\nEND\r\n"
         var source_len: u16 = 0
         while std.ptr.read(source_text.as_ptr().offset(source_len as! isize)) != 0 {

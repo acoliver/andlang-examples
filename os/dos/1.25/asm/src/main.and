@@ -271,6 +271,7 @@ static mut LINE_LEN: u16 = 0
 static mut P: u16 = 0
 static mut TLEN: u16 = 0
 static mut SYM_CNT: u16 = 0
+static mut SYM_REQUEST: u8 = 0
 static mut DONE_FLAG: u8 = 0
 static mut REC_LEN: u16 = 0
 static mut REC_ADDR: u16 = 0
@@ -906,18 +907,49 @@ fn add_sym(p: *mut u8, len: u16, value: u16) {
             return
         }
         if SYM_CNT >= 512 { return }
+        var at = SYM_CNT
+        var scan: u16 = 0
+        while scan < SYM_CNT {
+            var k: u16 = 0
+            var order: i16 = 0
+            while k < len && k < 16 {
+                const incoming = rd(p, k as! isize)
+                const existing = rd(SYM_NAMES.as_mut_ptr(), (scan * 16 + k) as! isize)
+                if incoming < existing { order = -1; break }
+                if incoming > existing { order = 1; break }
+                k = k + 1
+            }
+            if order == 0 {
+                const existing_end = rd(SYM_NAMES.as_mut_ptr(), (scan * 16 + k) as! isize)
+                if k == len && existing_end != 0 { order = -1 }
+            }
+            if order < 0 { at = scan; break }
+            scan = scan + 1
+        }
+        var shift = SYM_CNT
+        while shift > at {
+            var k: u16 = 0
+            while k < 16 {
+                wr(SYM_NAMES.as_mut_ptr(), (shift * 16 + k) as! isize, rd(SYM_NAMES.as_mut_ptr(), ((shift - 1) * 16 + k) as! isize))
+                k = k + 1
+            }
+            wr(SYM_LO.as_mut_ptr(), shift as! isize, rd(SYM_LO.as_mut_ptr(), (shift - 1) as! isize))
+            wr(SYM_HI.as_mut_ptr(), shift as! isize, rd(SYM_HI.as_mut_ptr(), (shift - 1) as! isize))
+            std.ptr.write(SYM_LINE.as_mut_ptr().offset(shift as! isize), SYM_LINE[(shift - 1) as usize])
+            shift = shift - 1
+        }
         var k: u16 = 0
         while k < 16 {
             if k < len {
-                wr(SYM_NAMES.as_mut_ptr(), (SYM_CNT * 16 + k) as! isize, rd(p, k as! isize))
+                wr(SYM_NAMES.as_mut_ptr(), (at * 16 + k) as! isize, rd(p, k as! isize))
             } else {
-                wr(SYM_NAMES.as_mut_ptr(), (SYM_CNT * 16 + k) as! isize, 0)
+                wr(SYM_NAMES.as_mut_ptr(), (at * 16 + k) as! isize, 0)
             }
             k = k + 1
         }
-        wr(SYM_LO.as_mut_ptr(), SYM_CNT as! isize, (value & 0xFF) as! u8)
-        wr(SYM_HI.as_mut_ptr(), SYM_CNT as! isize, ((value >> 8) & 0xFF) as! u8)
-        std.ptr.write(SYM_LINE.as_mut_ptr().offset(SYM_CNT as! isize), LINE_NO)
+        wr(SYM_LO.as_mut_ptr(), at as! isize, (value & 0xFF) as! u8)
+        wr(SYM_HI.as_mut_ptr(), at as! isize, ((value >> 8) & 0xFF) as! u8)
+        std.ptr.write(SYM_LINE.as_mut_ptr().offset(at as! isize), LINE_NO)
         SYM_CNT = SYM_CNT + 1
     }
 }
@@ -3275,6 +3307,55 @@ fn write_prn_line() {
 }
 
 @unchecked
+fn write_symbol_table() {
+    unsafe {
+        if SYM_REQUEST != 83 { return }
+        prn_putc(13)
+        prn_putc(10)
+        const title = "Symbol Table\r\n\r\n"
+        var k: u16 = 0
+        while k < 16 {
+            prn_putc(std.ptr.read(title.as_ptr().offset(k as! isize)))
+            k = k + 1
+        }
+        var i: u16 = 0
+        var remaining: u16 = 5
+        while i < SYM_CNT {
+            var n: u16 = 0
+            while n < 16 && rd(SYM_NAMES.as_mut_ptr(), (i * 16 + n) as! isize) != 0 {
+                n = n + 1
+            }
+            const width = (n + 24) / 16
+            if width > remaining {
+                prn_putc(13)
+                prn_putc(10)
+                remaining = 5
+            }
+            var k: u16 = 0
+            while k < n {
+                prn_putc(rd(SYM_NAMES.as_mut_ptr(), (i * 16 + k) as! isize))
+                k = k + 1
+            }
+            var tabs = (((n + 24) / 8 + 1) % 2) + 1
+            while tabs > 0 {
+                prn_putc(9)
+                tabs = tabs - 1
+            }
+            prn_put_hex4(((rd(SYM_HI.as_mut_ptr(), i as! isize) as! u16) << 8) | (rd(SYM_LO.as_mut_ptr(), i as! isize) as! u16))
+            remaining = remaining - width
+            if remaining == 0 {
+                prn_putc(13)
+                prn_putc(10)
+                remaining = 5
+            } else {
+                prn_putc(9)
+            }
+            i = i + 1
+        }
+    }
+}
+
+@unchecked
 fn next_line() -> bool {
     unsafe {
         while LINE_POS < SRC_LEN && rd(SRCBUF.as_mut_ptr(), LINE_POS as! isize) == 10 {
@@ -3436,6 +3517,15 @@ fn main() {
             std.ptr.write(TAIL.as_mut_ptr().offset((2 + i) as! isize), std.ptr.read(base.offset((0x81 + i) as! isize)))
             i = i + 1
         }
+        i = 0
+        while i + 1 < len {
+            if std.ptr.read(TAIL.as_mut_ptr().offset((2 + i) as! isize)) == 47 &&
+                (std.ptr.read(TAIL.as_mut_ptr().offset((3 + i) as! isize)) == 83 ||
+                 std.ptr.read(TAIL.as_mut_ptr().offset((3 + i) as! isize)) == 115) {
+                SYM_REQUEST = 83
+            }
+            i = i + 1
+        }
         std.ptr.write(TAIL.as_mut_ptr().offset((2 + len) as! isize), 13)
         if len == 0 {
             print_str(MSG_USAGE.as_mut_ptr())
@@ -3492,6 +3582,7 @@ fn main() {
         }
         REC_LEN = 0
         run_pass(2)
+        write_symbol_table()
         flush_rec()
         write_eof()
         const _ = fcb_call(0x10, HEX_FCB.as_mut_ptr())
