@@ -186,6 +186,16 @@ symbolic zero, BP zero, forward references, and backward symbols at -128,
 reference remains wide in both passes while the later backward reference is
 narrowed. Numeric based addresses, direct addresses and `[BP]` remain covered.
 The branch driver checks forward/backward JP/JMPS/JPE symbol paths, unresolved JP/JPE/LOOP placeholders, and retained range diagnostics for resolved short targets. These host checks do not run the guest COM.
+The short-branch source-line fixture also follows `FIXUP` and `DEFBYT` at
+ASM.ASM:2391-2430. Its forward-symbol tests check +127, +128, +255 and +256
+for JP, JPE and LOOP routes, with exact truncated bytes, one error per
+out-of-range line and Y-listing rows. Backward-symbol cases check -128,
+-129, -256 and -257. The guest reports `Value out of range (forward)` only
+when a resolved forward symbol supplied the displacement; known backward or
+numeric targets report `Value out of range`. Unresolved symbols retain the
+separate `Undefined symbol` diagnostic and zero displacement placeholder.
+This remains host evidence and does not execute ASM.COM.
+
 
 ## Reproduce the checks
 

@@ -2060,19 +2060,92 @@ fn main() {
         LC = 0
         run_pass(2)
         DIAG_CAPTURE_ACTIVE = 0
-        if ERR_COUNT != 3 || LC != 0x01B3 || REC_LEN != 1 || CAPTURE_LEN != 7 || DIAG_LEN != 57 { fail(198) }
+        if ERR_COUNT != 3 || LC != 0x01B3 || REC_LEN != 1 || CAPTURE_LEN != 7 || DIAG_LEN != 90 { fail(198) }
         const range_expected: [u8; 7] = [0xEB,0xB0,0x7A,0xAE,0xE2,0xAC,0]
         i = 0
         while i < 7 {
             if CAPTURE[i as usize] != range_expected[i as usize] { fail(199) }
             i = i + 1
         }
-        const range_diag = "Jump out of range\r\nJump out of range\r\nJump out of range\r\n"
+        const range_diag = "Value out of range (forward)\r\nValue out of range (forward)\r\nValue out of range (forward)\r\n"
         i = 0
         while i < DIAG_LEN {
             if DIAG_CAPTURE[i as usize] != std.ptr.read(range_diag.as_ptr().offset(i as! isize)) { fail(200) }
             i = i + 1
         }
+        const boundary_source = "ORG 200H\r\nJP P127\r\nDS 127\r\nP127: DB 0\r\nJP P128\r\nDS 128\r\nP128: DB 0\r\nJPE P255\r\nDS 255\r\nP255: DB 0\r\nLOOP P256\r\nDS 256\r\nP256: DB 0\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(boundary_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(boundary_source.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x050A { fail(208) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        DIAG_LEN = 0
+        LISTING_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        ROUTE_CAPTURE_ACTIVE = 1
+        LISTING_ACTIVE = 1
+        PRN_MODE = 4
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        ROUTE_CAPTURE_ACTIVE = 0
+        LISTING_ACTIVE = 0
+        if ERR_COUNT != 3 || LC != 0x050A || CAPTURE_LEN != 12 || DIAG_LEN != 90 { fail(209) }
+        const boundary_expected: [u8; 12] = [0xEB,0x7F,0, 0xEB,0x80,0, 0x7A,0xFF,0, 0xE2,0,0]
+        i = 0
+        while i < 12 { if CAPTURE[i as usize] != boundary_expected[i as usize] { fail(210 + i as! u8) }; i = i + 1 }
+        const boundary_diag = "Value out of range (forward)\r\nValue out of range (forward)\r\nValue out of range (forward)\r\n"
+        i = 0
+        while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(boundary_diag.as_ptr().offset(i as! isize)) { fail(222) }; i = i + 1 }
+        const boundary_listing = "0282 EB 80 JP P128\r\n0305 7A FF JPE P255\r\n0407 E2 00 LOOP P256\r\n"
+        var listing_pos: u16 = 0
+        while listing_pos < LISTING_LEN { if LISTING_CAPTURE[listing_pos as usize] != std.ptr.read(boundary_listing.as_ptr().offset(listing_pos as! isize)) { fail(223) }; listing_pos = listing_pos + 1 }
+        if LISTING_LEN != 63 { fail(224) }
+
+        const backward_source = "ORG 600H\r\nBACK128: DB 0\r\nORG 67EH\r\nJP BACK128\r\nORG 700H\r\nBACK129: DB 0\r\nORG 77FH\r\nJPE BACK129\r\nORG 900H\r\nBACK256: DB 0\r\nORG 9FEH\r\nLOOP BACK256\r\nORG 9FFH\r\nJP BACK256\r\nORG 0B00H\r\nJPE 0B82H\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(backward_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(backward_source.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0B02 { fail(225) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        DIAG_LEN = 0
+        LISTING_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        ROUTE_CAPTURE_ACTIVE = 1
+        LISTING_ACTIVE = 1
+        PRN_MODE = 4
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        ROUTE_CAPTURE_ACTIVE = 0
+        LISTING_ACTIVE = 0
+        if ERR_COUNT != 4 || LC != 0x0B02 || CAPTURE_LEN != 13 || DIAG_LEN != 80 { fail(226) }
+        const backward_expected: [u8; 13] = [0,0xEB,0x80,0, 0x7A,0x7F,0, 0xE2,0,0xEB,0xFF, 0x7A,0x80]
+        i = 0
+        while i < 13 { if CAPTURE[i as usize] != backward_expected[i as usize] { fail(227 + i as! u8) }; i = i + 1 }
+        const backward_diag = "Value out of range\r\nValue out of range\r\nValue out of range\r\nValue out of range\r\n"
+        i = 0
+        while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(backward_diag.as_ptr().offset(i as! isize)) { fail(234) }; i = i + 1 }
+        const backward_listing = "077F 7A 7F JPE BACK129\r\n09FE E2 00 LOOP BACK256\r\n09FF EB FF JP BACK256\r\n0B00 7A 80 JPE 0B82H\r\n"
+        listing_pos = 0
+        while listing_pos < LISTING_LEN { if LISTING_CAPTURE[listing_pos as usize] != std.ptr.read(backward_listing.as_ptr().offset(listing_pos as! isize)) { fail(235) }; listing_pos = listing_pos + 1 }
+        if LISTING_LEN != 94 { fail(236) }
     }
     std.process.exit(0)
 }

@@ -344,6 +344,16 @@ For `POP`, both sources handle memory, 16-bit registers and segment
 registers (`ASM.ASM:2248-2262`, `main.and:2332-2352`). This comparison
 covers the source branches only.
 
+The source-line branch checks now compare `DEFBYT` range behavior at
+ASM.ASM:2407-2430. Forward targets at +127, +128, +255 and +256 retain their
+low displacement byte; only +127 is accepted. Backward cases cover -128,
+-129, -256 and -257. Resolved forward symbols use the pinned
+`Value out of range (forward)` diagnostic, while known targets use
+`Value out of range`. The unresolved JP/JPE/LOOP cases still emit zero
+placeholders with `Undefined symbol`. Exact Y listing rows are checked for
+both kinds of range failures. This is host evidence only, not ASM.COM
+execution.
+
 Other operand forms not covered by a host assertion remain unverified, even
 where a mnemonic lookup exists. The host test does not run `ASM.COM` or
 prove equivalence of the complete guest path.

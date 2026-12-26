@@ -289,6 +289,7 @@ static mut LINE_START: u16 = 0
 static mut DATA_FINAL_SUPPRESS: u8 = 0
 static mut EXPR_OK: u8 = 1
 static mut EXPR_UNDEFINED: u8 = 0
+static mut EXPR_FORWARD: u8 = 0
 static mut UNDEF_REPORTED: u8 = 0
 static mut ATOM_IDENT: u8 = 0
 static mut DM_FORWARD_ADDEND: u16 = 0
@@ -341,7 +342,8 @@ static mut ERR_BAD: [u8; 15] = [66,97,100,32,115,116,97,116,101,109,101,110,116,
 static mut ERR_UNDEF: [u8; 19] = [85,110,100,101,102,105,110,101,100,32,115,121,109,98,111,108,36,0,0] // "Undefined symbol$"
 static mut ERR_OP: [u8; 18] = [73,110,118,97,108,105,100,32,111,112,101,114,97,110,100,115,36,0] // "Invalid operands$"
 static mut ERR_NUM: [u8; 13] = [66,97,100,32,110,117,109,98,101,114,36,0,0] // "Bad number$"
-static mut ERR_RANGE: [u8; 18] = [74,117,109,112,32,111,117,116,32,111,102,32,114,97,110,103,101,36] // "Jump out of range$"
+static mut ERR_RANGE: [u8; 19] = [86,97,108,117,101,32,111,117,116,32,111,102,32,114,97,110,103,101,36] // "Value out of range$"
+static mut ERR_RANGE_FORWARD: [u8; 29] = [86,97,108,117,101,32,111,117,116,32,111,102,32,114,97,110,103,101,32,40,102,111,114,119,97,114,100,41,36] // "Value out of range (forward)$"
 static mut ERR_DUP: [u8; 19] = [68,117,112,108,105,99,97,116,101,32,115,121,109,98,111,108,36,0,0] // "Duplicate symbol$"
 static mut ERR_SYNTAX: [u8; 15] = [83,121,110,116,97,120,32,101,114,114,111,114,36,0,0] // "Syntax error$"
 static mut ERR_SHIFT: [u8; 24] = [83,104,105,102,116,32,99,111,117,110,116,32,109,117,115,116,32,98,101,32,49,36,0,0] // "Shift count must be 1$"
@@ -1151,6 +1153,7 @@ fn parse_factor() -> u16 {
             }
             if symbol_is_forward(TOKBUF.as_mut_ptr(), TLEN) {
                 EXPR_HAS_IDENT = 1
+                EXPR_FORWARD = 1
                 if DM_TRACK_FORWARD != 0 {
                     DM_FORWARD_ADDEND = DM_FORWARD_ADDEND + found
                     DM_FORWARD_SEEN = 1
@@ -1440,6 +1443,7 @@ fn parse_two() -> bool {
 
 @unchecked
 fn parse_one() -> bool {
+    EXPR_FORWARD = 0
     EXPR_UNDEFINED = 0
     if !parse_operand() { return false }
     copy_op1()
@@ -1635,7 +1639,11 @@ fn emit_rel8(target: u16) {
     const disp = (target as! i32 - (LC as! i32 + 1)) as! i16
     if disp < -128 || disp > 127 {
         if PASS == 2 {
-            report_error(ERR_RANGE.as_mut_ptr())
+            if EXPR_FORWARD != 0 {
+                report_error(ERR_RANGE_FORWARD.as_mut_ptr())
+            } else {
+                report_error(ERR_RANGE.as_mut_ptr())
+            }
         }
     }
     emit_byte((disp & 0xFF) as! u8)
