@@ -4,8 +4,15 @@ The guest ASM source-line driver now checks location-counter and quoted-data
 expressions against SCP ASM 2.44 at the pinned Microsoft/MS-DOS commit
 `2d04cacc5322951f187bb17e017c12920ac8ebe2`. `DOLLAR` returns `OLDPC`, set at
 the beginning of `ASMLIN` (ASM.ASM:772-775 and 1233-1237), so `$` resolves to
-the source-line start. The expression parser handles signed terms and rejects
-division by zero (ASM.ASM:525-628). Its string-factor path distinguishes
+the source-line start. `EXPRESSION`, `TERM` and `FACTOR` give multiplication
+and division precedence over addition and subtraction, with left-to-right
+evaluation at each level. A unary sign is accepted at the start of an
+expression, including a parenthesized expression, but not after a binary
+operator or `*`/`/` (ASM.ASM:525-628). The guest now rejects `2*-3`, which its
+parent accepted, and retains the established numeric and `OFFSET` extensions.
+The two-pass CRLF fixture checks exact bytes for precedence, grouping, integer
+division and unary input, plus both exact `Syntax error` diagnostics, output
+byte and location for the invalid form. Its string-factor path distinguishes
 single-character factors from data strings and rejects signed string factors
 (ASM.ASM:683-732). In data directives, a quoted DB, DW or DM item can adjust
 its final character: `DB "AB"+1` emits `41 43`, `DW` emits `41 00 43 00`, and

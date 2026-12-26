@@ -3430,6 +3430,64 @@ fn main() {
         ERR_COUNT = 0
         run_pass(2)
         if ERR_COUNT != 0 { fail(245) }
+
+        const arithmetic = "ORG 400H\r\nDB 1+2*3,(1+2)*3,20/3*2,-1+2,2*(-3)\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(arithmetic.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(arithmetic.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || LC != 0x0405 { fail(246) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x0405 || CAPTURE_LEN != 5 || CAPTURE_ADDR_LEN != 1 { fail(247) }
+        const arithmetic_expected: [u8; 5] = [7, 9, 12, 1, 250]
+        i = 0
+        while i < 5 { if CAPTURE[i as usize] != arithmetic_expected[i as usize] { fail(248) }; i = i + 1 }
+        if CAPTURE_ADDR[0] != 0x0400 { fail(249) }
+
+        const signed_product = "ORG 500H\r\nDB 2*-3\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(signed_product.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(signed_product.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        DIAG_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(1)
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 1 || LC != 0x0501 || DIAG_LEN != 14 { fail(250) }
+        const syntax_diag = "Syntax error\r\n"
+        i = 0
+        while i < 14 { if DIAG_CAPTURE[i as usize] != std.ptr.read(syntax_diag.as_ptr().offset(i as! isize)) { fail(251) }; i = i + 1 }
+        ERR_COUNT = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 1 || LC != 0x0501 || DIAG_LEN != 14 || CAPTURE_LEN != 1 || CAPTURE[0] != 253 || CAPTURE_ADDR_LEN != 1 || CAPTURE_ADDR[0] != 0x0500 { fail(252) }
+        i = 0
+        while i < 14 { if DIAG_CAPTURE[i as usize] != std.ptr.read(syntax_diag.as_ptr().offset(i as! isize)) { fail(253) }; i = i + 1 }
         test_equ_forms()
     }
     std.process.exit(0)

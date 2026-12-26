@@ -1090,19 +1090,21 @@ fn parse_number() -> u16 {
 }
 
 @unchecked
-fn parse_factor() -> u16 {
+fn parse_factor(allow_sign: bool) -> u16 {
     unsafe {
         ATOM_IDENT = 0
         skip_ws()
         const c = peek_ch()
         if c == 45 {
+            if !allow_sign { report_error(ERR_SYNTAX.as_mut_ptr()); EXPR_OK = 0; return 0 }
             P = P + 1
-            const v = parse_factor()
+            const v = parse_factor(false)
             return (0 - v) as! u16
         }
         if c == 43 {
+            if !allow_sign { report_error(ERR_SYNTAX.as_mut_ptr()); EXPR_OK = 0; return 0 }
             P = P + 1
-            return parse_factor()
+            return parse_factor(false)
         }
         if c == 40 {
             P = P + 1
@@ -1140,7 +1142,7 @@ fn parse_factor() -> u16 {
                 return 0
             }
             if tok_eq6(79, 70, 70, 83, 69, 84) {
-                return parse_factor()
+                return parse_factor(allow_sign)
             }
             if reg8_id() >= 0 || reg16_id() >= 0 || seg_id() >= 0 {
                 report_error(ERR_OP.as_mut_ptr())
@@ -1178,20 +1180,20 @@ fn parse_factor() -> u16 {
 }
 
 @unchecked
-fn parse_term() -> u16 {
+fn parse_term(allow_sign: bool) -> u16 {
     unsafe {
-        var v = parse_factor()
+        var v = parse_factor(allow_sign)
         loop {
             skip_ws()
             const c = peek_ch()
             if c == 42 {
                 P = P + 1
                 ATOM_IDENT = 0
-                v = mul16(v, parse_factor())
+                v = mul16(v, parse_factor(false))
             } else if c == 47 {
                 P = P + 1
                 ATOM_IDENT = 0
-                v = div16(v, parse_factor())
+                v = div16(v, parse_factor(false))
             } else {
                 break
             }
@@ -1204,18 +1206,18 @@ fn parse_term() -> u16 {
 fn parse_expr() -> u16 {
     unsafe {
         EXPR_UNDEFINED = 0
-        var v = parse_term()
+        var v = parse_term(true)
         loop {
             skip_ws()
             const c = peek_ch()
             if c == 43 {
                 P = P + 1
                 ATOM_IDENT = 0
-                v = v + parse_term()
+                v = v + parse_term(false)
             } else if c == 45 {
                 P = P + 1
                 ATOM_IDENT = 0
-                v = v - parse_term()
+                v = v - parse_term(false)
             } else {
                 break
             }
@@ -3209,7 +3211,7 @@ fn emit_quoted_data(width: u16) -> bool {
                     while peek_ch() == 43 || peek_ch() == 45 {
                         const op = peek_ch()
                         P = P + 1
-                        const rhs = parse_term()
+                        const rhs = parse_term(false)
                         if op == 43 { pending = (pending as! u16 + rhs) as! u8 }
                         else { pending = (pending as! u16 - rhs) as! u8 }
                         skip_ws()
