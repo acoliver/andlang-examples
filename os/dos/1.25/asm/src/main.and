@@ -1694,8 +1694,32 @@ fn op_as_mem(kind: u16, direct: u8) -> bool {
 @unchecked
 fn do_mov() {
     unsafe {
+        var forced_width: u16 = 0
+        const operand_start = P
+        if read_ident() == 1 && (rd(TOKBUF.as_mut_ptr(), 0) == 66 || rd(TOKBUF.as_mut_ptr(), 0) == 87) {
+            forced_width = if rd(TOKBUF.as_mut_ptr(), 0) == 66 { 1 } else { 2 }
+            skip_ws()
+            if peek_ch() == 44 { P = P + 1 }
+        } else {
+            P = operand_start
+        }
         if !parse_two() { return }
+        if OP1_KIND == 3 && OP1_REG == 1 {
+            report_error(ERR_OP.as_mut_ptr())
+            return
+        }
+        if forced_width != 0 {
+            if (OP1_KIND == 1 || OP2_KIND == 1) && forced_width != 1 {
+                report_error(ERR_OP.as_mut_ptr())
+                return
+            }
+            if (OP1_KIND == 2 || OP2_KIND == 2 || OP1_KIND == 3 || OP2_KIND == 3) && forced_width != 2 {
+                report_error(ERR_OP.as_mut_ptr())
+                return
+            }
+        }
         if OP1_KIND == 1 && OP2_KIND == 1 {
+            if forced_width != 0 { report_error(ERR_OP.as_mut_ptr()); return }
             emit_byte(0x88)
             emit_modrm(3, OP2_REG, OP1_REG)
             return
@@ -1716,29 +1740,50 @@ fn do_mov() {
             return
         }
         if OP1_KIND == 1 && OP2_KIND == 5 {
-            emit_byte(0x8A)
-            emit_mem_op(OP1_REG, OP2_RM, OP2_HAS_DISP, OP2_DISP, OP2_DIRECT)
+            if OP2_DIRECT != 0 && OP1_REG == 0 {
+                emit_byte(0xA0)
+                emit_word(OP2_DISP)
+            } else {
+                emit_byte(0x8A)
+                emit_mem_op(OP1_REG, OP2_RM, OP2_HAS_DISP, OP2_DISP, OP2_DIRECT)
+            }
             return
         }
         if OP1_KIND == 2 && OP2_KIND == 5 {
-            emit_byte(0x8B)
-            emit_mem_op(OP1_REG, OP2_RM, OP2_HAS_DISP, OP2_DISP, OP2_DIRECT)
+            if OP2_DIRECT != 0 && OP1_REG == 0 {
+                emit_byte(0xA1)
+                emit_word(OP2_DISP)
+            } else {
+                emit_byte(0x8B)
+                emit_mem_op(OP1_REG, OP2_RM, OP2_HAS_DISP, OP2_DISP, OP2_DIRECT)
+            }
             return
         }
         if OP1_KIND == 5 && OP2_KIND == 1 {
-            emit_byte(0x88)
-            emit_mem_op(OP2_REG, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
+            if OP1_DIRECT != 0 && OP2_REG == 0 {
+                emit_byte(0xA2)
+                emit_word(OP1_DISP)
+            } else {
+                emit_byte(0x88)
+                emit_mem_op(OP2_REG, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
+            }
             return
         }
         if OP1_KIND == 5 && OP2_KIND == 2 {
-            emit_byte(0x89)
-            emit_mem_op(OP2_REG, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
+            if OP1_DIRECT != 0 && OP2_REG == 0 {
+                emit_byte(0xA3)
+                emit_word(OP1_DISP)
+            } else {
+                emit_byte(0x89)
+                emit_mem_op(OP2_REG, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
+            }
             return
         }
         if OP1_KIND == 5 && OP2_KIND == 4 {
-            emit_byte(0xC6)
+            const width = if forced_width == 1 { 1 } else { 2 }
+            emit_byte(if width == 1 { 0xC6 } else { 0xC7 })
             emit_mem_op(0, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
-            emit_byte((OP2_VAL & 0xFF) as! u8)
+            if width == 1 { emit_byte((OP2_VAL & 0xFF) as! u8) } else { emit_word(OP2_VAL) }
             return
         }
         if OP1_KIND == 3 && OP2_KIND == 2 {
@@ -1746,9 +1791,19 @@ fn do_mov() {
             emit_modrm(3, OP1_REG, OP2_REG)
             return
         }
+        if OP1_KIND == 3 && OP2_KIND == 5 {
+            emit_byte(0x8E)
+            emit_mem_op(OP1_REG, OP2_RM, OP2_HAS_DISP, OP2_DISP, OP2_DIRECT)
+            return
+        }
         if OP1_KIND == 2 && OP2_KIND == 3 {
             emit_byte(0x8C)
             emit_modrm(3, OP2_REG, OP1_REG)
+            return
+        }
+        if OP1_KIND == 5 && OP2_KIND == 3 {
+            emit_byte(0x8C)
+            emit_mem_op(OP2_REG, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
             return
         }
         // Bare expression as direct memory paired with a register.

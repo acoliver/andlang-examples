@@ -236,6 +236,8 @@ counts and destination bytes on disposable copies of the generated image.
 
 ### Guest tools
 
+`MOV` now follows the pinned `GRP1` route: ordinary register/memory forms use the destination direction in ModR/M, while accumulator direct-memory forms use `A0`-`A3`. Segment-register transfers use `8C`/`8E` for register and memory operands, permit CS as a source, and reject CS as a destination. Immediate-to-memory chooses `C6 /0` for byte and `C7 /0` for word; unqualified memory immediates default to word. The two-pass CRLF host driver checks exact bytes and source locations for byte/word register direction (`88 D8`, `89 DA`), direct accumulator loads/stores, non-accumulator direct memory, segment-register combinations, indexed and BP addressing, byte/word immediates, and exact `Invalid operands` diagnostics for CS destination and width conflicts. Source evidence is `ASM.ASM:269-373` (GETOP/GRP1) and `ASM.ASM:1505-1524` (immediate width), with `MOV` routed to GRP1 at `ASM.ASM:3311-3317`. This exercises extracted guest code on the host. Fresh linking, COM execution and runtime stack fit remain open.
+
 The source programs named here are SCP tools. Each guest version covers a
 subset of its original.
 
