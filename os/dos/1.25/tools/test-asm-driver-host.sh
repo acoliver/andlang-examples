@@ -3190,6 +3190,106 @@ fn main() {
         const far_flag_expected: [u8; 7] = [0xCB,0xCA,0x00,0x00,0xCA,0x34,0x12]
         control_i = 0
         while control_i < 7 { if CAPTURE[control_i as usize] != far_flag_expected[control_i as usize] { fail(249) }; control_i = control_i + 1 }
+
+        // The pinned assembler supports IF and ENDIF, not ELSE. A zero
+        // condition skips nested source without defining labels or parsing
+        // expressions in that text; nonzero expressions select their block.
+        const conditionals = "ORG 100H\r\nIF 1\r\nVISIBLE: DB 11H\r\nIF 0\r\nHIDDEN: DB MISSING\r\nIF MISSING+1\r\nDB 33H\r\nENDIF\r\nENDIF\r\nENDIF\r\nIF 1-1\r\nDB 44H\r\nENDIF\r\nEND\r\nTAIL: DB 22H\r\n"
+        source_len = 0
+        while std.ptr.read(conditionals.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(conditionals.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0101 || SYM_CNT != 1 { fail(252) }
+        if find_sym("VISIBLE".as_ptr() as *mut u8, 7) != 0x0100 || SYM_FOUND == 0 { fail(253) }
+        if find_sym("HIDDEN".as_ptr() as *mut u8, 6) != 0xFFFF || SYM_FOUND != 0 { fail(254) }
+        if find_sym("TAIL".as_ptr() as *mut u8, 4) != 0xFFFF || SYM_FOUND != 0 { fail(255) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x0101 || CAPTURE_LEN != 1 || CAPTURE_ADDR_LEN != 1 { fail(216) }
+        if CAPTURE[0] != 0x11 || CAPTURE_ADDR[0] != 0x0100 { fail(217) }
+
+        // A missing ENDIF does not diagnose at EOF. False IF scans to EOF.
+        const open_if = "ORG 120H\r\nIF 1\r\nDB 22H\r\n"
+        source_len = 0
+        while std.ptr.read(open_if.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(open_if.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || LC != 0x0121 { fail(218) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 0 || LC != 0x0121 || CAPTURE_LEN != 1 || CAPTURE[0] != 0x22 { fail(219) }
+        const open_false = "ORG 130H\r\nIF 0\r\nDB MISSING\r\n"
+        source_len = 0
+        while std.ptr.read(open_false.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(open_false.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        LC = 0
+        run_pass(1)
+        ERR_COUNT = 0
+        REC_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 0 || LC != 0x0130 || REC_LEN != 0 { fail(220) }
+
+        // ENDIF without IF is the reference's error 36 path in each pass.
+        const unmatched_endif = "ENDIF\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(unmatched_endif.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(unmatched_endif.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        run_pass(1)
+        if ERR_COUNT != 1 { fail(241) }
+        ERR_COUNT = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 1 || DIAG_LEN != 19 { fail(242) }
+        const cond_diag = "Conditional error\r\n"
+        i = 0
+        while i < 19 { if DIAG_CAPTURE[i as usize] != std.ptr.read(cond_diag.as_ptr().offset(i as! isize)) { fail(243) }; i = i + 1 }
+
+        // ELSE is not a directive in SCP ASM; as a bare identifier it
+        // follows the ordinary label path.
+        const else_label = "ELSE\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(else_label.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(else_label.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || SYM_CNT != 1 || find_sym("ELSE".as_ptr() as *mut u8, 4) != 0 || SYM_FOUND == 0 { fail(244) }
+        ERR_COUNT = 0
+        run_pass(2)
+        if ERR_COUNT != 0 { fail(245) }
     }
     std.process.exit(0)
 }

@@ -170,7 +170,7 @@
 2001 A03 do_jmp,do_call,do_return,do_cond_jmp,emit_rel8 asm-driver-host Direct, indirect and return encodings, immediate fixups, short range and invalid operands
 2158 A03 do_int,do_return,dispatch asm-driver-host INT vector selection/fixups, INTO/IRET and near/far return immediates
 2263 A02 do_data - Initialisers and list errors
-2288 A02 do_if,do_else,do_endif - Nested skip, ENDIF and imbalance
+2288 A02 do_if,do_endif - IF expression, nested skip and ENDIF
 2343 A01 run_pass,write_prn_line - End, fixup stream, phase, range and error marks
 2483 A01 write_prn_line,prn_putc - Special locations, line layout, digits and listing records
 2646 A01 write_eof,main - Final HEX and trailer

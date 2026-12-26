@@ -295,12 +295,10 @@ static mut ATOM_IDENT: u8 = 0
 static mut DM_FORWARD_ADDEND: u16 = 0
 static mut DM_FORWARD_SEEN: u8 = 0
 static mut DM_TRACK_FORWARD: u8 = 0
-// Conditional assembly: one stack slot per open IF. Each
-// slot records whether this level is currently active
-// (bit 0) and whether any branch of this level has been
-// taken yet (bit 1). Global active state is COND_ACTIVE.
+// IF blocks in the skipped branch are counted without evaluating
+// their expressions. Active nesting and skipped nesting are separate.
 static mut COND_DEPTH: u16 = 0
-static mut COND_STATE: [u8; 8] = [0; 8]
+static mut COND_SKIP_DEPTH: u16 = 0
 static mut COND_ACTIVE: u8 = 1
 static mut OUT_ERROR: u8 = 0
 static mut LOAD_ERROR: u8 = 0
@@ -591,7 +589,6 @@ fn mnemonic_id() -> u16 {
     if tok_eq4(80, 65, 71, 69) { return 88 }
     if tok_eq2(73, 70) { return 89 }
     if tok_eq5(69, 78, 68, 73, 70) { return 90 }
-    if tok_eq4(69, 76, 83, 69) { return 91 }
     if tok_eq5(77, 65, 67, 82, 79) { return 92 }
     if tok_eq4(69, 78, 68, 77) { return 93 }
     if tok_eq5(76, 79, 67, 65, 76) { return 94 }
@@ -3368,61 +3365,28 @@ fn do_ds() {
     }
 }
 
-// Conditional assembly. State is recomputed from scratch
-// in each pass, so both passes see identical branch
-// decisions and pass-1 symbols feed pass-2 IF expressions.
-// IF pushes a frame; ELSE/ENDIF pop it. Nesting beyond 8
-// levels is an error.
+// The reference has IF and ENDIF, with no ELSE directive. An
+// inactive IF counts nested blocks without parsing their expressions.
 @unchecked
 fn do_if() {
     unsafe {
-        if COND_DEPTH >= 8 {
-            report_error(ERR_COND.as_mut_ptr())
+        if COND_SKIP_DEPTH != 0 {
+            COND_SKIP_DEPTH = COND_SKIP_DEPTH + 1
             return
         }
-        var active = COND_ACTIVE != 0
-        if active {
-            const v = parse_expr()
-            active = EXPR_OK != 0 && v != 0
-            // Require the whole rest of the line to be the
-            // expression; trailing junk is a syntax error.
-            skip_ws()
-            if !at_eol() {
-                report_error(ERR_SYNTAX.as_mut_ptr())
-                active = false
-            }
-        } else {
-            // Skipped: do not evaluate (the expression may
-            // use symbols defined in skipped code); just
-            // consume to end of line.
-            P = LINE_LEN
+        EXPR_OK = 1
+        EXPR_HAS_IDENT = 0
+        EXPR_FORWARD = 0
+        const v = parse_expr()
+        skip_ws()
+        if !at_eol() {
+            report_error(ERR_SYNTAX.as_mut_ptr())
         }
-        wr(COND_STATE.as_mut_ptr(), COND_DEPTH as! isize, if active { 3 } else { 0 })
-        COND_DEPTH = COND_DEPTH + 1
-        COND_ACTIVE = if active { 1 } else { 0 }
-    }
-}
-
-@unchecked
-fn do_else() {
-    unsafe {
-        if COND_DEPTH == 0 {
-            report_error(ERR_COND.as_mut_ptr())
-            return
-        }
-        const idx = COND_DEPTH - 1
-        const parent = if idx == 0 { true } else { (rd(COND_STATE.as_mut_ptr(), (idx - 1) as! isize) & 1) != 0 }
-        if !parent {
-            // The enclosing block is skipped; this ELSE is
-            // also skipped, and the frame stays inactive.
-            wr(COND_STATE.as_mut_ptr(), idx as! isize, rd(COND_STATE.as_mut_ptr(), idx as! isize) | 2)
-            COND_ACTIVE = 0
-        } else if (rd(COND_STATE.as_mut_ptr(), idx as! isize) & 2) != 0 {
-            // A branch was already taken; skip this one.
+        if EXPR_OK == 0 || v == 0 {
+            COND_SKIP_DEPTH = 1
             COND_ACTIVE = 0
         } else {
-            wr(COND_STATE.as_mut_ptr(), idx as! isize, 3)
-            COND_ACTIVE = 1
+            COND_DEPTH = COND_DEPTH + 1
         }
     }
 }
@@ -3430,16 +3394,16 @@ fn do_else() {
 @unchecked
 fn do_endif() {
     unsafe {
+        if COND_SKIP_DEPTH != 0 {
+            COND_SKIP_DEPTH = COND_SKIP_DEPTH - 1
+            if COND_SKIP_DEPTH == 0 { COND_ACTIVE = 1 }
+            return
+        }
         if COND_DEPTH == 0 {
             report_error(ERR_COND.as_mut_ptr())
             return
         }
         COND_DEPTH = COND_DEPTH - 1
-        if COND_DEPTH == 0 {
-            COND_ACTIVE = 1
-        } else {
-            COND_ACTIVE = if (rd(COND_STATE.as_mut_ptr(), (COND_DEPTH - 1) as! isize) & 1) != 0 { 1 } else { 0 }
-        }
     }
 }
 
@@ -3559,9 +3523,6 @@ fn dispatch(id: u16) {
         else if id == 90 {
             do_endif()
         }
-        else if id == 91 {
-            do_else()
-        }
         else if id == 79 || id == 80 || id == 81 || id == 82 || id == 83 || id == 84 || id == 85 || id == 86 || id == 88 {
             // Harmless no-op directives: SEGMENT, ENDS, ASSUME,
             // PUBLIC, EXTRN, PROC, ENDP, TITLE, PAGE.
@@ -3625,20 +3586,18 @@ fn process_line() {
             return
         }
         copy_first()
-        // Conditional directives are handled even inside a
-        // skipped block so nesting stays in sync. A
-        // label: prefix before one is not expected; treat
-        // any such line as a plain IF/ELSE/ENDIF.
-        if tok_eq2(73, 70) || tok_eq5(69, 78, 68, 73, 70) || tok_eq4(69, 76, 83, 69) {
+        // IF and ENDIF are recognized in skipped blocks so nested
+        // source is counted without evaluating skipped expressions.
+        if tok_eq2(73, 70) || tok_eq5(69, 78, 68, 73, 70) {
             const mid = mnemonic_id()
-            if mid == 89 || mid == 90 || mid == 91 {
+            if mid == 89 || mid == 90 {
                 dispatch(mid)
                 if PASS == 2 { write_prn_line() }
                 return
             }
         }
-        // Skipped conditional block: only IF/ELSE/ENDIF
-        // (handled above) are processed. Everything else,
+        // Skipped conditional block: only IF/ENDIF (handled
+        // above) are processed. Everything else,
         // including label definitions and bad syntax, is
         // ignored without error so skipped code is not
         // required to be valid.
@@ -3922,15 +3881,13 @@ fn run_pass(pass: u16) {
         LINE_NO = 0
         DONE_FLAG = 0
         COND_DEPTH = 0
+        COND_SKIP_DEPTH = 0
         COND_ACTIVE = 1
         OUT_ERROR = 0
         while next_line() {
             if DONE_FLAG != 0 { break }
             process_line()
             if DONE_FLAG != 0 { break }
-        }
-        if COND_DEPTH != 0 {
-            report_error(ERR_COND.as_mut_ptr())
         }
     }
 }
