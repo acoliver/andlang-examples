@@ -2407,9 +2407,32 @@ fn do_inc_dec(id: u16) {
 }
 
 @unchecked
+fn parse_one_size() -> bool {
+    unsafe {
+        INC_DEC_BYTE = 0
+        skip_ws()
+        const saved = P
+        if is_alpha(peek_ch()) && read_ident() == 1 {
+            const flag = rd(TOKBUF.as_mut_ptr(), 0)
+            if flag == 66 || flag == 87 {
+                INC_DEC_BYTE = if flag == 66 { 1 } else { 0 }
+                skip_ws()
+                if peek_ch() == 44 { P = P + 1 }
+                if !parse_operand() { return false }
+                copy_op1()
+                return true
+            }
+        }
+        P = saved
+        if !parse_one() { return false }
+        true
+    }
+}
+
+@unchecked
 fn do_neg_not(id: u16) {
     unsafe {
-        if !parse_one() { return }
+        if !parse_one_size() { return }
         const digit: u16 = if id == 13 { 3 } else { 2 }
         if OP1_KIND == 1 {
             emit_byte(0xF6)
@@ -2418,11 +2441,8 @@ fn do_neg_not(id: u16) {
             emit_byte(0xF7)
             emit_modrm(3, digit, OP1_REG)
         } else if OP1_KIND == 5 {
-            emit_byte(0xF7)
+            emit_byte(if INC_DEC_BYTE != 0 { 0xF6 } else { 0xF7 })
             emit_mem_op(digit, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
-        } else if OP1_KIND == 4 {
-            emit_byte(0xF7)
-            emit_mem_op(digit, 6, 1, OP1_VAL, 1)
         } else {
             report_error(ERR_OP.as_mut_ptr())
         }
@@ -2432,7 +2452,7 @@ fn do_neg_not(id: u16) {
 @unchecked
 fn do_mul_div(id: u16) {
     unsafe {
-        if !parse_one() { return }
+        if !parse_one_size() { return }
         var digit: u16 = 4
         if id == 66 { digit = 5 }
         if id == 67 { digit = 6 }
@@ -2444,11 +2464,8 @@ fn do_mul_div(id: u16) {
             emit_byte(0xF7)
             emit_modrm(3, digit, OP1_REG)
         } else if OP1_KIND == 5 {
-            emit_byte(0xF7)
+            emit_byte(if INC_DEC_BYTE != 0 { 0xF6 } else { 0xF7 })
             emit_mem_op(digit, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
-        } else if OP1_KIND == 4 {
-            emit_byte(0xF7)
-            emit_mem_op(digit, 6, 1, OP1_VAL, 1)
         } else {
             report_error(ERR_OP.as_mut_ptr())
         }

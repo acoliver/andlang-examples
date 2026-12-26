@@ -342,3 +342,16 @@ all eight word registers, flag-on-register controls, direct and based memory,
 B/W flags and exact source locations. Segment registers and bare constants
 produce two-pass `Invalid operands` errors and no bytes. This is host evidence
 only; linking and ASM.COM execution remain open.
+
+
+The unary source-line fixture compares NOT, NEG, MUL, IMUL, DIV and IDIV with
+pinned `ASM.ASM`. The mnemonic entries route NOT/NEG to GRP9 at lines
+3337-3342, MUL/DIV to GRP10 at 3144-3148, and IMUL/IDIV to GRP10 at
+3316-3317 and 3075-3076. GRP9 and ONEOP at 1888-1928 reject constants and
+segment registers, select F6/F7 from register width, and take memory width
+from `[FLAG] & 1`; GETLAB initializes unflagged memory to word width at
+1196-1200. Both CRLF passes check byte/word registers, B/W-flagged register
+controls, direct and indexed memory including BP, unflagged and sized memory,
+exact bytes and locations, and invalid operand diagnostics. The parent
+source fails the new pass-1 assertions: an unflagged memory operation emits
+an error and leaves LC short. This is host evidence, not ASM.COM execution.
