@@ -49,10 +49,6 @@ cat >>"$work/harness.and" <<'EOF'
 @unchecked
 fn con_out(_c: u8) {}
 @unchecked
-fn print_str(_p: *mut u8) {}
-@unchecked
-fn print_crlf() {}
-@unchecked
 fn prn_put_hex2(v: u8) {
     prn_putc(hex_char((v >> 4) as! u16))
     prn_putc(hex_char((v & 15) as! u16))
@@ -65,10 +61,37 @@ fn prn_put_hex4(v: u16) {
 static mut LISTING_CAPTURE: [u8; 8192] = [0; 8192]
 static mut LISTING_LEN: u16 = 0
 static mut LISTING_ACTIVE: u8 = 0
+static mut ROUTE_CAPTURE_ACTIVE: u8 = 0
+static mut DIAG_CAPTURE_ACTIVE: u8 = 0
+static mut DIAG_CAPTURE: [u8; 128] = [0; 128]
+static mut DIAG_LEN: u16 = 0
+@unchecked
+fn print_str(p: *mut u8) {
+    unsafe {
+        if DIAG_CAPTURE_ACTIVE != 0 {
+            var i: u16 = 0
+            while std.ptr.read(p.offset(i as! isize)) != 0 && std.ptr.read(p.offset(i as! isize)) != 36 {
+                std.ptr.write(DIAG_CAPTURE.as_mut_ptr().offset(DIAG_LEN as! isize), std.ptr.read(p.offset(i as! isize)))
+                DIAG_LEN = DIAG_LEN + 1
+                i = i + 1
+            }
+        }
+    }
+}
+@unchecked
+fn print_crlf() {
+    unsafe {
+        if DIAG_CAPTURE_ACTIVE != 0 {
+            std.ptr.write(DIAG_CAPTURE.as_mut_ptr().offset(DIAG_LEN as! isize), 13)
+            std.ptr.write(DIAG_CAPTURE.as_mut_ptr().offset((DIAG_LEN + 1) as! isize), 10)
+            DIAG_LEN = DIAG_LEN + 2
+        }
+    }
+}
 @unchecked
 fn prn_putc(c: u8) {
     unsafe {
-        if LISTING_ACTIVE != 0 {
+        if LISTING_ACTIVE != 0 && (ROUTE_CAPTURE_ACTIVE == 0 || PRN_MODE != 4 || SYM_CONSOLE != 0) {
             std.ptr.write(LISTING_CAPTURE.as_mut_ptr().offset(LISTING_LEN as! isize), c)
             LISTING_LEN = LISTING_LEN + 1
         }
@@ -115,6 +138,9 @@ fn write_prn_chunk() {
 @unchecked
 fn write_prn_line() {
     unsafe {
+        if ROUTE_CAPTURE_ACTIVE != 0 && PRN_MODE == 4 {
+            SYM_CONSOLE = LINE_ERROR
+        }
         if LINE_BYTES_LEN > 0 {
             write_prn_chunk()
         } else if LINE_BYTES_TOTAL == 0 {
@@ -127,6 +153,9 @@ fn write_prn_line() {
             }
             prn_putc(13)
             prn_putc(10)
+        }
+        if ROUTE_CAPTURE_ACTIVE != 0 && PRN_MODE == 4 {
+            SYM_CONSOLE = 0
         }
     }
 }
@@ -1851,6 +1880,42 @@ fn main() {
             i = i + 1
         }
         if i + 1 != HEX_CAPTURE_LEN || HEX_CAPTURE[i as usize] != 0x1A { fail(192) }
+
+        const y_error_source = "ORG 100H\r\nDB 11H\r\nJP MISSING\r\nDB 22H\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(y_error_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len {
+            std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(y_error_source.as_ptr().offset(i as! isize)))
+            i = i + 1
+        }
+        SRC_LEN = source_len
+        REC_LEN = 0
+        LISTING_LEN = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        ROUTE_CAPTURE_ACTIVE = 1
+        LISTING_ACTIVE = 1
+        PRN_MODE = 4
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 { fail(193) }
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        ROUTE_CAPTURE_ACTIVE = 0
+        LISTING_ACTIVE = 0
+        if ERR_COUNT != 2 || DIAG_LEN != 37 || LISTING_LEN != 23 { fail(194) }
+        const expected_diag = "Undefined symbol\r\nJump out of range\r\n"
+        i = 0
+        while i < DIAG_LEN {
+            if DIAG_CAPTURE[i as usize] != std.ptr.read(expected_diag.as_ptr().offset(i as! isize)) { fail(195) }
+            i = i + 1
+        }
+        const expected_y_listing = "0101 EB FD JP MISSING\r\n"
+        i = 0
+        while i < LISTING_LEN {
+            if LISTING_CAPTURE[i as usize] != std.ptr.read(expected_y_listing.as_ptr().offset(i as! isize)) { fail(196) }
+            i = i + 1
+        }
     }
     std.process.exit(0)
 }
@@ -1858,4 +1923,114 @@ EOF
 
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"
+
+# Exercise the production PRN routing and line writer with only DOS endpoints replaced.
+cat >"$work/routing.and" <<'EOF'
+static mut PRN_MODE: u8 = 1
+static mut SYM_CONSOLE: u8 = 0
+static mut LINE_ERROR: u8 = 0
+static mut LINE_START: u16 = 0
+static mut LINE_LEN: u16 = 0
+static mut LINE_BYTES_LEN: u16 = 0
+static mut LINE_BYTES_TOTAL: u16 = 0
+static mut LINE_BYTES: [u8; 7] = [0; 7]
+static mut ORIGBUF: [u8; 32] = [0; 32]
+static mut OUTB: [u8; 1] = [0; 1]
+static mut PRN_FCB: [u8; 37] = [0; 37]
+static mut OUT_ERROR: u8 = 0
+static mut FILE_BYTES: [u8; 512] = [0; 512]
+static mut FILE_LEN: u16 = 0
+static mut FILE_WRITES: u16 = 0
+static mut CON_BYTES: [u8; 512] = [0; 512]
+static mut CON_LEN: u16 = 0
+static mut PRINTER_BYTES: [u8; 512] = [0; 512]
+static mut PRINTER_LEN: u16 = 0
+@unchecked
+fn rd(p: *mut u8, i: isize) -> u8 { unsafe { std.ptr.read(p.offset(i)) } }
+@unchecked
+fn wr(p: *mut u8, i: isize, v: u8) { unsafe { std.ptr.write(p.offset(i), v) } }
+@unchecked
+fn con_out(c: u8) { unsafe { std.ptr.write(CON_BYTES.as_mut_ptr().offset(CON_LEN as! isize), c); CON_LEN = CON_LEN + 1 } }
+@unchecked
+fn interrupt21(_ax: u16, _bx: u16, _cx: u16, dx: u16, _si: u16, _di: u16) -> u16 {
+    unsafe { std.ptr.write(PRINTER_BYTES.as_mut_ptr().offset(PRINTER_LEN as! isize), dx as! u8); PRINTER_LEN = PRINTER_LEN + 1 }; 0
+}
+@unchecked
+fn set_dta(_p: *mut u8) {}
+@unchecked
+fn fcb_call(_ah: u16, _fcb: *mut u8) -> u8 {
+    unsafe { std.ptr.write(FILE_BYTES.as_mut_ptr().offset(FILE_LEN as! isize), OUTB[0]); FILE_LEN = FILE_LEN + 1; FILE_WRITES = FILE_WRITES + 1 }; 0
+}
+EOF
+awk '
+    /^static mut / { next }
+    /^@unchecked$/ { annotation = $0; next }
+    /^fn [[:alnum:]_]+\(/ {
+        name = $2; sub(/\(.*/, "", name)
+        keep = name == "prn_putc" || name == "prn_put_hex2" || name == "prn_put_hex4" || name == "write_prn_chunk" || name == "write_prn_line" || name == "hex_char"
+        if (keep) print annotation; annotation = ""
+        if (keep) print
+        next
+    }
+    keep { print }
+' "$source" >>"$work/routing.and"
+cat >>"$work/routing.and" <<'EOF'
+fn reset_capture() {
+    unsafe { FILE_LEN = 0; FILE_WRITES = 0; CON_LEN = 0; PRINTER_LEN = 0 }
+}
+fn main() {
+    unsafe {
+        LINE_START = 0x1234
+        LINE_LEN = 3
+        LINE_BYTES_LEN = 0
+        LINE_BYTES_TOTAL = 0
+        std.ptr.write(ORIGBUF.as_mut_ptr(), 65); std.ptr.write(ORIGBUF.as_mut_ptr().offset(1), 66); std.ptr.write(ORIGBUF.as_mut_ptr().offset(2), 67)
+        PRN_MODE = 1; SYM_CONSOLE = 0; LINE_ERROR = 0
+        reset_capture(); write_prn_line()
+        const expected = "1234 ABC\r\n"
+        var i: u16 = 0
+        while i < 10 { if FILE_BYTES[i as usize] != std.ptr.read(expected.as_ptr().offset(i as! isize)) { std.process.exit(1) }; i = i + 1 }
+        if FILE_LEN != 10 || CON_LEN != 0 || PRINTER_LEN != 0 { std.process.exit(2) }
+        PRN_MODE = 2; reset_capture(); write_prn_line()
+        if CON_LEN != 10 || FILE_WRITES != 0 || PRINTER_LEN != 0 { std.process.exit(3) }
+        var j: u16 = 0
+        while j < 10 { if CON_BYTES[j as usize] != std.ptr.read(expected.as_ptr().offset(j as! isize)) { std.process.exit(12) }; j = j + 1 }
+        PRN_MODE = 3; reset_capture(); write_prn_line()
+        if PRINTER_LEN != 10 || FILE_WRITES != 0 || CON_LEN != 0 { std.process.exit(4) }
+        j = 0
+        while j < 10 { if PRINTER_BYTES[j as usize] != std.ptr.read(expected.as_ptr().offset(j as! isize)) { std.process.exit(13) }; j = j + 1 }
+        PRN_MODE = 0; reset_capture(); write_prn_line()
+        if FILE_WRITES != 0 || CON_LEN != 0 || PRINTER_LEN != 0 { std.process.exit(5) }
+        PRN_MODE = 4
+        LINE_ERROR = 0; reset_capture(); write_prn_line()
+        if FILE_WRITES != 0 || CON_LEN != 0 || PRINTER_LEN != 0 { std.process.exit(6) }
+        LINE_ERROR = 1; reset_capture(); write_prn_line()
+        if CON_LEN != 10 || FILE_WRITES != 0 || PRINTER_LEN != 0 { std.process.exit(7) }
+        if CON_BYTES[0] != 49 || CON_BYTES[1] != 50 || CON_BYTES[2] != 51 || CON_BYTES[3] != 52 || CON_BYTES[4] != 32 || CON_BYTES[5] != 65 || CON_BYTES[6] != 66 || CON_BYTES[7] != 67 || CON_BYTES[8] != 13 || CON_BYTES[9] != 10 { std.process.exit(8) }
+        // Production process_line sets LINE_ERROR only around report_error and clears it before the next line.
+        LINE_ERROR = 0; LINE_START = 0x1235; LINE_LEN = 4
+        std.ptr.write(ORIGBUF.as_mut_ptr(), 71); std.ptr.write(ORIGBUF.as_mut_ptr().offset(1), 79); std.ptr.write(ORIGBUF.as_mut_ptr().offset(2), 79); std.ptr.write(ORIGBUF.as_mut_ptr().offset(3), 68)
+        reset_capture(); write_prn_line()
+        LINE_ERROR = 1; LINE_START = 0x1236; LINE_LEN = 5
+        std.ptr.write(ORIGBUF.as_mut_ptr(), 66); std.ptr.write(ORIGBUF.as_mut_ptr().offset(1), 65); std.ptr.write(ORIGBUF.as_mut_ptr().offset(2), 68); std.ptr.write(ORIGBUF.as_mut_ptr().offset(3), 33); std.ptr.write(ORIGBUF.as_mut_ptr().offset(4), 33)
+        write_prn_line()
+        LINE_ERROR = 0; LINE_START = 0x1237; LINE_LEN = 4
+        std.ptr.write(ORIGBUF.as_mut_ptr(), 78); std.ptr.write(ORIGBUF.as_mut_ptr().offset(1), 69); std.ptr.write(ORIGBUF.as_mut_ptr().offset(2), 88); std.ptr.write(ORIGBUF.as_mut_ptr().offset(3), 84)
+        write_prn_line()
+        const error_listing = "1236 BAD!!\r\n"
+        if CON_LEN != 12 { std.process.exit(9) }
+        i = 0
+        while i < 12 { if CON_BYTES[i as usize] != std.ptr.read(error_listing.as_ptr().offset(i as! isize)) { std.process.exit(10) }; i = i + 1 }
+        if FILE_WRITES != 0 || PRINTER_LEN != 0 { std.process.exit(11) }
+    }
+    std.process.exit(0)
+}
+EOF
+"$ANDLANG" build "$work/routing.and" -o "$work/routing-check"
+"$work/routing-check"
+if ! grep -Fq 'LINE_ERROR = 1' "$source" || ! grep -Fq 'if PASS == 2 { write_prn_line() }' "$source" || ! grep -Fq 'if PRN_MODE == 4 {' "$source"; then
+    echo 'error: production Y error-line path is not wired through pass 2' >&2
+    exit 1
+fi
+printf 'Production PRN routing byte-capture regression passed\n'
 printf 'Guest ASM full source-line driver host test passed\n'

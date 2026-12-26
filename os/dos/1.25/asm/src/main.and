@@ -302,6 +302,7 @@ static mut COND_ACTIVE: u8 = 1
 static mut OUT_ERROR: u8 = 0
 static mut LOAD_ERROR: u8 = 0
 static mut LINE_TOO_LONG: u8 = 0
+static mut LINE_ERROR: u8 = 0
 
 // Operand globals: kind 1=reg8 2=reg16 3=seg 4=expr 5=mem.
 static mut OP_KIND: u16 = 0
@@ -338,7 +339,7 @@ static mut ERR_BAD: [u8; 15] = [66,97,100,32,115,116,97,116,101,109,101,110,116,
 static mut ERR_UNDEF: [u8; 19] = [85,110,100,101,102,105,110,101,100,32,115,121,109,98,111,108,36,0,0] // "Undefined symbol$"
 static mut ERR_OP: [u8; 18] = [73,110,118,97,108,105,100,32,111,112,101,114,97,110,100,115,36,0] // "Invalid operands$"
 static mut ERR_NUM: [u8; 13] = [66,97,100,32,110,117,109,98,101,114,36,0,0] // "Bad number$"
-static mut ERR_RANGE: [u8; 18] = [72,117,109,112,32,111,117,116,32,111,102,32,114,97,110,103,101,36] // "Jump out of range$"
+static mut ERR_RANGE: [u8; 18] = [74,117,109,112,32,111,117,116,32,111,102,32,114,97,110,103,101,36] // "Jump out of range$"
 static mut ERR_DUP: [u8; 19] = [68,117,112,108,105,99,97,116,101,32,115,121,109,98,111,108,36,0,0] // "Duplicate symbol$"
 static mut ERR_SYNTAX: [u8; 15] = [83,121,110,116,97,120,32,101,114,114,111,114,36,0,0] // "Syntax error$"
 static mut ERR_SHIFT: [u8; 24] = [83,104,105,102,116,32,99,111,117,110,116,32,109,117,115,116,32,98,101,32,49,36,0,0] // "Shift count must be 1$"
@@ -362,6 +363,7 @@ fn report_error(msg: *mut u8) {
         print_str(msg)
         print_crlf()
         ERR_COUNT = ERR_COUNT + 1
+        LINE_ERROR = 1
     }
 }
 
@@ -3195,6 +3197,7 @@ fn strip_comment() {
 @unchecked
 fn process_line() {
     unsafe {
+        LINE_ERROR = 0
         LINE_START = LC
         LINE_BYTES_LEN = 0
         LINE_BYTES_TOTAL = 0
@@ -3311,6 +3314,9 @@ fn process_line() {
 @unchecked
 fn write_prn_line() {
     unsafe {
+        if PRN_MODE == 4 {
+            SYM_CONSOLE = LINE_ERROR
+        }
         if LINE_BYTES_LEN > 0 {
             write_prn_chunk()
         } else if LINE_BYTES_TOTAL == 0 {
@@ -3323,6 +3329,9 @@ fn write_prn_line() {
             }
             prn_putc(13)
             prn_putc(10)
+        }
+        if PRN_MODE == 4 {
+            SYM_CONSOLE = 0
         }
     }
 }
