@@ -324,3 +324,6 @@ or hashing the artifact. `tools/test-asm-footprint-host.sh` checks this build
 wiring and exercises the checker with synthetic OpenWatcom map fixtures. This
 host regression does not establish that the current ASM source links or that
 its guest executable runs; runtime stack use remains unmeasured.
+
+
+The PUSH source-line fixture checks all eight word registers (`50`-`57`), ES/CS/SS/DS (`06 0E 16 1E`), direct memory (`FF 36 34 12`), indexed memory (`FF 77 04`), BP zero (`FF 76 00`) and B/W-flagged `[BX]` (`FF 37`) in both passes. The pinned `GRP2` route at `ASM.ASM:1700-1713` sends memory through `PMEM` and word registers through `PXREG`; `PUTADD` at 1663-1692 emits the addressing mode and displacement. The guest also accepts the four segment-register push opcodes. Bare constant `PUSH 1234H` and byte-register `PUSH AL` are rejected with exact `Invalid operands` diagnostics and no output. `do_push` now consumes B/W flags before parsing memory and rejects a bare constant rather than treating it as direct memory. This is host evidence only; ASM.COM execution and linking remain open.

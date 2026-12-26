@@ -2209,6 +2209,57 @@ fn main() {
         i = 0
         while i < 26 { if CAPTURE[i as usize] != pop_expected[i as usize] { fail(60 + i as! u8) }; i = i + 1 }
 
+        const push_source = "ORG 530H\r\nPUSH AX\r\nPUSH CX\r\nPUSH DX\r\nPUSH BX\r\nPUSH SP\r\nPUSH BP\r\nPUSH SI\r\nPUSH DI\r\nPUSH ES\r\nPUSH CS\r\nPUSH SS\r\nPUSH DS\r\nPUSH [1234H]\r\nPUSH [BX+4]\r\nPUSH [BP]\r\nPUSH B[BX]\r\nPUSH W [BX]\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(push_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(push_source.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x054A { fail(84) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x054A || CAPTURE_LEN != 26 || CAPTURE_ADDR_LEN != 17 { fail(85) }
+        const push_expected: [u8; 26] = [0x50,0x51,0x52,0x53,0x54,0x55,0x56,0x57,0x06,0x0E,0x16,0x1E,0xFF,0x36,0x34,0x12,0xFF,0x77,0x04,0xFF,0x76,0x00,0xFF,0x37,0xFF,0x37]
+        const push_locations: [u16; 17] = [0x0530,0x0531,0x0532,0x0533,0x0534,0x0535,0x0536,0x0537,0x0538,0x0539,0x053A,0x053B,0x053C,0x0540,0x0543,0x0546,0x0548]
+        i = 0
+        while i < 26 { if CAPTURE[i as usize] != push_expected[i as usize] { fail(86 + i as! u8) }; i = i + 1 }
+        i = 0
+        while i < 17 { if CAPTURE_ADDR[i as usize] != push_locations[i as usize] { fail(112 + i as! u8) }; i = i + 1 }
+
+        const push_bad = "ORG 540H\r\nPUSH 1234H\r\nPUSH AL\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(push_bad.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(push_bad.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 2 || DONE_FLAG == 0 || LC != 0x0540 { fail(99) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 2 || LC != 0x0540 || REC_LEN != 0 || CAPTURE_LEN != 0 || DIAG_LEN != 36 { fail(100) }
+        const push_bad_diag = "Invalid operands\r\nInvalid operands\r\n"
+        i = 0
+        while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(push_bad_diag.as_ptr().offset(i as! isize)) { fail(101) }; i = i + 1 }
+
         const pop_bad = "ORG 520H\r\nPOP AL\r\nPOP 1234H\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(pop_bad.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }

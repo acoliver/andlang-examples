@@ -342,6 +342,15 @@ checks these rejects in both passes and keeps valid integer-memory cases.
 
 For `POP`, pinned `ASM.ASM:2248-2262` dispatches memory operands to `PMEM`, 16-bit registers to `PXREG`, and segment registers through `PACKREG`; its `GETOP` permits B/W flags because `MAXFLG` is 1. The guest host driver checks direct memory, indexed displacement, BP+0, all eight word registers, ES/CS/SS/DS, and B/W-flagged memory in both CRLF passes. Exact bytes are `8F 06 34 12`, `8F 47 04`, `8F 46 00`, `58`-`5F`, `07 0F 17 1F`, and `8F 07` for each B/W `[BX]`; locations end at `051A`. `POP AL` and bare `POP 1234H` each report one error per pass and emit no bytes. Comparison exposed two guest differences: bare constants had been accepted as direct memory, and B/W flags were treated as address expressions. `do_pop` now rejects constants and consumes the reference flags before parsing the operand. `POP CS` is included because the pinned segment-register path accepts SREG without excluding CS. This is host evidence, not ASM.COM execution.
 
+PUSH coverage compares `do_push` with the pinned `GRP2` path in
+`ASM.ASM:1700-1713` and `PUTADD` at 1663-1692. Both-pass CRLF checks cover
+all eight word registers and ES/CS/SS/DS, direct memory, `[BX+4]`, `[BP]`,
+and B/W-flagged `[BX]`. Exact memory bytes are `FF 36 34 12`, `FF 77 04`,
+`FF 76 00`, and `FF 37` for either flag. Bare constant `PUSH 1234H` and
+`PUSH AL` each report `Invalid operands` and emit no bytes. The fix consumes
+B/W flags before parsing the memory operand and prevents a bare constant from
+being encoded as direct memory. Linking and guest COM execution remain open.
+
 The source-line branch checks now compare `DEFBYT` range behavior at
 ASM.ASM:2407-2430. Forward targets at +127, +128, +255 and +256 retain their
 low displacement byte; only +127 is accepted. Backward cases cover -128,
