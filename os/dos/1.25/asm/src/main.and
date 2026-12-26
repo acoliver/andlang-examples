@@ -2914,13 +2914,58 @@ fn do_xchg() {
 @unchecked
 fn do_int() {
     unsafe {
-        if !parse_one() { return }
+        if !parse_one() {
+            report_error(ERR_OP.as_mut_ptr())
+            return
+        }
         if OP1_KIND != 4 {
             report_error(ERR_OP.as_mut_ptr())
             return
         }
+        skip_ws()
+        if !at_eol() {
+            report_error(ERR_OP.as_mut_ptr())
+            return
+        }
+        if EXPR_UNDEFINED == 0 && EXPR_HAS_IDENT == 0 && OP1_VAL == 3 {
+            emit_byte(0xCC)
+            return
+        }
         emit_byte(0xCD)
-        emit_byte((OP1_VAL & 0xFF) as! u8)
+        emit_byte(if EXPR_UNDEFINED != 0 { 0 } else { (OP1_VAL & 0xFF) as! u8 })
+    }
+}
+
+@unchecked
+fn do_return(is_far: bool) {
+    unsafe {
+        var far_return = is_far
+        skip_ws()
+        if !is_far && is_alpha(peek_ch()) {
+            const flag_start = P
+            if read_ident() == 1 && rd(TOKBUF.as_mut_ptr(), 0) == 76 {
+                far_return = true
+                skip_ws()
+                if peek_ch() == 44 { P = P + 1; skip_ws() }
+            } else {
+                P = flag_start
+            }
+        }
+        if at_eol() {
+            emit_byte(if far_return { 0xCB } else { 0xC3 })
+            return
+        }
+        if !parse_one() || OP1_KIND != 4 {
+            report_error(ERR_OP.as_mut_ptr())
+            return
+        }
+        skip_ws()
+        if !at_eol() {
+            report_error(ERR_OP.as_mut_ptr())
+            return
+        }
+        emit_byte(if far_return { 0xCA } else { 0xC2 })
+        emit_word(if EXPR_UNDEFINED != 0 { 0 } else { OP1_VAL })
     }
 }
 
@@ -3349,8 +3394,8 @@ fn dispatch(id: u16) {
         else if id == 25 { do_jmp() }
         else if id == 116 { do_jp() }
         else if id == 26 { do_call() }
-        else if id == 27 { do_single(0xC3) }
-        else if id == 28 { do_single(0xCB) }
+        else if id == 27 { do_return(false) }
+        else if id == 28 { do_return(true) }
         else if id == 29 { do_single(0xCF) }
         else if id == 30 { do_int() }
         else if id == 31 { do_single(0xCE) }

@@ -2788,6 +2788,121 @@ fn main() {
         while i < 5 { if CAPTURE_ADDR[i as usize] != mov_immediate_locations[i as usize] { fail(222) }; i = i + 1 }
         i = 0
         while i < 54 { if DIAG_CAPTURE[i as usize] != std.ptr.read(mov_immediate_diagnostics.as_ptr().offset(i as! isize)) { fail(223) }; i = i + 1 }
+        const control_returns = "ORG 600H\r\nINT 3\r\nINT 4\r\nINT 256\r\nINTO\r\nIRET\r\nRET\r\nRET 0\r\nRET 1234H\r\nRETF\r\nRETF 0\r\nEND\r\n"
+        var control_i: u16 = 0
+        source_len = 0
+        while std.ptr.read(control_returns.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        control_i = 0
+        while control_i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(control_i as! isize), std.ptr.read(control_returns.as_ptr().offset(control_i as! isize))); control_i = control_i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0612 { fail(230) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x0612 || CAPTURE_LEN != 18 || CAPTURE_ADDR_LEN != 10 { fail(231) }
+        const control_locations: [u16; 10] = [0x0600,0x0601,0x0603,0x0605,0x0606,0x0607,0x0608,0x060B,0x060E,0x060F]
+        control_i = 0
+        while control_i < 10 { if CAPTURE_ADDR[control_i as usize] != control_locations[control_i as usize] { fail(232) }; control_i = control_i + 1 }
+        const control_expected: [u8; 18] = [0xCC,0xCD,0x04,0xCD,0x00,0xCE,0xCF,0xC3,0xC2,0x00,0x00,0xC2,0x34,0x12,0xCB,0xCA,0x00,0x00]
+        control_i = 0
+        while control_i < 18 { if CAPTURE[control_i as usize] != control_expected[control_i as usize] { fail(233) }; control_i = control_i + 1 }
+
+        const bad_control_returns = "ORG 620H\r\nINT\r\nINT AX\r\nRET AX\r\nRET 1,2\r\nRETF AX\r\nRET L,AX\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(bad_control_returns.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        control_i = 0
+        while control_i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(control_i as! isize), std.ptr.read(bad_control_returns.as_ptr().offset(control_i as! isize))); control_i = control_i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        run_pass(1)
+        if ERR_COUNT != 6 || DONE_FLAG == 0 || LC != 0x0620 { fail(234) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 6 || LC != 0x0620 || REC_LEN != 0 || CAPTURE_LEN != 0 || CAPTURE_ADDR_LEN != 0 { fail(235) }
+        const invalid_text = "Invalid operands\r\n"
+        if DIAG_LEN != 12 * 18 { fail(236) }
+        control_i = 0
+        while control_i < DIAG_LEN { if DIAG_CAPTURE[control_i as usize] != std.ptr.read(invalid_text.as_ptr().offset((control_i % 18) as! isize)) { fail(237) }; control_i = control_i + 1 }
+        const fixup_control_returns = "INT TARGET\r\nORG 3\r\nTARGET: DB 0\r\nINT MISSING\r\nRET MISSING\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(fixup_control_returns.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        control_i = 0
+        while control_i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(control_i as! isize), std.ptr.read(fixup_control_returns.as_ptr().offset(control_i as! isize))); control_i = control_i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 9 { fail(240) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 2 || LC != 9 || CAPTURE_LEN != 8 || CAPTURE_ADDR_LEN != 4 { fail(241) }
+        const fixup_locations: [u16; 4] = [0,3,4,6]
+        control_i = 0
+        while control_i < 4 { if CAPTURE_ADDR[control_i as usize] != fixup_locations[control_i as usize] { fail(242) }; control_i = control_i + 1 }
+        const fixup_bytes: [u8; 8] = [0xCD,0x03,0x00,0xCD,0x00,0xC2,0x00,0x00]
+        control_i = 0
+        while control_i < 8 { if CAPTURE[control_i as usize] != fixup_bytes[control_i as usize] { fail(243) }; control_i = control_i + 1 }
+        const undefined_text = "Undefined symbol\r\n"
+        if DIAG_LEN != 36 { fail(244) }
+        control_i = 0
+        while control_i < DIAG_LEN { if DIAG_CAPTURE[control_i as usize] != std.ptr.read(undefined_text.as_ptr().offset((control_i % 18) as! isize)) { fail(245) }; control_i = control_i + 1 }
+        const far_flag_returns = "ORG 640H\r\nRET L\r\nRET L,0\r\nRET L,1234H\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(far_flag_returns.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        control_i = 0
+        while control_i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(control_i as! isize), std.ptr.read(far_flag_returns.as_ptr().offset(control_i as! isize))); control_i = control_i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0647 { fail(246) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x0647 || CAPTURE_LEN != 7 || CAPTURE_ADDR_LEN != 3 { fail(247) }
+        const far_flag_locations: [u16; 3] = [0x0640,0x0641,0x0644]
+        control_i = 0
+        while control_i < 3 { if CAPTURE_ADDR[control_i as usize] != far_flag_locations[control_i as usize] { fail(248) }; control_i = control_i + 1 }
+        const far_flag_expected: [u8; 7] = [0xCB,0xCA,0x00,0x00,0xCA,0x34,0x12]
+        control_i = 0
+        while control_i < 7 { if CAPTURE[control_i as usize] != far_flag_expected[control_i as usize] { fail(249) }; control_i = control_i + 1 }
     }
     std.process.exit(0)
 }

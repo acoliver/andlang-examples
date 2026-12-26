@@ -167,8 +167,8 @@
 1700 A03 do_push,do_pop,do_xchg,do_in_out asm-driver-host Stack, exchange, port and fixed forms
 1800 A02 dispatch,do_ds,process_line - Location, ALIGN, reservation, EQU and ORG
 1860 A03 do_alu,do_neg_not,do_inc_dec,do_shift,do_mul_div,do_test asm-driver-host Arithmetic, unary, shifts, implied operands and widths
-2001 A03 do_jmp,do_call,do_cond_jmp,emit_rel8 scp-guest Direct, indirect, long, return and short range; guest checks JP/JPE bytes and JP P/M output
-2158 A03 do_int,dispatch - INT, ESC, string, prefix and register restrictions
+2001 A03 do_jmp,do_call,do_return,do_cond_jmp,emit_rel8 asm-driver-host Direct, indirect and return encodings, immediate fixups, short range and invalid operands
+2158 A03 do_int,do_return,dispatch asm-driver-host INT vector selection/fixups, INTO/IRET and near/far return immediates
 2263 A02 do_data - Initialisers and list errors
 2288 A02 do_if,do_else,do_endif - Nested skip, ENDIF and imbalance
 2343 A01 run_pass,write_prn_line - End, fixup stream, phase, range and error marks
