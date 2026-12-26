@@ -186,7 +186,11 @@ fn hex_digit_val(c: u8) -> i16 {
 
 @unchecked
 fn div16(a: u16, b: u16) -> u16 {
-    if b == 0 { return 0 }
+    if b == 0 {
+        report_error(ERR_SYNTAX.as_mut_ptr())
+        EXPR_OK = 0
+        return 0
+    }
     var q: u16 = 0
     var r: u16 = a
     while r >= b {
@@ -1046,15 +1050,17 @@ fn parse_factor() -> u16 {
         }
         if c == 36 {
             P = P + 1
-            return LC
+            return LINE_START
         }
         if c == 39 {
             P = P + 1
-            if P < LINE_LEN {
+            if P < LINE_LEN && rd(LINEBUF.as_mut_ptr(), P as! isize) != 39 {
                 const v = rd(LINEBUF.as_mut_ptr(), P as! isize) as! u16
                 P = P + 1
-                if peek_ch() == 39 { P = P + 1 }
-                return v
+                if peek_ch() == 39 {
+                    P = P + 1
+                    return v
+                }
             }
             report_error(ERR_SYNTAX.as_mut_ptr())
             EXPR_OK = 0
@@ -2649,13 +2655,17 @@ fn parse_single_value() -> u16 {
         if peek_ch() == 39 || peek_ch() == 34 {
             const q = peek_ch()
             P = P + 1
-            var v: u16 = 0
-            if P < LINE_LEN {
-                v = rd(LINEBUF.as_mut_ptr(), P as! isize) as! u16
+            if P < LINE_LEN && peek_ch() != q {
+                const v = rd(LINEBUF.as_mut_ptr(), P as! isize) as! u16
                 P = P + 1
+                if peek_ch() == q {
+                    P = P + 1
+                    return v
+                }
             }
-            if peek_ch() == q { P = P + 1 }
-            return v
+            report_error(ERR_SYNTAX.as_mut_ptr())
+            EXPR_OK = 0
+            return 0
         }
         return parse_expr()
     }
@@ -2676,11 +2686,8 @@ fn emit_quoted_data(width: u16) -> bool {
             const c = rd(LINEBUF.as_mut_ptr(), P as! isize)
             if c == quote {
                 if P + 1 < LINE_LEN && rd(LINEBUF.as_mut_ptr(), (P + 1) as! isize) == quote {
-                    if width == 2 {
-                        if count > 0 { emit_byte(pending) }
-                        pending = c
-                    } else if width == 1 { emit_byte(c) }
-                    else { emit_data_value(c as! u16, width) }
+                    if count > 0 { emit_data_value(pending as! u16, width) }
+                    pending = c
                     count = count + 1
                     P = P + 2
                 } else {
@@ -2689,19 +2696,26 @@ fn emit_quoted_data(width: u16) -> bool {
                         report_error(ERR_SYNTAX.as_mut_ptr())
                         return false
                     }
-                    if width == 2 {
+                    skip_ws()
+                    while peek_ch() == 43 || peek_ch() == 45 {
+                        const op = peek_ch()
+                        P = P + 1
+                        const rhs = parse_term()
+                        if op == 43 { pending = (pending as! u16 + rhs) as! u8 }
+                        else { pending = (pending as! u16 - rhs) as! u8 }
                         skip_ws()
-                        if at_eol() { pending = pending | 0x80 }
-                        emit_byte(pending)
                     }
+                    if !at_eol() && peek_ch() != 44 {
+                        report_error(ERR_SYNTAX.as_mut_ptr())
+                        return false
+                    }
+                    if width == 2 && at_eol() { pending = pending | 0x80 }
+                    emit_data_value(pending as! u16, width)
                     return true
                 }
             } else {
-                if width == 2 {
-                    if count > 0 { emit_byte(pending) }
-                    pending = c
-                } else if width == 1 { emit_byte(c) }
-                else { emit_data_value(c as! u16, width) }
+                if count > 0 { emit_data_value(pending as! u16, width) }
+                pending = c
                 count = count + 1
                 P = P + 1
             }

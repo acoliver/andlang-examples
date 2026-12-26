@@ -1,5 +1,21 @@
 # DOS 1.25 source audit
 
+The guest ASM source-line driver now checks location-counter and quoted-data
+expressions against SCP ASM 2.44 at the pinned Microsoft/MS-DOS commit
+`2d04cacc5322951f187bb17e017c12920ac8ebe2`. `DOLLAR` returns `OLDPC`, set at
+the beginning of `ASMLIN` (ASM.ASM:772-775 and 1233-1237), so `$` resolves to
+the source-line start. The expression parser handles signed terms and rejects
+division by zero (ASM.ASM:525-628). Its string-factor path distinguishes
+single-character factors from data strings and rejects signed string factors
+(ASM.ASM:683-732). In data directives, a quoted DB, DW or DM item can adjust
+its final character: `DB "AB"+1` emits `41 43`, `DW` emits `41 00 43 00`, and
+`DM` emits `41 C3`. Doubled delimiters, commas and mixed quoted items remain
+covered. Unterminated literal factors, signed multicharacter factors and
+division by zero are rejected. The host fixture checks both passes, exact
+bytes, source-line locations and Intel HEX checksum; negative fixtures are
+independent lines. This does not execute ASM.COM.
+
+
 The full port remains open. This is a static comparison of the seven published assembly files with [the examples tree at cbfddfd](https://github.com/acoliver/andlang-examples/tree/cbfddfd3f76dfdd29b56c0e39a4b55e03fb7f8c2/os/dos/1.25). Start with the [gap analysis](gaps.md) for differences that can change data or execution. The [implementation and validation plan](plan.md) lists prerequisites and acceptance checks for each ID.
 
 Focused source-built MS-DOS reference comparisons are recorded in

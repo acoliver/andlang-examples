@@ -1419,6 +1419,60 @@ fn main() {
         i = 0
         while i < 60 { if HEX_CAPTURE[i as usize] != std.ptr.read(dm_split_hex.as_ptr().offset(i as! isize)) { fail(157) }; i = i + 1 }
 
+        const address_and_quotes = "ORG 100H\r\nDW $, $\r\nDB \"AB\"+1\r\nDW \"AB\"+1\r\nDM \"AB\"+1\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(address_and_quotes.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(address_and_quotes.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x010C { fail(158) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        HEX_CAPTURE_LEN = 0
+        HEX_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        flush_rec()
+        HEX_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x010C || CAPTURE_LEN != 12 || CAPTURE_ADDR_LEN != 4 { fail(159) }
+        const address_quote_bytes: [u8; 12] = [0x00,0x01,0x00,0x01,0x41,0x43,0x41,0x00,0x43,0x00,0x41,0xC3]
+        const address_quote_locations: [u16; 4] = [0x0100,0x0104,0x0106,0x010A]
+        i = 0
+        while i < 12 { if CAPTURE[i as usize] != address_quote_bytes[i as usize] { fail(160) }; i = i + 1 }
+        i = 0
+        while i < 4 { if CAPTURE_ADDR[i as usize] != address_quote_locations[i as usize] { fail(161) }; i = i + 1 }
+        const address_quote_hex = ":0C0100000001000141434100430041C3E5\r\n"
+        if HEX_CAPTURE_LEN != 37 { fail(162) }
+        i = 0
+        while i < 37 { if HEX_CAPTURE[i as usize] != std.ptr.read(address_quote_hex.as_ptr().offset(i as! isize)) { fail(163) }; i = i + 1 }
+
+        const malformed_factors = "ORG 200H\r\nDB 'A\r\nDB \"A\r\nDB 'AB'\r\nDB -'AB'\r\nDB 4/0\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(malformed_factors.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(malformed_factors.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 5 || DONE_FLAG == 0 { fail(164) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 5 { fail(165) }
+
         const malformed_strings = "DB \"\"\r\nDW 'A\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(malformed_strings.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
