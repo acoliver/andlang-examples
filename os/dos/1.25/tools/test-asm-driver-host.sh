@@ -1063,6 +1063,85 @@ fn main() {
         if CAPTURE[0] != 0x81 { fail(115) }
 
         const unresolved = "ORG 200H\r\nJP MISSING\r\nEND\r\n"
+        const near_fixups = "ORG 120H\r\nBACK: DB 0\r\nJMP BACK\r\nCALL BACK\r\nJMP BX\r\nCALL BX\r\nJMP FORWARD\r\nCALL FORWARD\r\nFORWARD: DB 0\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(near_fixups.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(near_fixups.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0132 { fail(116) }
+        if find_sym("BACK".as_ptr() as *mut u8, 4) != 0x0120 || find_sym("FORWARD".as_ptr() as *mut u8, 7) != 0x0131 { fail(117) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 0 || LC != 0x0132 || CAPTURE_LEN != 18 { fail(118) }
+        const near_fixup_expected: [u8; 18] = [0x00, 0xE9,0xFC,0xFF, 0xE8,0xF9,0xFF, 0xFF,0xE3, 0xFF,0xD3, 0xE9,0x03,0x00, 0xE8,0x00,0x00, 0x00]
+        i = 0
+        while i < 18 { if CAPTURE[i as usize] != near_fixup_expected[i as usize] { fail(119) }; i = i + 1 }
+
+        const unresolved_near = "ORG 130H\r\nJMP MISSING\r\nCALL MISSING\r\nJMP MISSING+3\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(unresolved_near.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(unresolved_near.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0139 { fail(120) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        DIAG_LEN = 0
+        LISTING_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LISTING_ACTIVE = 1
+        ROUTE_CAPTURE_ACTIVE = 1
+        PRN_MODE = 4
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        LISTING_ACTIVE = 0
+        ROUTE_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 3 || LC != 0x0139 || CAPTURE_LEN != 9 || DIAG_LEN != 54 || LISTING_LEN != 84 { fail(121) }
+        const unresolved_near_expected: [u8; 9] = [0xE9,0xCD,0xFE, 0xE8,0xCA,0xFE, 0xE9,0xCA,0xFE]
+        i = 0
+        while i < 9 { if CAPTURE[i as usize] != unresolved_near_expected[i as usize] { fail(122) }; i = i + 1 }
+        const unresolved_near_diag = "Undefined symbol\r\nUndefined symbol\r\nUndefined symbol\r\n"
+        i = 0
+        while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(unresolved_near_diag.as_ptr().offset(i as! isize)) { fail(123) }; i = i + 1 }
+        const unresolved_near_listing = "0130 E9 CD FE JMP MISSING\r\n0133 E8 CA FE CALL MISSING\r\n0136 E9 CA FE JMP MISSING+3\r\n"
+        i = 0
+        while i < LISTING_LEN { if LISTING_CAPTURE[i as usize] != std.ptr.read(unresolved_near_listing.as_ptr().offset(i as! isize)) { fail(124) }; i = i + 1 }
+
+        const invalid_near = "ORG 140H\r\nJMP ES\r\nCALL DS\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(invalid_near.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(invalid_near.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 2 || DONE_FLAG == 0 || LC != 0x0140 { fail(125) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 2 || LC != 0x0140 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(126) }
+
         const align_dm = "ORG 100H\r\nDB 0AAH\r\nALIGN\r\nDM \"XY\", 34H\r\nALIGN\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(align_dm.as_ptr().offset(source_len as! isize)) != 0 {

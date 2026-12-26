@@ -1641,6 +1641,9 @@ fn emit_rel8(target: u16) {
 fn emit_rel16(target: u16) {
     // Called after the opcode byte was emitted, so LC points at
     // the first displacement byte; the next instruction is LC+2.
+    // ASM.ASM's FIXUP adds the symbol value (zero when unresolved)
+    // to the stored relative addend. `target` is that addend in pass 2,
+    // including literal terms such as MISSING+3.
     emit_word((target - (LC + 2)) as! u16)
 }
 
