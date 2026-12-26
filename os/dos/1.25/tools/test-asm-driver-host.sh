@@ -199,6 +199,50 @@ fn fail(code: u8) {
     std.process.exit(code as! i32)
 }
 
+fn check_forward_int(source: *mut u8, expected_vector: u16, expected_byte: u8, expected_errors: u16, code: u8) {
+    unsafe {
+        var source_len: u16 = 0
+        while std.ptr.read(source.offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        var i: u16 = 0
+        while i < source_len {
+            std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(source.offset(i as! isize)))
+            i = i + 1
+        }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 2 { fail(code) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != expected_errors || LC != 2 || CAPTURE_LEN != 2 || CAPTURE_ADDR_LEN != 1 { fail(code + 1) }
+        if CAPTURE[0] != 0xCD || CAPTURE[1] != expected_byte || CAPTURE_ADDR[0] != 0 { fail(code + 2) }
+        if SYM_CNT != 1 || find_sym("QZX".as_ptr() as *mut u8, 3) != expected_vector || SYM_FOUND == 0 { fail(code + 3) }
+        if expected_errors == 0 {
+            if DIAG_LEN != 0 { fail(code + 4) }
+        } else {
+            const diagnostic = "Value out of range (forward)\r\n"
+            if DIAG_LEN != 30 { fail(code + 5) }
+            i = 0
+            while i < 30 {
+                if DIAG_CAPTURE[i as usize] != std.ptr.read(diagnostic.as_ptr().offset(i as! isize)) { fail(code + 6) }
+                i = i + 1
+            }
+        }
+    }
+}
+
 fn main() {
     unsafe {
         var default_fcb: [u8; 37] = [0; 37]
@@ -2862,11 +2906,54 @@ fn main() {
         run_pass(2)
         CAPTURE_LOCATIONS = 0
         DIAG_CAPTURE_ACTIVE = 0
-        if ERR_COUNT != 1 || LC != 2 || CAPTURE_LEN != 2 || CAPTURE_ADDR_LEN != 1 || DIAG_LEN != 20 { fail(251) }
+        if ERR_COUNT != 1 || LC != 2 || CAPTURE_LEN != 2 || CAPTURE_ADDR_LEN != 1 || DIAG_LEN != 30 { fail(251) }
         if CAPTURE[0] != 0xCD || CAPTURE[1] != 0 || CAPTURE_ADDR[0] != 0 { fail(252) }
-        const forward_range_text = "Value out of range\r\n"
+        const forward_range_text = "Value out of range (forward)\r\n"
         control_i = 0
-        while control_i < 20 { if DIAG_CAPTURE[control_i as usize] != std.ptr.read(forward_range_text.as_ptr().offset(control_i as! isize)) { fail(253) }; control_i = control_i + 1 }
+        while control_i < 30 { if DIAG_CAPTURE[control_i as usize] != std.ptr.read(forward_range_text.as_ptr().offset(control_i as! isize)) { fail(253) }; control_i = control_i + 1 }
+
+        const int_byte_ranges = "ORG 630H\r\nINT -256\r\nINT -1\r\nINT 255\r\nINT 0FF03H\r\nINT 256\r\nINT -257\r\nPRIOR EQU 3\r\nINT PRIOR\r\nINT MISSING\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(int_byte_ranges.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        control_i = 0
+        while control_i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(control_i as! isize), std.ptr.read(int_byte_ranges.as_ptr().offset(control_i as! isize))); control_i = control_i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 2 || DONE_FLAG == 0 || LC != 0x063D { fail(238) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 3 || LC != 0x063D || CAPTURE_LEN != 13 || CAPTURE_ADDR_LEN != 8 { fail(239) }
+        const int_byte_expected: [u8; 13] = [0xCD,0x00, 0xCD,0xFF, 0xCD,0xFF, 0xCD,0x03, 0xCD, 0xCD, 0xCC, 0xCD,0x00]
+        const int_byte_locations: [u16; 8] = [0x0630,0x0632,0x0634,0x0636,0x0638,0x0639,0x063A,0x063B]
+        control_i = 0
+        while control_i < 13 { if CAPTURE[control_i as usize] != int_byte_expected[control_i as usize] { fail(240 + control_i as! u8) }; control_i = control_i + 1 }
+        control_i = 0
+        while control_i < 8 { if CAPTURE_ADDR[control_i as usize] != int_byte_locations[control_i as usize] { fail(223) }; control_i = control_i + 1 }
+        const int_byte_diagnostics = "Value out of range\r\nValue out of range\r\nUndefined symbol\r\n"
+        var int_diag_len: u16 = 0
+        while std.ptr.read(int_byte_diagnostics.as_ptr().offset(int_diag_len as! isize)) != 0 { int_diag_len = int_diag_len + 1 }
+        if DIAG_LEN != int_diag_len { fail(243) }
+        control_i = 0
+        while control_i < int_diag_len { if DIAG_CAPTURE[control_i as usize] != std.ptr.read(int_byte_diagnostics.as_ptr().offset(control_i as! isize)) { fail(244) }; control_i = control_i + 1 }
+
+        check_forward_int("INT QZX\r\nQZX EQU -256\r\nEND\r\n".as_ptr() as *mut u8, 0xFF00, 0x00, 0, 160)
+        check_forward_int("INT QZX\r\nQZX EQU -1\r\nEND\r\n".as_ptr() as *mut u8, 0xFFFF, 0xFF, 0, 170)
+        check_forward_int("INT QZX\r\nQZX EQU 255\r\nEND\r\n".as_ptr() as *mut u8, 0x00FF, 0xFF, 0, 180)
+        check_forward_int("INT QZX\r\nQZX EQU -257\r\nEND\r\n".as_ptr() as *mut u8, 0xFEFF, 0xFF, 1, 190)
+        check_forward_int("INT QZX\r\nQZX EQU 257\r\nEND\r\n".as_ptr() as *mut u8, 0x0101, 0x01, 1, 200)
 
         const bad_control_returns = "ORG 620H\r\nINT\r\nINT AX\r\nINT 256\r\nRET AX\r\nRET 1,2\r\nRETF AX\r\nRET L,AX\r\nEND\r\n"
         source_len = 0
@@ -2880,7 +2967,7 @@ fn main() {
         DIAG_LEN = 0
         DIAG_CAPTURE_ACTIVE = 1
         run_pass(1)
-        if ERR_COUNT != 7 || DONE_FLAG == 0 || LC != 0x0620 { fail(234) }
+        if ERR_COUNT != 7 || DONE_FLAG == 0 || LC != 0x0621 { fail(234) }
         ERR_COUNT = 0
         REC_LEN = 0
         CAPTURE_LEN = 0
@@ -2890,7 +2977,7 @@ fn main() {
         run_pass(2)
         CAPTURE_LOCATIONS = 0
         DIAG_CAPTURE_ACTIVE = 0
-        if ERR_COUNT != 7 || LC != 0x0620 || REC_LEN != 0 || CAPTURE_LEN != 0 || CAPTURE_ADDR_LEN != 0 { fail(235) }
+        if ERR_COUNT != 7 || LC != 0x0621 || REC_LEN != 1 || CAPTURE_LEN != 1 || CAPTURE_ADDR_LEN != 1 || CAPTURE[0] != 0xCD || CAPTURE_ADDR[0] != 0x0620 { fail(235) }
         const invalid_text = "Invalid operands\r\n"
         if DIAG_LEN != 256 { fail(236) }
         const range_text = "Value out of range\r\n"

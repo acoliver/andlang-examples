@@ -851,9 +851,12 @@ fn base_reg_id() -> i16 {
 }
 
 // Symbol table.
+static mut SYM_FOUND: u8 = 0
+
 @unchecked
 fn find_sym(p: *mut u8, len: u16) -> u16 {
     unsafe {
+        SYM_FOUND = 0
         var i: u16 = 0
         while i < SYM_CNT {
             var same = true
@@ -876,6 +879,7 @@ fn find_sym(p: *mut u8, len: u16) -> u16 {
                 }
             }
             if same {
+                SYM_FOUND = 1
                 return ((rd(SYM_HI.as_mut_ptr(), i as! isize) as! u16) << 8) | (rd(SYM_LO.as_mut_ptr(), i as! isize) as! u16)
             }
             i = i + 1
@@ -917,7 +921,8 @@ fn symbol_is_forward(p: *mut u8, len: u16) -> bool {
 @unchecked
 fn add_sym(p: *mut u8, len: u16, value: u16) {
     unsafe {
-        if find_sym(p, len) != 0xFFFF {
+        find_sym(p, len)
+        if SYM_FOUND != 0 {
             report_error(ERR_DUP.as_mut_ptr())
             return
         }
@@ -1140,7 +1145,7 @@ fn parse_factor() -> u16 {
             }
             ATOM_IDENT = 1
             const found = find_sym(TOKBUF.as_mut_ptr(), TLEN)
-            if found == 0xFFFF {
+            if SYM_FOUND == 0 {
                 EXPR_HAS_IDENT = 1
                 EXPR_UNDEFINED = 1
                 if PASS == 2 {
@@ -2931,11 +2936,15 @@ fn do_int() {
             emit_byte(0xCC)
             return
         }
-        if EXPR_UNDEFINED == 0 && OP1_VAL > 0xFF {
-            report_error(ERR_RANGE.as_mut_ptr())
+        if EXPR_UNDEFINED == 0 && (OP1_VAL & 0xFF00) != 0 && (OP1_VAL & 0xFF00) != 0xFF00 {
             if EXPR_FORWARD != 0 {
-                emit_byte(0xCD)
-                emit_byte(0)
+                report_error(ERR_RANGE_FORWARD.as_mut_ptr())
+            } else {
+                report_error(ERR_RANGE.as_mut_ptr())
+            }
+            emit_byte(0xCD)
+            if EXPR_FORWARD != 0 {
+                emit_byte((OP1_VAL & 0xFF) as! u8)
             }
             return
         }
