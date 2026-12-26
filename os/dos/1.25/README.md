@@ -84,8 +84,9 @@ what the compiler and linker emit. The source-only check succeeds when
 emission succeeds and explicitly leaves link size and runtime segment/stack
 fit unverified.
 
-`asm/build.sh` enforces a 28,672-byte on-disk COM cap. After a fresh native
-link, check the artifact and map with
+`asm/build.sh` runs the linked-map checker immediately after linking ASM.COM,
+so an invalid map or image fails the guest build before the artifact is
+reported. To check another fresh link, use
 `bash tools/check-asm-footprint.sh --linked path/to/ASM.COM path/to/ASM.map`.
 The checker parses the OpenWatcom 16-bit segment table, checks the map image
 name and freshness, validates the PSP entry and DGROUP layout, and checks the

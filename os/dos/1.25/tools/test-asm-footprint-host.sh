@@ -4,6 +4,15 @@ project=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 : "${TMPDIR:?Set TMPDIR to an explicit external scratch directory}"
 case "$TMPDIR" in "$project"/*) echo "TMPDIR must be outside the project" >&2; exit 2 ;; esac
 scratch=$(mktemp -d "$TMPDIR/dos125/asm-footprint-regression.XXXXXX")
+if ! awk '
+    /check-asm-footprint.sh --linked \.\.\/build\/asm\/ASM\.COM \.\.\/build\/asm\/ASM\.map/ { gate = NR }
+    /size=\$\(wc -c/ { size = NR }
+    /sha256sum \.\.\/build\/asm\/ASM\.COM/ { hash = NR }
+    END { exit !(gate > 0 && size > gate && hash > gate) }
+' "$project/asm/build.sh"; then
+    echo "ASM build must run the linked map checker before reporting or hashing the COM" >&2
+    exit 1
+fi
 cat > "$scratch/valid.map" <<'MAP'
 Open Watcom Linker Version 2.0
 Executable Image: ASM.COM

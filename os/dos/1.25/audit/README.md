@@ -314,3 +314,11 @@ matching the read-only reference's `READHEX`/`HEXCHK` routes in
 HEX2BIN.ASM:84-92 and 147-162. This is still a host parser test, not a guest COM run.
 Existing guest output expectations were inspected and left unchanged; the
 QEMU guest consumer check remains open.
+
+
+`asm/build.sh` now runs `tools/check-asm-footprint.sh --linked` against the
+COM and map from its immediately preceding WLINK invocation, before reporting
+or hashing the artifact. `tools/test-asm-footprint-host.sh` checks this build
+wiring and exercises the checker with synthetic OpenWatcom map fixtures. This
+host regression does not establish that the current ASM source links or that
+its guest executable runs; runtime stack use remains unmeasured.

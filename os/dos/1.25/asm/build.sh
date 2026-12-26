@@ -59,6 +59,7 @@ else
             libpath /ow/lib286/dos lib clibs \
             option start=start,map=ASM.map,quiet'
 fi
+bash ../tools/check-asm-footprint.sh --linked ../build/asm/ASM.COM ../build/asm/ASM.map
 size=$(wc -c < ../build/asm/ASM.COM)
 echo "ASM.COM: $size bytes"
 if [ "$size" -gt 28672 ]; then
