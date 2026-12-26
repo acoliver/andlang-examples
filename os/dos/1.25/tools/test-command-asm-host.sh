@@ -167,6 +167,8 @@ fn main() {
         check_case(slash_trailing_space.as_mut_ptr(), 8, 0, 78, 32, 32, true)
         check_case(no_selector.as_mut_ptr(), 4, 0, 78, 32, 32, false)
         check_case(drive_extension.as_mut_ptr(), 12, 2, 78, 65, 83, true)
+        if drive_selector(65) != 1 || drive_selector(79) != 15 || drive_selector(80) != 0 || drive_selector(97) != 1 { std.process.exit(26) }
+        if drive_selector(64) != 0 || drive_selector(90) != 0 { std.process.exit(27) }
         var selected: [u8; 16] = [78,65,77,69,46,66,67,65,0,0,0,0,0,0,0,0]
         var i: u16 = 0
         while i < 16 {
@@ -182,6 +184,15 @@ fn main() {
         if rd(HEX_FCB.as_mut_ptr(), 1) != 78 || rd(HEX_FCB.as_mut_ptr(), 2) != 65 || rd(HEX_FCB.as_mut_ptr(), 3) != 77 || rd(HEX_FCB.as_mut_ptr(), 4) != 69 { std.process.exit(19) }
         if rd(HEX_FCB.as_mut_ptr(), 9) != 72 || rd(HEX_FCB.as_mut_ptr(), 10) != 69 || rd(HEX_FCB.as_mut_ptr(), 11) != 88 { std.process.exit(20) }
         if rd(PRN_FCB.as_mut_ptr(), 9) != 80 || rd(PRN_FCB.as_mut_ptr(), 10) != 82 || rd(PRN_FCB.as_mut_ptr(), 11) != 78 { std.process.exit(21) }
+        wr(parsed_fcb, 0, 2)
+        wr(parsed_fcb, 9, 66)
+        wr(parsed_fcb, 10, 32)
+        wr(parsed_fcb, 11, 32)
+        if !select_io(parsed_fcb) || rd(parsed_fcb, 0) != 2 || HEX_DRIVE != 0 || PRN_DRIVE != 0 { std.process.exit(22) }
+        prepare_output_fcbs(parsed_fcb)
+        if rd(HEX_FCB.as_mut_ptr(), 0) != 0 || rd(PRN_FCB.as_mut_ptr(), 0) != 0 { std.process.exit(23) }
+        if rd(HEX_FCB.as_mut_ptr(), 9) != 72 || rd(HEX_FCB.as_mut_ptr(), 10) != 69 || rd(HEX_FCB.as_mut_ptr(), 11) != 88 { std.process.exit(24) }
+        if rd(PRN_FCB.as_mut_ptr(), 9) != 80 || rd(PRN_FCB.as_mut_ptr(), 10) != 82 || rd(PRN_FCB.as_mut_ptr(), 11) != 78 { std.process.exit(25) }
         var suppressed: [u8; 16] = [78,65,77,69,46,65,90,90,0,0,0,0,0,0,0,0]
         i = 0
         while i < 16 {

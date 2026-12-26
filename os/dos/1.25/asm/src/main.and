@@ -3606,8 +3606,8 @@ fn prepare_output_fcbs(source: *mut u8) {
             std.ptr.write(PRN_FCB.as_mut_ptr().offset(i as! isize), rd(source, i as! isize))
             i = i + 1
         }
-        if HEX_DRIVE != 0 { wr(HEX_FCB.as_mut_ptr(), 0, HEX_DRIVE) }
-        if PRN_DRIVE != 0 { wr(PRN_FCB.as_mut_ptr(), 0, PRN_DRIVE) }
+        wr(HEX_FCB.as_mut_ptr(), 0, HEX_DRIVE)
+        wr(PRN_FCB.as_mut_ptr(), 0, PRN_DRIVE)
         set_ext(HEX_FCB.as_mut_ptr(), 72, 69, 88)
         set_ext(PRN_FCB.as_mut_ptr(), 80, 82, 78)
     }
