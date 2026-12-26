@@ -32,7 +32,7 @@ extract_function() {
 
 # Compile the guest's own state, tokenizer, operand parser, symbol table,
 # expression parser and branch encoders. Replace only console diagnostics.
-extract_lines '238,323p'
+extract_lines '238,324p'
 cat >>"$work/harness.and" <<'EOF'
 static mut ERROR_COUNT: u16 = 0
 static mut ERR_SYNTAX: [u8; 15] = [0; 15]
