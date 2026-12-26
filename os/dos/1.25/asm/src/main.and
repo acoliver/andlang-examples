@@ -1194,6 +1194,7 @@ fn parse_term() -> u16 {
 @unchecked
 fn parse_expr() -> u16 {
     unsafe {
+        EXPR_UNDEFINED = 0
         var v = parse_term()
         loop {
             skip_ws()
@@ -1210,6 +1211,7 @@ fn parse_expr() -> u16 {
                 break
             }
         }
+        if EXPR_UNDEFINED != 0 { v = 0 }
         v
     }
 }
@@ -1259,6 +1261,7 @@ fn parse_operand() -> bool {
         OP_HAS_DISP = 0
         OP_DIRECT = 0
         skip_ws()
+        EXPR_UNDEFINED = 0
         if at_eol() { return false }
         if peek_ch() == 91 {
             P = P + 1

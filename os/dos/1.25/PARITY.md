@@ -454,6 +454,18 @@ The pinned mnemonic table routes TEST to GRP20 with base opcode 84H (ASM.ASM:349
 
 The full two-pass CRLF source driver checks register order, both memory/register operand orders, AL/AX immediate forms, non-accumulator register immediates, byte and default-word memory immediates, B/W sizes, direct, indexed and BP displacements, exact bytes and source locations. It rejects mixed-width registers, a contradictory B/W register flag, segment registers and memory/memory operands. An unresolved immediate is checked for its zero word, output location and exact diagnostic. The parent handler fails this fixture with five operand errors and stops at 0C19H rather than 0C27H. These are host assertions over extracted guest code; linking and ASM.COM execution remain open.
 
+Undefined-symbol expressions now clear the complete immediate or effective
+address, including literal addends, while a defined forward symbol retains
+its addend and the 16-bit displacement selected in pass 1. The two-pass CRLF
+driver checks `MOV AX,MISSING+3`, `MOV AL,1+MISSING`, direct and indexed
+memory addends, memory destinations with defined immediates and unresolved
+immediates, ALU and TEST immediates, resolved-symbol controls, exact bytes,
+instruction locations and one `Undefined symbol` diagnostic per erroneous
+line. This follows pinned `ASM.ASM` `GETVAL` (473-529), `PUTWOR`/`PUTBYT`
+(1607-1660), `PUTADD` (1674 onward), and `FIXUP` (2391-2411), where an
+undefined fixup clears AX after adding the constant. It is host evidence;
+linking, stack fit and guest COM execution remain open.
+
 ### ALU immediate forms
 
 The pinned mnemonic table routes `ADD`, `ADC`, `CMP`, `SUB`, `SBB` and the `SBC` alias through `GRP7`; `AND`, `OR` and `XOR` use `GRP13`. Their group fields are 0, 2, 7, 5, 3, 3, 4, 1 and 6 respectively (`ASM.ASM:1527-1560,1866-1883,1977-1997,2985-2992,3013-3014,3426-3433,3507-3508`). In GRP7, a resolved literal from -128 through 127 uses opcode 83H and one signed immediate byte for non-accumulator word registers and word memory; AL/AX keep their accumulator opcodes. Forward symbols and literals outside that range retain 81H and a word. GRP13 does not use 83H. The host driver checks accumulator AL/AX encodings for all nine operations, signed word-register and memory boundaries, byte-width forms, small forward-symbol word immediates, and GRP13 controls. It rejects immediate destinations and memory immediates without an explicit B/W width. Tests run both passes over CRLF input and compare emitted bytes and final locations. These assertions run extracted guest code on the host; linking, stack fit and ASM.COM execution remain open.

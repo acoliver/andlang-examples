@@ -197,6 +197,18 @@ ASM.ASM:2391-2430. Resolved forward-symbol cases check +127, +128, +255 and
 listing rows. The pinned 8086 path writes its clobbered AL on out-of-range
 forward short branches: JP leaves EB, LOOP/JCXZ leaves the masked E0, and
 conditional branches restore the displacement from DL. For displacements
+Immediate and effective-address expressions now clear the whole encoded field
+when pass 2 finds an undefined symbol. This includes a literal addend on
+either side of the symbol; the pass-1 width of a forward displacement is
+retained, and a defined symbol still contributes its value plus the addend.
+The full source-line driver checks both operand orders, direct and indexed
+memory, memory destinations with immediate operands, `TEST` and ALU
+immediates, resolved-symbol controls, exact bytes and source locations, and
+one undefined-symbol diagnostic for each erroneous line. The pinned path is
+`GETVAL` at ASM.ASM:473-529, `PUTWOR`/`PUTBYT` at 1607-1660, `PUTADD` at
+1674 onward, and `FIXUP` at 2391-2411. `FIXUP` first adds the constant to the
+symbol value, then clears all of AX when the symbol is undefined.
+
 outside -256 through +255, the earlier range jump preserves the low byte.
 Known backward and numeric targets do not take this forward-fixup path.
 Unresolved symbols retain the separate `Undefined symbol` diagnostic and

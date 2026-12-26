@@ -63,7 +63,7 @@ static mut LISTING_LEN: u16 = 0
 static mut LISTING_ACTIVE: u8 = 0
 static mut ROUTE_CAPTURE_ACTIVE: u8 = 0
 static mut DIAG_CAPTURE_ACTIVE: u8 = 0
-static mut DIAG_CAPTURE: [u8; 128] = [0; 128]
+static mut DIAG_CAPTURE: [u8; 256] = [0; 256]
 static mut DIAG_LEN: u16 = 0
 @unchecked
 fn print_str(p: *mut u8) {
@@ -2677,6 +2677,40 @@ fn main() {
         const test_diagnostics = "Invalid operands\r\nInvalid operands\r\nInvalid operands\r\nInvalid operands\r\nUndefined symbol\r\n"
         i = 0
         while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(test_diagnostics.as_ptr().offset(i as! isize)) { fail(221) }; i = i + 1 }
+
+        const unresolved_addends = "ORG 0E00H\r\nMOV AX,MISSING+3\r\nMOV AL,1+MISSING\r\nMOV AX,[MISSING+4]\r\nMOV AX,[BX+MISSING+4]\r\nMOV W [MISSING+4],7\r\nMOV W [KNOWN+4],MISSING+7\r\nADD AX,MISSING+3\r\nTEST AX,1+MISSING\r\nMOV AX,KNOWN+3\r\nMOV AX,[BX+KNOWN+4]\r\nKNOWN EQU 1234H\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(unresolved_addends.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(unresolved_addends.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0E25 { fail(223) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 8 || LC != 0x0E25 || CAPTURE_LEN != 37 || CAPTURE_ADDR_LEN != 10 || DIAG_LEN != 144 { fail(224) }
+        const unresolved_addend_bytes: [u8; 37] = [0xB8,0,0, 0xB0,0, 0xA1,0,0, 0x8B,0x87,0,0, 0xC7,0x06,0,0,7,0, 0xC7,0x06,0x38,0x12,0,0, 0x05,0,0, 0xA9,0,0, 0xB8,0x37,0x12, 0x8B,0x87,0x38,0x12]
+        const unresolved_addend_locations: [u16; 10] = [0x0E00,0x0E03,0x0E05,0x0E08,0x0E0C,0x0E12,0x0E18,0x0E1B,0x0E1E,0x0E21]
+        i = 0
+        while i < 37 { if CAPTURE[i as usize] != unresolved_addend_bytes[i as usize] { fail(225) }; i = i + 1 }
+        i = 0
+        while i < 10 { if CAPTURE_ADDR[i as usize] != unresolved_addend_locations[i as usize] { fail(226) }; i = i + 1 }
+        const unresolved_addend_diags = "Undefined symbol\r\nUndefined symbol\r\nUndefined symbol\r\nUndefined symbol\r\nUndefined symbol\r\nUndefined symbol\r\nUndefined symbol\r\nUndefined symbol\r\n"
+        i = 0
+        while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(unresolved_addend_diags.as_ptr().offset(i as! isize)) { fail(227) }; i = i + 1 }
 
         const mov_source = "ORG 0D00H\r\nMOV AL,BL\r\nMOV DX,BX\r\nMOV AL,[1234H]\r\nMOV AX,[1234H]\r\nMOV [1234H],AL\r\nMOV [1234H],AX\r\nMOV BL,[1234H]\r\nMOV [1234H],CL\r\nMOV DS,AX\r\nMOV AX,CS\r\nMOV ES,[BX+4]\r\nMOV [BP],SS\r\nMOV CS,AX\r\nMOV DS,AL\r\nMOV [BX],CS\r\nEND\r\n"
         source_len = 0
