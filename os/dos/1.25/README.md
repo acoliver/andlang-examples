@@ -132,7 +132,7 @@ through the program segment prefix. `ASM` writes `PROOF.PRN` and `PROOF.HEX`:
 
 ```text
 :08010000B241B102E8FEFEC3AA
-:00000000000000000000
+:0000000000
 ```
 The terminating line is ten zeroes, followed in the file by CRLF and Ctrl-Z.
 
