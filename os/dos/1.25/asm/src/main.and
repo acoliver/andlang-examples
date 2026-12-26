@@ -11,6 +11,9 @@
 // extension when it has none; outputs are the same stem with
 // .HEX (Intel HEX) and .PRN (listing). TAB or space
 // separators. Case-insensitive mnemonics, registers, symbols
+// FCB suffix selectors follow SCP ASM: NAME.AAA uses A:NAME.ASM,
+// A:NAME.HEX and A:NAME.PRN. A-O select drives; Z suppresses a file.
+// The PRN selector also accepts X (console), Y (errors only) and P (printer).
 // and hex digits. Numbers: decimal, HH (hex), BB (binary),
 // 0x.., 'c' char literal, $ = current location counter.
 // Expressions use + - * / and parentheses; undefined labels
@@ -272,6 +275,11 @@ static mut P: u16 = 0
 static mut TLEN: u16 = 0
 static mut SYM_CNT: u16 = 0
 static mut SYM_REQUEST: u8 = 0
+static mut HEX_ENABLED: u8 = 1
+static mut PRN_MODE: u8 = 1
+static mut SYM_CONSOLE: u8 = 0
+static mut HEX_DRIVE: u8 = 0
+static mut PRN_DRIVE: u8 = 0
 static mut DONE_FLAG: u8 = 0
 static mut REC_LEN: u16 = 0
 static mut REC_ADDR: u16 = 0
@@ -1433,6 +1441,7 @@ fn parse_one() -> bool {
 @unchecked
 fn hex_putc(c: u8) {
     unsafe {
+        if HEX_ENABLED == 0 { return }
         wr(OUTB.as_mut_ptr(), 0, c)
         set_dta(OUTB.as_mut_ptr())
         if fcb_call(0x15, HEX_FCB.as_mut_ptr()) != 0 { OUT_ERROR = 1 }
@@ -1442,6 +1451,18 @@ fn hex_putc(c: u8) {
 @unchecked
 fn prn_putc(c: u8) {
     unsafe {
+        if PRN_MODE == 2 {
+            con_out(c)
+            return
+        }
+        if PRN_MODE == 3 {
+            const _ = interrupt21(0x0500, 0, 0, c as! u16, 0, 0)
+            return
+        }
+        if PRN_MODE != 1 {
+            if SYM_CONSOLE != 0 { con_out(c) }
+            return
+        }
         wr(OUTB.as_mut_ptr(), 0, c)
         set_dta(OUTB.as_mut_ptr())
         if fcb_call(0x15, PRN_FCB.as_mut_ptr()) != 0 { OUT_ERROR = 1 }
@@ -3310,6 +3331,7 @@ fn write_prn_line() {
 fn write_symbol_table() {
     unsafe {
         if SYM_REQUEST != 83 { return }
+        SYM_CONSOLE = if PRN_MODE == 0 || PRN_MODE == 4 { 1 } else { 0 }
         prn_putc(13)
         prn_putc(10)
         const title = "Symbol Table\r\n\r\n"
@@ -3352,6 +3374,7 @@ fn write_symbol_table() {
             }
             i = i + 1
         }
+        SYM_CONSOLE = 0
     }
 }
 
@@ -3519,6 +3542,78 @@ fn command_requests_symbols(tail: *mut u8, len: u16, fcb: *mut u8) -> bool {
         false
     }
 }
+@unchecked
+fn drive_selector(c: u8) -> u8 {
+    const letter = upper(c)
+    if letter >= 65 && letter <= 79 { return letter - 64 }
+    0
+}
+
+@unchecked
+fn select_io(fcb: *mut u8) -> bool {
+    unsafe {
+        const ext0 = upper(rd(fcb, 9))
+        const ext1 = upper(rd(fcb, 10))
+        const ext2 = upper(rd(fcb, 11))
+        // A normal .ASM suffix remains an ordinary invocation.
+        if ext0 == 65 && ext1 == 83 && ext2 == 77 {
+            HEX_ENABLED = 1
+            PRN_MODE = 1
+            HEX_DRIVE = 0
+            PRN_DRIVE = 0
+            return true
+        }
+        if ext0 != 32 {
+            const source_drive = drive_selector(ext0)
+            if source_drive == 0 { return false }
+            wr(fcb, 0, source_drive)
+        }
+        HEX_ENABLED = 1
+        HEX_DRIVE = 0
+        PRN_DRIVE = 0
+        if ext1 == 90 {
+            HEX_ENABLED = 0
+        } else if ext1 != 32 {
+            const hex_drive = drive_selector(ext1)
+            if hex_drive == 0 { return false }
+            HEX_DRIVE = hex_drive
+        }
+        if ext2 == 90 {
+            PRN_MODE = 0
+        } else if ext2 == 89 {
+            PRN_MODE = 4
+        } else if ext2 == 88 {
+            PRN_MODE = 2
+        } else if ext2 == 80 {
+            PRN_MODE = 3
+        } else if ext2 == 32 {
+            PRN_MODE = 1
+        } else {
+            const prn_drive = drive_selector(ext2)
+            if prn_drive == 0 { return false }
+            PRN_DRIVE = prn_drive
+            PRN_MODE = 1
+        }
+        true
+    }
+}
+@unchecked
+fn prepare_output_fcbs(source: *mut u8) {
+    unsafe {
+        var i: u8 = 0
+        while i < 12 {
+            std.ptr.write(HEX_FCB.as_mut_ptr().offset(i as! isize), rd(source, i as! isize))
+            std.ptr.write(PRN_FCB.as_mut_ptr().offset(i as! isize), rd(source, i as! isize))
+            i = i + 1
+        }
+        if HEX_DRIVE != 0 { wr(HEX_FCB.as_mut_ptr(), 0, HEX_DRIVE) }
+        if PRN_DRIVE != 0 { wr(PRN_FCB.as_mut_ptr(), 0, PRN_DRIVE) }
+        set_ext(HEX_FCB.as_mut_ptr(), 72, 69, 88)
+        set_ext(PRN_FCB.as_mut_ptr(), 80, 82, 78)
+    }
+}
+
+
 
 @unchecked
 fn main() {
@@ -3549,9 +3644,12 @@ fn main() {
             return
         }
         if command_requests_symbols(TAIL.as_mut_ptr().offset(2), len as! u16, base.offset(0x5C)) { SYM_REQUEST = 83 }
-        if std.ptr.read(IN_FCB.as_mut_ptr().offset(9)) == 32 {
-            set_ext(IN_FCB.as_mut_ptr(), 65, 83, 77)
+        if !select_io(IN_FCB.as_mut_ptr()) {
+            print_str(MSG_USAGE.as_mut_ptr())
+            print_crlf()
+            return
         }
+        set_ext(IN_FCB.as_mut_ptr(), 65, 83, 77)
         if !load_source() {
             print_str(MSG_NOFILE.as_mut_ptr())
             print_crlf()
@@ -3573,21 +3671,24 @@ fn main() {
             return
         }
         // Outputs: same stem as input, .HEX and .PRN.
-        var j: u8 = 0
-        while j < 12 {
-            std.ptr.write(HEX_FCB.as_mut_ptr().offset(j as! isize), std.ptr.read(IN_FCB.as_mut_ptr().offset(j as! isize)))
-            std.ptr.write(PRN_FCB.as_mut_ptr().offset(j as! isize), std.ptr.read(IN_FCB.as_mut_ptr().offset(j as! isize)))
-            j = j + 1
+        prepare_output_fcbs(IN_FCB.as_mut_ptr())
+        var hex_created = false
+        var prn_created = false
+        var hex_ok = HEX_ENABLED == 0
+        var prn_ok = PRN_MODE != 1
+        if HEX_ENABLED != 0 {
+            hex_created = create_output(HEX_FCB.as_mut_ptr())
+            hex_ok = hex_created
         }
-        set_ext(HEX_FCB.as_mut_ptr(), 72, 69, 88)
-        set_ext(PRN_FCB.as_mut_ptr(), 80, 82, 78)
-        if !create_output(HEX_FCB.as_mut_ptr()) || !create_output(PRN_FCB.as_mut_ptr()) {
+        if PRN_MODE == 1 {
+            prn_created = create_output(PRN_FCB.as_mut_ptr())
+            prn_ok = prn_created
+        }
+        if !hex_ok || !prn_ok {
             print_str(MSG_CREATE.as_mut_ptr())
             print_crlf()
-            // Delete any file created before the failure
-            // so no partial output is left behind.
-            const _ = fcb_call(0x13, HEX_FCB.as_mut_ptr())
-            const _ = fcb_call(0x13, PRN_FCB.as_mut_ptr())
+            if hex_created { const _ = fcb_call(0x13, HEX_FCB.as_mut_ptr()) }
+            if prn_created { const _ = fcb_call(0x13, PRN_FCB.as_mut_ptr()) }
             return
         }
         REC_LEN = 0
@@ -3595,14 +3696,11 @@ fn main() {
         write_symbol_table()
         flush_rec()
         write_eof()
-        const _ = fcb_call(0x10, HEX_FCB.as_mut_ptr())
-        const _ = fcb_call(0x10, PRN_FCB.as_mut_ptr())
+        if HEX_ENABLED != 0 { const _ = fcb_call(0x10, HEX_FCB.as_mut_ptr()) }
+        if PRN_MODE == 1 { const _ = fcb_call(0x10, PRN_FCB.as_mut_ptr()) }
         if ERR_COUNT > 0 || OUT_ERROR != 0 {
-            // A failed assembly or a write error leaves
-            // no valid-looking output: delete both files
-            // instead of presenting a partial .HEX/.PRN.
-            const _ = fcb_call(0x13, HEX_FCB.as_mut_ptr())
-            const _ = fcb_call(0x13, PRN_FCB.as_mut_ptr())
+            if HEX_ENABLED != 0 { const _ = fcb_call(0x13, HEX_FCB.as_mut_ptr()) }
+            if PRN_MODE == 1 { const _ = fcb_call(0x13, PRN_FCB.as_mut_ptr()) }
             if OUT_ERROR != 0 {
                 print_str(MSG_WRITE.as_mut_ptr())
             } else {

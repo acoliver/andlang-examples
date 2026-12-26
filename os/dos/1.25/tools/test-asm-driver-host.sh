@@ -30,7 +30,7 @@ awk '
                    name == "hex_put_hex4" || name == "prn_put_hex2" || name == "prn_put_hex4" ||
                    name == "write_prn_line" || name == "write_prn_chunk" ||
                    name == "seed_fcb" || name == "set_ext" || name == "load_source" ||
-                   name == "create_output"
+                   name == "create_output" || name == "prepare_output_fcbs"
         keep = !excluded
         in_fn = 1
         if (keep) { print annotation; print $0 }

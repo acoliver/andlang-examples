@@ -32,7 +32,7 @@ extract_function() {
 
 # Compile the guest's own state, tokenizer, operand parser, symbol table,
 # expression parser and branch encoders. Replace only console diagnostics.
-extract_lines '238,336p'
+awk '/^\/\/ Buffers and FCBs\./ { copying=1 } copying && /^@unchecked$/ { exit } copying { print }' "$source" >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
 static mut ERROR_COUNT: u16 = 0
 static mut NLEN: u16 = 0

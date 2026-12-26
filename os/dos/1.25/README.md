@@ -222,7 +222,7 @@ setting and that the right disk is inserted before pressing `R`.
 | --- | --- |
 | `EDLIN NOTE.TXT` | `H` or `?` lists commands. `I` inserts, `A` appends, `L` lists, `R` replaces and `D` deletes. `W` writes, `E` ends and `Q` quits, asking first if the text changed. Saving over a file first tries to rename it to `.BAK`. |
 | `TRANS NAME` | Reads `NAME.Z80` and writes `NAME.ASM`. Check the warnings and operands before assembling. |
-| `ASM NAME [/S]` | Assembles `NAME.ASM` into `.PRN` and `.HEX`. The original DOS command parser's symbol selector is honored, and `/S` remains a guest command-tail extension; either requests the alphabetically ordered symbol table in `.PRN`. Read the diagnostics before converting. |
+| `ASM NAME [/S]` | Assembles `NAME.ASM` into `.PRN` and `.HEX`. The original DOS command parser's symbol selector is honored, and `/S` remains a guest command-tail extension; either requests the alphabetically ordered symbol table in `.PRN`. `NAME.ASM` keeps the ordinary invocation. The reference drive selectors can be supplied as a three-letter extension: first letter selects the source drive, second selects HEX output, and third selects PRN output. A through O select drives; Z suppresses that output; for PRN, X sends the listing to the console, Y suppresses it, and P sends it to the printer. Suppressed outputs are left untouched. Read the diagnostics before converting. |
 | `HEX2BIN NAME` | Reads `NAME.HEX` and writes `NAME.COM`, subtracting `100h` from addresses. `HEX2BIN input output adjustment` takes a signed hexadecimal adjustment. Record checksums are not checked, and an error can leave partial output. |
 
 `TRANS`, `ASM` and `HEX2BIN` implement parts of the Seattle Computer

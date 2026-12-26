@@ -49,6 +49,26 @@ static mut SEGMENT_MEMORY: [u8; 65536] = [0; 65536]
 static mut NUMDRV: u8 = 2
 @unchecked
 fn drive_count() -> u8 { unsafe { NUMDRV } }
+static mut HEX_FCB: [u8; 37] = [0; 37]
+static mut PRN_FCB: [u8; 37] = [0; 37]
+static mut OUTB: [u8; 1] = [0; 1]
+static mut HEX_ENABLED: u8 = 1
+static mut PRN_MODE: u8 = 1
+static mut HEX_DRIVE: u8 = 0
+static mut PRN_DRIVE: u8 = 0
+static mut OUT_ERROR: u8 = 0
+static mut SYM_CONSOLE: u8 = 0
+static mut FILE_WRITES: u16 = 0
+static mut CONSOLE_WRITES: u16 = 0
+static mut PRINTER_WRITES: u16 = 0
+@unchecked
+fn set_dta(_p: *mut u8) {}
+@unchecked
+fn fcb_call(_ah: u16, _fcb: *mut u8) -> u8 { unsafe { FILE_WRITES = FILE_WRITES + 1 }; 0 }
+@unchecked
+fn con_out(_c: u8) { unsafe { CONSOLE_WRITES = CONSOLE_WRITES + 1 } }
+@unchecked
+fn interrupt21(_ax: u16, _bx: u16, _cx: u16, _dx: u16, _si: u16, _di: u16) -> u16 { unsafe { PRINTER_WRITES = PRINTER_WRITES + 1 }; 0 }
 @unchecked
 fn far_copy_from_seg(_seg: u16, off: u16, dst: *mut u8, len: u16) {
     var i: u16 = 0
@@ -107,7 +127,7 @@ fi
 } >>"$work/harness.and"
 
 # Use ASM's production symbol-request function, including its own helpers.
-extract_functions "$asm_source" command_requests_symbols rd upper is_ws >>"$work/harness.and"
+extract_functions "$asm_source" command_requests_symbols rd wr upper is_ws set_ext drive_selector select_io prepare_output_fcbs hex_putc prn_putc >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
 
 fn check_case(input: *mut u8, len: u16, expected_drive: u8, expected_name: u8, expected_ext: u8, expected_selector: u8, expected_symbols: bool) {
@@ -147,6 +167,71 @@ fn main() {
         check_case(slash_trailing_space.as_mut_ptr(), 8, 0, 78, 32, 32, true)
         check_case(no_selector.as_mut_ptr(), 4, 0, 78, 32, 32, false)
         check_case(drive_extension.as_mut_ptr(), 12, 2, 78, 65, 83, true)
+        var selected: [u8; 16] = [78,65,77,69,46,66,67,65,0,0,0,0,0,0,0,0]
+        var i: u16 = 0
+        while i < 16 {
+            std.ptr.write(SEGMENT_MEMORY.as_mut_ptr().offset((0x1000 + i) as! isize), selected[i as usize])
+            i = i + 1
+        }
+        if command_parse_pair((0x1000 as usize) as *mut u8, (0 as usize) as *mut u8) != 0 { std.process.exit(4) }
+        const parsed_fcb = SEGMENT_MEMORY.as_mut_ptr().offset(0x5C)
+        if !select_io(parsed_fcb) { std.process.exit(5) }
+        if rd(parsed_fcb, 0) != 2 || HEX_DRIVE != 3 || PRN_DRIVE != 1 || HEX_ENABLED != 1 || PRN_MODE != 1 { std.process.exit(6) }
+        prepare_output_fcbs(parsed_fcb)
+        if rd(HEX_FCB.as_mut_ptr(), 0) != 3 || rd(PRN_FCB.as_mut_ptr(), 0) != 1 { std.process.exit(18) }
+        if rd(HEX_FCB.as_mut_ptr(), 1) != 78 || rd(HEX_FCB.as_mut_ptr(), 2) != 65 || rd(HEX_FCB.as_mut_ptr(), 3) != 77 || rd(HEX_FCB.as_mut_ptr(), 4) != 69 { std.process.exit(19) }
+        if rd(HEX_FCB.as_mut_ptr(), 9) != 72 || rd(HEX_FCB.as_mut_ptr(), 10) != 69 || rd(HEX_FCB.as_mut_ptr(), 11) != 88 { std.process.exit(20) }
+        if rd(PRN_FCB.as_mut_ptr(), 9) != 80 || rd(PRN_FCB.as_mut_ptr(), 10) != 82 || rd(PRN_FCB.as_mut_ptr(), 11) != 78 { std.process.exit(21) }
+        var suppressed: [u8; 16] = [78,65,77,69,46,65,90,90,0,0,0,0,0,0,0,0]
+        i = 0
+        while i < 16 {
+            std.ptr.write(SEGMENT_MEMORY.as_mut_ptr().offset((0x1000 + i) as! isize), suppressed[i as usize])
+            i = i + 1
+        }
+        if command_parse_pair((0x1000 as usize) as *mut u8, (0 as usize) as *mut u8) != 0 { std.process.exit(7) }
+        if !select_io(parsed_fcb) || HEX_ENABLED != 0 || PRN_MODE != 0 { std.process.exit(8) }
+        FILE_WRITES = 0
+        hex_putc(65)
+        prn_putc(66)
+        if FILE_WRITES != 0 { std.process.exit(9) }
+        var console: [u8; 16] = [78,65,77,69,46,65,66,88,0,0,0,0,0,0,0,0]
+        i = 0
+        while i < 16 {
+            std.ptr.write(SEGMENT_MEMORY.as_mut_ptr().offset((0x1000 + i) as! isize), console[i as usize])
+            i = i + 1
+        }
+        if command_parse_pair((0x1000 as usize) as *mut u8, (0 as usize) as *mut u8) != 0 || !select_io(parsed_fcb) { std.process.exit(12) }
+        CONSOLE_WRITES = 0
+        prn_putc(67)
+        if PRN_MODE != 2 || CONSOLE_WRITES != 1 { std.process.exit(13) }
+        var printer: [u8; 16] = [78,65,77,69,46,65,66,80,0,0,0,0,0,0,0,0]
+        i = 0
+        while i < 16 {
+            std.ptr.write(SEGMENT_MEMORY.as_mut_ptr().offset((0x1000 + i) as! isize), printer[i as usize])
+            i = i + 1
+        }
+        if command_parse_pair((0x1000 as usize) as *mut u8, (0 as usize) as *mut u8) != 0 || !select_io(parsed_fcb) { std.process.exit(14) }
+        PRINTER_WRITES = 0
+        prn_putc(68)
+        if PRN_MODE != 3 || PRINTER_WRITES != 1 { std.process.exit(15) }
+        var errors_only: [u8; 16] = [78,65,77,69,46,65,66,89,0,0,0,0,0,0,0,0]
+        i = 0
+        while i < 16 {
+            std.ptr.write(SEGMENT_MEMORY.as_mut_ptr().offset((0x1000 + i) as! isize), errors_only[i as usize])
+            i = i + 1
+        }
+        if command_parse_pair((0x1000 as usize) as *mut u8, (0 as usize) as *mut u8) != 0 || !select_io(parsed_fcb) { std.process.exit(16) }
+        FILE_WRITES = 0
+        prn_putc(69)
+        if PRN_MODE != 4 || FILE_WRITES != 0 { std.process.exit(17) }
+        var invalid: [u8; 16] = [78,65,77,69,46,65,81,90,0,0,0,0,0,0,0,0]
+        i = 0
+        while i < 16 {
+            std.ptr.write(SEGMENT_MEMORY.as_mut_ptr().offset((0x1000 + i) as! isize), invalid[i as usize])
+            i = i + 1
+        }
+        if command_parse_pair((0x1000 as usize) as *mut u8, (0 as usize) as *mut u8) != 0 { std.process.exit(10) }
+        if select_io(parsed_fcb) { std.process.exit(11) }
     }
     std.process.exit(0)
 }
