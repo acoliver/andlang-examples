@@ -3548,7 +3548,7 @@ fn main() {
             print_crlf()
             return
         }
-        if command_requests_symbols(TAIL.as_mut_ptr().offset(2), len as! u16, IN_FCB.as_mut_ptr()) { SYM_REQUEST = 83 }
+        if command_requests_symbols(TAIL.as_mut_ptr().offset(2), len as! u16, base.offset(0x5C)) { SYM_REQUEST = 83 }
         if std.ptr.read(IN_FCB.as_mut_ptr().offset(9)) == 32 {
             set_ext(IN_FCB.as_mut_ptr(), 65, 83, 77)
         }
