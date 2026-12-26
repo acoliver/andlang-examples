@@ -2344,6 +2344,39 @@ fn main() {
         const unary_diag = "Invalid operands\r\nInvalid operands\r\n"
         i = 0
         while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(unary_diag.as_ptr().offset(i as! isize)) { fail(129) }; i = i + 1 }
+        const mul_div_two = "ORG 800H\r\nMUL AL,CL\r\nIMUL AX,CX\r\nDIV AL,[BP+4]\r\nIDIV AX,[1234H]\r\nMUL BX,CX\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(mul_div_two.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(mul_div_two.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 1 || DONE_FLAG == 0 || LC != 0x080B { fail(130) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 1 || LC != 0x080B || CAPTURE_LEN != 11 || CAPTURE_ADDR_LEN != 4 || DIAG_LEN != 18 { fail(131) }
+        const mul_div_two_expected: [u8; 11] = [0xF6,0xE1,0xF7,0xE9,0xF6,0x76,0x04,0xF7,0x3E,0x34,0x12]
+        const mul_div_two_locations: [u16; 4] = [0x0800,0x0802,0x0804,0x0807]
+        i = 0
+        while i < 11 { if CAPTURE[i as usize] != mul_div_two_expected[i as usize] { fail(132 + i as! u8) }; i = i + 1 }
+        i = 0
+        while i < 4 { if CAPTURE_ADDR[i as usize] != mul_div_two_locations[i as usize] { fail(144 + i as! u8) }; i = i + 1 }
+        const mul_div_two_diag = "Invalid operands\r\n"
+        i = 0
+        while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(mul_div_two_diag.as_ptr().offset(i as! isize)) { fail(148) }; i = i + 1 }
         while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(inc_dec_diag.as_ptr().offset((i % 18) as! isize)) { fail(124) }; i = i + 1 }
     }
     std.process.exit(0)

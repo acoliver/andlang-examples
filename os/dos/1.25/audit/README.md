@@ -333,6 +333,8 @@ The INC/DEC source-line fixture follows GETOP and GRP8 in the pinned
 ASM.ASM:391-468 and 1884-1928. The mnemonic table routes INC (`41H`) through
 GRP8 at 3128-3132 and DEC (`49H`) through GRP8 at 3071-3074. Its `ONEOP` path
 distinguishes byte from word registers; `ROP` emits `40H+reg` for INC and
+The GRP10 source comparison is now explicit in the host source-line test. At pinned `ASM.ASM:1929-1950`, the handler calls `GETOP`, checks the first operand's type against `XREG` or `REG`, then calls `GETOP` again for the second operand. The mnemonic table routes `MUL` and `DIV` at 3144-3148 and `IMUL`/`IDIV` at 3075-3076 and 3316-3317. The guest now accepts those accumulator-first pairs: AL selects F6 and byte width; AX selects F7 and word width, including for memory operands. The former one-operand guest forms remain an extension and are not attributed to SCP GRP10. The CRLF two-pass fixture checks exact bytes, addresses and invalid-first-operand diagnostics; this does not run ASM.COM.
+
 `48H+reg` for DEC when the operand is a word register, while byte registers
 use `FE C0` through `FE CF`. Thus DEC AX is `48`, not `FF C8`. For memory,
 MOP uses `[FLAG] & 1` at 1912-1920: B selects `FE`, W selects `FF`, and GETLAB

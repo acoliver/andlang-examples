@@ -2452,6 +2452,27 @@ fn do_neg_not(id: u16) {
 @unchecked
 fn do_mul_div(id: u16) {
     unsafe {
+        const saved = P
+        var comma = false
+        var scan = P
+        while scan < LINE_LEN && rd(LINEBUF.as_mut_ptr(), scan as! isize) != 13 && rd(LINEBUF.as_mut_ptr(), scan as! isize) != 10 {
+            if rd(LINEBUF.as_mut_ptr(), scan as! isize) == 44 { comma = true }
+            scan = scan + 1
+        }
+        if comma {
+            if !parse_two() { return }
+            var digit: u16 = 4
+            if id == 66 { digit = 5 }
+            if id == 67 { digit = 6 }
+            if id == 68 { digit = 7 }
+            if OP1_KIND == 1 && OP1_REG == 0 && OP2_KIND == 1 { emit_byte(0xF6); emit_modrm(3, digit, OP2_REG) }
+            else if OP1_KIND == 2 && OP1_REG == 0 && OP2_KIND == 2 { emit_byte(0xF7); emit_modrm(3, digit, OP2_REG) }
+            else if OP1_KIND == 1 && OP1_REG == 0 && OP2_KIND == 5 { emit_byte(0xF6); emit_mem_op(digit, OP2_RM, OP2_HAS_DISP, OP2_DISP, OP2_DIRECT) }
+            else if OP1_KIND == 2 && OP1_REG == 0 && OP2_KIND == 5 { emit_byte(0xF7); emit_mem_op(digit, OP2_RM, OP2_HAS_DISP, OP2_DISP, OP2_DIRECT) }
+            else { report_error(ERR_OP.as_mut_ptr()) }
+            return
+        }
+        P = saved
         if !parse_one_size() { return }
         var digit: u16 = 4
         if id == 66 { digit = 5 }
