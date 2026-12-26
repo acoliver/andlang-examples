@@ -392,7 +392,7 @@ fn main() {
         i = 0
         while i < 18 { if CAPTURE[i as usize] != stack_expected[i as usize] { fail(30 + i as! u8) }; i = i + 1 }
 
-        const x87_memory = "ORG 440H\r\nFLD S [BX]\r\nFLD L [BP+1234H]\r\nFLD T [1234H]\r\nFLD W [SI]\r\nFST S [BX+4]\r\nFST L [DI]\r\nFSTP W [BX]\r\nFSTP S [BP+4]\r\nFSTP L [1234H]\r\nFSTP T [BX+SI]\r\nFLD S [BX-128]\r\nFLD S [BX+127]\r\nFLD S [BX-129]\r\nFLD S [BX+128]\r\nFLD S [BP]\r\nEND\r\n"
+        const x87_memory = "ORG 440H\r\nFLD S [BX]\r\nFLD L [BP+1234H]\r\nFLD T [1234H]\r\nFST S [BX+4]\r\nFST L [DI]\r\nFSTP S [BP+4]\r\nFSTP L [1234H]\r\nFSTP T [BX+SI]\r\nFLD S [BX-128]\r\nFLD S [BX+127]\r\nFLD S [BX-129]\r\nFLD S [BX+128]\r\nFLD S [BP]\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(x87_memory.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
         i = 0
@@ -404,7 +404,7 @@ fn main() {
         run_pass(1)
         if ERR_COUNT != 0 { fail(247) }
         if DONE_FLAG == 0 { fail(246) }
-        if LC != 0x047C { fail(245) }
+        if LC != 0x0476 { fail(245) }
         REC_LEN = 0
         CAPTURE_LEN = 0
         CAPTURE_ADDR_LEN = 0
@@ -412,11 +412,11 @@ fn main() {
         LC = 0
         run_pass(2)
         CAPTURE_LOCATIONS = 0
-        if ERR_COUNT != 0 || LC != 0x047C || CAPTURE_ADDR_LEN != 15 { fail(248) }
-        const x87_memory_expected: [u8; 60] = [0x9B,0xD9,0x07, 0x9B,0xDD,0x86,0x34,0x12, 0x9B,0xDB,0x2E,0x34,0x12, 0x9B,0xDF,0x04, 0x9B,0xD9,0x57,0x04, 0x9B,0xDD,0x15, 0x9B,0xDF,0x1F, 0x9B,0xD9,0x5E,0x04, 0x9B,0xDD,0x1E,0x34,0x12, 0x9B,0xDB,0x38, 0x9B,0xD9,0x47,0x80, 0x9B,0xD9,0x47,0x7F, 0x9B,0xD9,0x87,0x7F,0xFF, 0x9B,0xD9,0x87,0x80,0x00, 0x9B,0xD9,0x46,0x00]
+        if ERR_COUNT != 0 || LC != 0x0476 || CAPTURE_ADDR_LEN != 13 { fail(248) }
+        const x87_memory_expected: [u8; 54] = [0x9B,0xD9,0x07, 0x9B,0xDD,0x86,0x34,0x12, 0x9B,0xDB,0x2E,0x34,0x12, 0x9B,0xD9,0x57,0x04, 0x9B,0xDD,0x15, 0x9B,0xD9,0x5E,0x04, 0x9B,0xDD,0x1E,0x34,0x12, 0x9B,0xDB,0x38, 0x9B,0xD9,0x47,0x80, 0x9B,0xD9,0x47,0x7F, 0x9B,0xD9,0x87,0x7F,0xFF, 0x9B,0xD9,0x87,0x80,0x00, 0x9B,0xD9,0x46,0x00]
         i = 0
-        while i < 60 { if CAPTURE[i as usize] != x87_memory_expected[i as usize] { fail(30 + i as! u8) }; i = i + 1 }
-        if CAPTURE_LEN != 60 { fail(249) }
+        while i < 54 { if CAPTURE[i as usize] != x87_memory_expected[i as usize] { fail(30 + i as! u8) }; i = i + 1 }
+        if CAPTURE_LEN != 54 { fail(249) }
 
         const symbolic_memory = "ORG 0\r\nZERO: DB 0\r\nFLD S [BX+ZERO]\r\nFLD S [BP+ZERO]\r\nFLD S [BX+FORWARD]\r\nFORWARD: DB 0\r\nORG 7FH\r\nPLUS127: DB 0\r\nFLD S [BX+PLUS127]\r\nORG 80H\r\nPLUS128: DB 0\r\nFLD S [BX+PLUS128]\r\nORG 0FF80H\r\nMINUS128: DB 0\r\nFLD S [BX+MINUS128]\r\nORG 0FF7FH\r\nMINUS129: DB 0\r\nFLD S [BX+MINUS129]\r\nEND\r\n"
         source_len = 0
@@ -452,7 +452,7 @@ fn main() {
         i = 0
         while i < 36 { if CAPTURE[i as usize] != symbolic_expected[i as usize] { fail(30 + i as! u8) }; i = i + 1 }
 
-        const x87_memory_bad = "FLD X [BX]\r\nFST W [BX]\r\nFST T [BX]\r\nFSTP X [BX]\r\nEND\r\n"
+        const x87_memory_bad = "FLD X [BX]\r\nFLD W [BX]\r\nFST W [BX]\r\nFST T [BX]\r\nFSTP W [BX]\r\nFSTP X [BX]\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(x87_memory_bad.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
         i = 0
@@ -462,13 +462,13 @@ fn main() {
         DONE_FLAG = 0
         LC = 0
         run_pass(1)
-        if ERR_COUNT != 4 || DONE_FLAG == 0 || LC != 0 { fail(244) }
+        if ERR_COUNT != 6 || DONE_FLAG == 0 || LC != 0 { fail(244) }
         ERR_COUNT = 0
         REC_LEN = 0
         CAPTURE_LEN = 0
         LC = 0
         run_pass(2)
-        if ERR_COUNT != 4 || REC_LEN != 0 || CAPTURE_LEN != 0 || LC != 0 { fail(245) }
+        if ERR_COUNT != 6 || REC_LEN != 0 || CAPTURE_LEN != 0 || LC != 0 { fail(245) }
 
         const x87_stack_bad = "ORG 420H\r\nFXCH ST(8)\r\nFFREE [BX]\r\nFLD ST(-1)\r\nFSTP ST(0), ST(1)\r\nEND\r\n"
         source_len = 0
@@ -514,7 +514,7 @@ fn main() {
         i = 0
         while i < 54 { if CAPTURE[i as usize] != arithmetic_expected[i as usize] { fail(160 + i as! u8) }; i = i + 1 }
 
-        const x87_arith_bad = "FADD\r\nFADD ST\r\nFMUL ST(8), ST\r\nFSUB ST(1), ST(2)\r\nFDIVP ST, ST(1)\r\nFADDP ST(1), ST(2)\r\nFADD ST, ST, ST(1)\r\nEND\r\n"
+        const x87_arith_bad = "FADD ST\r\nFMUL ST(8), ST\r\nFSUB ST(1), ST(2)\r\nFDIVP ST, ST(1)\r\nFADDP ST(1), ST(2)\r\nFADD ST, ST, ST(1)\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(x87_arith_bad.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
         i = 0
@@ -524,13 +524,13 @@ fn main() {
         DONE_FLAG = 0
         LC = 0
         run_pass(1)
-        if ERR_COUNT != 7 || DONE_FLAG == 0 || LC != 0 { fail(220) }
+        if ERR_COUNT != 6 || DONE_FLAG == 0 || LC != 0 { fail(220) }
         ERR_COUNT = 0
         REC_LEN = 0
         CAPTURE_LEN = 0
         LC = 0
         run_pass(2)
-        if ERR_COUNT != 7 || REC_LEN != 0 || CAPTURE_LEN != 0 || LC != 0 { fail(221) }
+        if ERR_COUNT != 6 || REC_LEN != 0 || CAPTURE_LEN != 0 || LC != 0 { fail(221) }
 
         const fn_arith = "ORG 4C0H\r\nFNADD ST, ST(1)\r\nFNDIVR ST(2), ST\r\nFNSUBRP ST(3), ST\r\nEND\r\n"
         source_len = 0
@@ -960,7 +960,7 @@ fn main() {
         i = 0
         while i < 40 { if CAPTURE[i as usize] != compare_control_expected[i as usize] { fail(92) }; i = i + 1 }
 
-        const x87_compare_bad = "ORG 700H\r\nFCOM\r\nFCOMP T [BX]\r\nFCOMP W [BX]\r\nFCOM AX\r\nFCOMPP ST(0)\r\nFINIT AX\r\nFXAM [BX]\r\nFOP\r\nEND\r\n"
+        const x87_compare_bad = "ORG 700H\r\nFCOMP T [BX]\r\nFCOMP W [BX]\r\nFCOM AX\r\nFCOMPP ST(0)\r\nFINIT AX\r\nFXAM [BX]\r\nFOP\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(x87_compare_bad.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
         i = 0
@@ -970,13 +970,13 @@ fn main() {
         DONE_FLAG = 0
         LC = 0
         run_pass(1)
-        if ERR_COUNT != 8 || DONE_FLAG == 0 || LC != 0x0700 { fail(93) }
+        if ERR_COUNT != 7 || DONE_FLAG == 0 || LC != 0x0700 { fail(93) }
         ERR_COUNT = 0
         REC_LEN = 0
         CAPTURE_LEN = 0
         LC = 0
         run_pass(2)
-        if ERR_COUNT != 8 || LC != 0x0700 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(94) }
+        if ERR_COUNT != 7 || LC != 0x0700 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(94) }
 
         const x87_memory_control = "ORG 740H\r\nFBLD [BX]\r\nFBSTP [BP+4]\r\nFLDCW [DI]\r\nFLDENV [BX+SI]\r\nFRSTOR [1234H]\r\nFSAVE [BX]\r\nFSTCW [SI]\r\nFSTENV [BP]\r\nFSTSW [DI]\r\nFNBLD [SI]\r\nFNBSTP [BX]\r\nFNSAVE [DI]\r\nFNSTCW [BX+4]\r\nFNSTENV [DI]\r\nFNSTSW [SI]\r\nEND\r\n"
         source_len = 0
@@ -1074,6 +1074,33 @@ fn main() {
         LC = 0
         run_pass(2)
         if ERR_COUNT != 4 || LC != 0 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(106) }
+    }
+    unsafe {
+        const x87_omitted = "ORG 800H\r\nFADD\r\nFMUL\r\nFSUB\r\nFSUBR\r\nFDIV\r\nFDIVR\r\nFNADD\r\nFNSUB\r\nFNDIVR\r\nFCOM\r\nFCOMP\r\nFNCOM\r\nFNCOMP\r\nEND\r\n"
+        var source_len: u16 = 0
+        while std.ptr.read(x87_omitted.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        var i: u16 = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(x87_omitted.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0822 { fail(107) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x0822 || CAPTURE_LEN != 34 || CAPTURE_ADDR_LEN != 13 { fail(108) }
+        const omitted_locations: [u16; 13] = [0x0800,0x0803,0x0806,0x0809,0x080C,0x080F,0x0812,0x0814,0x0816,0x0818,0x081B,0x081E,0x0820]
+        const omitted_expected: [u8; 34] = [0x9B,0xD8,0xC1, 0x9B,0xD8,0xC9, 0x9B,0xD8,0xE9, 0x9B,0xD8,0xE1, 0x9B,0xD8,0xF9, 0x9B,0xD8,0xF1, 0xD8,0xC1, 0xD8,0xE9, 0xD8,0xF1, 0x9B,0xD8,0xD1, 0x9B,0xD8,0xD9, 0xD8,0xD1, 0xD8,0xD9]
+        i = 0
+        while i < 13 { if CAPTURE_ADDR[i as usize] != omitted_locations[i as usize] { fail(109) }; i = i + 1 }
+        i = 0
+        while i < 34 { if CAPTURE[i as usize] != omitted_expected[i as usize] { fail(110) }; i = i + 1 }
     }
     std.process.exit(0)
 }

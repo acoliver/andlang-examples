@@ -309,10 +309,11 @@ both passes with exact locations and bytes. The pinned source composes
 `FN` + the group letter + the literal `DM` suffix (for example `FN` + `X` +
 `"ch"` is `FNXCH`); the lookup now follows that spelling without removing
 `FNFCLEX`, `FNFLD`, `FNFST`, `FNFSTP` or `FNFTST`. Invalid suffix near misses,
-missing operands and out-of-range registers remain covered. The host matrix
-still treats operandless `FADD` and `FCOM` as errors (lines 517 and 919),
-although neither reference descriptor sets `NEEDOP`
-(`ASM.ASM:3530-3531,3546-3547).
+missing operands and out-of-range registers remain covered. The source-line
+host fixture also checks omitted operands for FADD, FMUL, FSUB, FSUBR, FDIV,
+FDIVR, FCOM and FCOMP. Their default encodings use ST(1); subtraction and
+division follow the reference's reverse-direction bit. The corresponding
+no-wait spellings omit 9B. Pop forms still require explicit valid operands.
 
 The reference rejects `FLD W [SI]` and `FSTP W [BX]`. `FLD` and `FSTP`
 share their register and memory descriptors (`ASM.ASM:3613-3614,3671-3672`).
@@ -330,10 +331,10 @@ index and its value. `80h` sends the operand to `BADFLAG`.
 | `FLD`, `FSTP` | 12: `80h` | 13: `0` | 14: `4` | 15: `2Bh` |
 | `FST` (`ASM.ASM:3669-3670`) | 4: `80h` | 5: `0` | 6: `4` | 7: `80h` |
 
-The [guest](asm/src/main.and#L1670-L1708) uses integer encodings for the two
-word forms. The [host fixture](tools/test-asm-driver-host.sh#L395-L419)
-expects `9B DF 04` for `FLD W [SI]` and `9B DF 1F` for `FSTP W [BX]`.
-It checks guest output against fixed bytes without running the reference.
+The [guest](asm/src/main.and#L1682-L1722) now rejects W for real `FLD` and
+`FSTP`, matching `FORMATTAB`. `FILD W` and `FISTP W` remain accepted by the
+integer descriptor path. The [host fixture](tools/test-asm-driver-host.sh)
+checks these rejects in both passes and keeps valid integer-memory cases.
 
 For `POP`, both sources handle memory, 16-bit registers and segment
 registers (`ASM.ASM:2248-2262`, `main.and:2332-2352`). This comparison

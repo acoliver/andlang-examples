@@ -175,3 +175,14 @@ source-line evidence only and does not run the guest COM.
 
 
 The comparison/control and memory-only forms add the remaining guest lookups in this table. FCOM, FCOMP and FCOMPP accept their pinned one-register, sized-memory and no-operand routes; FDISI, FENI, FINIT and FXAM use fixed no-operand encodings, with the corresponding FN aliases omitting 9B. The memory-only descriptors FBLD, FBSTP, FLDCW, FLDENV, FRSTOR, FSAVE, FSTCW, FSTENV and FSTSW use `NEEDOP+MEMORY` with a fixed opcode and ModR/M digit, not `REAL`, `INTEGER` or the memory-format bit. ASM.ASM:1452-1487 routes these through `PUTMEM`; only descriptors carrying bit 20h enter `GETFORMAT` and consume W/S/L/T flags. The guest therefore takes a bare bracketed address for these nine operations. Its host driver checks all nine regular descriptors and six available FN aliases, with exact bytes and locations in both passes. It rejects size modifiers and non-memory forms. FOP is not an instruction route: ASM.ASM:1348-1359 sends its special descriptor to `OPERR` when no N was parsed, while FNOP emits 9B D9 D0. The verifier records FOP as `intentional rejection`, separate from supported lookup hits. These are host source-line checks, not a guest COM execution result.
+
+The source-line fixture now checks omitted operands against the pinned
+`NDPA`/`NDPC` descriptors and `NOOPS`: FADD, FMUL, FSUB, FSUBR, FDIV, FDIVR,
+FCOM and FCOMP default to ST(1), with reverse-direction bits for subtraction
+and division. Their FN aliases omit 9B; pop arithmetic still needs valid
+explicit operands. The real-memory `FORMATTAB` cells reject W for FLD and
+FSTP; integer FILD and FISTP W forms remain covered separately. FNNOP remains
+the NDPN descriptor's no-wait D9 D0 form, while FNOP uses NDPO's special
+route and emits 9B D9 D0. The fixture asserts exact bytes and locations in
+both passes and includes invalid controls. It runs the guest source-line
+driver on the host, not ASM.COM.

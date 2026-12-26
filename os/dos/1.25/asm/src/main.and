@@ -1690,6 +1690,10 @@ fn do_x87_stack(id: u16) {
             if size == 87 || size == 83 || size == 76 || size == 84 {
                 skip_ws()
                 if peek_ch() == 91 {
+                if size == 87 && (op_id == 203 || op_id == 205) {
+                    report_error(ERR_OP.as_mut_ptr())
+                    return
+                }
                 if !parse_operand() || OP_KIND != 5 || !at_eol() {
                     report_error(ERR_OP.as_mut_ptr())
                     return
@@ -1802,6 +1806,23 @@ fn do_x87_arith(id: u16) {
             }
         }
         P = save
+        skip_ws()
+        if at_eol() {
+            if op_id >= 212 {
+                report_error(ERR_OP.as_mut_ptr())
+                return
+            }
+            var default_code: u16 = 0xC1
+            if op_id == 207 { default_code = 0xC9 }
+            else if op_id == 208 { default_code = 0xE9 }
+            else if op_id == 209 { default_code = 0xE1 }
+            else if op_id == 210 { default_code = 0xF9 }
+            else if op_id == 211 { default_code = 0xF1 }
+            if id < 218 { emit_byte(0x9B) }
+            emit_byte(0xD8)
+            emit_byte(default_code as! u8)
+            return
+        }
         if !parse_x87_index() { return }
         const first = OP_VAL
         if !expect_comma() || !parse_x87_index() {
@@ -1968,6 +1989,13 @@ fn do_x87_compare(id: u16) {
             if !no_wait { emit_byte(0x9B) }
             emit_byte(0xDE)
             emit_byte(0xD9)
+            return
+        }
+        skip_ws()
+        if at_eol() {
+            if !no_wait { emit_byte(0x9B) }
+            emit_byte(0xD8)
+            emit_byte(if op_id == 255 { 0xD1 } else { 0xD9 })
             return
         }
         const save = P
