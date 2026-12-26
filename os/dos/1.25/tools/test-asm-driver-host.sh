@@ -183,7 +183,7 @@ fn hex_put_hex4(v: u16) {
     hex_put_hex2((v & 0xFF) as! u8)
 }
 fn fail(code: u8) {
-    print("FAIL code={code} LC={LC} LINE_NO={LINE_NO} ERR_COUNT={ERR_COUNT} REC_LEN={REC_LEN} HEX_CAPTURE_LEN={HEX_CAPTURE_LEN} CAPTURE_LEN={CAPTURE_LEN} CAPTURE_ADDR_LEN={CAPTURE_ADDR_LEN}")
+    print("FAIL code={code} LC={LC} LINE_NO={LINE_NO} ERR_COUNT={ERR_COUNT} REC_LEN={REC_LEN} HEX_CAPTURE_LEN={HEX_CAPTURE_LEN} CAPTURE_LEN={CAPTURE_LEN} DIAG_LEN={DIAG_LEN} LISTING_LEN={LISTING_LEN} CAPTURE_ADDR_LEN={CAPTURE_ADDR_LEN}")
     var i: u16 = 0
     while i < CAPTURE_LEN {
         print(" {CAPTURE[i as usize]}")
@@ -1060,7 +1060,48 @@ fn main() {
         LC = 0
         run_pass(2)
         if ERR_COUNT != 1 || LC != 0x0201 || CAPTURE_LEN != 1 { fail(114) }
-        if CAPTURE[0] != 0x81 { fail(115) }
+        if CAPTURE[0] != 0 { fail(115) }
+
+        const unresolved_data = "ORG 200H\r\nDB MISSING,1+MISSING,11H\r\nDW MISSING,MISSING+1234H,5678H\r\nDM MISSING+2,3\r\nDM 4,1+MISSING\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(unresolved_data.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(unresolved_data.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x020D { fail(127) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 4 || LC != 0x020D || CAPTURE_LEN != 13 { fail(128) }
+        const unresolved_data_expected: [u8; 13] = [0,0,0x11,0,0,0,0,0x78,0x56,0,0x83,4,0]
+        i = 0
+        while i < 13 { if CAPTURE[i as usize] != unresolved_data_expected[i as usize] { fail(129) }; i = i + 1 }
+
+        const dm_unresolved_large_addend = "ORG 220H\r\nDM MISSING+1234H\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(dm_unresolved_large_addend.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(dm_unresolved_large_addend.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0221 { fail(132) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 1 || LC != 0x0221 || CAPTURE_LEN != 1 || CAPTURE[0] != 0 { fail(133) }
 
         const unresolved = "ORG 200H\r\nJP MISSING\r\nEND\r\n"
         const near_fixups = "ORG 120H\r\nBACK: DB 0\r\nJMP BACK\r\nCALL BACK\r\nJMP BX\r\nCALL BX\r\nJMP FORWARD\r\nCALL FORWARD\r\nFORWARD: DB 0\r\nEND\r\n"
@@ -1086,7 +1127,7 @@ fn main() {
         i = 0
         while i < 18 { if CAPTURE[i as usize] != near_fixup_expected[i as usize] { fail(119) }; i = i + 1 }
 
-        const unresolved_near = "ORG 130H\r\nJMP MISSING\r\nCALL MISSING\r\nJMP MISSING+3\r\nEND\r\n"
+        const unresolved_near = "ORG 130H\r\nJMP MISSING\r\nCALL MISSING\r\nJMP MISSING+3\r\nCALL 3+MISSING\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(unresolved_near.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
         i = 0
@@ -1097,7 +1138,7 @@ fn main() {
         SYM_CNT = 0
         LC = 0
         run_pass(1)
-        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0139 { fail(120) }
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x013C { fail(120) }
         ERR_COUNT = 0
         REC_LEN = 0
         CAPTURE_LEN = 0
@@ -1112,14 +1153,16 @@ fn main() {
         DIAG_CAPTURE_ACTIVE = 0
         LISTING_ACTIVE = 0
         ROUTE_CAPTURE_ACTIVE = 0
-        if ERR_COUNT != 3 || LC != 0x0139 || CAPTURE_LEN != 9 || DIAG_LEN != 54 || LISTING_LEN != 84 { fail(121) }
-        const unresolved_near_expected: [u8; 9] = [0xE9,0xCD,0xFE, 0xE8,0xCA,0xFE, 0xE9,0xCA,0xFE]
+        if ERR_COUNT != 4 || LC != 0x013C || CAPTURE_LEN != 12 { fail(121) }
+        if DIAG_LEN != 72 { fail(130) }
+        if LISTING_LEN != 114 { fail(131) }
+        const unresolved_near_expected: [u8; 12] = [0xE9,0,0, 0xE8,0,0, 0xE9,0,0, 0xE8,0,0]
         i = 0
-        while i < 9 { if CAPTURE[i as usize] != unresolved_near_expected[i as usize] { fail(122) }; i = i + 1 }
-        const unresolved_near_diag = "Undefined symbol\r\nUndefined symbol\r\nUndefined symbol\r\n"
+        while i < 12 { if CAPTURE[i as usize] != unresolved_near_expected[i as usize] { fail(122) }; i = i + 1 }
+        const unresolved_near_diag = "Undefined symbol\r\nUndefined symbol\r\nUndefined symbol\r\nUndefined symbol\r\n"
         i = 0
         while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(unresolved_near_diag.as_ptr().offset(i as! isize)) { fail(123) }; i = i + 1 }
-        const unresolved_near_listing = "0130 E9 CD FE JMP MISSING\r\n0133 E8 CA FE CALL MISSING\r\n0136 E9 CA FE JMP MISSING+3\r\n"
+        const unresolved_near_listing = "0130 E9 00 00 JMP MISSING\r\n0133 E8 00 00 CALL MISSING\r\n0136 E9 00 00 JMP MISSING+3\r\n0139 E8 00 00 CALL 3+MISSING\r\n"
         i = 0
         while i < LISTING_LEN { if LISTING_CAPTURE[i as usize] != std.ptr.read(unresolved_near_listing.as_ptr().offset(i as! isize)) { fail(124) }; i = i + 1 }
 

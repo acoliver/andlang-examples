@@ -289,6 +289,7 @@ static mut LINE_START: u16 = 0
 static mut DATA_FINAL_SUPPRESS: u8 = 0
 static mut EXPR_OK: u8 = 1
 static mut EXPR_UNDEFINED: u8 = 0
+static mut UNDEF_REPORTED: u8 = 0
 static mut ATOM_IDENT: u8 = 0
 static mut DM_FORWARD_ADDEND: u16 = 0
 static mut DM_FORWARD_SEEN: u8 = 0
@@ -1140,7 +1141,10 @@ fn parse_factor() -> u16 {
                 EXPR_HAS_IDENT = 1
                 EXPR_UNDEFINED = 1
                 if PASS == 2 {
-                    report_error(ERR_UNDEF.as_mut_ptr())
+                    if UNDEF_REPORTED == 0 {
+                        report_error(ERR_UNDEF.as_mut_ptr())
+                        UNDEF_REPORTED = 1
+                    }
                     EXPR_OK = 0
                 }
                 return 0
@@ -1638,13 +1642,16 @@ fn emit_rel8(target: u16) {
 }
 
 @unchecked
-fn emit_rel16(target: u16) {
+fn emit_rel16(target: u16, unresolved: u8) {
     // Called after the opcode byte was emitted, so LC points at
     // the first displacement byte; the next instruction is LC+2.
-    // ASM.ASM's FIXUP adds the symbol value (zero when unresolved)
-    // to the stored relative addend. `target` is that addend in pass 2,
-    // including literal terms such as MISSING+3.
-    emit_word((target - (LC + 2)) as! u16)
+    // ASM.ASM's FIXUP clears the full displacement when the symbol is
+    // unresolved, including any literal relative addend.
+    if unresolved != 0 {
+        emit_word(0)
+    } else {
+        emit_word((target - (LC + 2)) as! u16)
+    }
 }
 
 @unchecked
@@ -2534,7 +2541,7 @@ fn do_jmp() {
         if !parse_one() { return }
         if OP1_KIND == 4 {
             emit_byte(0xE9)
-            emit_rel16(OP1_VAL)
+            emit_rel16(OP1_VAL, EXPR_UNDEFINED)
         } else if OP1_KIND == 5 {
             emit_byte(0xFF)
             emit_mem_op(4, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
@@ -2553,7 +2560,7 @@ fn do_call() {
         if !parse_one() { return }
         if OP1_KIND == 4 {
             emit_byte(0xE8)
-            emit_rel16(OP1_VAL)
+            emit_rel16(OP1_VAL, EXPR_UNDEFINED)
         } else if OP1_KIND == 5 {
             emit_byte(0xFF)
             emit_mem_op(2, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
@@ -2739,6 +2746,20 @@ fn do_align() {
 // Data directives.
 @unchecked
 fn emit_data_value(v: u16, width: u16) {
+    if EXPR_UNDEFINED != 0 {
+        EXPR_UNDEFINED = 0
+        DM_FORWARD_ADDEND = 0
+        DM_FORWARD_SEEN = 0
+        if width == 1 || width == 2 {
+            emit_byte(0)
+        } else if width == 0 {
+            emit_word(0)
+        } else {
+            emit_word(0)
+            emit_word(0)
+        }
+        return
+    }
     if width == 1 {
         emit_byte((v & 0xFF) as! u8)
     } else if width == 2 {
@@ -2853,6 +2874,7 @@ fn do_data(width: u16) {
         DM_TRACK_FORWARD = if width == 2 { 1 } else { 0 }
         loop {
             skip_ws()
+            EXPR_UNDEFINED = 0
             if at_eol() {
                 if width == 1 || width == 2 { report_error(ERR_SYNTAX.as_mut_ptr()) }
                 DM_TRACK_FORWARD = 0
@@ -3216,6 +3238,7 @@ fn strip_comment() {
 fn process_line() {
     unsafe {
         LINE_ERROR = 0
+        UNDEF_REPORTED = 0
         LINE_START = LC
         LINE_BYTES_LEN = 0
         LINE_BYTES_TOTAL = 0

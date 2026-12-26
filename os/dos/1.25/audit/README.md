@@ -88,7 +88,7 @@ The kernel installs vectors at [main](../src/main.and#L6492). The [startup assem
 
 `test-command-asm-host.sh` compiles the production COMMAND COM-loader first/second FCB parse statements, the kernel's function-29 parser, and ASM's `command_requests_symbols` routine into one host harness. The raw command tail enters both extracted loader calls. Assertions check first-FCB drive, name and extension fields and the second FCB byte at PSP offset 6Dh, which must come from the second parser call. Cases cover bare `S`, `/S`, `/SX`, no selector, lowercase and whitespace variants, and a drive-qualified name with an extension. Bare `S` in the second argument produces `S` at 6Dh; slash switches leave that byte blank and are handled by ASM's raw-tail check. The `/SX` negative case therefore rejects. The ASM decision consumes the parsed FCB and the same raw tail; the test never writes the expected selector byte. An external scratch negative control replaces COMMAND's second parser call with a no-op result and fails on the missing 6Dh selector as expected. The same harness feeds three-letter drive selectors through COMMAND's real FCB parser, then calls the guest selector routine. It checks source, HEX and PRN drive values, exact output FCB names and extensions, rejects an invalid output selector and instruments the guest output functions to confirm that Z-suppressed HEX/PRN paths make no FCB writes. The harness stubs console and printer calls; it does not establish their guest device behavior. It does not run DOS, the guest COM or guest file I/O. Function extraction balances braces, and the COMMAND statements are selected from their second COM-loader occurrence before renaming the parser call for the harness.
 
-The source-line driver also checks direct near `JMP` and `CALL` fixups against `ASM.ASM:2002-2065` and the second-pass `FIXUP` path at 2391-2416. With resolved forward and backward labels, the two-pass case checks exact rel16 bytes and addresses; register-indirect `JMP BX` and `CALL BX` retain their ModR/M forms. For unresolved direct names, the reference fixup adds a zero symbol value to the stored relative addend, which is `-(IP after the instruction)` plus any literal addend in the operand. The guest retains that addend and checks exact bytes for bare missing names and `MISSING+3`, three pass-2 undefined-symbol diagnostics, and exact Y-listing rows. Invalid segment-register targets are rejected without output bytes. Guest COM behavior remains open.
+The source-line driver also checks direct near `JMP` and `CALL` fixups against `ASM.ASM:2002-2065` and the second-pass `FIXUP` path at 2391-2411. With resolved forward and backward labels, the two-pass case checks exact rel16 bytes and addresses; register-indirect `JMP BX` and `CALL BX` retain their ModR/M forms. `FIXUP` adds the symbol to the relative addend, then on an undefined symbol sets error 100 and zeroes AX, clearing the complete displacement. The guest emits `E9 00 00` and `E8 00 00` for unresolved near targets regardless of literal terms, including `MISSING+3` and `CALL 3+MISSING`. The data fixture checks unresolved DB/DW/DM fields, deferred DM range checks, exact bytes and one undefined-symbol diagnostic per source line despite repeated missing operands. The pass-2 Y listing checks the unresolved near rows. Invalid segment-register targets are rejected without output bytes. Guest COM behavior remains open.
 
 `test-asm-driver-host.sh` separately checks the ASM tail-only `/S` and `/SX` routes with a zeroed default FCB. It does not seed byte 17. These checks do not establish guest COM execution.
 
@@ -255,16 +255,18 @@ missing operands and malformed numeric operands are checked in both passes at
 `tools/test-asm-driver-host.sh:1233-1275`. The harness runs the guest source
 line driver and record formatter on the host; it does not run ASM.COM.
 
-The forward-fixup path for DM now marks bit 7 on the constant part before
-adding a forward symbol, matching `ENDDAT` at ASM.ASM:2275-2282 followed by
-`FIXUP` at 2384-2406. The source-line host fixture checks `DM 1+FORWARD` on
+The forward-fixup path for DM marks bit 7 on the constant part before adding
+a resolved forward symbol, matching `ENDDAT` at ASM.ASM:2275-2282 followed by
+`FIXUP` at 2391-2411. The source-line host fixture checks `DM 1+FORWARD` on
 both sides of the forward definition and asserts exact bytes `01 00 81`.
-It also asserts one pass-2 unresolved-symbol error and the emitted placeholder
-byte `81` for `DM 1+MISSING`. The existing numeric boundary fixture checks
--256 and 255, with exact output `00 FF 00 FF 34 B4`; oversized values remain
-rejected.
-These tests run the guest source-line driver on the host and do not execute
-ASM.COM or DOS.
+For an unresolved DM symbol, `FIXUP` clears the full field after the DM marker
+and addend have been formed, so `DM 1+MISSING` emits `00` with one pass-2
+undefined-symbol error. The mixed unresolved DB/DW/DM fixture checks zeroed
+fields, followed resolved constants and `DM MISSING+1234H`, which must not
+trigger the pass-1 byte-range diagnostic. The existing numeric boundary
+fixture checks -256 and 255, with exact output `00 FF 00 FF 34 B4`; oversized
+resolved values remain rejected. These tests run the guest source-line driver
+on the host and do not execute ASM.COM or DOS.
 
 The host source-line driver now exercises record formatting after both assembly
 passes. The pinned ASM buffer is `26*2 + 5*2 + 3 + EXTRA` bytes at ASM.ASM:32;
