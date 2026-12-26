@@ -421,3 +421,21 @@ the probe from source and use disposable media. Record inputs, clock, image
 hash and observed output. For interrupts, include flags, registers, stack
 and changed memory. For disk operations, cold boot and compare directory
 entries, both FATs and file bytes.
+
+### LEA, LDS and LES operands
+
+The pinned SCP `ASM.ASM` GETOP/GETOP2 parser distinguishes memory operands
+from immediate values, and GRP6 accepts a 16-bit register destination with a
+memory source (ASM.ASM:391-478, 1860). Its lookup table routes LEA, LDS and
+LES to GRP6 (3261-3272, 3740-3755). The guest had also treated an unbracketed
+constant as a direct address, so `LDS AX, 1234H` emitted bytes instead of an
+operand diagnostic. The guest now rejects that form and accepts the original
+B/W size flag before the destination.
+
+`test-asm-driver-host.sh` checks both passes with CRLF source, exact bytes and
+addresses for direct, indexed, BP-based and signed-displacement operands,
+including -128, +127 and +128, and forward/backward direct-address symbol
+fixups. It checks that byte-register destinations, register sources, and
+memory destinations report invalid operands without emitted bytes. The test
+executes extracted guest functions on the host; guest COM execution remains
+unverified.

@@ -2410,13 +2410,96 @@ fn main() {
         const shift_diag = "Shift count must be 1\r\nInvalid operands\r\nInvalid operands\r\n"
         i = 0
         while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(shift_diag.as_ptr().offset(i as! isize)) { fail(164) }; i = i + 1 }
-        while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(inc_dec_diag.as_ptr().offset((i % 18) as! isize)) { fail(124) }; i = i + 1 }
+
+        const lea_lds_les = "ORG 0A00H\r\nLEA AX, [BX+SI]\r\nLDS DX, [1234H]\r\nLES CX, [BP-128]\r\nLEA DI, [BP]\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(lea_lds_les.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(lea_lds_les.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0A0C { fail(165) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x0A0C || CAPTURE_LEN != 12 || CAPTURE_ADDR_LEN != 4 { fail(166) }
+        const lea_lds_les_expected: [u8; 12] = [0x8D,0x00, 0xC5,0x16,0x34,0x12, 0xC4,0x4E,0x80, 0x8D,0x7E,0x00]
+        const lea_lds_les_locations: [u16; 4] = [0x0A00,0x0A02,0x0A06,0x0A09]
+        i = 0
+        while i < 12 { if CAPTURE[i as usize] != lea_lds_les_expected[i as usize] { fail(167) }; i = i + 1 }
+        i = 0
+        while i < 4 { if CAPTURE_ADDR[i as usize] != lea_lds_les_locations[i as usize] { fail(168) }; i = i + 1 }
+
+        const lea_lds_les_fixups = "ORG 0A40H\r\nBACK: DB 0\r\nLEA W BX, [BX+127]\r\nLDS B SI, [BP+SI-128]\r\nLES AX, [BX+128]\r\nLEA CX, [FORWARD]\r\nLEA DX, [BACK]\r\nFORWARD: DB 0\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(lea_lds_les_fixups.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(lea_lds_les_fixups.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0A54 { fail(172) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x0A54 || CAPTURE_LEN != 20 || CAPTURE_ADDR_LEN != 7 { fail(173) }
+        const lea_lds_les_fixups_expected: [u8; 20] = [0x00, 0x8D,0x5F,0x7F, 0xC5,0x72,0x80, 0xC4,0x87,0x80,0x00, 0x8D,0x0E,0x53,0x0A, 0x8D,0x16,0x40,0x0A, 0x00]
+        const lea_lds_les_fixups_locations: [u16; 7] = [0x0A40,0x0A41,0x0A44,0x0A47,0x0A4B,0x0A4F,0x0A53]
+        i = 0
+        while i < 20 { if CAPTURE[i as usize] != lea_lds_les_fixups_expected[i as usize] { fail(174 + i as! u8) }; i = i + 1 }
+        i = 0
+        while i < 7 { if CAPTURE_ADDR[i as usize] != lea_lds_les_fixups_locations[i as usize] { fail(194 + i as! u8) }; i = i + 1 }
+
+        const lea_lds_les_bad = "ORG 0A20H\r\nLEA AL, [BX]\r\nLDS AX, 1234H\r\nLDS AX, BX\r\nLES [BX], AX\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(lea_lds_les_bad.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(lea_lds_les_bad.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 4 || DONE_FLAG == 0 || LC != 0x0A20 { fail(169) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 4 || LC != 0x0A20 || REC_LEN != 0 || CAPTURE_LEN != 0 || CAPTURE_ADDR_LEN != 0 || DIAG_LEN != 72 { fail(170) }
+        const lea_lds_les_diag = "Invalid operands\r\nInvalid operands\r\nInvalid operands\r\nInvalid operands\r\n"
+        i = 0
+        while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(lea_lds_les_diag.as_ptr().offset(i as! isize)) { fail(171) }; i = i + 1 }
     }
     std.process.exit(0)
 }
 EOF
 
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
+
 "$work/check"
 
 # Exercise the production PRN routing and line writer with only DOS endpoints replaced.

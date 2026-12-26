@@ -374,3 +374,17 @@ D1 D0 26 34 12 D1 66 00 D2 6E 04 D1 7A 08 D1 E0 D2 F8` at locations `0900`,
 second-register and memory operands produce `Invalid operands`; count 2
 produces `Shift count must be 1`. This is host source-line evidence, not
 ASM.COM execution.
+
+The source-line driver also checks LEA, LDS and LES against `ASM.ASM`'s
+GETOP/GETOP2 operand classes (391-478), GRP6 dispatch (1860), mnemonic routes
+(3261-3272, 3740-3755), and PUTADD displacement emission (1674-1700). The
+reference treats bracketed addresses as memory and unbracketed expressions as
+immediates; GRP6 requires a 16-bit register destination and a memory source.
+The guest previously accepted an unbracketed constant as a direct address for
+all three instructions. It now rejects that path and consumes the allowed B/W
+size flag before the destination. Two-pass CRLF fixtures check direct memory,
+register-pair addressing, BP's mandatory zero displacement, signed -128 and
++127 displacements, disp16 at +128, B/W flags, forward and backward direct
+address fixups, exact emitted bytes, locations, and errors for byte-register,
+register-source and memory-destination forms. This is host execution of
+extracted guest code, not ASM.COM execution.

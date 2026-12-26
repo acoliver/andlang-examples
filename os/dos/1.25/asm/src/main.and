@@ -2698,6 +2698,13 @@ fn do_loop(opcode: u8) {
 @unchecked
 fn do_lea_lds_les(id: u16) {
     unsafe {
+        skip_ws()
+        const operand_start = P
+        if read_ident() == 1 && (rd(TOKBUF.as_mut_ptr(), 0) == 66 || rd(TOKBUF.as_mut_ptr(), 0) == 87) {
+            skip_ws()
+        } else {
+            P = operand_start
+        }
         if !parse_two() { return }
         if OP1_KIND != 2 {
             report_error(ERR_OP.as_mut_ptr())
@@ -2708,11 +2715,6 @@ fn do_lea_lds_les(id: u16) {
             if id == 35 { emit_byte(0xC5) }
             if id == 36 { emit_byte(0xC4) }
             emit_mem_op(OP1_REG, OP2_RM, OP2_HAS_DISP, OP2_DISP, OP2_DIRECT)
-        } else if OP2_KIND == 4 {
-            if id == 34 { emit_byte(0x8D) }
-            if id == 35 { emit_byte(0xC5) }
-            if id == 36 { emit_byte(0xC4) }
-            emit_mem_op(OP1_REG, 6, 1, OP2_VAL, 1)
         } else {
             report_error(ERR_OP.as_mut_ptr())
         }
