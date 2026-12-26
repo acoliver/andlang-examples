@@ -2741,12 +2741,12 @@ fn do_xchg() {
                 return
             }
             emit_byte(0x87)
-            emit_modrm(3, OP2_REG, OP1_REG)
+            emit_modrm(3, OP1_REG, OP2_REG)
             return
         }
         if OP1_KIND == 1 && OP2_KIND == 1 {
             emit_byte(0x86)
-            emit_modrm(3, OP2_REG, OP1_REG)
+            emit_modrm(3, OP1_REG, OP2_REG)
             return
         }
         if OP1_KIND == 5 && OP2_KIND == 2 {
