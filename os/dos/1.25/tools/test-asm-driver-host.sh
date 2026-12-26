@@ -1157,6 +1157,122 @@ fn main() {
             if HEX_CAPTURE[i as usize] != std.ptr.read(hex_records.as_ptr().offset(i as! isize)) { fail(126) }
             i = i + 1
         }
+
+        const org_without_put = "ORG 100H\r\nSTART: DB 11H\r\nORG 110H\r\nFUTURE: DB 22H\r\nJMP START\r\nJMP FUTURE\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(org_without_put.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(org_without_put.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0117 { fail(127) }
+        if find_sym("START".as_ptr() as *mut u8, 5) != 0x0100 || find_sym("FUTURE".as_ptr() as *mut u8, 6) != 0x0110 { fail(128) }
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        REC_LEN = 0
+        HEX_CAPTURE_LEN = 0
+        HEX_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        flush_rec()
+        HEX_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x0117 || OUT_LC != 0x0108 || CAPTURE_LEN != 8 || CAPTURE_ADDR_LEN != 4 { fail(129) }
+        const no_put_bytes: [u8; 8] = [0x11,0x22,0xE9,0xEC,0xFF,0xE9,0xF9,0xFF]
+        const no_put_locations: [u16; 4] = [0x0100,0x0110,0x0111,0x0114]
+        i = 0
+        while i < 8 { if CAPTURE[i as usize] != no_put_bytes[i as usize] { fail(130) }; i = i + 1 }
+        i = 0
+        while i < 4 { if CAPTURE_ADDR[i as usize] != no_put_locations[i as usize] { fail(131) }; i = i + 1 }
+        const no_put_records = ":080100001122E9ECFFE9F9FF0F\r\n"
+        if HEX_CAPTURE_LEN != 29 { fail(132) }
+        i = 0
+        while i < 29 { if HEX_CAPTURE[i as usize] != std.ptr.read(no_put_records.as_ptr().offset(i as! isize)) { fail(133) }; i = i + 1 }
+
+        const forward_across_locations = "ORG 100H\r\nJMP FUTURE\r\nPUT 300H\r\nDB 33H\r\nORG 110H\r\nFUTURE: DB 44H\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(forward_across_locations.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(forward_across_locations.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0111 { fail(134) }
+        if find_sym("FUTURE".as_ptr() as *mut u8, 6) != 0x0110 { fail(135) }
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        REC_LEN = 0
+        HEX_CAPTURE_LEN = 0
+        HEX_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        flush_rec()
+        HEX_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x0111 || OUT_LC != 0x0302 || CAPTURE_LEN != 5 || CAPTURE_ADDR_LEN != 3 { fail(136) }
+        const forward_bytes: [u8; 5] = [0xE9,0x0D,0x00,0x33,0x44]
+        const forward_locations: [u16; 3] = [0x0100,0x0103,0x0110]
+        i = 0
+        while i < 5 { if CAPTURE[i as usize] != forward_bytes[i as usize] { fail(137) }; i = i + 1 }
+        i = 0
+        while i < 3 { if CAPTURE_ADDR[i as usize] != forward_locations[i as usize] { fail(138) }; i = i + 1 }
+        const forward_records = ":03010000E90D0006\r\n:02030000334484\r\n"
+        if HEX_CAPTURE_LEN != 36 { fail(139) }
+        i = 0
+        while i < 36 { if HEX_CAPTURE[i as usize] != std.ptr.read(forward_records.as_ptr().offset(i as! isize)) { fail(140) }; i = i + 1 }
+
+        const missing_location_operands = "ORG\r\nPUT\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(missing_location_operands.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(missing_location_operands.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 2 || DONE_FLAG == 0 || LC != 0 { fail(141) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 2 || LC != 0 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(142) }
+
+        const malformed_location_operands = "ORG 12QH\r\nPUT 12QH\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(malformed_location_operands.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(malformed_location_operands.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 2 || DONE_FLAG == 0 || LC != 0 { fail(143) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 2 || LC != 0 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(144) }
     }
     std.process.exit(0)
 }

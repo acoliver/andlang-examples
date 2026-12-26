@@ -195,3 +195,19 @@ backward JMP encoded as E9 F9 FF. It compares all three exact Intel HEX records:
 `:0101000011ED`, `:020300002233A6` and `:0402010044E9F9FFD4`, each with CRLF.
 The harness executes the guest pass driver and HEX record formatter on the host,
 not the guest COM.
+
+
+The location-counter checks now cover the reference's no-PUT initialization
+(`HEXADD=OBJECT=100H`, ASM.ASM:34, 2375) as well as PUT and ORG transitions.
+With ORG 100H followed by ORG 110H and no PUT, the guest keeps listing and
+symbol addresses at 0100H and 0110H while physical output continues from
+0100H. The exact record is `:080100001122E9ECFFE9F9FF0F`. A forward JMP from
+0100H to the label at 0110H remains E9 0D 00 when PUT moves following output
+to 0300H; records are `:03010000E90D0006` and `:02030000334484`. The prior
+fixture checks PUT 0300H then ORG 0102H and PUT 0201H, including its backward
+JMP and all three checksums. These behaviors follow pass-2 DORG/DPUT at
+ASM.ASM:2501-08, relative fixups at 2388-2416 and output initialization at
+2375. Guest ORG and PUT dispatch to `parse_expr` (`asm/src/main.and:2950-2956`);
+missing operands and malformed numeric operands are checked in both passes at
+`tools/test-asm-driver-host.sh:1233-1275`. The harness runs the guest source
+line driver and record formatter on the host; it does not run ASM.COM.
