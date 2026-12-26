@@ -875,13 +875,15 @@ fn main() {
         DONE_FLAG = 0
         LC = 0
         run_pass(1)
-        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0106 { fail(90) }
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0108 { fail(90) }
         REC_LEN = 0
         CAPTURE_LEN = 0
         LC = 0
         run_pass(2)
-        if ERR_COUNT != 0 || LC != 0x0106 || CAPTURE_LEN != 5 { fail(91) }
-        if CAPTURE[0] != 0xAA || CAPTURE[1] != 0x58 || CAPTURE[2] != 0x59 || CAPTURE[3] != 0x34 || CAPTURE[4] != 0x12 { fail(92) }
+        if ERR_COUNT != 0 || LC != 0x0108 || CAPTURE_LEN != 7 { fail(91) }
+        const align_dm_expected: [u8; 7] = [0xAA,0x58,0x00,0x59,0x00,0x34,0x12]
+        i = 0
+        while i < 7 { if CAPTURE[i as usize] != align_dm_expected[i as usize] { fail(92) }; i = i + 1 }
 
         const bad_align = "ALIGN 2\r\nEND\r\n"
         source_len = 0
@@ -1273,6 +1275,60 @@ fn main() {
         run_pass(2)
         CAPTURE_LOCATIONS = 0
         if ERR_COUNT != 2 || LC != 0 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(144) }
+
+        const quoted_data = "ORG 900H\r\nDB \"A;B\"\"C\" ; comment\r\nDW \"XY\"\r\nDM 'M;N'\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(quoted_data.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(quoted_data.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x090F { fail(145) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        HEX_CAPTURE_LEN = 0
+        HEX_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        flush_rec()
+        HEX_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x090F || CAPTURE_LEN != 15 || CAPTURE_ADDR_LEN != 3 { fail(146) }
+        const quoted_bytes: [u8; 15] = [0x41,0x3B,0x42,0x22,0x43, 0x58,0x00,0x59,0x00, 0x4D,0x00,0x3B,0x00,0x4E,0x00]
+        const quoted_locations: [u16; 3] = [0x0900,0x0905,0x0909]
+        i = 0
+        while i < 15 { if CAPTURE[i as usize] != quoted_bytes[i as usize] { fail(147) }; i = i + 1 }
+        i = 0
+        while i < 3 { if CAPTURE_ADDR[i as usize] != quoted_locations[i as usize] { fail(148) }; i = i + 1 }
+        const quoted_record = ":0F010000413B422243580059004D003B004E0046\r\n"
+        if HEX_CAPTURE_LEN != 43 { fail(151) }
+        i = 0
+        while i < 43 { if HEX_CAPTURE[i as usize] != std.ptr.read(quoted_record.as_ptr().offset(i as! isize)) { fail(152) }; i = i + 1 }
+
+        const malformed_strings = "DB \"\"\r\nDW 'A\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(malformed_strings.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(malformed_strings.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 2 || DONE_FLAG == 0 { fail(149) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 2 { fail(150) }
     }
     std.process.exit(0)
 }

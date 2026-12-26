@@ -2652,6 +2652,40 @@ fn parse_single_value() -> u16 {
 }
 
 @unchecked
+fn emit_quoted_data(width: u16) -> bool {
+    unsafe {
+        const quote = peek_ch()
+        P = P + 1
+        var count: u16 = 0
+        loop {
+            if P >= LINE_LEN {
+                report_error(ERR_SYNTAX.as_mut_ptr())
+                return false
+            }
+            const c = rd(LINEBUF.as_mut_ptr(), P as! isize)
+            if c == quote {
+                if P + 1 < LINE_LEN && rd(LINEBUF.as_mut_ptr(), (P + 1) as! isize) == quote {
+                    if width == 1 { emit_byte(c) } else { emit_data_value(c as! u16, width) }
+                    count = count + 1
+                    P = P + 2
+                } else {
+                    P = P + 1
+                    if count == 0 {
+                        report_error(ERR_SYNTAX.as_mut_ptr())
+                        return false
+                    }
+                    return true
+                }
+            } else {
+                if width == 1 { emit_byte(c) } else { emit_data_value(c as! u16, width) }
+                count = count + 1
+                P = P + 1
+            }
+        }
+    }
+}
+
+@unchecked
 fn do_data(width: u16) {
     unsafe {
         loop {
@@ -2661,13 +2695,7 @@ fn do_data(width: u16) {
                 P = P + 1
                 emit_data_value(0, width)
             } else if peek_ch() == 39 || peek_ch() == 34 {
-                const q = peek_ch()
-                P = P + 1
-                while P < LINE_LEN && rd(LINEBUF.as_mut_ptr(), P as! isize) != q {
-                    emit_byte(rd(LINEBUF.as_mut_ptr(), P as! isize))
-                    P = P + 1
-                }
-                if P < LINE_LEN { P = P + 1 }
+                if !emit_quoted_data(width) { return }
             } else if is_alpha(peek_ch()) {
                 const save = P
                 const n = read_ident()

@@ -85,10 +85,16 @@ longer near-miss spellings. LOCK is emitted as a standalone F0 byte. Prefix atta
 remain unsupported, and this host test does not execute the guest COM. The
 same driver checks ALIGN at odd and even locations. At an odd location it
 advances the address without adding a data byte, matching ASM.ASM's DS pseudo
-operation; at an even location it does nothing. DM follows the pinned GRP23
-mode-2 route: quoted strings emit bytes and numeric operands emit
-little-endian words, unlike DB's byte-valued numeric operands. The driver now
-checks SBC's SBB encoding route, SEG segment-register prefix bytes, and ESC
+operation; at an even location it does nothing. The pinned GRP23 route at
+ASM.ASM:2263-2292 passes the directive width to VAL1; STRING at 636-689 emits
+characters at that width and consumes doubled quote delimiters. Quoted DB
+strings emit bytes, while DW and DM emit one zero-extended little-endian word
+per character; numeric operands use the directive width. The driver checks
+quoted semicolons, doubled quotes, empty and unterminated strings, exact bytes,
+listing locations and the Intel HEX record/checksum in both passes on CRLF
+input. It emits `41 3B 42 22 43 58 00 59 00 4D 00 3B 00 4E 00` and checks
+`:0F010000413B422243580059004D003B004E0046`. The driver now checks SBC's SBB
+encoding route, SEG segment-register prefix bytes, and ESC
 register-immediate and memory forms with exact bytes and locations in both
 passes. Negative cases cover mismatched SBC operands, a non-segment SEG
 operand, and an out-of-range ESC first operand. The audit verifier now finds
