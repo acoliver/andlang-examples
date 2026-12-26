@@ -984,6 +984,53 @@ fn main() {
         run_pass(2)
         if ERR_COUNT != 6 || LC != 0 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(100) }
     }
+
+    unsafe {
+        const x87_defaults = "ORG 700H\r\nFXCH\r\nFXCH ST\r\nFXCH ST(0)\r\nFXCH ST(7)\r\nFNXCH\r\nFNXCH ST(0)\r\nFNXCH ST(7)\r\nFFREE ST\r\nFNFREE ST\r\nFNFREE ST(7)\r\nEND\r\n"
+        var source_len: u16 = 0
+        while std.ptr.read(x87_defaults.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        var i: u16 = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(x87_defaults.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0719 { fail(101) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x0719 || CAPTURE_LEN != 25 || CAPTURE_ADDR_LEN != 10 { fail(102) }
+        const x87_default_addresses: [u16; 10] = [0x0700,0x0703,0x0706,0x0709,0x070C,0x070E,0x0710,0x0712,0x0715,0x0717]
+        const x87_default_expected: [u8; 25] = [0x9B,0xD9,0xC9, 0x9B,0xD9,0xC8, 0x9B,0xD9,0xC8, 0x9B,0xD9,0xCF, 0xD9,0xC9, 0xD9,0xC8, 0xD9,0xCF, 0x9B,0xDD,0xC0, 0xDD,0xC0, 0xDD,0xC7]
+        i = 0
+        while i < 10 { if CAPTURE_ADDR[i as usize] != x87_default_addresses[i as usize] { fail(103) }; i = i + 1 }
+        i = 0
+        while i < 25 { if CAPTURE[i as usize] != x87_default_expected[i as usize] { fail(104) }; i = i + 1 }
+
+        const x87_defaults_bad = "FNFREE\r\nFXCH ST(8)\r\nFNXCH ST(-1)\r\nFXCH ST(0), ST(1)\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(x87_defaults_bad.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(x87_defaults_bad.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 4 || DONE_FLAG == 0 || LC != 0 { fail(105) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 4 || LC != 0 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(106) }
+    }
     std.process.exit(0)
 }
 EOF

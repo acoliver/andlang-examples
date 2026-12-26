@@ -243,7 +243,7 @@ subset of its original.
 | --- | --- | --- |
 | `TRANS` | Buffers at most 8,191 input and 16,383 output bytes. The instruction set has not been compared family by family. | Stream input and output. Compare each `OPTAB` family, including warnings and final padding. |
 | `TRANS` | Writes the exact output length. The reference pads the last record with Ctrl-Z. | Pad in `write_output` and compare whole files. |
-| `ASM` | The guest lacks `FNFREE ST(n)`, `FNXCH ST(n)` and operandless `FXCH` and `FNXCH`. It accepts `FLD W [mem]` and `FSTP W [mem]`, which the reference rejects. | Check the [8087 spellings and operand defaults](#asm-8087-evidence-and-limits) against the reference. Compare bytes for valid forms and diagnostics for both word forms. |
+| `ASM` | The guest still accepts `FLD W [mem]` and `FSTP W [mem]`, which the reference rejects. | Compare diagnostics for both word forms. |
 | `ASM` | `ORG` and `PUT` share one guest location counter (`asm/src/main.and:2901-2903`). The reference changes its PC for `ORG` (1849-59) and handles `PUT` separately (1822-24). | Track logical and output locations separately. |
 | `ASM` | Guest spellings for `SEG`, `LODB` and `STOW` are present; the host driver checks the byte/word string aliases and `SEG` prefix route. | Keep this coverage tied to the host assertions; guest COM execution remains unverified. |
 | `ASM` | No drive or output selection through the extension, and no symbol dump. Source is limited to 28,671 bytes and symbols to 512. Symbols past 512 are not recorded. | Follow the reference's extension fields, enlarge or stream the buffers and report symbol overflow. |
@@ -282,7 +282,7 @@ The last column shows where the guest accepts a different spelling.
 | --- | --- | --- | --- |
 | 3552 | `C` + `"ompp"` | `FNCOMPP` | None |
 | 3554 | `C` + `"lex"` | `FNCLEX` | `FNFCLEX` |
-| 3579 | `F` + `"ree"` | `FNFREE` | None |
+| 3579 | `F` + `"ree"` | `FNFREE` | `FNFREE` |
 | 3613 | `L` + `"d"` | `FNLD` | `FNFLD` |
 | 3629 | `L` + `"dcw"` | `FNLDCW` | None |
 | 3631 | `L` + `"denv"` | `FNLDENV` | None |
@@ -291,22 +291,24 @@ The last column shows where the guest accepts a different spelling.
 | 3669 | `S` + `"t"` | `FNST` | `FNFST` |
 | 3671 | `S` + `"tp"` | `FNSTP` | `FNFSTP` |
 | 3696 | `T` + `"st"` | `FNTST` | `FNFTST` |
-| 3706 | `X` + `"ch"` | `FNXCH` | None |
+| 3706 | `X` + `"ch"` | `FNXCH` | `FNXCH` |
 
-The [host driver](tools/test-asm-driver-host.sh#L557-L638) uses the five
-guest spellings at `main.and:661-662,694-696`. `FNNOP` takes the `N` group
-above. `FNOP` takes the `O` group plus `"p"` and the special handling at
+The [host driver](tools/test-asm-driver-host.sh) uses the guest spellings
+at `main.and:661-666,694-696`. `FNNOP` takes the `N` group above. `FNOP`
+takes the `O` group plus `"p"` and the special handling at
 `ASM.ASM:3641-3649,1348-1359`.
 
 `FFREE` and `FNFREE` require a register. Bare `ST` means `ST(0)`
 (`ASM.ASM:931-957,3577-3580`). `FXCH` and `FNXCH` have `ONEREG` without
 `NEEDOP`. With no operand the reference keeps the descriptor's `C9h`,
-which selects `ST(1)` (`ASM.ASM:3704-3707,1428-1446`). The guest recognizes
-`FXCH` and `FFREE` but requires `ST` or `ST(n)` for both
-(`main.and:665-666,1641-1650,1712-1720`). The driver supplies explicit
-registers at line 367. It also treats operandless `FADD` and `FCOM` as
-errors (lines 517 and 919), although neither reference descriptor sets
-`NEEDOP` (`ASM.ASM:3530-3531,3546-3547`).
+which selects `ST(1)` (`ASM.ASM:3704-3707,1428-1446`). The guest now accepts
+operandless `FXCH` and `FNXCH`, emits `9B D9 C9` and `D9 C9`, and accepts
+`FNFREE ST(n)`. `tools/test-asm-driver-host.sh` checks exact bytes and
+locations for defaults, `ST`, `ST(0)`, `ST(7)`, `FFREE`, and `FNFREE`, and
+checks invalid missing, out-of-range, negative and extra-operand forms in
+both passes. The current host matrix still treats operandless `FADD` and
+`FCOM` as errors (lines 517 and 919), although neither reference descriptor
+sets `NEEDOP` (`ASM.ASM:3530-3531,3546-3547`).
 
 The reference rejects `FLD W [SI]` and `FSTP W [BX]`. `FLD` and `FSTP`
 share their register and memory descriptors (`ASM.ASM:3613-3614,3671-3672`).

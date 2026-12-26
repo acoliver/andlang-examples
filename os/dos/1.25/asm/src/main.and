@@ -664,6 +664,8 @@ fn mnemonic_id() -> u16 {
     if tok_eq8(70, 78, 73, 78, 67, 83, 84, 80) { return 200 }
     if tok_eq4(70, 88, 67, 72) { return 201 }
     if tok_eq5(70, 70, 82, 69, 69) { return 202 }
+    if tok_eq5(70, 78, 88, 67, 72) { return 284 }
+    if tok_eq6(70, 78, 70, 82, 69, 69) { return 285 }
     if tok_eq3(70, 76, 68) { return 203 }
     if tok_eq3(70, 83, 84) { return 204 }
     if tok_eq4(70, 83, 84, 80) { return 205 }
@@ -1669,8 +1671,8 @@ fn parse_x87_register() -> bool {
 @unchecked
 fn do_x87_stack(id: u16) {
     unsafe {
-        const op_id = if id == 230 { 203 } else if id == 231 { 205 } else if id == 232 { 204 } else { id }
-        const no_wait = id >= 230
+        const op_id = if id == 230 { 203 } else if id == 231 { 205 } else if id == 232 { 204 } else if id == 284 { 201 } else if id == 285 { 202 } else { id }
+        const no_wait = id >= 230 || id == 284 || id == 285
         skip_ws()
         const save = P
         if read_ident() == 1 {
@@ -1710,6 +1712,13 @@ fn do_x87_stack(id: u16) {
             }
         }
         P = save
+        skip_ws()
+        if op_id == 201 && at_eol() {
+            if !no_wait { emit_byte(0x9B) }
+            emit_byte(0xD9)
+            emit_byte(0xC9)
+            return
+        }
         if !parse_x87_register() { return }
         if !no_wait { emit_byte(0x9B) }
         if op_id == 201 {
@@ -2824,7 +2833,7 @@ fn dispatch(id: u16) {
         else if (id >= 258 && id <= 261) || (id >= 264 && id <= 267) { do_8087_control(id) }
         else if id == 268 { report_error(ERR_UNSUP.as_mut_ptr()) }
         else if id >= 233 && id <= 254 { do_x87_integer(id) }
-        else if (id >= 201 && id <= 205) || (id >= 230 && id <= 232) { do_x87_stack(id) }
+        else if (id >= 201 && id <= 205) || (id >= 230 && id <= 232) || id == 284 || id == 285 { do_x87_stack(id) }
         else if id >= 206 && id <= 229 { do_x87_arith(id) }
         else if id == 13 || id == 14 { do_neg_not(id) }
         else if id == 15 || id == 17 || id == 18 || id == 19 || id == 20 || id == 21 || id == 22 { do_shift(id) }
