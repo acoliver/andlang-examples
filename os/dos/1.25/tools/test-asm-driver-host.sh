@@ -1634,6 +1634,13 @@ fn main() {
         i = 81
         while i < 91 { if HEX_CAPTURE[i as usize] != 48 { fail(184) }; i = i + 1 }
         if HEX_CAPTURE[91] != 13 || HEX_CAPTURE[92] != 10 || HEX_CAPTURE[93] != 0x1A { fail(185) }
+        println("ASM_HEX_STREAM_BEGIN")
+        i = 0
+        while i < HEX_CAPTURE_LEN {
+            println("{HEX_CAPTURE[i as usize]}")
+            i = i + 1
+        }
+        println("ASM_HEX_STREAM_END")
     }
     std.process.exit(0)
 }

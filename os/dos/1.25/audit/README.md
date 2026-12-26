@@ -270,3 +270,16 @@ lines 103-110, `hex2bin/src/main.and` lines 381-393), so this terminator ends
 conversion without changing the consumer. The host test calls the guest
 formatter; it does not execute either COM program. The QEMU guest consumer
 check remains open.
+
+
+`tools/test-asm-hex2bin-roundtrip-host.sh` now takes the formatter's captured
+stream from that source-line driver and compiles the actual guest
+`hex2bin/src/main.and` conversion functions for the host. The harness replaces
+only FCB/DTA and console operations. It checks the 27 original bytes, the
+0100h-to-zero default adjustment, a +0010h adjustment with zero-filled prefix,
+a zero-count type-02 record followed by data, and a malformed data nibble.
+The data after zero count is ignored and the malformed digit is rejected,
+matching the read-only reference's `READHEX`/`HEXCHK` routes in
+HEX2BIN.ASM:84-92 and 147-162. This is still a host parser test, not a guest COM run.
+Existing guest output expectations were inspected and left unchanged; the
+QEMU guest consumer check remains open.
