@@ -957,6 +957,69 @@ fn main() {
         run_pass(1)
         if ERR_COUNT == 0 || DONE_FLAG == 0 { fail(10) }
 
+        const alu_immediates = "ORG 900H\r\nADD AL,1\r\nADD AX,1\r\nADD BX,-128\r\nADD BX,127\r\nADD BX,128\r\nADD BX,-129\r\nADD BL,127\r\nADD BL,128\r\nADD B,[BX],-128\r\nADD B,[BX],128\r\nADD B,[BX],-129\r\nADD W,[BX],1\r\nCMP W,[BX],1\r\nADD CX,LATER\r\nLATER: DB 0\r\nADD DX,SMALL\r\nSMALL EQU 1\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(alu_immediates.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(alu_immediates.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0935 { fail(230) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 0 || LC != 0x0935 { fail(231) }
+        const alu_expected: [u8; 44] = [0x04,1, 0x05,1,0, 0x81,0xC3,0x80,0xFF, 0x81,0xC3,0x7F,0, 0x81,0xC3,0x80,0, 0x81,0xC3,0x7F,0xFF, 0x82,0xC3,0x7F, 0x80,0xC3,0x80, 0x82,0x07,0x80, 0x80,0x07,0x80, 0x80,0x07,0x7F, 0x81,0x07,1,0, 0x81,0x3F,1,0]
+        if CAPTURE_LEN != 53 { fail(232) }
+        i = 0
+        while i < 44 { if CAPTURE[i as usize] != alu_expected[i as usize] { fail(233) }; i = i + 1 }
+        if CAPTURE[44] != 0x81 || CAPTURE[45] != 0xC1 || CAPTURE[46] != 0x30 || CAPTURE[47] != 0x09 || CAPTURE[48] != 0 || CAPTURE[49] != 0x81 || CAPTURE[50] != 0xC2 || CAPTURE[51] != 1 || CAPTURE[52] != 0 { fail(234) }
+
+        const alu_groups = "ORG 700H\r\nADD AL,1\r\nADD AX,1\r\nADC AL,1\r\nADC AX,1\r\nSUB AL,1\r\nSUB AX,1\r\nSBC AL,1\r\nSBC AX,1\r\nSBB AL,1\r\nSBB AX,1\r\nCMP AL,1\r\nCMP AX,1\r\nAND AL,1\r\nAND AX,1\r\nOR AL,1\r\nOR AX,1\r\nXOR AL,1\r\nXOR AX,1\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(alu_groups.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(alu_groups.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x072D { fail(237) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        const alu_group_expected: [u8; 45] = [0x04,1,0x05,1,0, 0x14,1,0x15,1,0, 0x2C,1,0x2D,1,0, 0x1C,1,0x1D,1,0, 0x1C,1,0x1D,1,0, 0x3C,1,0x3D,1,0, 0x24,1,0x25,1,0, 0x0C,1,0x0D,1,0, 0x34,1,0x35,1,0]
+        if ERR_COUNT != 0 || LC != 0x072D || CAPTURE_LEN != 45 { fail(238) }
+        i = 0
+        while i < 45 { if CAPTURE[i as usize] != alu_group_expected[i as usize] { fail(239) }; i = i + 1 }
+
+        const alu_bad = "ADD 1,2\r\nADD [BX],1\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(alu_bad.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(alu_bad.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 2 || DONE_FLAG == 0 || LC != 0 { fail(235) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 2 || LC != 0 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(236) }
+
         const missing_8086 = "ORG 110H\r\nSBC AL, 1\r\nSEG ES\r\nSEG DS\r\nESC 17, 0\r\nESC 17, [BX+SI+4]\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(missing_8086.as_ptr().offset(source_len as! isize)) != 0 {
@@ -974,15 +1037,15 @@ fn main() {
         LC = 0
         run_pass(1)
         if ERR_COUNT != 0 { fail(100) }
-        if LC != 0x0110 + 3 + 1 + 1 + 2 + 3 { fail(111) }
+        if LC != 0x0110 + 2 + 1 + 1 + 2 + 3 { fail(111) }
         REC_LEN = 0
         CAPTURE_LEN = 0
         LC = 0
         run_pass(2)
-        if ERR_COUNT != 0 || LC != 0x0110 + 10 || REC_LEN != 10 || CAPTURE_LEN != 10 { fail(101) }
-        const esc_expected: [u8; 10] = [0x80, 0xD8, 0x01, 0x26, 0x3E, 0xDA, 0xC8, 0xDA, 0x48, 0x04]
+        if ERR_COUNT != 0 || LC != 0x0110 + 9 || REC_LEN != 9 || CAPTURE_LEN != 9 { fail(101) }
+        const esc_expected: [u8; 9] = [0x1C, 0x01, 0x26, 0x3E, 0xDA, 0xC8, 0xDA, 0x48, 0x04]
         i = 0
-        while i < 10 {
+        while i < 9 {
             if CAPTURE[i as usize] != esc_expected[i as usize] { fail(102 + i as! u8) }
             i = i + 1
         }

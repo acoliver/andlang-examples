@@ -29,6 +29,9 @@ guest code on the host and does not execute ASM.COM.
 
 The full port remains open. This is a static comparison of the seven published assembly files with [the examples tree at cbfddfd](https://github.com/acoliver/andlang-examples/tree/cbfddfd3f76dfdd29b56c0e39a4b55e03fb7f8c2/os/dos/1.25). Start with the [gap analysis](gaps.md) for differences that can change data or execution. The [implementation and validation plan](plan.md) lists prerequisites and acceptance checks for each ID.
 
+
+The host source-line driver now checks immediate ALU dispatch against the pinned `ASM.ASM` tables. `ADD`, `ADC`, `SUB`, `SBB`, `SBC`, `CMP`, `AND`, `OR` and `XOR` map to the reference operation fields 0, 2, 5, 3, 3, 7, 4, 1 and 6; the source mnemonic table routes ADD/ADC/CMP/SUB/SBB/SBC through `GRP7` and AND/OR/XOR through `GRP13` (`ASM.ASM:1527-1560,1866-1883,1977-1997,2985-2992,3013-3014,3426-3433,3507-3508`). The source test checks accumulator AL and AX forms, ordinary byte/word destinations, explicit B/W memory widths, and both-pass CRLF input. The reference `GRP7` selects the 82h immediate form for signed-byte byte destinations; the guest emits 82h for those cases, 80h otherwise, and keeps 81h word immediates so the output remains 8086-compatible. Forward symbols retain full-width word immediates, even when their resolved value is small. Immediate-only destinations and unqualified memory-immediate operands are rejected in both passes. This remains host-driver evidence and does not execute ASM.COM or establish linked size and stack fit.
+
 Focused source-built MS-DOS reference comparisons are recorded in
 [reference-baseline.md](reference-baseline.md). The pinned source is adapted
 only in generated build copies for the OpenWatcom dialect and harness BIOS

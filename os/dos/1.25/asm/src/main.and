@@ -2244,7 +2244,22 @@ fn alu_base(id: u16) -> u16 {
 @unchecked
 fn do_alu(id: u16) {
     unsafe {
-        if !parse_two() { return }
+        var forced_width: u16 = 0
+        const operand_start = P
+        if read_ident() == 1 && (rd(TOKBUF.as_mut_ptr(), 0) == 66 || rd(TOKBUF.as_mut_ptr(), 0) == 87) {
+            forced_width = if rd(TOKBUF.as_mut_ptr(), 0) == 66 { 1 } else { 2 }
+            skip_ws()
+            if peek_ch() == 44 { P = P + 1 }
+        } else {
+            P = operand_start
+        }
+        if !parse_operand() { return }
+        copy_op1()
+        if !expect_comma() { report_error(ERR_SYNTAX.as_mut_ptr()); return }
+        EXPR_FORWARD = 0
+        EXPR_UNDEFINED = 0
+        if !parse_operand() { return }
+        copy_op2()
         const base = alu_base(id)
         // reg,reg
         if (OP1_KIND == 1 || OP1_KIND == 2) && (OP2_KIND == 1 || OP2_KIND == 2) {
@@ -2283,14 +2298,21 @@ fn do_alu(id: u16) {
         }
         // reg,imm
         if (OP1_KIND == 1 || OP1_KIND == 2) && OP2_KIND == 4 {
+            if forced_width != 0 && forced_width != OP1_KIND {
+                report_error(ERR_OP.as_mut_ptr())
+                return
+            }
             if OP1_KIND == 1 {
-                emit_byte(0x80)
-                emit_modrm(3, base, OP1_REG)
+                if OP1_REG == 0 { emit_byte((0x04 + (base << 3)) as! u8) }
+                else {
+                    if EXPR_FORWARD == 0 && EXPR_UNDEFINED == 0 && (OP2_VAL >= 0xFF80 || OP2_VAL <= 0x7F) { emit_byte(0x82) }
+                    else { emit_byte(0x80) }
+                    emit_modrm(3, base, OP1_REG)
+                }
                 emit_byte((OP2_VAL & 0xFF) as! u8)
-            } else if OP2_VAL >= 0xFF80 || OP2_VAL <= 0x7F {
-                emit_byte(0x83)
-                emit_modrm(3, base, OP1_REG)
-                emit_byte((OP2_VAL & 0xFF) as! u8)
+            } else if OP1_REG == 0 {
+                emit_byte((0x05 + (base << 3)) as! u8)
+                emit_word(OP2_VAL)
             } else {
                 emit_byte(0x81)
                 emit_modrm(3, base, OP1_REG)
@@ -2300,9 +2322,20 @@ fn do_alu(id: u16) {
         }
         // mem,imm
         if OP1_KIND == 5 && OP2_KIND == 4 {
-            emit_byte(0x81)
-            emit_mem_op(base, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
-            emit_word(OP2_VAL)
+            if forced_width == 0 {
+                report_error(ERR_OP.as_mut_ptr())
+                return
+            }
+            if forced_width == 1 {
+                if EXPR_FORWARD == 0 && EXPR_UNDEFINED == 0 && (OP2_VAL >= 0xFF80 || OP2_VAL <= 0x7F) { emit_byte(0x82) }
+                else { emit_byte(0x80) }
+                emit_mem_op(base, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
+                emit_byte((OP2_VAL & 0xFF) as! u8)
+            } else {
+                emit_byte(0x81)
+                emit_mem_op(base, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
+                emit_word(OP2_VAL)
+            }
             return
         }
         // Bare expression as direct memory with a register.
