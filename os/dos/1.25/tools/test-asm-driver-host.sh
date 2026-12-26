@@ -305,7 +305,7 @@ fn test_equ_forms() {
         add_sym("CODE".as_ptr() as *mut u8, 4, 0x0100)
         add_equ("CODE".as_ptr() as *mut u8, 4, 0x1234)
         find_sym("CODE".as_ptr() as *mut u8, 4)
-        if ERR_COUNT != 1 || SYM_EQU[SYM_INDEX as usize] != 0 { fail(254) }
+        if ERR_COUNT != 1 || SYM_FOUND == 0 { fail(254) }
     }
 }
 
@@ -1876,9 +1876,9 @@ fn main() {
         LC = 0
         OUT_LC = 0x100
         run_pass(1)
-        if ERR_COUNT != 1 || DONE_FLAG == 0 || LC != 0x0102 { fail(145) }
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0101 { fail(145) }
         if find_sym("LATER".as_ptr() as *mut u8, 5) != 0x0100 || SYM_FOUND == 0 { fail(146) }
-        if find_sym("TAIL".as_ptr() as *mut u8, 4) != 0x0101 || SYM_FOUND == 0 { fail(152) }
+        if find_sym("TAIL".as_ptr() as *mut u8, 4) != 0x0100 || SYM_FOUND == 0 { fail(152) }
         ERR_COUNT = 0
         REC_LEN = 0
         CAPTURE_LEN = 0
@@ -1895,15 +1895,48 @@ fn main() {
         HEX_CAPTURE_ACTIVE = 0
         DIAG_CAPTURE_ACTIVE = 0
         CAPTURE_LOCATIONS = 0
-        if ERR_COUNT != 4 || LC != 0x0102 || OUT_LC != 0x0102 || CAPTURE_LEN != 2 || CAPTURE_ADDR_LEN != 2 { fail(147) }
-        if CAPTURE[0] != 0x11 || CAPTURE[1] != 0x22 || CAPTURE_ADDR[0] != 0x0100 || CAPTURE_ADDR[1] != 0x0101 { fail(148) }
-        const location_diag = "Invalid operands\r\nUndefined symbol\r\nInvalid operands\r\nInvalid operands\r\n"
-        if DIAG_LEN != 72 || HEX_CAPTURE_LEN != 17 { fail(149) }
+        if ERR_COUNT != 3 || LC != 0x0101 || OUT_LC != 0x0102 || CAPTURE_LEN != 2 || CAPTURE_ADDR_LEN != 2 { fail(147) }
+        if CAPTURE[0] != 0x11 || CAPTURE[1] != 0x22 || CAPTURE_ADDR[0] != 0x0100 || CAPTURE_ADDR[1] != 0x0100 { fail(148) }
+        const location_diag = "Invalid operands\r\nUndefined symbol\r\nInvalid operands\r\n"
+        if DIAG_LEN != 54 || HEX_CAPTURE_LEN != 17 { fail(149) }
         i = 0
-        while i < 72 { if DIAG_CAPTURE[i as usize] != std.ptr.read(location_diag.as_ptr().offset(i as! isize)) { fail(150) }; i = i + 1 }
+        while i < 54 { if DIAG_CAPTURE[i as usize] != std.ptr.read(location_diag.as_ptr().offset(i as! isize)) { fail(150) }; i = i + 1 }
         const location_hex = ":020100001122CA\r\n"
         i = 0
         while i < 17 { if HEX_CAPTURE[i as usize] != std.ptr.read(location_hex.as_ptr().offset(i as! isize)) { fail(151) }; i = i + 1 }
+
+        const defined_location_symbols = "ORG 100H\r\nBACK: DB 11H\r\nDS $-BACK\r\nORG BACK+4\r\nPUT BACK\r\nDB 22H\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(defined_location_symbols.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(defined_location_symbols.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        OUT_LC = 0x0100
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0105 || OUT_LC != 0x0101 { fail(153) }
+        if find_sym("BACK".as_ptr() as *mut u8, 4) != 0x0100 || SYM_FOUND == 0 { fail(154) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        HEX_CAPTURE_LEN = 0
+        HEX_CAPTURE_ACTIVE = 1
+        LC = 0
+        OUT_LC = 0x0100
+        run_pass(2)
+        flush_rec()
+        HEX_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x0105 || OUT_LC != 0x0101 || CAPTURE_LEN != 2 || CAPTURE_ADDR_LEN != 2 { fail(155) }
+        if CAPTURE[0] != 0x11 || CAPTURE[1] != 0x22 || CAPTURE_ADDR[0] != 0x0100 || CAPTURE_ADDR[1] != 0x0104 { fail(156) }
+        const defined_location_hex = ":0101000011ED\r\n:0101000022DC\r\n"
+        if HEX_CAPTURE_LEN != 30 { fail(157) }
+        i = 0
+        while i < 30 { if HEX_CAPTURE[i as usize] != std.ptr.read(defined_location_hex.as_ptr().offset(i as! isize)) { fail(158) }; i = i + 1 }
 
         const malformed_location_operands = "ORG 12QH\r\nPUT 12QH\r\nEND\r\n"
         source_len = 0
