@@ -258,3 +258,15 @@ byte `81` for `DM 1+MISSING`. The existing numeric boundary fixture checks
 rejected.
 These tests run the guest source-line driver on the host and do not execute
 ASM.COM or DOS.
+
+The host source-line driver now exercises record formatting after both assembly
+passes. The pinned ASM buffer is `26*2 + 5*2 + 3 + EXTRA` bytes at ASM.ASM:32;
+`CODBYT` starts a record at HEXCNT=-5 and `HEXBYT` flushes at count 26
+(lines 2865-2921). The fixture emits 27 bytes from ORG 100H and checks exact
+addresses 0100H and 011AH, the 26-byte and one-byte records, both checksums,
+CRLF, the ten-zero type-00 terminator and trailing Ctrl-Z. The guest
+HEX2BIN parser stops on a zero count before reading the type (HEX2BIN.ASM
+lines 103-110, `hex2bin/src/main.and` lines 381-393), so this terminator ends
+conversion without changing the consumer. The host test calls the guest
+formatter; it does not execute either COM program. The QEMU guest consumer
+check remains open.

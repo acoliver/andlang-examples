@@ -28,7 +28,7 @@ awk '
                    name == "fcb_open" || name == "parse29" || name == "reset_source" ||
                    name == "hex_putc" || name == "prn_putc" || name == "hex_put_hex2" ||
                    name == "hex_put_hex4" || name == "prn_put_hex2" || name == "prn_put_hex4" ||
-                   name == "write_eof" || name == "write_prn_line" ||
+                   name == "write_prn_line" ||
                    name == "seed_fcb" || name == "set_ext" || name == "load_source" ||
                    name == "create_output"
         keep = !excluded
@@ -80,7 +80,7 @@ fn write_prn_line() {
     }
 }
 
-static mut HEX_CAPTURE: [u8; 128] = [0; 128]
+static mut HEX_CAPTURE: [u8; 256] = [0; 256]
 static mut HEX_CAPTURE_LEN: u16 = 0
 static mut HEX_CAPTURE_ACTIVE: u8 = 0
 @unchecked
@@ -1454,10 +1454,10 @@ fn main() {
         const dm_split_bytes: [u8; 17] = [0x31,0x32,0x33,0x34,0x35,0x36,0x37,0x38,0x39,0x30,0x31,0x32,0x33,0x34,0x35,0x36,0xB4]
         i = 0
         while i < 17 { if CAPTURE[i as usize] != dm_split_bytes[i as usize] { fail(155) }; i = i + 1 }
-        const dm_split_hex = ":1001000031323334353637383930313233343536AD\r\n:01011000B43A\r\n"
-        if HEX_CAPTURE_LEN != 60 { fail(156) }
+        const dm_split_hex = ":1101000031323334353637383930313233343536B4F8\r\n"
+        if HEX_CAPTURE_LEN != 47 { fail(156) }
         i = 0
-        while i < 60 { if HEX_CAPTURE[i as usize] != std.ptr.read(dm_split_hex.as_ptr().offset(i as! isize)) { fail(157) }; i = i + 1 }
+        while i < 47 { if HEX_CAPTURE[i as usize] != std.ptr.read(dm_split_hex.as_ptr().offset(i as! isize)) { fail(157) }; i = i + 1 }
 
         const address_and_quotes = "ORG 100H\r\nDW $, $\r\nDB \"AB\"+1\r\nDW \"AB\"+1\r\nDM \"AB\"+1\r\nEND\r\n"
         source_len = 0
@@ -1582,6 +1582,58 @@ fn main() {
         if ERR_COUNT != 3 || LC != 0x1303 || REC_LEN != 3 || CAPTURE_LEN != 3 || CAPTURE_ADDR_LEN != 3 { fail(171) }
         if CAPTURE[0] != 0 || CAPTURE[1] != 0 || CAPTURE[2] != 0 { fail(172) }
         if CAPTURE_ADDR[0] != 0x1300 || CAPTURE_ADDR[1] != 0x1301 || CAPTURE_ADDR[2] != 0x1302 { fail(173) }
+
+        const record_source = "ORG 100H\r\nDB \"ABCDEFGHIJKLMNOPQRSTUVWXYZ\"\r\nDB \"Z\"\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(record_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(record_source.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x011B { fail(174) }
+        REC_LEN = 0
+        HEX_CAPTURE_LEN = 0
+        HEX_CAPTURE_ACTIVE = 1
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        flush_rec()
+        write_eof()
+        HEX_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x011B || CAPTURE_LEN != 27 || CAPTURE_ADDR_LEN != 2 || HEX_CAPTURE_LEN != 94 { fail(175) }
+        if CAPTURE_ADDR[0] != 0x0100 || CAPTURE_ADDR[1] != 0x011A { fail(176) }
+        i = 0
+        while i < 26 {
+            if CAPTURE[i as usize] != (65 + i) as! u8 { fail(177) }
+            i = i + 1
+        }
+        if CAPTURE[26] != 0x5A { fail(178) }
+        if HEX_CAPTURE[0] != 58 || HEX_CAPTURE[1] != 0x31 || HEX_CAPTURE[2] != 0x41 ||
+            HEX_CAPTURE[3] != 0x30 || HEX_CAPTURE[4] != 0x31 || HEX_CAPTURE[5] != 0x30 || HEX_CAPTURE[6] != 0x30 ||
+            HEX_CAPTURE[7] != 0x30 || HEX_CAPTURE[8] != 0x30 { fail(179) }
+        i = 0
+        while i < 26 {
+            const value = ((hex_digit_val(HEX_CAPTURE[(9 + i * 2) as usize]) as! u16) << 4) |
+                (hex_digit_val(HEX_CAPTURE[(10 + i * 2) as usize]) as! u16)
+            if value != 65 + i { fail(180) }
+            i = i + 1
+        }
+        if HEX_CAPTURE[61] != 0x30 || HEX_CAPTURE[62] != 0x36 || HEX_CAPTURE[63] != 13 || HEX_CAPTURE[64] != 10 { fail(181) }
+        if HEX_CAPTURE[65] != 58 || HEX_CAPTURE[66] != 0x30 || HEX_CAPTURE[67] != 0x31 ||
+            HEX_CAPTURE[68] != 0x30 || HEX_CAPTURE[69] != 0x31 || HEX_CAPTURE[70] != 0x31 || HEX_CAPTURE[71] != 0x41 ||
+            HEX_CAPTURE[72] != 0x30 || HEX_CAPTURE[73] != 0x30 || HEX_CAPTURE[74] != 0x35 || HEX_CAPTURE[75] != 0x41 ||
+            HEX_CAPTURE[76] != 0x38 || HEX_CAPTURE[77] != 0x41 || HEX_CAPTURE[78] != 13 || HEX_CAPTURE[79] != 10 { fail(182) }
+        if HEX_CAPTURE[80] != 58 { fail(183) }
+        i = 81
+        while i < 91 { if HEX_CAPTURE[i as usize] != 48 { fail(184) }; i = i + 1 }
+        if HEX_CAPTURE[91] != 13 || HEX_CAPTURE[92] != 10 || HEX_CAPTURE[93] != 0x1A { fail(185) }
     }
     std.process.exit(0)
 }

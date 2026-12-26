@@ -132,8 +132,10 @@ through the program segment prefix. `ASM` writes `PROOF.PRN` and `PROOF.HEX`:
 
 ```text
 :08010000B241B102E8FEFEC3AA
-:00000001FF
+:00000000000000000000
 ```
+The terminating line is ten zeroes, followed in the file by CRLF and Ctrl-Z.
+
 
 `HEX2BIN` turns that into `PROOF.COM`. The program prints `A` with no
 newline, so the next prompt reads `AA>`. Quit QEMU, boot the same

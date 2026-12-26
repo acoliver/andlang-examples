@@ -16,10 +16,10 @@
 // Expressions use + - * / and parentheses; undefined labels
 // are 0 in pass 1 and reported in pass 2.
 //
-// Intel HEX records carry up to 16 bytes, type 00, with the
-// type 01 EOF record at the end. The PRN listing gives, per
-// source line, the starting address, the bytes emitted, and
-// the original text. Instructions: the full 8086 ALU set,
+// Intel HEX records carry up to 26 bytes, type 00, with the
+// ten-zero type-00 terminator and Ctrl-Z used by SCP ASM. The PRN listing
+// gives the starting address, bytes emitted, and original text per line.
+// Instructions: the full 8086 ALU set,
 // MOV (register/memory/immediate/segment forms), INC/DEC,
 // NEG/NOT, shifts and rotates (count 1 or CL), MUL/IMUL/DIV/
 // IDIV, PUSH/POP, LEA/LDS/LES/XLAT, JMP/CALL (near relative,
@@ -248,7 +248,7 @@ static mut ORIGBUF: [u8; 256] = [0; 256]
 static mut TOKBUF: [u8; 32] = [0; 32]
 static mut FIRSTBUF: [u8; 32] = [0; 32]
 static mut NUMBUF: [u8; 256] = [0; 256]
-static mut REC: [u8; 16] = [0; 16]
+static mut REC: [u8; 26] = [0; 26]
 static mut LINE_BYTES: [u8; 32] = [0; 32]
 static mut SYM_NAMES: [u8; 8192] = [0; 8192]
 static mut SYM_LO: [u8; 512] = [0; 512]
@@ -1466,12 +1466,14 @@ fn flush_rec() {
 @unchecked
 fn write_eof() {
     hex_putc(58)
-    hex_put_hex2(0)
-    hex_put_hex4(0)
-    hex_put_hex2(1)
-    hex_put_hex2(0xFF)
+    var i: u16 = 0
+    while i < 10 {
+        hex_putc(48)
+        i = i + 1
+    }
     hex_putc(13)
     hex_putc(10)
+    hex_putc(0x1A)
 }
 
 @unchecked
@@ -1482,7 +1484,7 @@ fn emit_byte(b: u8) {
                 wr(LINE_BYTES.as_mut_ptr(), LINE_BYTES_LEN as! isize, b)
                 LINE_BYTES_LEN = LINE_BYTES_LEN + 1
             }
-            if REC_LEN == 16 {
+            if REC_LEN == 26 {
                 flush_rec()
             }
             if REC_LEN > 0 && REC_ADDR + REC_LEN != OUT_LC {
