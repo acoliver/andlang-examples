@@ -2061,7 +2061,7 @@ fn main() {
         run_pass(2)
         DIAG_CAPTURE_ACTIVE = 0
         if ERR_COUNT != 3 || LC != 0x01B3 || REC_LEN != 1 || CAPTURE_LEN != 7 || DIAG_LEN != 90 { fail(198) }
-        const range_expected: [u8; 7] = [0xEB,0xB0,0x7A,0xAE,0xE2,0xAC,0]
+        const range_expected: [u8; 7] = [0xEB,0xEB,0x7A,0xAE,0xE2,0xE0,0]
         i = 0
         while i < 7 {
             if CAPTURE[i as usize] != range_expected[i as usize] { fail(199) }
@@ -2099,13 +2099,13 @@ fn main() {
         ROUTE_CAPTURE_ACTIVE = 0
         LISTING_ACTIVE = 0
         if ERR_COUNT != 3 || LC != 0x050A || CAPTURE_LEN != 12 || DIAG_LEN != 90 { fail(209) }
-        const boundary_expected: [u8; 12] = [0xEB,0x7F,0, 0xEB,0x80,0, 0x7A,0xFF,0, 0xE2,0,0]
+        const boundary_expected: [u8; 12] = [0xEB,0x7F,0, 0xEB,0xEB,0, 0x7A,0xFF,0, 0xE2,0,0]
         i = 0
         while i < 12 { if CAPTURE[i as usize] != boundary_expected[i as usize] { fail(210 + i as! u8) }; i = i + 1 }
         const boundary_diag = "Value out of range (forward)\r\nValue out of range (forward)\r\nValue out of range (forward)\r\n"
         i = 0
         while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(boundary_diag.as_ptr().offset(i as! isize)) { fail(222) }; i = i + 1 }
-        const boundary_listing = "0282 EB 80 JP P128\r\n0305 7A FF JPE P255\r\n0407 E2 00 LOOP P256\r\n"
+        const boundary_listing = "0282 EB EB JP P128\r\n0305 7A FF JPE P255\r\n0407 E2 00 LOOP P256\r\n"
         var listing_pos: u16 = 0
         while listing_pos < LISTING_LEN { if LISTING_CAPTURE[listing_pos as usize] != std.ptr.read(boundary_listing.as_ptr().offset(listing_pos as! isize)) { fail(223) }; listing_pos = listing_pos + 1 }
         if LISTING_LEN != 63 { fail(224) }
@@ -2146,6 +2146,42 @@ fn main() {
         listing_pos = 0
         while listing_pos < LISTING_LEN { if LISTING_CAPTURE[listing_pos as usize] != std.ptr.read(backward_listing.as_ptr().offset(listing_pos as! isize)) { fail(235) }; listing_pos = listing_pos + 1 }
         if LISTING_LEN != 94 { fail(236) }
+        const negative_forward_source = "ORG 800H\r\nJPE N129\r\nORG 900H\r\nLOOP N256\r\nORG 0A00H\r\nJP N257\r\nORG 0B00H\r\nJP N128\r\nORG 781H\r\nN129: DB 0\r\nORG 802H\r\nN256: DB 0\r\nORG 901H\r\nN257: DB 0\r\nORG 0A82H\r\nN128: DB 0\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(negative_forward_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(negative_forward_source.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0A83 { fail(237) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        DIAG_LEN = 0
+        LISTING_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        ROUTE_CAPTURE_ACTIVE = 1
+        LISTING_ACTIVE = 1
+        PRN_MODE = 4
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        ROUTE_CAPTURE_ACTIVE = 0
+        LISTING_ACTIVE = 0
+        if ERR_COUNT != 3 || LC != 0x0A83 || CAPTURE_LEN != 12 || DIAG_LEN != 90 { fail(238) }
+        const negative_forward_expected: [u8; 12] = [0x7A,0x7F,0xE2,0xE0,0xEB,0xFF,0xEB,0x80,0,0,0,0]
+        i = 0
+        while i < 12 { if CAPTURE[i as usize] != negative_forward_expected[i as usize] { fail(239 + i as! u8) }; i = i + 1 }
+        const negative_forward_diag = "Value out of range (forward)\r\nValue out of range (forward)\r\nValue out of range (forward)\r\n"
+        i = 0
+        while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(negative_forward_diag.as_ptr().offset(i as! isize)) { fail(248) }; i = i + 1 }
+        const negative_forward_listing = "0800 7A 7F JPE N129\r\n0900 E2 E0 LOOP N256\r\n0A00 EB FF JP N257\r\n"
+        listing_pos = 0
+        while listing_pos < LISTING_LEN { if LISTING_CAPTURE[listing_pos as usize] != std.ptr.read(negative_forward_listing.as_ptr().offset(listing_pos as! isize)) { fail(249) }; listing_pos = listing_pos + 1 }
+        if LISTING_LEN != 63 { fail(250) }
     }
     std.process.exit(0)
 }

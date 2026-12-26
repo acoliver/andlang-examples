@@ -1635,7 +1635,7 @@ fn emit_mem_op(reg_field: u16, rm: u16, has_disp: u8, disp: u16, direct: u8) {
 }
 
 @unchecked
-fn emit_rel8(target: u16) {
+fn emit_rel8(target: u16, opcode: u8) {
     const disp = (target as! i32 - (LC as! i32 + 1)) as! i16
     if disp < -128 || disp > 127 {
         if PASS == 2 {
@@ -1643,6 +1643,16 @@ fn emit_rel8(target: u16) {
                 report_error(ERR_RANGE_FORWARD.as_mut_ptr())
             } else {
                 report_error(ERR_RANGE.as_mut_ptr())
+            }
+        }
+        if EXPR_FORWARD != 0 && disp >= -256 && disp <= 255 {
+            if opcode == 0xEB {
+                emit_byte(0xEB)
+                return
+            }
+            if (opcode & 0xFC) == 0xE0 {
+                emit_byte(0xE0)
+                return
             }
         }
     }
@@ -2535,7 +2545,7 @@ fn do_jp() {
             if EXPR_UNDEFINED != 0 {
                 emit_byte(0)
             } else {
-                emit_rel8(OP1_VAL)
+                emit_rel8(OP1_VAL, 0xEB)
             }
         } else {
             report_error(ERR_OP.as_mut_ptr())
@@ -2593,7 +2603,7 @@ fn do_cond_jmp(opcode: u8) {
         if EXPR_UNDEFINED != 0 {
             emit_byte(0)
         } else {
-            emit_rel8(OP1_VAL)
+            emit_rel8(OP1_VAL, opcode)
         }
     }
 }
@@ -2610,7 +2620,7 @@ fn do_loop(opcode: u8) {
         if EXPR_UNDEFINED != 0 {
             emit_byte(0)
         } else {
-            emit_rel8(OP1_VAL)
+            emit_rel8(OP1_VAL, opcode)
         }
     }
 }

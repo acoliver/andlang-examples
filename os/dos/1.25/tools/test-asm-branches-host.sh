@@ -89,7 +89,7 @@ fn check_rel8(target: u16, lc: u16, expected: u8, expected_errors: u16, failure:
         LC = lc
         ERROR_COUNT = 0
         OUT_POS = 0
-        emit_rel8(target)
+        emit_rel8(target, 0x70)
         if OUT_POS != 1 || std.ptr.read(OUTPUT.as_mut_ptr()) != expected || ERROR_COUNT != expected_errors {
             std.process.exit(failure as! i32)
         }
