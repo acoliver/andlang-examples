@@ -2377,6 +2377,39 @@ fn main() {
         const mul_div_two_diag = "Invalid operands\r\n"
         i = 0
         while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(mul_div_two_diag.as_ptr().offset(i as! isize)) { fail(148) }; i = i + 1 }
+        const shift_forms = "ORG 900H\r\nROL AX\r\nROR BX,1\r\nRCL CX,CL\r\nRCR DX,2\r\nSHL B [1234H]\r\nSAL W [BP],1\r\nSHR B [BP+4],CL\r\nSAR W [BP+SI+8]\r\nSHL B AX\r\nSAR W AL,CL\r\nROL W [BX],DX\r\nSHL AX,[BX]\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(shift_forms.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(shift_forms.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 3 || DONE_FLAG == 0 || LC != 0x0917 { fail(160) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 3 || LC != 0x0917 || CAPTURE_LEN != 23 || CAPTURE_ADDR_LEN != 9 || DIAG_LEN != 59 { fail(161) }
+        const shift_expected: [u8; 23] = [0xD1,0xC0,0xD1,0xCB,0xD3,0xD1,0xD0,0x26,0x34,0x12,0xD1,0x66,0x00,0xD2,0x6E,0x04,0xD1,0x7A,0x08,0xD1,0xE0,0xD2,0xF8]
+        const shift_locations: [u16; 9] = [0x0900,0x0902,0x0904,0x0906,0x090A,0x090D,0x0910,0x0913,0x0915]
+        i = 0
+        while i < 23 { if CAPTURE[i as usize] != shift_expected[i as usize] { fail(162) }; i = i + 1 }
+        i = 0
+        while i < 9 { if CAPTURE_ADDR[i as usize] != shift_locations[i as usize] { fail(163) }; i = i + 1 }
+        const shift_diag = "Shift count must be 1\r\nInvalid operands\r\nInvalid operands\r\n"
+        i = 0
+        while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(shift_diag.as_ptr().offset(i as! isize)) { fail(164) }; i = i + 1 }
         while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(inc_dec_diag.as_ptr().offset((i % 18) as! isize)) { fail(124) }; i = i + 1 }
     }
     std.process.exit(0)

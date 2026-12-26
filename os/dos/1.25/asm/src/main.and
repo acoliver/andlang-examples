@@ -2508,33 +2508,39 @@ fn shift_digit(id: u16) -> u16 {
 @unchecked
 fn do_shift(id: u16) {
     unsafe {
-        if !parse_two() { return }
+        if !parse_one_size() { return }
+        const has_count = expect_comma()
+        if has_count {
+            if !parse_operand() { return }
+            copy_op2()
+        } else {
+            OP2_KIND = 0
+            OP2_VAL = 1
+        }
         const digit = shift_digit(id)
-        if OP2_KIND == 4 && OP2_VAL == 1 {
-            if OP1_KIND == 1 {
+        if (OP2_KIND == 0 || OP2_KIND == 4) && OP2_VAL == 1 {
+            if OP1_KIND == 1 || (OP1_KIND == 5 && INC_DEC_BYTE != 0) {
                 emit_byte(0xD0)
-                emit_modrm(3, digit, OP1_REG)
-            } else if OP1_KIND == 2 {
+                if OP1_KIND == 1 { emit_modrm(3, digit, OP1_REG) }
+                else { emit_mem_op(digit, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT) }
+            } else if OP1_KIND == 2 || OP1_KIND == 5 {
                 emit_byte(0xD1)
-                emit_modrm(3, digit, OP1_REG)
-            } else if OP1_KIND == 5 {
-                emit_byte(0xD1)
-                emit_mem_op(digit, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
+                if OP1_KIND == 2 { emit_modrm(3, digit, OP1_REG) }
+                else { emit_mem_op(digit, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT) }
             } else {
                 report_error(ERR_OP.as_mut_ptr())
             }
             return
         }
-        if OP2_KIND == 2 && OP2_REG == 1 {
-            if OP1_KIND == 1 {
+        if OP2_KIND == 1 && OP2_REG == 1 {
+            if OP1_KIND == 1 || (OP1_KIND == 5 && INC_DEC_BYTE != 0) {
                 emit_byte(0xD2)
-                emit_modrm(3, digit, OP1_REG)
-            } else if OP1_KIND == 2 {
+                if OP1_KIND == 1 { emit_modrm(3, digit, OP1_REG) }
+                else { emit_mem_op(digit, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT) }
+            } else if OP1_KIND == 2 || OP1_KIND == 5 {
                 emit_byte(0xD3)
-                emit_modrm(3, digit, OP1_REG)
-            } else if OP1_KIND == 5 {
-                emit_byte(0xD3)
-                emit_mem_op(digit, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
+                if OP1_KIND == 2 { emit_modrm(3, digit, OP1_REG) }
+                else { emit_mem_op(digit, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT) }
             } else {
                 report_error(ERR_OP.as_mut_ptr())
             }

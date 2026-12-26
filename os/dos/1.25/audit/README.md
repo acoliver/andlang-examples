@@ -357,3 +357,20 @@ controls, direct and indexed memory including BP, unflagged and sized memory,
 exact bytes and locations, and invalid operand diagnostics. The parent
 source fails the new pass-1 assertions: an unflagged memory operation emits
 an error and leaves LC short. This is host evidence, not ASM.COM execution.
+
+The shift/rotate source-line fixture compares the eight GRP12 spellings in the
+pinned ASM.ASM mnemonic table (`ROL`, `ROR`, `RCL`, `RCR`, `SHL`, `SAL`, `SHR`,
+`SAR`; lines 3388-3456) with the handler at 1955-1975. The original accepts an
+omitted count as one position and explicit CL, but not an immediate count or
+explicit `,1`. The guest now handles omitted counts, correctly classifies CL
+as the byte-register operand, retains `,1` as a guest extension, and rejects
+other immediate counts. B/W memory flags select byte or word, and unflagged
+memory is word-sized. Register width takes precedence over a conflicting B/W
+flag. The CRLF two-pass fixture checks every group, omitted, `1`, `CL` and
+rejected `2` counts, direct memory and BP-based forms, conflicting register
+flags, exact bytes, locations and diagnostics. Its bytes are `D1 C0 D1 CB D3
+D1 D0 26 34 12 D1 66 00 D2 6E 04 D1 7A 08 D1 E0 D2 F8` at locations `0900`,
+`0902`, `0904`, `0906`, `090A`, `090D`, `0910`, `0913` and `0915`. Invalid
+second-register and memory operands produce `Invalid operands`; count 2
+produces `Shift count must be 1`. This is host source-line evidence, not
+ASM.COM execution.
