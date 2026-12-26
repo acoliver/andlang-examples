@@ -439,3 +439,9 @@ fixups. It checks that byte-register destinations, register sources, and
 memory destinations report invalid operands without emitted bytes. The test
 executes extracted guest functions on the host; guest COM execution remains
 unverified.
+
+### XCHG operand order and classes
+
+The pinned ASM table routes XCHG to GRP3 with base opcode 86H (ASM.ASM:3505-3513). GRP3 accepts two operands and sends matching byte or word registers through RR/RR1 (291-315, 168-178). For non-AX word pairs, the second operand occupies ModR/M reg and the first occupies r/m. If either word register is AX, both source orders use the 90H+reg accumulator encoding; for example, both `XCHG AX,BX` and `XCHG BX,AX` emit `93`. Its memory path emits the same 86H/87H register-memory form regardless of operand order, while bare constants, segment registers, mixed widths and memory-memory pairs are errors.
+
+The guest emitted ModR/M forms for AX pairs, reversed the non-AX register field order, and did not consume B/W flags before parsing its operands. `do_xchg` now emits the 90H+reg accumulator form in either AX operand order, retains the pinned second-reg/first-r/m ModR/M order for other register pairs, and consumes the accepted size flag. The two-pass CRLF driver checks `XCHG AX,BX` and its reverse (`93`), `XCHG AX,AX` (`90`), non-AX ModR/M order (`87 CB` and `87 D9`), byte-register order (`86 C8` and `86 C1`), both direct-memory orders, BP zero displacement, indexed addressing, B/W flags, and six invalid operand pairs with exact diagnostics and locations. The host harness exercises extracted guest code; linking and ASM.COM execution remain open.

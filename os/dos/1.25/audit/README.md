@@ -388,3 +388,5 @@ register-pair addressing, BP's mandatory zero displacement, signed -128 and
 address fixups, exact emitted bytes, locations, and errors for byte-register,
 register-source and memory-destination forms. This is host execution of
 extracted guest code, not ASM.COM execution.
+
+The XCHG source-line check follows the pinned table's GRP3 route at ASM.ASM:3505-3513. RR/RR1 at 291-315 emits non-AX word pairs with the second register in ModR/M reg and the first in r/m. If either word operand is AX, the original handler emits 90H+reg in either operand order. The guest previously used ModR/M for those accumulator pairs, reversed non-AX register fields, and failed to consume B/W flags. The CRLF two-pass host fixture checks both AX/BX orders (`93`), AX/AX (`90`), non-AX order (`87 CB`, `87 D9`), byte register order (`86 C8`, `86 C1`), direct memory in both directions, BP and indexed addressing, accepted B/W flags, and invalid mixed-width, segment, bare-constant and memory-memory pairs. Other exact bytes include direct `87 06 34 12` and indexed `87 40 04`. This runs extracted guest functions on the host, not ASM.COM.

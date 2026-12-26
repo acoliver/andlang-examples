@@ -164,7 +164,7 @@
 1292 A04 - - 8087 wait, stack direction, memory widths, format and errors
 1505 A03 do_mov,emit_modrm - Immediate, register and accumulator forms
 1563 A02 emit_byte,emit_word,emit_mem_op - Generation, width, address fixups and undefined range
-1700 A03 do_push,do_pop,do_xchg,do_in_out - Stack, exchange, port and fixed forms
+1700 A03 do_push,do_pop,do_xchg,do_in_out asm-driver-host Stack, exchange, port and fixed forms
 1800 A02 dispatch,do_ds,process_line - Location, ALIGN, reservation, EQU and ORG
 1860 A03 do_alu,do_neg_not,do_inc_dec,do_shift,do_mul_div,do_test asm-driver-host Arithmetic, unary, shifts, implied operands and widths
 2001 A03 do_jmp,do_call,do_cond_jmp,emit_rel8 scp-guest Direct, indirect, long, return and short range; guest checks JP/JPE bytes and JP P/M output

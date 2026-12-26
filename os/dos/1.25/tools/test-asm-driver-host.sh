@@ -2493,6 +2493,40 @@ fn main() {
         const lea_lds_les_diag = "Invalid operands\r\nInvalid operands\r\nInvalid operands\r\nInvalid operands\r\n"
         i = 0
         while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(lea_lds_les_diag.as_ptr().offset(i as! isize)) { fail(171) }; i = i + 1 }
+
+        const xchg_forms = "ORG 0B00H\r\nXCHG AX,BX\r\nXCHG BX,AX\r\nXCHG AX,AX\r\nXCHG AL,CL\r\nXCHG CL,AL\r\nXCHG BX,CX\r\nXCHG CX,BX\r\nXCHG [1234H],AX\r\nXCHG AX,[1234H]\r\nXCHG [BP],AX\r\nXCHG W [BP],AX\r\nXCHG B [BX],AL\r\nXCHG [BX+SI+4],AX\r\nXCHG AL,AX\r\nXCHG ES,AX\r\nXCHG AX,ES\r\nXCHG 1234H,AX\r\nXCHG AX,1234H\r\nXCHG [BX],[SI]\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(xchg_forms.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(xchg_forms.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 6 || DONE_FLAG == 0 || LC != 0x0B1E { fail(210) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 6 || LC != 0x0B1E || CAPTURE_LEN != 30 || CAPTURE_ADDR_LEN != 13 || DIAG_LEN != 108 { fail(211) }
+        const xchg_expected: [u8; 30] = [0x93, 0x93, 0x90, 0x86,0xC8, 0x86,0xC1, 0x87,0xCB, 0x87,0xD9, 0x87,0x06,0x34,0x12, 0x87,0x06,0x34,0x12, 0x87,0x46,0x00, 0x87,0x46,0x00, 0x86,0x07, 0x87,0x40,0x04]
+        const xchg_locations: [u16; 13] = [0x0B00,0x0B01,0x0B02,0x0B03,0x0B05,0x0B07,0x0B09,0x0B0B,0x0B0F,0x0B13,0x0B16,0x0B19,0x0B1B]
+        i = 0
+        while i < 30 { if CAPTURE[i as usize] != xchg_expected[i as usize] { fail(212) }; i = i + 1 }
+        i = 0
+        while i < 13 { if CAPTURE_ADDR[i as usize] != xchg_locations[i as usize] { fail(213) }; i = i + 1 }
+        const xchg_diag = "Invalid operands\r\nInvalid operands\r\nInvalid operands\r\nInvalid operands\r\nInvalid operands\r\nInvalid operands\r\n"
+        i = 0
+        while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(xchg_diag.as_ptr().offset(i as! isize)) { fail(214) }; i = i + 1 }
     }
     std.process.exit(0)
 }

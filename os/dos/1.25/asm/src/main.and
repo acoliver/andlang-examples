@@ -2724,8 +2724,22 @@ fn do_lea_lds_les(id: u16) {
 @unchecked
 fn do_xchg() {
     unsafe {
+        const operand_start = P
+        if read_ident() == 1 && (rd(TOKBUF.as_mut_ptr(), 0) == 66 || rd(TOKBUF.as_mut_ptr(), 0) == 87) {
+            skip_ws()
+        } else {
+            P = operand_start
+        }
         if !parse_two() { return }
         if OP1_KIND == 2 && OP2_KIND == 2 {
+            if OP1_REG == 0 {
+                emit_byte((0x90 + OP2_REG) as! u8)
+                return
+            }
+            if OP2_REG == 0 {
+                emit_byte((0x90 + OP1_REG) as! u8)
+                return
+            }
             emit_byte(0x87)
             emit_modrm(3, OP2_REG, OP1_REG)
             return
