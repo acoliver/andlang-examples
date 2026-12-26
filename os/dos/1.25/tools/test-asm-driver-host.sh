@@ -2277,6 +2277,39 @@ fn main() {
         LC = 0
         run_pass(2)
         if ERR_COUNT != 2 || LC != 0x0520 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(83) }
+
+        const inc_dec_source = "ORG 600H\r\nINC AL\r\nDEC AX\r\nINC B,AL\r\nDEC W,AX\r\nINC [1234H]\r\nINC B,[BX+4]\r\nDEC W,[BP]\r\nINC DS\r\nDEC 1234H\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(inc_dec_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(inc_dec_source.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 2 || DONE_FLAG == 0 || LC != 0x0612 { fail(120) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 2 || LC != 0x0612 || CAPTURE_LEN != 18 || CAPTURE_ADDR_LEN != 7 || DIAG_LEN != 36 { fail(121) }
+        const inc_dec_expected: [u8; 18] = [0xFE,0xC0, 0xFF,0xC8, 0xFE,0xC0, 0xFF,0xC8, 0xFF,0x06,0x34,0x12, 0xFE,0x47,0x04, 0xFF,0x4E,0x00]
+        const inc_dec_locations: [u16; 7] = [0x0600,0x0602,0x0604,0x0606,0x0608,0x060C,0x060F]
+        i = 0
+        while i < 18 { if CAPTURE[i as usize] != inc_dec_expected[i as usize] { fail(122) }; i = i + 1 }
+        i = 0
+        while i < 7 { if CAPTURE_ADDR[i as usize] != inc_dec_locations[i as usize] { fail(123) }; i = i + 1 }
+        const inc_dec_diag = "Invalid operands\r\nInvalid operands\r\n"
+        i = 0
+        while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(inc_dec_diag.as_ptr().offset((i % 18) as! isize)) { fail(124) }; i = i + 1 }
     }
     std.process.exit(0)
 }
