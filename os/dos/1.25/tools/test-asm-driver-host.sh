@@ -2278,7 +2278,7 @@ fn main() {
         run_pass(2)
         if ERR_COUNT != 2 || LC != 0x0520 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(83) }
 
-        const inc_dec_source = "ORG 600H\r\nINC AL\r\nDEC AX\r\nINC B,AL\r\nDEC W,AX\r\nINC [1234H]\r\nINC B,[BX+4]\r\nDEC W,[BP]\r\nINC DS\r\nDEC 1234H\r\nEND\r\n"
+        const inc_dec_source = "ORG 600H\r\nINC AL\r\nINC CL\r\nINC DL\r\nINC BL\r\nINC AH\r\nINC CH\r\nINC DH\r\nINC BH\r\nDEC AL\r\nDEC CL\r\nDEC DL\r\nDEC BL\r\nDEC AH\r\nDEC CH\r\nDEC DH\r\nDEC BH\r\nINC AX\r\nINC CX\r\nINC DX\r\nINC BX\r\nINC SP\r\nINC BP\r\nINC SI\r\nINC DI\r\nDEC AX\r\nDEC CX\r\nDEC DX\r\nDEC BX\r\nDEC SP\r\nDEC BP\r\nDEC SI\r\nDEC DI\r\nINC B,AL\r\nDEC W,AX\r\nINC [1234H]\r\nINC [BX]\r\nINC B,[BX+4]\r\nDEC [BP]\r\nDEC W,[BP]\r\nINC W,[BX]\r\nDEC B,[BX]\r\nINC DS\r\nDEC 1234H\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(inc_dec_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
         i = 0
@@ -2288,7 +2288,7 @@ fn main() {
         DONE_FLAG = 0
         LC = 0
         run_pass(1)
-        if ERR_COUNT != 2 || DONE_FLAG == 0 || LC != 0x0612 { fail(120) }
+        if ERR_COUNT != 2 || DONE_FLAG == 0 || LC != 0x0646 { fail(120) }
         ERR_COUNT = 0
         REC_LEN = 0
         CAPTURE_LEN = 0
@@ -2300,11 +2300,11 @@ fn main() {
         run_pass(2)
         DIAG_CAPTURE_ACTIVE = 0
         CAPTURE_LOCATIONS = 0
-        if ERR_COUNT != 2 || LC != 0x0612 || CAPTURE_LEN != 18 || CAPTURE_ADDR_LEN != 7 || DIAG_LEN != 36 { fail(121) }
-        const inc_dec_expected: [u8; 18] = [0xFE,0xC0, 0xFF,0xC8, 0xFE,0xC0, 0xFF,0xC8, 0xFF,0x06,0x34,0x12, 0xFE,0x47,0x04, 0xFF,0x4E,0x00]
-        const inc_dec_locations: [u16; 7] = [0x0600,0x0602,0x0604,0x0606,0x0608,0x060C,0x060F]
+        if ERR_COUNT != 2 || LC != 0x0646 || CAPTURE_LEN != 70 || CAPTURE_ADDR_LEN != 41 || DIAG_LEN != 36 { fail(121) }
+        const inc_dec_expected: [u8; 70] = [0xFE,0xC0,0xFE,0xC1,0xFE,0xC2,0xFE,0xC3,0xFE,0xC4,0xFE,0xC5,0xFE,0xC6,0xFE,0xC7, 0xFE,0xC8,0xFE,0xC9,0xFE,0xCA,0xFE,0xCB,0xFE,0xCC,0xFE,0xCD,0xFE,0xCE,0xFE,0xCF, 0x40,0x41,0x42,0x43,0x44,0x45,0x46,0x47, 0x48,0x49,0x4A,0x4B,0x4C,0x4D,0x4E,0x4F, 0xFE,0xC0,0x48, 0xFF,0x06,0x34,0x12,0xFF,0x07,0xFE,0x47,0x04,0xFF,0x4E,0x00,0xFF,0x4E,0x00,0xFF,0x07,0xFE,0x0F]
+        const inc_dec_locations: [u16; 41] = [0x0600,0x0602,0x0604,0x0606,0x0608,0x060A,0x060C,0x060E, 0x0610,0x0612,0x0614,0x0616,0x0618,0x061A,0x061C,0x061E, 0x0620,0x0621,0x0622,0x0623,0x0624,0x0625,0x0626,0x0627, 0x0628,0x0629,0x062A,0x062B,0x062C,0x062D,0x062E,0x062F, 0x0630,0x0632,0x0633,0x0637,0x0639,0x063C,0x063F,0x0642,0x0644]
         i = 0
-        while i < 18 { if CAPTURE[i as usize] != inc_dec_expected[i as usize] { fail(122) }; i = i + 1 }
+        while i < 70 { if CAPTURE[i as usize] != inc_dec_expected[i as usize] { fail(122) }; i = i + 1 }
         i = 0
         while i < 7 { if CAPTURE_ADDR[i as usize] != inc_dec_locations[i as usize] { fail(123) }; i = i + 1 }
         const inc_dec_diag = "Invalid operands\r\nInvalid operands\r\n"

@@ -2396,8 +2396,7 @@ fn do_inc_dec(id: u16) {
             emit_byte(0xFE)
             emit_modrm(3, digit, OP1_REG)
         } else if OP1_KIND == 2 {
-            emit_byte(0xFF)
-            emit_modrm(3, digit, OP1_REG)
+            emit_byte(((if id == 11 { 0x40 } else { 0x48 }) + OP1_REG) as! u8)
         } else if OP1_KIND == 5 {
             emit_byte(if INC_DEC_BYTE != 0 { 0xFE } else { 0xFF })
             emit_mem_op(digit, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)

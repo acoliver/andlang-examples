@@ -329,10 +329,16 @@ its guest executable runs; runtime stack use remains unmeasured.
 The PUSH source-line fixture checks all eight word registers (`50`-`57`), ES/CS/SS/DS (`06 0E 16 1E`), direct memory (`FF 36 34 12`), indexed memory (`FF 77 04`), BP zero (`FF 76 00`) and B/W-flagged `[BX]` (`FF 37`) in both passes. The pinned `GRP2` route at `ASM.ASM:1700-1713` sends memory through `PMEM` and word registers through `PXREG`; `PUTADD` at 1663-1692 emits the addressing mode and displacement. The guest also accepts the four segment-register push opcodes. Bare constant `PUSH 1234H` and byte-register `PUSH AL` are rejected with exact `Invalid operands` diagnostics and no output. `do_push` now consumes B/W flags before parsing memory and rejects a bare constant rather than treating it as direct memory. This is host evidence only; ASM.COM execution and linking remain open.
 
 
-The INC/DEC source-line fixture follows `GETOP` and `GRP8`/`GRP9` in the
-pinned ASM.ASM:391-468,1860-1893. It checks B/W flags, default word width for
-memory, and width selection from byte and word registers in both passes. Exact
-bytes include `FE C0`, `FF C8`, direct `FF 06 34 12`, indexed byte `FE 47 04`
-and BP word `FF 4E 00`. Segment registers and bare constants produce the exact
-two-pass `Invalid operands` diagnostic and no output. This exercises the guest
-source-line driver on the host; linking and ASM.COM execution remain open.
+The INC/DEC source-line fixture follows GETOP and GRP8 in the pinned
+ASM.ASM:391-468 and 1884-1929. The mnemonic table at 3124-3132 routes INC
+(`41H`) and DEC (`49H`) to GRP8. Its `ONEOP` path distinguishes byte from
+word registers; `ROP` emits `40H+reg` for INC and `48H+reg` for DEC when the
+operand is a word register, while byte registers use `FE C0` through `FE CF`.
+Thus DEC AX is `48`, not `FF C8`. For memory, MOP uses `[FLAG] & 1` at
+1905-1914: B selects `FE`, W selects `FF`, and the initial `-1` flag at
+ASMLIN:1233-1237 makes unflagged memory word-sized. The two-pass CRLF fixture
+checks all eight byte registers, all eight word registers, flag-on-register
+controls, direct and based memory, B/W flags and exact source locations.
+Segment registers and bare constants produce two-pass `Invalid operands`
+errors and no bytes. This is host evidence only; linking and ASM.COM execution
+remain open.
