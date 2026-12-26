@@ -247,3 +247,14 @@ ASM.ASM:2501-08, relative fixups at 2388-2416 and output initialization at
 missing operands and malformed numeric operands are checked in both passes at
 `tools/test-asm-driver-host.sh:1233-1275`. The harness runs the guest source
 line driver and record formatter on the host; it does not run ASM.COM.
+
+The forward-fixup path for DM now marks bit 7 on the constant part before
+adding a forward symbol, matching `ENDDAT` at ASM.ASM:2275-2282 followed by
+`FIXUP` at 2384-2406. The source-line host fixture checks `DM 1+FORWARD` on
+both sides of the forward definition and asserts exact bytes `01 00 81`.
+It also asserts one pass-2 unresolved-symbol error and the emitted placeholder
+byte `81` for `DM 1+MISSING`. The existing numeric boundary fixture checks
+-256 and 255, with exact output `00 FF 00 FF 34 B4`; oversized values remain
+rejected.
+These tests run the guest source-line driver on the host and do not execute
+ASM.COM or DOS.

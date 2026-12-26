@@ -859,6 +859,46 @@ fn main() {
             i = i + 1
         }
 
+        const dm_forward = "ORG 7FH\r\nDM 1+FORWARD\r\nFORWARD: DB 0\r\nDM 1+FORWARD\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(dm_forward.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(dm_forward.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0082 { fail(110) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 0 || LC != 0x0082 || CAPTURE_LEN != 3 { fail(111) }
+        if CAPTURE[0] != 1 || CAPTURE[1] != 0 || CAPTURE[2] != 0x81 { fail(112) }
+
+        const dm_unresolved = "ORG 200H\r\nDM 1+MISSING\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(dm_unresolved.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(dm_unresolved.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0201 { fail(113) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 1 || LC != 0x0201 || CAPTURE_LEN != 1 { fail(114) }
+        if CAPTURE[0] != 0x81 { fail(115) }
+
         const unresolved = "ORG 200H\r\nJP MISSING\r\nEND\r\n"
         const align_dm = "ORG 100H\r\nDB 0AAH\r\nALIGN\r\nDM \"XY\", 34H\r\nALIGN\r\nEND\r\n"
         source_len = 0
