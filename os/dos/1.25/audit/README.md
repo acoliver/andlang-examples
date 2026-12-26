@@ -15,6 +15,17 @@ division by zero are rejected. The host fixture checks both passes, exact
 bytes, source-line locations and Intel HEX checksum; negative fixtures are
 independent lines. This does not execute ASM.COM.
 
+The numeric-token check follows the pinned `ASM.ASM` GETSY/READID/DEC/HEX
+routes at lines 779-890. The original decimal, H-suffixed hexadecimal and
+B-suffixed binary accumulators operate in 16-bit registers, so overflow wraps
+modulo 65536. The guest retains its `0x` hexadecimal extension, but now
+consumes and validates the complete alphanumeric token. Bare `0x` and invalid
+characters beyond the former 15-character capture are rejected. The full
+source-line host driver covers long leading-zero and nonzero literals, both
+hexadecimal spellings, binary, exact bytes and source-line locations in both
+passes, with malformed-token negative controls. The check runs on extracted
+guest code on the host and does not execute ASM.COM.
+
 
 The full port remains open. This is a static comparison of the seven published assembly files with [the examples tree at cbfddfd](https://github.com/acoliver/andlang-examples/tree/cbfddfd3f76dfdd29b56c0e39a4b55e03fb7f8c2/os/dos/1.25). Start with the [gap analysis](gaps.md) for differences that can change data or execution. The [implementation and validation plan](plan.md) lists prerequisites and acceptance checks for each ID.
 

@@ -247,7 +247,7 @@ static mut LINEBUF: [u8; 256] = [0; 256]
 static mut ORIGBUF: [u8; 256] = [0; 256]
 static mut TOKBUF: [u8; 32] = [0; 32]
 static mut FIRSTBUF: [u8; 32] = [0; 32]
-static mut NUMBUF: [u8; 16] = [0; 16]
+static mut NUMBUF: [u8; 256] = [0; 256]
 static mut REC: [u8; 16] = [0; 16]
 static mut LINE_BYTES: [u8; 32] = [0; 32]
 static mut SYM_NAMES: [u8; 8192] = [0; 8192]
@@ -954,10 +954,8 @@ fn parse_number() -> u16 {
             if !is_alpha(c) && !is_digit(c) {
                 break
             }
-            if NLEN < 15 {
-                wr(NUMBUF.as_mut_ptr(), NLEN as! isize, upper(c))
-                NLEN = NLEN + 1
-            }
+            wr(NUMBUF.as_mut_ptr(), NLEN as! isize, upper(c))
+            NLEN = NLEN + 1
             P = P + 1
         }
         if NLEN == 0 {
@@ -967,6 +965,11 @@ fn parse_number() -> u16 {
         if NLEN >= 2 && rd(NUMBUF.as_mut_ptr(), 0) == 48 && rd(NUMBUF.as_mut_ptr(), 1) == 88 {
             var v: u16 = 0
             var i: u16 = 2
+            if i == NLEN {
+                report_error(ERR_NUM.as_mut_ptr())
+                EXPR_OK = 0
+                return 0
+            }
             while i < NLEN {
                 const d = hex_digit_val(rd(NUMBUF.as_mut_ptr(), i as! isize))
                 if d < 0 {

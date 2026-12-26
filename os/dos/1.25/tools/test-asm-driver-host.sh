@@ -1491,6 +1491,57 @@ fn main() {
         LC = 0
         run_pass(2)
         if ERR_COUNT != 2 { fail(150) }
+
+        const long_numbers = "ORG 1200H\r\nDB 00000000000000000000000000000001\r\nDW 65537\r\nDB 00000000000000000000000000000001H\r\nDB 0x00000000000000000000000000010001\r\nDW 11111111111111111B\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(long_numbers.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(long_numbers.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x1207 { fail(166) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x1207 || CAPTURE_LEN != 7 || CAPTURE_ADDR_LEN != 5 { fail(167) }
+        const long_number_bytes: [u8; 7] = [0x01,0x01,0x00,0x01,0x01,0xFF,0xFF]
+        const long_number_locations: [u16; 5] = [0x1200,0x1201,0x1203,0x1204,0x1205]
+        i = 0
+        while i < 7 { if CAPTURE[i as usize] != long_number_bytes[i as usize] { fail(168) }; i = i + 1 }
+        i = 0
+        while i < 5 { if CAPTURE_ADDR[i as usize] != long_number_locations[i as usize] { fail(169) }; i = i + 1 }
+
+        const bad_numbers = "ORG 1300H\r\nDB 0x\r\nDB 000000000000000QH\r\nDB 000000000000000000000000000000000000000G\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(bad_numbers.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(bad_numbers.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 3 || DONE_FLAG == 0 || LC != 0x1303 { fail(170) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 3 || LC != 0x1303 || REC_LEN != 3 || CAPTURE_LEN != 3 || CAPTURE_ADDR_LEN != 3 { fail(171) }
+        if CAPTURE[0] != 0 || CAPTURE[1] != 0 || CAPTURE[2] != 0 { fail(172) }
+        if CAPTURE_ADDR[0] != 0x1300 || CAPTURE_ADDR[1] != 0x1301 || CAPTURE_ADDR[2] != 0x1302 { fail(173) }
     }
     std.process.exit(0)
 }
