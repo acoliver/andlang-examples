@@ -84,18 +84,26 @@ what the compiler and linker emit. The source-only check succeeds when
 emission succeeds and explicitly leaves link size and runtime segment/stack
 fit unverified.
 
-`asm/build.sh` enforces a 28,672-byte on-disk COM cap. To check a freshly
-linked artifact and its map directly, run
+`asm/build.sh` enforces a 28,672-byte on-disk COM cap. After a fresh native
+link, check the artifact and map with
 `bash tools/check-asm-footprint.sh --linked path/to/ASM.COM path/to/ASM.map`.
-This checks the actual file length against that cap; the map is required as
-build evidence, but the check does not interpret its segment layout or prove
-runtime stack safety.
+The checker parses the OpenWatcom 16-bit segment table, checks the map image
+name and freshness, validates the PSP entry and DGROUP layout, and checks the
+loaded file and BSS against the startup stack start. Keep the pair from one
+link invocation: modification times reject an older map, but cannot prove
+that independently copied files came from the same link.
 
-At runtime the 256-byte PSP occupies offsets `0000h` through `00ffh`, the
-COM file loads at `0100h`, and `startup.asm` initializes SP to `fffeh`.
-The PSP, loaded image, runtime BSS and stack must fit in one 64 KiB segment,
-with enough separation for stack growth. The COM file cap alone does not
-establish that runtime condition, nor does the source-only static estimate.
+The on-disk cap is distinct from runtime memory use. DOS places the 256-byte
+PSP at `0000h` through `00ffh`, loads the COM at `0100h`, and
+`startup.asm` initializes SP to `fffeh`. The checker reports static BSS-to-
+stack headroom. It does not measure dynamic stack use or establish a safe
+high-water mark; that remains unverified until a guest runtime check measures
+stack consumption.
+
+`sh tools/test-asm-footprint-host.sh` exercises the linked-map checker with
+synthetic OpenWatcom layouts, including the exact 28,672-byte file cap,
+overflow, malformed and truncated maps, overlap, wrong origin, and BSS
+crossing the stack start. It does not link or execute the guest.
 
 
 ## Make a program on the floppy

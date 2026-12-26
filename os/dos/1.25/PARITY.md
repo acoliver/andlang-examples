@@ -362,12 +362,18 @@ The source loader rejects input when `SRC_LEN >= 28671` (`main.and:3175`),
 and `add_sym` returns silently at 512 symbols (`main.and:880-899`). These
 are source limits, not linked-image measurements. The declared buffers and
 other mutable statics are BSS/storage estimates, not COM file bytes.
-`tools/check-asm-footprint.sh` without `--linked` only emits fresh DOS C and
-reports recognized source statics. No current result here establishes a
-Watcom link, an `ASM.COM` file at or below 28,672 bytes, or PSP/image/BSS/
-stack fit in one 64 KiB segment. C01 remains open in the [source
-audit](audit/gaps.md); it concerns COMMAND's transient region, not ASM, and
-this host harness does not exercise that guest path.
+`tools/check-asm-footprint.sh` without `--linked` emits current DOS C and
+reports recognized source statics, but does not establish a Watcom link.
+Its `--linked` mode checks the actual file against the 28,672-byte on-disk
+cap and parses a supplied WLINK map for PSP origin, DGROUP segment bounds,
+BSS placement and static distance to SP=FFFEh. The historical local pair
+(ASM.COM 19,844 bytes and ASM.map dated 2026-12-24) is not a fresh link and
+is not evidence for the current source. Fresh linking and DOS guest execution
+remain open. The map check does not measure dynamic stack use. The repeatable
+host regression covers the exact file cap, overflow, malformed and truncated
+maps, overlap, wrong origin and BSS crossing the stack start. C01 remains
+open in the [source audit](audit/gaps.md); it concerns COMMAND's transient
+region, not ASM, and this host harness does not exercise that guest path.
 
 `EDLIN` is an additional AndLang editor. [test-editor.sh](tools/test-editor.sh)
 checks edits and backups, a 254-character insert, exact-limit loads, and

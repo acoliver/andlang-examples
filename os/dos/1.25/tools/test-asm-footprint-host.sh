@@ -1,0 +1,64 @@
+#!/bin/sh
+set -eu
+project=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+: "${TMPDIR:?Set TMPDIR to an explicit external scratch directory}"
+case "$TMPDIR" in "$project"/*) echo "TMPDIR must be outside the project" >&2; exit 2 ;; esac
+scratch=$(mktemp -d "$TMPDIR/dos125/asm-footprint-regression.XXXXXX")
+cat > "$scratch/valid.map" <<'MAP'
+Open Watcom Linker Version 2.0
+Executable Image: ASM.COM
+DGROUP                          0000:0000            00008000
+Segment                Class          Group          Address         Size
+_TEXT                  CODE           DGROUP         0000:0000       00007000
+_DATA                  DATA           DGROUP         0700:0000       00000100
+CONST                  DATA           DGROUP         0710:0000       00000000
+CONST2                 DATA           DGROUP         0710:0000       00000000
+_BSS                   BSS            DGROUP         0710:0000       00000F00
+0000:0100      start
+Stack size:  1000 (4096.)
+MAP
+make_file() { truncate -s "$2" "$scratch/ASM.COM"; }
+run_ok() {
+    touch "$scratch/$2.map"
+    if ! sh "$project/tools/check-asm-footprint.sh" --linked "$scratch/ASM.COM" "$scratch/$2.map" > "$scratch/$1.out" 2>&1; then
+        cat "$scratch/$1.out" >&2
+        echo "expected pass: $1" >&2
+        exit 1
+    fi
+    grep -q 'Dynamic stack use is unverified' "$scratch/$1.out"
+}
+run_bad() {
+    if sh "$project/tools/check-asm-footprint.sh" --linked "$scratch/ASM.COM" "$scratch/$2.map" > "$scratch/$1.out" 2>&1; then
+        echo "expected failure: $1" >&2
+        exit 1
+    fi
+}
+
+cp "$scratch/valid.map" "$scratch/cap.map"
+make_file cap 28672
+run_ok cap cap
+make_file overflow 28673
+cp "$scratch/valid.map" "$scratch/overflow.map"
+run_bad overflow overflow
+
+make_file malformed 1000
+sed 's/00008000/not-a-size/' "$scratch/valid.map" > "$scratch/malformed.map"
+run_bad malformed malformed
+make_file truncated 1000
+sed '/_BSS/d' "$scratch/valid.map" > "$scratch/truncated.map"
+run_bad truncated truncated
+make_file overlap 1000
+sed 's/0710:0000       00000F00/0708:0000       00000F00/' "$scratch/valid.map" > "$scratch/overlap.map"
+make_file stale 1000
+cp "$scratch/valid.map" "$scratch/stale.map"
+touch -t 200001010000 "$scratch/stale.map"
+run_bad stale stale
+
+make_file origin 1000
+sed 's/0000:0000       00007000/0001:0000       00007000/' "$scratch/valid.map" > "$scratch/origin.map"
+run_bad origin origin
+make_file bss-cross 1000
+sed -e 's/00008000/0000FFFE/' -e 's/00000F00/00008FFE/' "$scratch/valid.map" > "$scratch/bss-cross.map"
+run_bad bss-cross bss-cross
+
+printf 'ASM footprint host regression passed: exact cap, overflow, malformed, truncated, overlap, wrong origin, stale map, and BSS/stack collision. Evidence: %s\n' "$scratch"
