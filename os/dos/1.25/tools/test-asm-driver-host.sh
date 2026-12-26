@@ -298,6 +298,15 @@ fn test_equ_forms() {
     check_equ_case(missing.as_ptr() as *mut u8, 24, "ALIAS".as_ptr() as *mut u8, 5, 0, false, 1, 1, undefined.as_ptr() as *mut u8, 18, undefined.as_ptr() as *mut u8, 18, 0, 0, 250)
     const duplicate_equ = "SAME EQU 1\r\nSAME EQU 2\r\nEND\r\n"
     check_equ_case(duplicate_equ.as_ptr() as *mut u8, 29, "SAME".as_ptr() as *mut u8, 4, 1, true, 1, 0, duplicate.as_ptr() as *mut u8, 18, none.as_ptr() as *mut u8, 0, 0, 0, 250)
+    unsafe {
+        SYM_CNT = 0
+        ERR_COUNT = 0
+        LINE_NO = 3
+        add_sym("CODE".as_ptr() as *mut u8, 4, 0x0100)
+        add_equ("CODE".as_ptr() as *mut u8, 4, 0x1234)
+        find_sym("CODE".as_ptr() as *mut u8, 4)
+        if ERR_COUNT != 1 || SYM_EQU[SYM_INDEX as usize] != 0 { fail(254) }
+    }
 }
 
 fn main() {
@@ -1722,7 +1731,7 @@ fn main() {
         i = 0
         while i < 34 { if CAPTURE[i as usize] != omitted_expected[i as usize] { fail(110) }; i = i + 1 }
 
-        const locations = "ORG 100H\r\nBACK: DB 11H\r\nPUT 300H\r\nDB 22H\r\nORG 102H\r\nDB 33H\r\nPUT 201H\r\nDB 44H\r\nJMP BACK\r\nEND\r\n"
+        const locations = "BASE EQU 100H\r\nRES EQU 0\r\nORG BASE+0\r\nBACK: DB 11H\r\nPUT 200H+100H\r\nDS RES+0\r\nDB 22H\r\nORG 102H\r\nDB 33H\r\nPUT 201H\r\nDB 44H\r\nJMP BACK\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(locations.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
         i = 0
@@ -1854,6 +1863,47 @@ fn main() {
         run_pass(2)
         CAPTURE_LOCATIONS = 0
         if ERR_COUNT != 2 || LC != 0 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(142) }
+
+        const bad_location_symbols = "ORG 100H\r\nORG LATER\r\nPUT MISSING\r\nDS LATER\r\nLATER: DB 11H\r\nORG LATER\r\nTAIL: DB 22H\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(bad_location_symbols.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(bad_location_symbols.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        OUT_LC = 0x100
+        run_pass(1)
+        if ERR_COUNT != 1 || DONE_FLAG == 0 || LC != 0x0102 { fail(145) }
+        if find_sym("LATER".as_ptr() as *mut u8, 5) != 0x0100 || SYM_FOUND == 0 { fail(146) }
+        if find_sym("TAIL".as_ptr() as *mut u8, 4) != 0x0101 || SYM_FOUND == 0 { fail(152) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        CAPTURE_LOCATIONS = 1
+        HEX_CAPTURE_LEN = 0
+        HEX_CAPTURE_ACTIVE = 1
+        LC = 0
+        OUT_LC = 0x100
+        run_pass(2)
+        flush_rec()
+        HEX_CAPTURE_ACTIVE = 0
+        DIAG_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 4 || LC != 0x0102 || OUT_LC != 0x0102 || CAPTURE_LEN != 2 || CAPTURE_ADDR_LEN != 2 { fail(147) }
+        if CAPTURE[0] != 0x11 || CAPTURE[1] != 0x22 || CAPTURE_ADDR[0] != 0x0100 || CAPTURE_ADDR[1] != 0x0101 { fail(148) }
+        const location_diag = "Invalid operands\r\nUndefined symbol\r\nInvalid operands\r\nInvalid operands\r\n"
+        if DIAG_LEN != 72 || HEX_CAPTURE_LEN != 17 { fail(149) }
+        i = 0
+        while i < 72 { if DIAG_CAPTURE[i as usize] != std.ptr.read(location_diag.as_ptr().offset(i as! isize)) { fail(150) }; i = i + 1 }
+        const location_hex = ":020100001122CA\r\n"
+        i = 0
+        while i < 17 { if HEX_CAPTURE[i as usize] != std.ptr.read(location_hex.as_ptr().offset(i as! isize)) { fail(151) }; i = i + 1 }
 
         const malformed_location_operands = "ORG 12QH\r\nPUT 12QH\r\nEND\r\n"
         source_len = 0

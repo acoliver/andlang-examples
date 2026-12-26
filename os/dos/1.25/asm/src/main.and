@@ -257,6 +257,8 @@ static mut SYM_NAMES: [u8; 8192] = [0; 8192]
 static mut SYM_LO: [u8; 512] = [0; 512]
 static mut SYM_HI: [u8; 512] = [0; 512]
 static mut SYM_LINE: [u16; 512] = [0; 512]
+static mut SYM_EQU: [u8; 512] = [0; 512]
+static mut SYM_INDEX: u16 = 0
 static mut IN_FCB: [u8; 37] = [0; 37]
 static mut HEX_FCB: [u8; 37] = [0; 37]
 static mut PRN_FCB: [u8; 37] = [0; 37]
@@ -290,6 +292,7 @@ static mut DATA_FINAL_SUPPRESS: u8 = 0
 static mut EXPR_OK: u8 = 1
 static mut EXPR_UNDEFINED: u8 = 0
 static mut EXPR_FORWARD: u8 = 0
+static mut EXPR_NONCONST: u8 = 0
 static mut UNDEF_REPORTED: u8 = 0
 static mut ATOM_IDENT: u8 = 0
 static mut DM_FORWARD_ADDEND: u16 = 0
@@ -877,6 +880,7 @@ fn find_sym(p: *mut u8, len: u16) -> u16 {
             }
             if same {
                 SYM_FOUND = 1
+                SYM_INDEX = i
                 return ((rd(SYM_HI.as_mut_ptr(), i as! isize) as! u16) << 8) | (rd(SYM_LO.as_mut_ptr(), i as! isize) as! u16)
             }
             i = i + 1
@@ -953,6 +957,7 @@ fn add_sym(p: *mut u8, len: u16, value: u16) {
             wr(SYM_LO.as_mut_ptr(), shift as! isize, rd(SYM_LO.as_mut_ptr(), (shift - 1) as! isize))
             wr(SYM_HI.as_mut_ptr(), shift as! isize, rd(SYM_HI.as_mut_ptr(), (shift - 1) as! isize))
             std.ptr.write(SYM_LINE.as_mut_ptr().offset(shift as! isize), SYM_LINE[(shift - 1) as usize])
+            std.ptr.write(SYM_EQU.as_mut_ptr().offset(shift as! isize), SYM_EQU[(shift - 1) as usize])
             shift = shift - 1
         }
         var k: u16 = 0
@@ -967,7 +972,21 @@ fn add_sym(p: *mut u8, len: u16, value: u16) {
         wr(SYM_LO.as_mut_ptr(), at as! isize, (value & 0xFF) as! u8)
         wr(SYM_HI.as_mut_ptr(), at as! isize, ((value >> 8) & 0xFF) as! u8)
         std.ptr.write(SYM_LINE.as_mut_ptr().offset(at as! isize), LINE_NO)
+        std.ptr.write(SYM_EQU.as_mut_ptr().offset(at as! isize), 0)
         SYM_CNT = SYM_CNT + 1
+    }
+}
+
+@unchecked
+fn add_equ(p: *mut u8, len: u16, value: u16) {
+    unsafe {
+        find_sym(p, len)
+        const existed = SYM_FOUND != 0
+        add_sym(p, len, value)
+        if !existed {
+            find_sym(p, len)
+            if SYM_FOUND != 0 { std.ptr.write(SYM_EQU.as_mut_ptr().offset(SYM_INDEX as! isize), 1) }
+        }
     }
 }
 
@@ -1154,6 +1173,7 @@ fn parse_factor() -> u16 {
                 }
                 return 0
             }
+            if SYM_EQU[SYM_INDEX as usize] == 0 { EXPR_NONCONST = 1 }
             if symbol_is_forward(TOKBUF.as_mut_ptr(), TLEN) {
                 EXPR_HAS_IDENT = 1
                 EXPR_FORWARD = 1
@@ -3359,9 +3379,43 @@ fn do_data(width: u16) {
 @unchecked
 fn do_ds() {
     unsafe {
+        EXPR_OK = 1
+        EXPR_FORWARD = 0
+        EXPR_NONCONST = 0
         const count = parse_expr()
+        skip_ws()
+        if !at_eol() {
+            report_error(ERR_SYNTAX.as_mut_ptr())
+            return
+        }
+        if EXPR_FORWARD != 0 || EXPR_NONCONST != 0 {
+            report_error(ERR_OP.as_mut_ptr())
+            return
+        }
+        if EXPR_OK == 0 || EXPR_UNDEFINED != 0 { return }
         LC = LC + count
         OUT_LC = OUT_LC + count
+    }
+}
+
+@unchecked
+fn do_location(output: bool) {
+    unsafe {
+        EXPR_NONCONST = 0
+        EXPR_OK = 1
+        EXPR_FORWARD = 0
+        const address = parse_expr()
+        skip_ws()
+        if !at_eol() {
+            report_error(ERR_SYNTAX.as_mut_ptr())
+            return
+        }
+        if EXPR_FORWARD != 0 || EXPR_NONCONST != 0 {
+            report_error(ERR_OP.as_mut_ptr())
+            return
+        }
+        if EXPR_OK == 0 || EXPR_UNDEFINED != 0 { return }
+        if output { OUT_LC = address } else { LC = address }
     }
 }
 
@@ -3497,10 +3551,10 @@ fn dispatch(id: u16) {
         else if id == 144 { do_align() }
         else if id == 73 { do_ds() }
         else if id == 74 {
-            LC = parse_expr()
+            do_location(false)
         }
         else if id == 75 {
-            OUT_LC = parse_expr()
+            do_location(true)
         }
         else if id == 77 {
             DONE_FLAG = 1
@@ -3631,7 +3685,7 @@ fn process_line() {
                             if EXPR_UNDEFINED != 0 || EXPR_FORWARD != 0 {
                                 report_error(ERR_UNDEF.as_mut_ptr())
                             } else {
-                                add_sym(FIRSTBUF.as_mut_ptr(), FIRST_LEN, value)
+                                add_equ(FIRSTBUF.as_mut_ptr(), FIRST_LEN, value)
                             }
                         }
                     } else if mid != 0 {
@@ -3672,7 +3726,7 @@ fn process_line() {
                         if EXPR_UNDEFINED != 0 || EXPR_FORWARD != 0 {
                             report_error(ERR_UNDEF.as_mut_ptr())
                         } else {
-                            add_sym(FIRSTBUF.as_mut_ptr(), FIRST_LEN, value)
+                            add_equ(FIRSTBUF.as_mut_ptr(), FIRST_LEN, value)
                         }
                     }
                     if PASS == 2 { write_prn_line() }

@@ -433,3 +433,17 @@ prior definitions, forward and missing dependencies rejected in pass 1, and
 duplicate definitions preserving the earlier value. It asserts exact symbol
 values and CRLF diagnostics in both passes. Pass 2 never repairs a rejected
 EQU. This does not establish ASM.COM execution.
+
+
+The guest source now validates the GRP5 `ORG`, `PUT` and `DS` expression before
+changing either counter. Pinned `ASM.ASM:1791-1859` routes all three through
+`GETOP` and requires a constant operand with no label; `SPCFUN` at
+`2492-2508` changes PC for `ORG`, HEXADD for `PUT`, and both for `DS`. The
+host driver checks a prior `EQU` plus literal arithmetic for all three paths,
+and checks forward-label `ORG`/`DS`, undefined `PUT`, and prior-label
+operands across both CRLF passes. Forward and undefined operands report on
+pass 2; a previously defined code label is rejected as non-constant in both
+passes. Invalid directives do not move either counter, leave later labels at
+0100H and 0101H, and preserve the exact `:020100001122CA` HEX record and
+checksum. This is extracted guest source
+on the host; ASM.COM execution and linking remain open.
