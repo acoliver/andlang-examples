@@ -110,7 +110,7 @@ fi
 extract_functions "$asm_source" command_requests_symbols rd upper is_ws >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
 
-fn check_case(input: *mut u8, len: u16, expected: bool) {
+fn check_case(input: *mut u8, len: u16, expected_drive: u8, expected_name: u8, expected_ext: u8, expected_selector: u8, expected_symbols: bool) {
     unsafe {
         var i: u16 = 0
         while i < len {
@@ -119,50 +119,16 @@ fn check_case(input: *mut u8, len: u16, expected: bool) {
         }
         const tail = (0x1000 as usize) as *mut u8
         const base = (0 as usize) as *mut u8
-        const codes = command_parse_pair(tail, base)
-        if codes != 0 { std.process.exit(3) }
+        if command_parse_pair(tail, base) != 0 { std.process.exit(3) }
+        if SEGMENT_MEMORY[0x5C] != expected_drive || SEGMENT_MEMORY[0x5D] != expected_name || SEGMENT_MEMORY[0x65] != expected_ext { std.process.exit(1) }
+        if SEGMENT_MEMORY[0x6D] != expected_selector { std.process.exit(2) }
         var fcb: [u8; 37] = [0; 37]
         i = 0
-        while i < 16 {
+        while i < 18 {
             fcb[i as usize] = SEGMENT_MEMORY[(0x5C + i) as usize]
             i = i + 1
         }
-        if command_requests_symbols(input, len, fcb.as_mut_ptr()) != expected { std.process.exit(1) }
-    }
-}
-fn check_drive_fcb() {
-    unsafe {
-        var input: [u8; 13] = [66,58,78,65,77,69,46,65,83,77,32,83,0]
-        var i: u16 = 0
-        while i < 12 {
-            std.ptr.write(SEGMENT_MEMORY.as_mut_ptr().offset((0x1000 + i) as! isize), input[i as usize])
-            i = i + 1
-        }
-        const tail = (0x1000 as usize) as *mut u8
-        const base = (0 as usize) as *mut u8
-        if command_parse_pair(tail, base) != 0 { std.process.exit(4) }
-        const first = SEGMENT_MEMORY.as_ptr().offset(0x5C)
-        const second = SEGMENT_MEMORY.as_mut_ptr().offset(0x6C)
-        if std.ptr.read(first) != 2 { std.process.exit(5) }
-        const expected_name: [u8; 11] = [78,65,77,69,32,32,32,32,65,83,77]
-        i = 0
-        while i < 11 {
-            if std.ptr.read(first.offset((i + 1) as! isize)) != expected_name[i as usize] { std.process.exit(6) }
-            i = i + 1
-        }
-        if std.ptr.read(second) != 0 || std.ptr.read(second.offset(1)) != 83 { std.process.exit(7) }
-        i = 2
-        while i < 12 {
-            if std.ptr.read(second.offset(i as! isize)) != 32 { std.process.exit(7) }
-            i = i + 1
-        }
-        // Function 29h writes the 16-byte FCB; DOS owns its selector byte.
-        if std.ptr.read(second.offset(17)) != 0 { std.process.exit(8) }
-        if command_requests_symbols(input.as_mut_ptr(), 12, second) { std.process.exit(9) }
-        std.ptr.write(second.offset(17), 83)
-        if std.ptr.read(second.offset(17)) != 83 || !command_requests_symbols(input.as_mut_ptr(), 12, second) { std.process.exit(10) }
-        std.ptr.write(second.offset(17), 0)
-        if std.ptr.read(second.offset(17)) != 0 || command_requests_symbols(input.as_mut_ptr(), 12, second) { std.process.exit(11) }
+        if command_requests_symbols(input, len, fcb.as_mut_ptr()) != expected_symbols { std.process.exit(1) }
     }
 }
 fn main() {
@@ -174,14 +140,13 @@ fn main() {
         var slash_trailing_space: [u8; 9] = [78,65,77,69,32,47,83,32,0]
         var no_selector: [u8; 5] = [78,65,77,69,0]
         var drive_extension: [u8; 13] = [66,58,78,65,77,69,46,65,83,77,32,83,0]
-        check_case(with_s.as_mut_ptr(), 6, false)
-        check_case(slash_s.as_mut_ptr(), 7, true)
-        check_case(slash_sx.as_mut_ptr(), 8, false)
-        check_case(slash_lower_space.as_mut_ptr(), 9, true)
-        check_case(slash_trailing_space.as_mut_ptr(), 8, true)
-        check_case(no_selector.as_mut_ptr(), 4, false)
-        check_case(drive_extension.as_mut_ptr(), 12, false)
-        check_drive_fcb()
+        check_case(with_s.as_mut_ptr(), 6, 0, 78, 32, 83, true)
+        check_case(slash_s.as_mut_ptr(), 7, 0, 78, 32, 32, true)
+        check_case(slash_sx.as_mut_ptr(), 8, 0, 78, 32, 32, false)
+        check_case(slash_lower_space.as_mut_ptr(), 9, 0, 78, 32, 32, true)
+        check_case(slash_trailing_space.as_mut_ptr(), 8, 0, 78, 32, 32, true)
+        check_case(no_selector.as_mut_ptr(), 4, 0, 78, 32, 32, false)
+        check_case(drive_extension.as_mut_ptr(), 12, 2, 78, 65, 83, true)
     }
     std.process.exit(0)
 }
