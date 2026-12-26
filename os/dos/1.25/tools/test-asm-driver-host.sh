@@ -2182,6 +2182,50 @@ fn main() {
         listing_pos = 0
         while listing_pos < LISTING_LEN { if LISTING_CAPTURE[listing_pos as usize] != std.ptr.read(negative_forward_listing.as_ptr().offset(listing_pos as! isize)) { fail(249) }; listing_pos = listing_pos + 1 }
         if LISTING_LEN != 63 { fail(250) }
+        const pop_source = "ORG 500H\r\nPOP [1234H]\r\nPOP [BX+4]\r\nPOP [BP]\r\nPOP AX\r\nPOP CX\r\nPOP DX\r\nPOP BX\r\nPOP SP\r\nPOP BP\r\nPOP SI\r\nPOP DI\r\nPOP ES\r\nPOP CS\r\nPOP SS\r\nPOP DS\r\nPOP B[BX]\r\nPOP W [BX]\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(pop_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(pop_source.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x051A { fail(40) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x051A || CAPTURE_LEN != 26 || CAPTURE_ADDR_LEN != 17 { fail(41) }
+        const pop_locations: [u16; 17] = [0x0500,0x0504,0x0507,0x050A,0x050B,0x050C,0x050D,0x050E,0x050F,0x0510,0x0511,0x0512,0x0513,0x0514,0x0515,0x0516,0x0518]
+        i = 0
+        while i < 17 { if CAPTURE_ADDR[i as usize] != pop_locations[i as usize] { fail(42 + i as! u8) }; i = i + 1 }
+        const pop_expected: [u8; 26] = [0x8F,0x06,0x34,0x12, 0x8F,0x47,0x04, 0x8F,0x46,0x00, 0x58,0x59,0x5A,0x5B,0x5C,0x5D,0x5E,0x5F, 0x07,0x0F,0x17,0x1F, 0x8F,0x07,0x8F,0x07]
+        i = 0
+        while i < 26 { if CAPTURE[i as usize] != pop_expected[i as usize] { fail(60 + i as! u8) }; i = i + 1 }
+
+        const pop_bad = "ORG 520H\r\nPOP AL\r\nPOP 1234H\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(pop_bad.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(pop_bad.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 2 || DONE_FLAG == 0 || LC != 0x0520 { fail(82) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 2 || LC != 0x0520 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(83) }
     }
     std.process.exit(0)
 }
@@ -2298,5 +2342,5 @@ if ! grep -Fq 'LINE_ERROR = 1' "$source" || ! grep -Fq 'if PASS == 2 { write_prn
     echo 'error: production Y error-line path is not wired through pass 2' >&2
     exit 1
 fi
-printf 'Production PRN routing byte-capture regression passed\n'
+echo 'Production PRN routing byte-capture regression passed'
 printf 'Guest ASM full source-line driver host test passed\n'

@@ -2515,6 +2515,11 @@ fn do_push() {
 @unchecked
 fn do_pop() {
     unsafe {
+        skip_ws()
+        if P < LINE_LEN && (rd(LINEBUF.as_mut_ptr(), P as! isize) == 66 || rd(LINEBUF.as_mut_ptr(), P as! isize) == 87) && P + 1 < LINE_LEN && (is_ws(rd(LINEBUF.as_mut_ptr(), (P + 1) as! isize)) || rd(LINEBUF.as_mut_ptr(), (P + 1) as! isize) == 91) {
+            P = P + 1
+            skip_ws()
+        }
         if !parse_one() { return }
         if OP1_KIND == 2 {
             emit_byte((0x58 + OP1_REG) as! u8)
@@ -2527,9 +2532,6 @@ fn do_pop() {
         } else if OP1_KIND == 5 {
             emit_byte(0x8F)
             emit_mem_op(0, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
-        } else if OP1_KIND == 4 {
-            emit_byte(0x8F)
-            emit_mem_op(0, 6, 1, OP1_VAL, 1)
         } else {
             report_error(ERR_OP.as_mut_ptr())
         }
