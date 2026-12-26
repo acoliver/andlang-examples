@@ -2927,8 +2927,16 @@ fn do_int() {
             report_error(ERR_OP.as_mut_ptr())
             return
         }
-        if EXPR_UNDEFINED == 0 && EXPR_HAS_IDENT == 0 && OP1_VAL == 3 {
+        if EXPR_UNDEFINED == 0 && EXPR_FORWARD == 0 && OP1_VAL == 3 {
             emit_byte(0xCC)
+            return
+        }
+        if EXPR_UNDEFINED == 0 && OP1_VAL > 0xFF {
+            report_error(ERR_RANGE.as_mut_ptr())
+            if EXPR_FORWARD != 0 {
+                emit_byte(0xCD)
+                emit_byte(0)
+            }
             return
         }
         emit_byte(0xCD)
