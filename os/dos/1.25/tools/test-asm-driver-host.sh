@@ -3037,6 +3037,133 @@ fn main() {
         if DIAG_LEN != 36 { fail(244) }
         control_i = 0
         while control_i < DIAG_LEN { if DIAG_CAPTURE[control_i as usize] != std.ptr.read(undefined_text.as_ptr().offset((control_i % 18) as! isize)) { fail(245) }; control_i = control_i + 1 }
+        const far_direct = "ORG 600H\r\nBACK: DB 0\r\nCALL BACK, FUTURE\r\nJMP FUTURE, BACK\r\nFUTURE: DB 0\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(far_direct.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        control_i = 0
+        while control_i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(control_i as! isize), std.ptr.read(far_direct.as_ptr().offset(control_i as! isize))); control_i = control_i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x060C { fail(250) }
+        if find_sym("BACK".as_ptr() as *mut u8, 4) != 0x0600 || find_sym("FUTURE".as_ptr() as *mut u8, 6) != 0x060B { fail(251) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x060C || CAPTURE_LEN != 12 || CAPTURE_ADDR_LEN != 4 { fail(252) }
+        const far_direct_locations: [u16; 4] = [0x0600,0x0601,0x0606,0x060B]
+        control_i = 0
+        while control_i < 4 { if CAPTURE_ADDR[control_i as usize] != far_direct_locations[control_i as usize] { fail(253) }; control_i = control_i + 1 }
+        const far_direct_expected: [u8; 12] = [0,0x9A,0x00,0x06,0x0B,0x06,0xEA,0x0B,0x06,0x00,0x06,0]
+        control_i = 0
+        while control_i < 12 { if CAPTURE[control_i as usize] != far_direct_expected[control_i as usize] { fail(254) }; control_i = control_i + 1 }
+        const far_unresolved = "ORG 620H\r\nCALL MISSING,1234H\r\nJMP 5678H,MISSING\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(far_unresolved.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        control_i = 0
+        while control_i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(control_i as! isize), std.ptr.read(far_unresolved.as_ptr().offset(control_i as! isize))); control_i = control_i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x062A { fail(255) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 2 || LC != 0x062A || CAPTURE_LEN != 10 { fail(150) }
+        const far_unresolved_expected: [u8; 10] = [0x9A,0,0,0x34,0x12,0xEA,0x78,0x56,0,0]
+        control_i = 0
+        while control_i < 10 { if CAPTURE[control_i as usize] != far_unresolved_expected[control_i as usize] { fail(151) }; control_i = control_i + 1 }
+        const far_unresolved_diag = "Undefined symbol\r\nUndefined symbol\r\n"
+        if DIAG_LEN != 36 { fail(152) }
+        control_i = 0
+        while control_i < DIAG_LEN { if DIAG_CAPTURE[control_i as usize] != std.ptr.read(far_unresolved_diag.as_ptr().offset(control_i as! isize)) { fail(153) }; control_i = control_i + 1 }
+        const far_invalid_second = "ORG 630H\r\nJMP 1234H,AX\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(far_invalid_second.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        control_i = 0
+        while control_i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(control_i as! isize), std.ptr.read(far_invalid_second.as_ptr().offset(control_i as! isize))); control_i = control_i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 1 || DONE_FLAG == 0 || LC != 0x0630 { fail(154) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 1 || LC != 0x0630 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(155) }
+        const far_indirect = "ORG 680H\r\nBACK: DB 0\r\nCALL [BX]\r\nJMP [BP+SI+4]\r\nCALL L [BP+BACK]\r\nJMP L [BX+FUTURE]\r\nFUTURE: DB 0\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(far_indirect.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        control_i = 0
+        while control_i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(control_i as! isize), std.ptr.read(far_indirect.as_ptr().offset(control_i as! isize))); control_i = control_i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x068F { fail(156) }
+        if find_sym("BACK".as_ptr() as *mut u8, 4) != 0x0680 || find_sym("FUTURE".as_ptr() as *mut u8, 6) != 0x068E { fail(157) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x068F || CAPTURE_LEN != 15 || CAPTURE_ADDR_LEN != 6 { fail(158) }
+        const far_indirect_locations: [u16; 6] = [0x0680,0x0681,0x0683,0x0686,0x068A,0x068E]
+        control_i = 0
+        while control_i < 6 { if CAPTURE_ADDR[control_i as usize] != far_indirect_locations[control_i as usize] { fail(159) }; control_i = control_i + 1 }
+        const far_indirect_expected: [u8; 15] = [0,0xFF,0x17,0xFF,0x62,0x04,0xFF,0x9E,0x80,0x06,0xFF,0xAF,0x8E,0x06,0]
+        control_i = 0
+        while control_i < 15 { if CAPTURE[control_i as usize] != far_indirect_expected[control_i as usize] { fail(160) }; control_i = control_i + 1 }
+        const far_indirect_invalid = "ORG 690H\r\nCALL L BX\r\nJMP L AL\r\nCALL ES\r\nCALL L 1234H\r\nJMP L 1234H\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(far_indirect_invalid.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        control_i = 0
+        while control_i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(control_i as! isize), std.ptr.read(far_indirect_invalid.as_ptr().offset(control_i as! isize))); control_i = control_i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 5 || DONE_FLAG == 0 || LC != 0x0690 { fail(161) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 5 || LC != 0x0690 || CAPTURE_LEN != 0 { fail(162) }
+        const far_indirect_invalid_diag = "Invalid operands\r\nInvalid operands\r\nInvalid operands\r\nInvalid operands\r\nInvalid operands\r\n"
+        if DIAG_LEN != 90 { fail(163) }
+        control_i = 0
+        while control_i < DIAG_LEN { if DIAG_CAPTURE[control_i as usize] != std.ptr.read(far_indirect_invalid_diag.as_ptr().offset(control_i as! isize)) { fail(164) }; control_i = control_i + 1 }
         const far_flag_returns = "ORG 640H\r\nRET L\r\nRET L,0\r\nRET L,1234H\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(far_flag_returns.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }

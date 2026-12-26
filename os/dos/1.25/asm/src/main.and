@@ -2769,16 +2769,44 @@ fn do_jp() {
 @unchecked
 fn do_jmp() {
     unsafe {
+        skip_ws()
+        var far_indirect = false
+        if peek_ch() == 76 && P + 1 < LINE_LEN && (is_ws(rd(LINEBUF.as_mut_ptr(), (P + 1) as! isize)) || rd(LINEBUF.as_mut_ptr(), (P + 1) as! isize) == 91) {
+            P = P + 1
+            far_indirect = true
+        }
         if !parse_one() { return }
-        if OP1_KIND == 4 {
+        if OP1_KIND == 4 && far_indirect {
+            report_error(ERR_OP.as_mut_ptr())
+            return
+        } else if OP1_KIND == 4 {
+            const target = OP1_VAL
+            const target_undefined = EXPR_UNDEFINED
+            if expect_comma() {
+                if !parse_operand() { return }
+                if OP_KIND != 4 {
+                    report_error(ERR_OP.as_mut_ptr())
+                    return
+                }
+                const segment = OP_VAL
+                const segment_undefined = EXPR_UNDEFINED
+                emit_byte(0xEA)
+                emit_word(if target_undefined != 0 { 0 } else { target })
+                emit_word(if segment_undefined != 0 { 0 } else { segment })
+                return
+            }
             emit_byte(0xE9)
-            emit_rel16(OP1_VAL, EXPR_UNDEFINED)
+            emit_rel16(target, target_undefined)
         } else if OP1_KIND == 5 {
             emit_byte(0xFF)
-            emit_mem_op(4, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
+            emit_mem_op(if far_indirect { 5 } else { 4 }, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
         } else if OP1_KIND == 2 {
-            emit_byte(0xFF)
-            emit_modrm(3, 4, OP1_REG)
+            if far_indirect {
+                report_error(ERR_OP.as_mut_ptr())
+            } else {
+                emit_byte(0xFF)
+                emit_modrm(3, 4, OP1_REG)
+            }
         } else {
             report_error(ERR_OP.as_mut_ptr())
         }
@@ -2788,16 +2816,44 @@ fn do_jmp() {
 @unchecked
 fn do_call() {
     unsafe {
+        skip_ws()
+        var far_indirect = false
+        if peek_ch() == 76 && P + 1 < LINE_LEN && (is_ws(rd(LINEBUF.as_mut_ptr(), (P + 1) as! isize)) || rd(LINEBUF.as_mut_ptr(), (P + 1) as! isize) == 91) {
+            P = P + 1
+            far_indirect = true
+        }
         if !parse_one() { return }
-        if OP1_KIND == 4 {
+        if OP1_KIND == 4 && far_indirect {
+            report_error(ERR_OP.as_mut_ptr())
+            return
+        } else if OP1_KIND == 4 {
+            const target = OP1_VAL
+            const target_undefined = EXPR_UNDEFINED
+            if expect_comma() {
+                if !parse_operand() { return }
+                if OP_KIND != 4 {
+                    report_error(ERR_OP.as_mut_ptr())
+                    return
+                }
+                const segment = OP_VAL
+                const segment_undefined = EXPR_UNDEFINED
+                emit_byte(0x9A)
+                emit_word(if target_undefined != 0 { 0 } else { target })
+                emit_word(if segment_undefined != 0 { 0 } else { segment })
+                return
+            }
             emit_byte(0xE8)
-            emit_rel16(OP1_VAL, EXPR_UNDEFINED)
+            emit_rel16(target, target_undefined)
         } else if OP1_KIND == 5 {
             emit_byte(0xFF)
-            emit_mem_op(2, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
+            emit_mem_op(if far_indirect { 3 } else { 2 }, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
         } else if OP1_KIND == 2 {
-            emit_byte(0xFF)
-            emit_modrm(3, 2, OP1_REG)
+            if far_indirect {
+                report_error(ERR_OP.as_mut_ptr())
+            } else {
+                emit_byte(0xFF)
+                emit_modrm(3, 2, OP1_REG)
+            }
         } else {
             report_error(ERR_OP.as_mut_ptr())
         }
