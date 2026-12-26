@@ -2313,6 +2313,10 @@ fn do_alu(id: u16) {
             } else if OP1_REG == 0 {
                 emit_byte((0x05 + (base << 3)) as! u8)
                 emit_word(OP2_VAL)
+            } else if id >= 2 && id <= 6 && EXPR_FORWARD == 0 && EXPR_UNDEFINED == 0 && (OP2_VAL >= 0xFF80 || OP2_VAL <= 0x7F) {
+                emit_byte(0x83)
+                emit_modrm(3, base, OP1_REG)
+                emit_byte((OP2_VAL & 0xFF) as! u8)
             } else {
                 emit_byte(0x81)
                 emit_modrm(3, base, OP1_REG)
@@ -2329,6 +2333,10 @@ fn do_alu(id: u16) {
             if forced_width == 1 {
                 if EXPR_FORWARD == 0 && EXPR_UNDEFINED == 0 && (OP2_VAL >= 0xFF80 || OP2_VAL <= 0x7F) { emit_byte(0x82) }
                 else { emit_byte(0x80) }
+                emit_mem_op(base, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
+                emit_byte((OP2_VAL & 0xFF) as! u8)
+            } else if id >= 2 && id <= 6 && EXPR_FORWARD == 0 && EXPR_UNDEFINED == 0 && (OP2_VAL >= 0xFF80 || OP2_VAL <= 0x7F) {
+                emit_byte(0x83)
                 emit_mem_op(base, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
                 emit_byte((OP2_VAL & 0xFF) as! u8)
             } else {
