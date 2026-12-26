@@ -3503,6 +3503,24 @@ fn run_pass(pass: u16) {
 }
 
 @unchecked
+fn command_requests_symbols(tail: *mut u8, len: u16, fcb: *mut u8) -> bool {
+    unsafe {
+        // DOS leaves its switch selector in byte 17 of the default FCB.
+        if upper(rd(fcb, 17)) == 83 { return true }
+        var i: u16 = 0
+        while i < len {
+            if rd(tail, i as! isize) == 47 && i + 1 < len && upper(rd(tail, (i + 1) as! isize)) == 83 {
+                const before_ok = i == 0 || is_ws(rd(tail, (i - 1) as! isize))
+                const after_ok = i + 2 == len || is_ws(rd(tail, (i + 2) as! isize))
+                if before_ok && after_ok { return true }
+            }
+            i = i + 1
+        }
+        false
+    }
+}
+
+@unchecked
 fn main() {
     unsafe {
         print_str(MSG_BANNER.as_mut_ptr())
@@ -3515,15 +3533,6 @@ fn main() {
         var i: u8 = 0
         while i < len {
             std.ptr.write(TAIL.as_mut_ptr().offset((2 + i) as! isize), std.ptr.read(base.offset((0x81 + i) as! isize)))
-            i = i + 1
-        }
-        i = 0
-        while i + 1 < len {
-            if std.ptr.read(TAIL.as_mut_ptr().offset((2 + i) as! isize)) == 47 &&
-                (std.ptr.read(TAIL.as_mut_ptr().offset((3 + i) as! isize)) == 83 ||
-                 std.ptr.read(TAIL.as_mut_ptr().offset((3 + i) as! isize)) == 115) {
-                SYM_REQUEST = 83
-            }
             i = i + 1
         }
         std.ptr.write(TAIL.as_mut_ptr().offset((2 + len) as! isize), 13)
@@ -3539,6 +3548,7 @@ fn main() {
             print_crlf()
             return
         }
+        if command_requests_symbols(TAIL.as_mut_ptr().offset(2), len as! u16, IN_FCB.as_mut_ptr()) { SYM_REQUEST = 83 }
         if std.ptr.read(IN_FCB.as_mut_ptr().offset(9)) == 32 {
             set_ext(IN_FCB.as_mut_ptr(), 65, 83, 77)
         }

@@ -172,6 +172,15 @@ fn fail(code: u8) {
 
 fn main() {
     unsafe {
+        var command_fcb: [u8; 37] = [0; 37]
+        var selected_tail: [u8; 6] = [65, 32, 47, 115, 32, 0]
+        var unselected_tail: [u8; 6] = [65, 47, 83, 88, 32, 0]
+        if !command_requests_symbols(selected_tail.as_mut_ptr(), 5, command_fcb.as_mut_ptr()) { fail(193) }
+        if command_requests_symbols(unselected_tail.as_mut_ptr(), 5, command_fcb.as_mut_ptr()) { fail(194) }
+        command_fcb[17] = 83
+        if !command_requests_symbols(unselected_tail.as_mut_ptr(), 5, command_fcb.as_mut_ptr()) { fail(195) }
+        command_fcb[17] = 0
+
         const symbols = "ORG 100H\r\nBETA EQU 1234H\r\nSTART: DB 0\r\nALPHA EQU 2\r\nEND\r\n"
         var symbol_len: u16 = 0
         while std.ptr.read(symbols.as_ptr().offset(symbol_len as! isize)) != 0 { symbol_len = symbol_len + 1 }
@@ -187,7 +196,7 @@ fn main() {
         run_pass(1)
         if ERR_COUNT != 0 || SYM_CNT != 3 { fail(200) }
         run_pass(2)
-        SYM_REQUEST = 83
+        SYM_REQUEST = if command_requests_symbols(selected_tail.as_mut_ptr(), 5, command_fcb.as_mut_ptr()) { 83 } else { 0 }
         LISTING_ACTIVE = 1
         LISTING_LEN = 0
         write_symbol_table()
@@ -207,6 +216,26 @@ fn main() {
         write_symbol_table()
         LISTING_ACTIVE = 0
         if LISTING_LEN != 0 { fail(203) }
+        SYM_CNT = 0
+        LINE_NO = 1
+        add_sym("E".as_ptr() as *mut u8, 1, 5)
+        add_sym("A".as_ptr() as *mut u8, 1, 1)
+        add_sym("D".as_ptr() as *mut u8, 1, 4)
+        add_sym("B".as_ptr() as *mut u8, 1, 2)
+        add_sym("C".as_ptr() as *mut u8, 1, 3)
+        add_sym("F".as_ptr() as *mut u8, 1, 6)
+        SYM_REQUEST = if command_requests_symbols(selected_tail.as_mut_ptr(), 5, command_fcb.as_mut_ptr()) { 83 } else { 0 }
+        LISTING_LEN = 0
+        LISTING_ACTIVE = 1
+        write_symbol_table()
+        LISTING_ACTIVE = 0
+        const wrapped_symbols = "\r\nSymbol Table\r\n\r\nA\t0001\tB\t0002\tC\t0003\tD\t0004\tE\t0005\r\nF\t0006\t"
+        var wrapped_len: u16 = 0
+        while std.ptr.read(wrapped_symbols.as_ptr().offset(wrapped_len as! isize)) != 0 { wrapped_len = wrapped_len + 1 }
+        if LISTING_LEN != wrapped_len { fail(206) }
+        symbol_pos = 0
+        while symbol_pos < wrapped_len { if LISTING_CAPTURE[symbol_pos as usize] != std.ptr.read(wrapped_symbols.as_ptr().offset(symbol_pos as! isize)) { fail(207) }; symbol_pos = symbol_pos + 1 }
+
         std.ptr.write(SRCBUF.as_mut_ptr(), 69)
         std.ptr.write(SRCBUF.as_mut_ptr().offset(1), 78)
         std.ptr.write(SRCBUF.as_mut_ptr().offset(2), 68)
@@ -217,7 +246,7 @@ fn main() {
         DONE_FLAG = 0
         run_pass(1)
         run_pass(2)
-        SYM_REQUEST = 83
+        SYM_REQUEST = if command_requests_symbols(selected_tail.as_mut_ptr(), 5, command_fcb.as_mut_ptr()) { 83 } else { 0 }
         LISTING_LEN = 0
         LISTING_ACTIVE = 1
         write_symbol_table()

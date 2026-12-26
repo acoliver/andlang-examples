@@ -6336,91 +6336,91 @@ TRANS.ASM	1210	1210	RAL	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
 TRANS.ASM	1211	1211	RIX	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
 TRANS.ASM	1212	1212	RIY	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
 TRANS.ASM	1213	1213	-	EOF	-	-	1171	T01	main:1533,write_output:1499	-
-ASM.ASM	1	3	-	note	-	-	1	A01	main:3506	-
-ASM.ASM	4	4	-	blank	-	-	1	A01	main:3506	-
-ASM.ASM	5	26	-	note	-	-	1	A01	main:3506	-
-ASM.ASM	27	27	-	blank	-	-	1	A01	main:3506	-
-ASM.ASM	28	28	SYMWID	directive	-	EQU 5	1	A01	main:3506	-
-ASM.ASM	29	29	FCB	directive	-	EQU 5CH	1	A01	main:3506	-
-ASM.ASM	30	30	BUFSIZ	directive	-	EQU 1024	1	A01	main:3506	-
-ASM.ASM	31	31	LSTBUFSIZ	directive	-	EQU BUFSIZ	1	A01	main:3506	-
-ASM.ASM	32	32	HEXBUFSIZ	directive	-	EQU 70	1	A01	main:3506	-
-ASM.ASM	33	33	EOL	directive	-	EQU 13	1	A01	main:3506	-
-ASM.ASM	34	34	OBJECT	directive	-	EQU 100H	1	A01	main:3506	-
-ASM.ASM	35	35	-	blank	-	-	1	A01	main:3506	-
-ASM.ASM	36	36	-	note	-	-	1	A01	main:3506	-
-ASM.ASM	37	37	PRINTMES	directive	-	EQU 9	1	A01	main:3506	-
-ASM.ASM	38	38	OPEN	directive	-	EQU 15	1	A01	main:3506	-
-ASM.ASM	39	39	CLOSE	directive	-	EQU 16	1	A01	main:3506	-
-ASM.ASM	40	40	READ	directive	-	EQU 20	1	A01	main:3506	-
-ASM.ASM	41	41	SETDMA	directive	-	EQU 26	1	A01	main:3506	-
-ASM.ASM	42	42	MAKE	directive	-	EQU 22	1	A01	main:3506	-
-ASM.ASM	43	43	BLKWRT	directive	-	EQU 40	1	A01	main:3506	-
-ASM.ASM	44	44	-	blank	-	-	1	A01	main:3506	-
-ASM.ASM	45	45	-	note	-	-	1	A01	main:3506	-
-ASM.ASM	46	46	UNDEFID	directive	-	EQU 0	1	A01	main:3506	-
-ASM.ASM	47	47	CONST	directive	-	EQU 1	1	A01	main:3506	-
-ASM.ASM	48	48	REG	directive	-	EQU 2	1	A01	main:3506	-
-ASM.ASM	49	49	XREG	directive	-	EQU 3	1	A01	main:3506	-
-ASM.ASM	50	50	SREG	directive	-	EQU 4	1	A01	main:3506	-
-ASM.ASM	51	51	FREG	directive	-	EQU 6	1	A01	main:3506	-
-ASM.ASM	52	52	-	blank	-	-	1	A01	main:3506	-
-ASM.ASM	53	53	-	note	-	-	1	A01	main:3506	-
-ASM.ASM	54	54	ONEREG	directive	-	EQU 40H	1	A01	main:3506	-
-ASM.ASM	55	55	NEEDOP	directive	-	EQU 80H	1	A01	main:3506	-
-ASM.ASM	56	56	INTEGER	directive	-	EQU 20H	1	A01	main:3506	-
-ASM.ASM	57	57	REAL	directive	-	EQU 28H	1	A01	main:3506	-
-ASM.ASM	58	58	EXTENDED	directive	-	EQU 10H	1	A01	main:3506	-
-ASM.ASM	59	59	MEMORY	directive	-	EQU 18H	1	A01	main:3506	-
-ASM.ASM	60	60	STACKOP	directive	-	EQU 10H	1	A01	main:3506	-
-ASM.ASM	61	61	ARITH	directive	-	EQU 8	1	A01	main:3506	-
-ASM.ASM	62	62	-	blank	-	-	1	A01	main:3506	-
-ASM.ASM	63	63	-	directive	-	ORG 100H	1	A01	main:3506	-
-ASM.ASM	64	64	-	directive	-	PUT 100H	1	A01	main:3506	-
-ASM.ASM	65	65	-	blank	-	-	1	A01	main:3506	-
-ASM.ASM	66	66	-	edge	-	JMPS BEGIN	1	A01	main:3506	-
-ASM.ASM	67	67	-	blank	-	-	1	A01	main:3506	-
-ASM.ASM	68	68	HEADER	data	-	DB 13,10,'Seattle Computer Products 8086 Assembler Version 2.44'	1	A01	main:3506	-
-ASM.ASM	69	69	-	data	-	DB 13,10,'Copyright 1979-1983 by Seattle Computer Products, Inc.'	1	A01	main:3506	-
-ASM.ASM	70	70	-	data	-	DB 13,10,13,10,'$'	1	A01	main:3506	-
-ASM.ASM	71	71	-	blank	-	-	1	A01	main:3506	-
-ASM.ASM	72	72	BEGIN	label	-	-	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	73	75	-	code	-	MOV,MOV,MOV	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	76	76	-	edge	-	INT 33	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	77	80	-	code	-	MOV,MOV,MOV,LODB	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	81	81	-	edge	-	CALL CHKDSK	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	82	82	-	code	-	OR	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	83	83	-	edge	-	JZ DEFAULT	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	84	84	-	code	-	MOV	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	85	85	DEFAULT	label	-	-	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	86	87	-	code	-	LODB,CMP	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	88	88	-	edge	-	JZ L0000	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	89	89	-	edge	-	CALL CHKDSK	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	90	90	L0000	label	-	-	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	91	94	-	code	-	MOV,LODB,MOV,CMP	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	95	95	-	edge	-	JZ NOPRN	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	96	96	-	code	-	CMP	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	97	97	-	edge	-	JZ NOPRN	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	98	99	-	code	-	MOV,CMP	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	100	100	-	edge	-	JZ NOPRN	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	101	102	-	code	-	MOV,CMP	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	103	103	-	edge	-	JZ NOPRN	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	104	104	-	edge	-	CALL CHKDSK	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	105	105	-	code	-	MOV	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	106	106	NOPRN	label	-	-	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	107	115	-	code	-	MOV,MOV,MOV,MOV,MOVW,MOVB,MOVW,MOV,MOV	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	116	116	-	edge	-	INT 33	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	117	118	-	code	-	MOV,OR	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	119	119	-	edge	-	JZ $+5	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	120	120	-	edge	-	JMP PRERR	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	121	121	-	code	-	MOV	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	122	122	-	edge	-	CALL MAKFIL	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	123	123	-	code	-	MOV	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	124	124	-	edge	-	CALL MAKFIL	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	125	142	-	code	-	XOR,MOV,MOV,MOV,MOV,MOV,MOV,XOR,MOV,MOV,MOV,MOV,MOV,DEC,MOV,MOV,MOV,MOV	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	143	143	-	blank	-	-	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	144	144	-	note	-	-	72	A01	main:3506,load_source:3412,create_output:3462	work
-ASM.ASM	145	145	-	blank	-	-	72	A01	main:3506,load_source:3412,create_output:3462	work
+ASM.ASM	1	3	-	note	-	-	1	A01	main:3524	-
+ASM.ASM	4	4	-	blank	-	-	1	A01	main:3524	-
+ASM.ASM	5	26	-	note	-	-	1	A01	main:3524	-
+ASM.ASM	27	27	-	blank	-	-	1	A01	main:3524	-
+ASM.ASM	28	28	SYMWID	directive	-	EQU 5	1	A01	main:3524	-
+ASM.ASM	29	29	FCB	directive	-	EQU 5CH	1	A01	main:3524	-
+ASM.ASM	30	30	BUFSIZ	directive	-	EQU 1024	1	A01	main:3524	-
+ASM.ASM	31	31	LSTBUFSIZ	directive	-	EQU BUFSIZ	1	A01	main:3524	-
+ASM.ASM	32	32	HEXBUFSIZ	directive	-	EQU 70	1	A01	main:3524	-
+ASM.ASM	33	33	EOL	directive	-	EQU 13	1	A01	main:3524	-
+ASM.ASM	34	34	OBJECT	directive	-	EQU 100H	1	A01	main:3524	-
+ASM.ASM	35	35	-	blank	-	-	1	A01	main:3524	-
+ASM.ASM	36	36	-	note	-	-	1	A01	main:3524	-
+ASM.ASM	37	37	PRINTMES	directive	-	EQU 9	1	A01	main:3524	-
+ASM.ASM	38	38	OPEN	directive	-	EQU 15	1	A01	main:3524	-
+ASM.ASM	39	39	CLOSE	directive	-	EQU 16	1	A01	main:3524	-
+ASM.ASM	40	40	READ	directive	-	EQU 20	1	A01	main:3524	-
+ASM.ASM	41	41	SETDMA	directive	-	EQU 26	1	A01	main:3524	-
+ASM.ASM	42	42	MAKE	directive	-	EQU 22	1	A01	main:3524	-
+ASM.ASM	43	43	BLKWRT	directive	-	EQU 40	1	A01	main:3524	-
+ASM.ASM	44	44	-	blank	-	-	1	A01	main:3524	-
+ASM.ASM	45	45	-	note	-	-	1	A01	main:3524	-
+ASM.ASM	46	46	UNDEFID	directive	-	EQU 0	1	A01	main:3524	-
+ASM.ASM	47	47	CONST	directive	-	EQU 1	1	A01	main:3524	-
+ASM.ASM	48	48	REG	directive	-	EQU 2	1	A01	main:3524	-
+ASM.ASM	49	49	XREG	directive	-	EQU 3	1	A01	main:3524	-
+ASM.ASM	50	50	SREG	directive	-	EQU 4	1	A01	main:3524	-
+ASM.ASM	51	51	FREG	directive	-	EQU 6	1	A01	main:3524	-
+ASM.ASM	52	52	-	blank	-	-	1	A01	main:3524	-
+ASM.ASM	53	53	-	note	-	-	1	A01	main:3524	-
+ASM.ASM	54	54	ONEREG	directive	-	EQU 40H	1	A01	main:3524	-
+ASM.ASM	55	55	NEEDOP	directive	-	EQU 80H	1	A01	main:3524	-
+ASM.ASM	56	56	INTEGER	directive	-	EQU 20H	1	A01	main:3524	-
+ASM.ASM	57	57	REAL	directive	-	EQU 28H	1	A01	main:3524	-
+ASM.ASM	58	58	EXTENDED	directive	-	EQU 10H	1	A01	main:3524	-
+ASM.ASM	59	59	MEMORY	directive	-	EQU 18H	1	A01	main:3524	-
+ASM.ASM	60	60	STACKOP	directive	-	EQU 10H	1	A01	main:3524	-
+ASM.ASM	61	61	ARITH	directive	-	EQU 8	1	A01	main:3524	-
+ASM.ASM	62	62	-	blank	-	-	1	A01	main:3524	-
+ASM.ASM	63	63	-	directive	-	ORG 100H	1	A01	main:3524	-
+ASM.ASM	64	64	-	directive	-	PUT 100H	1	A01	main:3524	-
+ASM.ASM	65	65	-	blank	-	-	1	A01	main:3524	-
+ASM.ASM	66	66	-	edge	-	JMPS BEGIN	1	A01	main:3524	-
+ASM.ASM	67	67	-	blank	-	-	1	A01	main:3524	-
+ASM.ASM	68	68	HEADER	data	-	DB 13,10,'Seattle Computer Products 8086 Assembler Version 2.44'	1	A01	main:3524	-
+ASM.ASM	69	69	-	data	-	DB 13,10,'Copyright 1979-1983 by Seattle Computer Products, Inc.'	1	A01	main:3524	-
+ASM.ASM	70	70	-	data	-	DB 13,10,13,10,'$'	1	A01	main:3524	-
+ASM.ASM	71	71	-	blank	-	-	1	A01	main:3524	-
+ASM.ASM	72	72	BEGIN	label	-	-	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	73	75	-	code	-	MOV,MOV,MOV	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	76	76	-	edge	-	INT 33	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	77	80	-	code	-	MOV,MOV,MOV,LODB	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	81	81	-	edge	-	CALL CHKDSK	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	82	82	-	code	-	OR	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	83	83	-	edge	-	JZ DEFAULT	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	84	84	-	code	-	MOV	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	85	85	DEFAULT	label	-	-	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	86	87	-	code	-	LODB,CMP	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	88	88	-	edge	-	JZ L0000	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	89	89	-	edge	-	CALL CHKDSK	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	90	90	L0000	label	-	-	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	91	94	-	code	-	MOV,LODB,MOV,CMP	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	95	95	-	edge	-	JZ NOPRN	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	96	96	-	code	-	CMP	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	97	97	-	edge	-	JZ NOPRN	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	98	99	-	code	-	MOV,CMP	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	100	100	-	edge	-	JZ NOPRN	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	101	102	-	code	-	MOV,CMP	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	103	103	-	edge	-	JZ NOPRN	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	104	104	-	edge	-	CALL CHKDSK	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	105	105	-	code	-	MOV	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	106	106	NOPRN	label	-	-	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	107	115	-	code	-	MOV,MOV,MOV,MOV,MOVW,MOVB,MOVW,MOV,MOV	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	116	116	-	edge	-	INT 33	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	117	118	-	code	-	MOV,OR	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	119	119	-	edge	-	JZ $+5	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	120	120	-	edge	-	JMP PRERR	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	121	121	-	code	-	MOV	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	122	122	-	edge	-	CALL MAKFIL	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	123	123	-	code	-	MOV	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	124	124	-	edge	-	CALL MAKFIL	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	125	142	-	code	-	XOR,MOV,MOV,MOV,MOV,MOV,MOV,XOR,MOV,MOV,MOV,MOV,MOV,DEC,MOV,MOV,MOV,MOV	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	143	143	-	blank	-	-	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	144	144	-	note	-	-	72	A01	main:3524,load_source:3412,create_output:3462	work
+ASM.ASM	145	145	-	blank	-	-	72	A01	main:3524,load_source:3412,create_output:3462	work
 ASM.ASM	146	146	LOOP	label	-	-	146	A01	run_pass:3475,process_line:3175,report_error:344	work
 ASM.ASM	147	147	-	edge	-	CALL NEXTCHR	146	A01	run_pass:3475,process_line:3175,report_error:344	work
 ASM.ASM	148	148	-	code	-	CMP	146	A01	run_pass:3475,process_line:3175,report_error:344	work
@@ -8060,36 +8060,36 @@ ASM.ASM	2642	2642	-	code	-	POP	2483	A01	write_prn_line:3291,prn_putc:1443	-
 ASM.ASM	2643	2643	-	edge	-	CALL LHALF	2483	A01	write_prn_line:3291,prn_putc:1443	-
 ASM.ASM	2644	2644	-	edge	-	JP LIST	2483	A01	write_prn_line:3291,prn_putc:1443	-
 ASM.ASM	2645	2645	-	blank	-	-	2483	A01	write_prn_line:3291,prn_putc:1443	-
-ASM.ASM	2646	2646	FINI	label	-	-	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2647	2647	-	code	-	OR	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2648	2648	-	edge	-	CALL PRTCNT	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2649	2651	-	code	-	MOV,MOV,SUB	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2652	2652	-	edge	-	CALL PRNT10	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2653	2655	-	code	-	MOV,MOV,SUB	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2656	2656	-	edge	-	CALL PRNT10	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2657	2659	-	code	-	AND,MOV,CMP	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2660	2660	-	edge	-	JZ SYMDMP	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2661	2662	-	code	-	MOV,CMP	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2663	2663	-	edge	-	JZ L0012	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2664	2664	-	edge	-	CALL ENHEXL	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2665	2665	L0012	label	-	-	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2666	2666	-	code	-	MOV	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2667	2667	-	edge	-	CALL PUTCHR	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2668	2668	-	code	-	MOV	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2669	2669	HEXEND	label	-	-	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2670	2671	-	code	-	PUSH,MOV	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2672	2672	-	edge	-	CALL PUTCHR	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2673	2674	-	code	-	POP,DEC	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2675	2675	-	edge	-	JNZ HEXEND	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2676	2676	-	code	-	MOV	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2677	2677	-	edge	-	CALL PUTCHR	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2678	2678	-	code	-	MOV	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2679	2679	-	edge	-	CALL PUTCHR	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2680	2680	-	code	-	MOV	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2681	2681	-	edge	-	CALL PUTCHR	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2682	2682	-	edge	-	CALL WRTHEX	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2683	2684	-	code	-	MOV,MOV	2646	A01	write_eof:1524,main:3506	-
-ASM.ASM	2685	2685	-	edge	-	INT 33	2646	A01	write_eof:1524,main:3506	-
+ASM.ASM	2646	2646	FINI	label	-	-	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2647	2647	-	code	-	OR	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2648	2648	-	edge	-	CALL PRTCNT	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2649	2651	-	code	-	MOV,MOV,SUB	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2652	2652	-	edge	-	CALL PRNT10	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2653	2655	-	code	-	MOV,MOV,SUB	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2656	2656	-	edge	-	CALL PRNT10	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2657	2659	-	code	-	AND,MOV,CMP	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2660	2660	-	edge	-	JZ SYMDMP	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2661	2662	-	code	-	MOV,CMP	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2663	2663	-	edge	-	JZ L0012	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2664	2664	-	edge	-	CALL ENHEXL	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2665	2665	L0012	label	-	-	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2666	2666	-	code	-	MOV	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2667	2667	-	edge	-	CALL PUTCHR	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2668	2668	-	code	-	MOV	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2669	2669	HEXEND	label	-	-	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2670	2671	-	code	-	PUSH,MOV	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2672	2672	-	edge	-	CALL PUTCHR	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2673	2674	-	code	-	POP,DEC	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2675	2675	-	edge	-	JNZ HEXEND	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2676	2676	-	code	-	MOV	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2677	2677	-	edge	-	CALL PUTCHR	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2678	2678	-	code	-	MOV	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2679	2679	-	edge	-	CALL PUTCHR	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2680	2680	-	code	-	MOV	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2681	2681	-	edge	-	CALL PUTCHR	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2682	2682	-	edge	-	CALL WRTHEX	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2683	2684	-	code	-	MOV,MOV	2646	A01	write_eof:1524,main:3524	-
+ASM.ASM	2685	2685	-	edge	-	INT 33	2646	A01	write_eof:1524,main:3524	-
 ASM.ASM	2686	2686	SYMDMP	label	-	-	2686	A01	-	-
 ASM.ASM	2687	2688	-	code	-	MOV,CMP	2686	A01	-	-
 ASM.ASM	2689	2689	-	edge	-	JNZ ENDSYM	2686	A01	-	-
@@ -9240,71 +9240,71 @@ ASM.ASM	3938	3938	BADDSK	data	-	DB 13,10,'Bad disk specifier',13,10,'$'	3898	A01
 ASM.ASM	3939	3939	ERCNTM	data	-	DM 13,10,13,10,'Error Count ='	3898	A01	report_error:344	-
 ASM.ASM	3940	3940	SYMSIZE	data	-	DM 13,10,'Symbol Table size = '	3898	A01	report_error:344	-
 ASM.ASM	3941	3941	FRESIZE	data	-	DM       'Free space =        '	3898	A01	report_error:344	-
-ASM.ASM	3942	3942	SYMMES	data	-	DM 13,10,'Symbol Table',13,10,13,10	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3943	3943	EXTEND	data	-	DB 'ASM',0,0	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3944	3944	IFEND	data	-	DB 5,'endif'	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3945	3945	IFNEST	data	-	DB 2,'if'	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3946	3946	RETSTR	data	-	DM 'ret'	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3947	3947	HEXFCB	data	-	DB 0,'        HEX',0,0,0,0	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3948	3948	-	data	-	DS 16	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3949	3949	-	data	-	DB 0,0,0,0,0	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3950	3950	LSTFCB	data	-	DB 0,'        PRN',0,0,0,0	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3951	3951	-	data	-	DS 16	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3952	3952	-	data	-	DB 0,0,0,0,0	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3953	3953	PC	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3954	3954	OLDPC	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3955	3955	LABPT	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3956	3956	FLAG	data	-	DS 1	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3957	3957	MAXFLG	data	-	DS 1	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3958	3958	ADDR	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3959	3959	ALABEL	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3960	3960	DATA	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3961	3961	DLABEL	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3962	3962	CON	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3963	3963	UNDEF	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3964	3964	LENID	data	-	DS 1	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3965	3965	ID	data	-	DS 80	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3966	3966	CHR	data	-	DS 1	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3967	3967	SYM	data	-	DS 1	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3968	3968	BASE	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3969	3969	HEAP	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3970	3970	SYMFLG	data	-	DS 1	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3971	3971	SYMLIN	data	-	DS 1	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3972	3972	CODE	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3973	3973	DATSIZ	data	-	DS 1	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3974	3974	RELOC	data	-	DS 1	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3975	3975	BCOUNT	data	-	DS 1	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3976	3976	COUNT	data	-	DS 1	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3977	3977	ERR	data	-	DS 1	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3978	3978	LINE	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3979	3979	HEXLEN	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3980	3980	HEXADD	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3981	3981	LASTAD	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3982	3982	HEXCNT	data	-	DS 1	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3983	3983	CHKSUM	data	-	DS 1	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3984	3984	LINFLG	data	-	DS 1	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3985	3985	PREV	data	-	DS 1	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3986	3986	IFFLG	data	-	DS 1	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3987	3987	CHKLAB	data	-	DS 1	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3988	3988	ERRCNT	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3989	3989	LSTRET	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3990	3990	RETPT	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3991	3991	LSTDEV	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3992	3992	SPC	data	-	DS 1	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3993	3993	NOWAIT	data	-	DS 1	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3994	3994	IX	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3995	3995	IY	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3996	3996	HEXPNT	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3997	3997	LSTPNT	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3998	3998	HEXBUF	data	-	DS HEXBUFSIZ	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	3999	3999	LSTBUF	data	-	DS LSTBUFSIZ	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	4000	4000	BUFPT	data	-	DS 2	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	4001	4001	SRCBUF	data	-	DS BUFSIZ	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	4002	4002	-	data	-	DS 100H	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	4003	4003	-	directive	-	ALIGN	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	4004	4004	STACK	directive	-	EQU $	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	4005	4005	START	directive	-	EQU $	3942	A01	main:3506,run_pass:3475	-
-ASM.ASM	4006	4006	-	EOF	-	-	3942	A01	main:3506,run_pass:3475	-
+ASM.ASM	3942	3942	SYMMES	data	-	DM 13,10,'Symbol Table',13,10,13,10	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3943	3943	EXTEND	data	-	DB 'ASM',0,0	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3944	3944	IFEND	data	-	DB 5,'endif'	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3945	3945	IFNEST	data	-	DB 2,'if'	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3946	3946	RETSTR	data	-	DM 'ret'	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3947	3947	HEXFCB	data	-	DB 0,'        HEX',0,0,0,0	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3948	3948	-	data	-	DS 16	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3949	3949	-	data	-	DB 0,0,0,0,0	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3950	3950	LSTFCB	data	-	DB 0,'        PRN',0,0,0,0	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3951	3951	-	data	-	DS 16	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3952	3952	-	data	-	DB 0,0,0,0,0	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3953	3953	PC	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3954	3954	OLDPC	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3955	3955	LABPT	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3956	3956	FLAG	data	-	DS 1	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3957	3957	MAXFLG	data	-	DS 1	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3958	3958	ADDR	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3959	3959	ALABEL	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3960	3960	DATA	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3961	3961	DLABEL	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3962	3962	CON	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3963	3963	UNDEF	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3964	3964	LENID	data	-	DS 1	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3965	3965	ID	data	-	DS 80	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3966	3966	CHR	data	-	DS 1	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3967	3967	SYM	data	-	DS 1	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3968	3968	BASE	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3969	3969	HEAP	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3970	3970	SYMFLG	data	-	DS 1	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3971	3971	SYMLIN	data	-	DS 1	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3972	3972	CODE	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3973	3973	DATSIZ	data	-	DS 1	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3974	3974	RELOC	data	-	DS 1	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3975	3975	BCOUNT	data	-	DS 1	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3976	3976	COUNT	data	-	DS 1	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3977	3977	ERR	data	-	DS 1	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3978	3978	LINE	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3979	3979	HEXLEN	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3980	3980	HEXADD	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3981	3981	LASTAD	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3982	3982	HEXCNT	data	-	DS 1	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3983	3983	CHKSUM	data	-	DS 1	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3984	3984	LINFLG	data	-	DS 1	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3985	3985	PREV	data	-	DS 1	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3986	3986	IFFLG	data	-	DS 1	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3987	3987	CHKLAB	data	-	DS 1	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3988	3988	ERRCNT	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3989	3989	LSTRET	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3990	3990	RETPT	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3991	3991	LSTDEV	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3992	3992	SPC	data	-	DS 1	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3993	3993	NOWAIT	data	-	DS 1	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3994	3994	IX	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3995	3995	IY	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3996	3996	HEXPNT	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3997	3997	LSTPNT	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3998	3998	HEXBUF	data	-	DS HEXBUFSIZ	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	3999	3999	LSTBUF	data	-	DS LSTBUFSIZ	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	4000	4000	BUFPT	data	-	DS 2	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	4001	4001	SRCBUF	data	-	DS BUFSIZ	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	4002	4002	-	data	-	DS 100H	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	4003	4003	-	directive	-	ALIGN	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	4004	4004	STACK	directive	-	EQU $	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	4005	4005	START	directive	-	EQU $	3942	A01	main:3524,run_pass:3475	-
+ASM.ASM	4006	4006	-	EOF	-	-	3942	A01	main:3524,run_pass:3475	-
 HEX2BIN.ASM	1	2	-	note	-	-	1	H01	main:459,third_word:331,parse_adjustment:297	hex2bin-guest
 HEX2BIN.ASM	3	3	-	blank	-	-	1	H01	main:459,third_word:331,parse_adjustment:297	hex2bin-guest
 HEX2BIN.ASM	4	4	FCB	directive	-	EQU 5CH	1	H01	main:459,third_word:331,parse_adjustment:297	hex2bin-guest
