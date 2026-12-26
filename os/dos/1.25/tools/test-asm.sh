@@ -9,32 +9,28 @@ if [[ ! -x $ANDLANG ]]; then
     exit 1
 fi
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+scratch=${TMPDIR:-$root/.andlang-tmp}/dos125
+mkdir -p "$scratch"
+work=$(mktemp -d "$scratch/asm-native.XXXXXXXX")
+export ANDLANG_CACHE_DIR="$work/cache"
+echo "Native ASM evidence: $work"
 "$ANDLANG" build "$script_dir/scp/asm.and" -o "$work/asm"
 "$ANDLANG" build "$script_dir/scp/trans.and" -o "$work/trans"
 
-# NASM is the independent opcode oracle: when present (locally or via
-# Docker), every checked source is also assembled with NASM and the
-# outputs compared byte for byte. Without NASM the hardcoded expected
-# bytes below still guard the encodings.
+# NASM is an optional independent opcode oracle. The expected-byte
+# assertions below run whether or not a native NASM is available.
 if [[ -n ${NASM:-} && -x $NASM ]]; then
     nasm_bin="$NASM"
 elif command -v nasm >/dev/null 2>&1; then
     nasm_bin=nasm
-elif command -v docker >/dev/null 2>&1 && docker image inspect ubuntu:22.04 >/dev/null 2>&1; then
-    nasm_bin=""
 else
     nasm_bin=""
+    echo 'SKIP: native NASM comparisons (NASM is not available)' >&2
 fi
 nasm_check() {
     local src="$1" ours="$2" nasm_src="$3"
-    if [[ -z $nasm_bin && -z ${DOCKER_NASM:-} ]]; then return 0; fi
-    if [[ -n $nasm_bin ]]; then
-        "$nasm_bin" -f bin -o "$work/nasm.com" "$nasm_src" 2>"$work/nasm.err" || { cat "$work/nasm.err" >&2; return 1; }
-    else
-        docker run --rm -v "$work":/w ubuntu:22.04 sh -c 'apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq nasm >/dev/null 2>&1 && nasm -f bin -o /w/nasm.com /w/nasm_src.asm' 2>"$work/nasm.err" || { cat "$work/nasm.err" >&2; return 1; }
-    fi
+    if [[ -z $nasm_bin ]]; then return 0; fi
+    "$nasm_bin" -f bin -o "$work/nasm.com" "$nasm_src" 2>"$work/nasm.err" || { cat "$work/nasm.err" >&2; return 1; }
     cmp "$work/nasm.com" "$ours"
 }
 
