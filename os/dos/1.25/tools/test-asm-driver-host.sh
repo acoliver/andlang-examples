@@ -2527,6 +2527,60 @@ fn main() {
         const xchg_diag = "Invalid operands\r\nInvalid operands\r\nInvalid operands\r\nInvalid operands\r\nInvalid operands\r\nInvalid operands\r\n"
         i = 0
         while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(xchg_diag.as_ptr().offset(i as! isize)) { fail(214) }; i = i + 1 }
+
+        const test_forms = "ORG 0C00H\r\nTEST B,AL,CL\r\nTEST CL,AL\r\nTEST AX,CX\r\nTEST [1234H],AL\r\nTEST AL,[BP]\r\nTEST W [BX+SI+4],CX\r\nTEST B [BP+4],AL\r\nTEST AL,12H\r\nTEST AX,1234H\r\nTEST CL,12H\r\nTEST CX,1234H\r\nTEST B [BX],12H\r\nTEST [BP+4],1234H\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(test_forms.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(test_forms.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0C27 { fail(215) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x0C27 || CAPTURE_LEN != 39 || CAPTURE_ADDR_LEN != 13 { fail(216) }
+        const test_expected: [u8; 39] = [0x84,0xC8, 0x84,0xC1, 0x85,0xC8, 0x84,0x06,0x34,0x12, 0x84,0x46,0x00, 0x85,0x48,0x04, 0x84,0x46,0x04, 0xA8,0x12, 0xA9,0x34,0x12, 0xF6,0xC1,0x12, 0xF7,0xC1,0x34,0x12, 0xF6,0x07,0x12, 0xF7,0x46,0x04,0x34,0x12]
+        const test_locations: [u16; 13] = [0x0C00,0x0C02,0x0C04,0x0C06,0x0C0A,0x0C0D,0x0C10,0x0C13,0x0C15,0x0C18,0x0C1B,0x0C1F,0x0C22]
+        i = 0
+        while i < 39 { if CAPTURE[i as usize] != test_expected[i as usize] { fail(217) }; i = i + 1 }
+        i = 0
+        while i < 13 { if CAPTURE_ADDR[i as usize] != test_locations[i as usize] { fail(218) }; i = i + 1 }
+
+        const test_bad = "ORG 0C40H\r\nTEST AL,CX\r\nTEST B AX,1\r\nTEST DS,1\r\nTEST [BX],[SI]\r\nTEST AX,MISSING\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(test_bad.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(test_bad.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 4 || DONE_FLAG == 0 || LC != 0x0C43 { fail(219) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 5 || LC != 0x0C43 || CAPTURE_LEN != 3 || DIAG_LEN != 90 { fail(220) }
+        if CAPTURE[0] != 0xA9 || CAPTURE[1] != 0 || CAPTURE[2] != 0 { fail(222) }
+        const test_diagnostics = "Invalid operands\r\nInvalid operands\r\nInvalid operands\r\nInvalid operands\r\nUndefined symbol\r\n"
+        i = 0
+        while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(test_diagnostics.as_ptr().offset(i as! isize)) { fail(221) }; i = i + 1 }
     }
     std.process.exit(0)
 }

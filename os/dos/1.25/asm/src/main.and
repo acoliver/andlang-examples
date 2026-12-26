@@ -2326,36 +2326,75 @@ fn do_alu(id: u16) {
 @unchecked
 fn do_test() {
     unsafe {
+        var forced_width: u16 = 0
+        const operand_start = P
+        if read_ident() == 1 && (rd(TOKBUF.as_mut_ptr(), 0) == 66 || rd(TOKBUF.as_mut_ptr(), 0) == 87) {
+            forced_width = if rd(TOKBUF.as_mut_ptr(), 0) == 66 { 1 } else { 2 }
+            skip_ws()
+            if peek_ch() == 44 { P = P + 1 }
+        } else {
+            P = operand_start
+        }
         if !parse_two() { return }
         if (OP1_KIND == 1 || OP1_KIND == 2) && (OP2_KIND == 1 || OP2_KIND == 2) {
-            if OP1_KIND != OP2_KIND {
+            if OP1_KIND != OP2_KIND || (forced_width != 0 && forced_width != OP1_KIND) {
+                report_error(ERR_OP.as_mut_ptr())
+                return
+            }
+            emit_byte(if OP1_KIND == 1 { 0x84 } else { 0x85 })
+            emit_modrm(3, OP2_REG, OP1_REG)
+            return
+        }
+        if (OP1_KIND == 1 || OP1_KIND == 2) && OP2_KIND == 5 {
+            if forced_width != 0 && forced_width != OP1_KIND {
+                report_error(ERR_OP.as_mut_ptr())
+                return
+            }
+            emit_byte(if OP1_KIND == 1 { 0x84 } else { 0x85 })
+            emit_mem_op(OP1_REG, OP2_RM, OP2_HAS_DISP, OP2_DISP, OP2_DIRECT)
+            return
+        }
+        if OP1_KIND == 5 && (OP2_KIND == 1 || OP2_KIND == 2) {
+            if forced_width != 0 && forced_width != OP2_KIND {
+                report_error(ERR_OP.as_mut_ptr())
+                return
+            }
+            emit_byte(if OP2_KIND == 1 { 0x84 } else { 0x85 })
+            emit_mem_op(OP2_REG, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
+            return
+        }
+        if (OP1_KIND == 1 || OP1_KIND == 2) && OP2_KIND == 4 {
+            if forced_width != 0 && forced_width != OP1_KIND {
                 report_error(ERR_OP.as_mut_ptr())
                 return
             }
             if OP1_KIND == 1 {
-                emit_byte(0x84)
-            } else {
-                emit_byte(0x85)
-            }
-            emit_modrm(3, OP2_REG, OP1_REG)
-            return
-        }
-        if (OP1_KIND == 1 || OP1_KIND == 2) && OP2_KIND == 4 {
-            if OP1_KIND == 1 {
-                emit_byte(0xF6)
-                emit_modrm(3, 0, OP1_REG)
+                if OP1_REG == 0 {
+                    emit_byte(0xA8)
+                } else {
+                    emit_byte(0xF6)
+                    emit_modrm(3, 0, OP1_REG)
+                }
                 emit_byte((OP2_VAL & 0xFF) as! u8)
             } else {
-                emit_byte(0xF7)
-                emit_modrm(3, 0, OP1_REG)
+                if OP1_REG == 0 {
+                    emit_byte(0xA9)
+                } else {
+                    emit_byte(0xF7)
+                    emit_modrm(3, 0, OP1_REG)
+                }
                 emit_word(OP2_VAL)
             }
             return
         }
         if OP1_KIND == 5 && OP2_KIND == 4 {
-            emit_byte(0xF7)
+            emit_byte(if forced_width == 1 { 0xF6 } else { 0xF7 })
             emit_mem_op(0, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
-            emit_word(OP2_VAL)
+            if forced_width == 1 {
+                emit_byte((OP2_VAL & 0xFF) as! u8)
+            } else {
+                emit_word(OP2_VAL)
+            }
             return
         }
         report_error(ERR_OP.as_mut_ptr())
