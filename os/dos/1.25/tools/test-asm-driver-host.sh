@@ -1206,7 +1206,7 @@ fn main() {
         if ERR_COUNT == 0 { fail(31) }
         if LC != 0x0202 { fail(32) }
         if REC_LEN != 2 { fail(33) }
-        if std.ptr.read(REC.as_mut_ptr()) != 0xEB || std.ptr.read(REC.as_mut_ptr().offset(1)) != 0xFE { fail(34) }
+        if std.ptr.read(REC.as_mut_ptr()) != 0xEB || std.ptr.read(REC.as_mut_ptr().offset(1)) != 0 { fail(34) }
 
         const ea = "ORG 500H\r\nMOV AX,[BX]\r\nMOV AX,[BX+4]\r\nMOV AX,[BX+127]\r\nMOV AX,[BX+128]\r\nMOV AX,[BX-128]\r\nMOV AX,[BX-129]\r\nMOV AX,[1234H]\r\nMOV AX,[BX+TARGET-500H]\r\nTARGET: DB 0\r\nFLD S [BX]\r\nFLD S [BX+4]\r\nFLD S [BX+127]\r\nFLD S [BX+128]\r\nFLD S [BX-128]\r\nFLD S [BX-129]\r\nFLD S [1234H]\r\nFLD S [BX+TARGET-500H]\r\nEND\r\n"
         source_len = 0
@@ -1881,7 +1881,7 @@ fn main() {
         }
         if i + 1 != HEX_CAPTURE_LEN || HEX_CAPTURE[i as usize] != 0x1A { fail(192) }
 
-        const y_error_source = "ORG 100H\r\nDB 11H\r\nJP MISSING\r\nDB 22H\r\nEND\r\n"
+        const y_error_source = "ORG 100H\r\nDB 11H\r\nJP MISSING\r\nJPE MISSING\r\nLOOP MISSING\r\nDB 22H\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(y_error_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
         i = 0
@@ -1903,17 +1903,52 @@ fn main() {
         DIAG_CAPTURE_ACTIVE = 0
         ROUTE_CAPTURE_ACTIVE = 0
         LISTING_ACTIVE = 0
-        if ERR_COUNT != 2 || DIAG_LEN != 37 || LISTING_LEN != 23 { fail(194) }
-        const expected_diag = "Undefined symbol\r\nJump out of range\r\n"
+        if ERR_COUNT != 3 || DIAG_LEN != 54 || LISTING_LEN != 72 { fail(194) }
+        const expected_diag = "Undefined symbol\r\nUndefined symbol\r\nUndefined symbol\r\n"
         i = 0
         while i < DIAG_LEN {
             if DIAG_CAPTURE[i as usize] != std.ptr.read(expected_diag.as_ptr().offset(i as! isize)) { fail(195) }
             i = i + 1
         }
-        const expected_y_listing = "0101 EB FD JP MISSING\r\n"
+        const expected_y_listing = "0101 EB 00 JP MISSING\r\n0103 7A 00 JPE MISSING\r\n0105 E2 00 LOOP MISSING\r\n"
         i = 0
         while i < LISTING_LEN {
             if LISTING_CAPTURE[i as usize] != std.ptr.read(expected_y_listing.as_ptr().offset(i as! isize)) { fail(196) }
+            i = i + 1
+        }
+
+        const range_source = "ORG 100H\r\nJP FAR\r\nJPE FAR\r\nLOOP FAR\r\nDS 172\r\nFAR: DB 0\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(range_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len {
+            std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(range_source.as_ptr().offset(i as! isize)))
+            i = i + 1
+        }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x01B3 { fail(197) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 3 || LC != 0x01B3 || REC_LEN != 1 || CAPTURE_LEN != 7 || DIAG_LEN != 57 { fail(198) }
+        const range_expected: [u8; 7] = [0xEB,0xB0,0x7A,0xAE,0xE2,0xAC,0]
+        i = 0
+        while i < 7 {
+            if CAPTURE[i as usize] != range_expected[i as usize] { fail(199) }
+            i = i + 1
+        }
+        const range_diag = "Jump out of range\r\nJump out of range\r\nJump out of range\r\n"
+        i = 0
+        while i < DIAG_LEN {
+            if DIAG_CAPTURE[i as usize] != std.ptr.read(range_diag.as_ptr().offset(i as! isize)) { fail(200) }
             i = i + 1
         }
     }

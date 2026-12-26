@@ -288,6 +288,7 @@ static mut LINE_BYTES_TOTAL: u16 = 0
 static mut LINE_START: u16 = 0
 static mut DATA_FINAL_SUPPRESS: u8 = 0
 static mut EXPR_OK: u8 = 1
+static mut EXPR_UNDEFINED: u8 = 0
 static mut ATOM_IDENT: u8 = 0
 static mut DM_FORWARD_ADDEND: u16 = 0
 static mut DM_FORWARD_SEEN: u8 = 0
@@ -1137,6 +1138,7 @@ fn parse_factor() -> u16 {
             const found = find_sym(TOKBUF.as_mut_ptr(), TLEN)
             if found == 0xFFFF {
                 EXPR_HAS_IDENT = 1
+                EXPR_UNDEFINED = 1
                 if PASS == 2 {
                     report_error(ERR_UNDEF.as_mut_ptr())
                     EXPR_OK = 0
@@ -1434,6 +1436,7 @@ fn parse_two() -> bool {
 
 @unchecked
 fn parse_one() -> bool {
+    EXPR_UNDEFINED = 0
     if !parse_operand() { return false }
     copy_op1()
     true
@@ -2511,7 +2514,11 @@ fn do_jp() {
         if !parse_one() { return }
         if OP1_KIND == 4 {
             emit_byte(0xEB)
-            emit_rel8(OP1_VAL)
+            if EXPR_UNDEFINED != 0 {
+                emit_byte(0)
+            } else {
+                emit_rel8(OP1_VAL)
+            }
         } else {
             report_error(ERR_OP.as_mut_ptr())
         }
@@ -2565,7 +2572,11 @@ fn do_cond_jmp(opcode: u8) {
             return
         }
         emit_byte(opcode)
-        emit_rel8(OP1_VAL)
+        if EXPR_UNDEFINED != 0 {
+            emit_byte(0)
+        } else {
+            emit_rel8(OP1_VAL)
+        }
     }
 }
 
@@ -2578,7 +2589,11 @@ fn do_loop(opcode: u8) {
             return
         }
         emit_byte(opcode)
-        emit_rel8(OP1_VAL)
+        if EXPR_UNDEFINED != 0 {
+            emit_byte(0)
+        } else {
+            emit_rel8(OP1_VAL)
+        }
     }
 }
 

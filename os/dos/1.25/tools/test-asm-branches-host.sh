@@ -30,6 +30,7 @@ static mut TOKBUF: [u8; 32] = [0; 32]
 static mut TLEN: u16 = 0
 static mut LC: u16 = 0
 static mut PASS: u16 = 2
+static mut EXPR_UNDEFINED: u8 = 0
 static mut ERR_RANGE: [u8; 16] = [0; 16]
 static mut ERROR_COUNT: u16 = 0
 static mut OUTPUT: [u8; 8] = [0; 8]
