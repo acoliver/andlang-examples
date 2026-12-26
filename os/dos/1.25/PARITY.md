@@ -280,17 +280,17 @@ The last column shows where the guest accepts a different spelling.
 
 | `ASM.ASM` line | Group + literal `DM` suffix | Reference | Guest |
 | --- | --- | --- | --- |
-| 3552 | `C` + `"ompp"` | `FNCOMPP` | None |
-| 3554 | `C` + `"lex"` | `FNCLEX` | `FNFCLEX` |
+| 3552 | `C` + `"ompp"` | `FNCOMPP` | `FNCOMPP` |
+| 3554 | `C` + `"lex"` | `FNCLEX` | `FNCLEX`, `FNFCLEX` |
 | 3579 | `F` + `"ree"` | `FNFREE` | `FNFREE` |
-| 3613 | `L` + `"d"` | `FNLD` | `FNFLD` |
-| 3629 | `L` + `"dcw"` | `FNLDCW` | None |
-| 3631 | `L` + `"denv"` | `FNLDENV` | None |
-| 3648 | `N` + `"op"` | `FNNOP` | None |
-| 3664 | `R` + `"stor"` | `FNRSTOR` | None |
-| 3669 | `S` + `"t"` | `FNST` | `FNFST` |
-| 3671 | `S` + `"tp"` | `FNSTP` | `FNFSTP` |
-| 3696 | `T` + `"st"` | `FNTST` | `FNFTST` |
+| 3613 | `L` + `"d"` | `FNLD` | `FNLD`, `FNFLD` |
+| 3629 | `L` + `"dcw"` | `FNLDCW` | `FNLDCW` |
+| 3631 | `L` + `"denv"` | `FNLDENV` | `FNLDENV` |
+| 3648 | `N` + `"op"` | `FNNOP` | `FNNOP` |
+| 3664 | `R` + `"stor"` | `FNRSTOR` | `FNRSTOR` |
+| 3669 | `S` + `"t"` | `FNST` | `FNST`, `FNFST` |
+| 3671 | `S` + `"tp"` | `FNSTP` | `FNSTP`, `FNFSTP` |
+| 3696 | `T` + `"st"` | `FNTST` | `FNTST`, `FNFTST` |
 | 3706 | `X` + `"ch"` | `FNXCH` | `FNXCH` |
 
 The [host driver](tools/test-asm-driver-host.sh) uses the guest spellings
@@ -301,14 +301,18 @@ takes the `O` group plus `"p"` and the special handling at
 `FFREE` and `FNFREE` require a register. Bare `ST` means `ST(0)`
 (`ASM.ASM:931-957,3577-3580`). `FXCH` and `FNXCH` have `ONEREG` without
 `NEEDOP`. With no operand the reference keeps the descriptor's `C9h`,
-which selects `ST(1)` (`ASM.ASM:3704-3707,1428-1446`). The guest now accepts
-operandless `FXCH` and `FNXCH`, emits `9B D9 C9` and `D9 C9`, and accepts
-`FNFREE ST(n)`. `tools/test-asm-driver-host.sh` checks exact bytes and
-locations for defaults, `ST`, `ST(0)`, `ST(7)`, `FFREE`, and `FNFREE`, and
-checks invalid missing, out-of-range, negative and extra-operand forms in
-both passes. The current host matrix still treats operandless `FADD` and
-`FCOM` as errors (lines 517 and 919), although neither reference descriptor
-sets `NEEDOP` (`ASM.ASM:3530-3531,3546-3547`).
+which selects `ST(1)` (`ASM.ASM:3704-3707,1428-1446`). The guest accepts
+operandless `FXCH` and `FNXCH`, emitting `9B D9 C9` and `D9 C9`, and accepts
+`FNFREE ST(n)`. The host fixture checks those forms, explicit register
+forms, all ten no-wait table spellings, and the existing legacy aliases in
+both passes with exact locations and bytes. The pinned source composes
+`FN` + the group letter + the literal `DM` suffix (for example `FN` + `X` +
+`"ch"` is `FNXCH`); the lookup now follows that spelling without removing
+`FNFCLEX`, `FNFLD`, `FNFST`, `FNFSTP` or `FNFTST`. Invalid suffix near misses,
+missing operands and out-of-range registers remain covered. The host matrix
+still treats operandless `FADD` and `FCOM` as errors (lines 517 and 919),
+although neither reference descriptor sets `NEEDOP`
+(`ASM.ASM:3530-3531,3546-3547).
 
 The reference rejects `FLD W [SI]` and `FSTP W [BX]`. `FLD` and `FSTP`
 share their register and memory descriptors (`ASM.ASM:3613-3614,3671-3672`).

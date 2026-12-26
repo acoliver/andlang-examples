@@ -666,6 +666,16 @@ fn mnemonic_id() -> u16 {
     if tok_eq5(70, 70, 82, 69, 69) { return 202 }
     if tok_eq5(70, 78, 88, 67, 72) { return 284 }
     if tok_eq6(70, 78, 70, 82, 69, 69) { return 285 }
+    if tok_eq7(70, 78, 67, 79, 77, 80, 80) { return 286 }
+    if tok_eq6(70, 78, 67, 76, 69, 88) { return 287 }
+    if tok_eq4(70, 78, 76, 68) { return 288 }
+    if tok_eq6(70, 78, 76, 68, 67, 87) { return 289 }
+    if tok_eq7(70, 78, 76, 68, 69, 78, 86) { return 290 }
+    if tok_eq5(70, 78, 78, 79, 80) { return 291 }
+    if tok_eq7(70, 78, 82, 83, 84, 79, 82) { return 292 }
+    if tok_eq4(70, 78, 83, 84) { return 293 }
+    if tok_eq5(70, 78, 83, 84, 80) { return 294 }
+    if tok_eq5(70, 78, 84, 83, 84) { return 295 }
     if tok_eq3(70, 76, 68) { return 203 }
     if tok_eq3(70, 83, 84) { return 204 }
     if tok_eq4(70, 83, 84, 80) { return 205 }
@@ -1671,8 +1681,8 @@ fn parse_x87_register() -> bool {
 @unchecked
 fn do_x87_stack(id: u16) {
     unsafe {
-        const op_id = if id == 230 { 203 } else if id == 231 { 205 } else if id == 232 { 204 } else if id == 284 { 201 } else if id == 285 { 202 } else { id }
-        const no_wait = id >= 230 || id == 284 || id == 285
+        const op_id = if id == 230 || id == 288 { 203 } else if id == 231 || id == 294 { 205 } else if id == 232 || id == 293 { 204 } else if id == 284 { 201 } else if id == 285 { 202 } else { id }
+        const no_wait = id >= 230 || id == 284 || id == 285 || id == 288 || id == 293 || id == 294
         skip_ws()
         const save = P
         if read_ident() == 1 {
@@ -1849,7 +1859,8 @@ fn do_8087_fixed(id: u16) {
             report_error(ERR_OP.as_mut_ptr())
             return
         }
-        if id == 157 {
+        if id == 157 || id == 291 {
+            if id == 291 { emit_byte(0xD9); emit_byte(0xD0); return }
             emit_byte(0x9B)
             emit_byte(0xD9)
             emit_byte(0xD0)
@@ -1876,8 +1887,8 @@ fn do_8087_fixed(id: u16) {
         else if id == 179 || id == 194 { emit_byte(0xD9); emit_byte(0xFA) }
         else if id == 180 || id == 195 { emit_byte(0xD9); emit_byte(0xFD) }
         else if id == 181 || id == 196 { emit_byte(0xD9); emit_byte(0xFC) }
-        else if id == 182 || id == 197 { emit_byte(0xD9); emit_byte(0xE2) }
-        else if id == 183 || id == 198 { emit_byte(0xD9); emit_byte(0xE4) }
+        else if id == 182 || id == 197 || id == 287 { emit_byte(0xD9); emit_byte(0xE2) }
+        else if id == 183 || id == 198 || id == 295 { emit_byte(0xD9); emit_byte(0xE4) }
         else if id == 184 || id == 199 { emit_byte(0xD9); emit_byte(0xF6) }
         else if id == 185 || id == 200 { emit_byte(0xD9); emit_byte(0xF7) }
     }
@@ -1949,8 +1960,8 @@ fn do_seg() {
 @unchecked
 fn do_x87_compare(id: u16) {
     unsafe {
-        const no_wait = id == 262 || id == 263
-        const op_id = if no_wait { id - 7 } else { id }
+        const no_wait = id == 262 || id == 263 || id == 286
+        const op_id = if id == 286 { 257 } else if no_wait { id - 7 } else { id }
         if op_id == 257 {
             skip_ws()
             if !at_eol() { report_error(ERR_OP.as_mut_ptr()); return }
@@ -2008,8 +2019,8 @@ fn do_x87_compare(id: u16) {
 @unchecked
 fn do_x87_memory_control(id: u16) {
     unsafe {
-        const no_wait = id >= 278
-        const op_id = if id == 278 { 269 } else if id == 279 { 270 } else if id == 280 { 274 } else if id == 281 { 275 } else if id == 282 { 276 } else if id == 283 { 277 } else { id }
+        const no_wait = id >= 278 || id == 289 || id == 290 || id == 292
+        const op_id = if id == 289 { 271 } else if id == 290 { 272 } else if id == 292 { 273 } else if id == 278 { 269 } else if id == 279 { 270 } else if id == 280 { 274 } else if id == 281 { 275 } else if id == 282 { 276 } else if id == 283 { 277 } else { id }
         skip_ws()
         if peek_ch() != 91 {
             report_error(ERR_OP.as_mut_ptr())
@@ -2829,12 +2840,14 @@ fn dispatch(id: u16) {
         else if id == 11 || id == 12 { do_inc_dec(id) }
         else if (id >= 148 && id <= 170) || (id >= 171 && id <= 200) { do_8087_fixed(id) }
         else if id >= 269 && id <= 283 { do_x87_memory_control(id) }
-        else if id == 255 || id == 256 || id == 257 || id == 262 || id == 263 { do_x87_compare(id) }
+        else if id == 255 || id == 256 || id == 257 || id == 262 || id == 263 || id == 286 { do_x87_compare(id) }
         else if (id >= 258 && id <= 261) || (id >= 264 && id <= 267) { do_8087_control(id) }
         else if id == 268 { report_error(ERR_UNSUP.as_mut_ptr()) }
         else if id >= 233 && id <= 254 { do_x87_integer(id) }
-        else if (id >= 201 && id <= 205) || (id >= 230 && id <= 232) || id == 284 || id == 285 { do_x87_stack(id) }
+        else if (id >= 201 && id <= 205) || (id >= 230 && id <= 232) || id == 284 || id == 285 || id == 288 || id == 293 || id == 294 { do_x87_stack(id) }
         else if id >= 206 && id <= 229 { do_x87_arith(id) }
+        else if id == 287 || id == 291 || id == 295 { do_8087_fixed(id) }
+        else if id == 289 || id == 290 || id == 292 { do_x87_memory_control(id) }
         else if id == 13 || id == 14 { do_neg_not(id) }
         else if id == 15 || id == 17 || id == 18 || id == 19 || id == 20 || id == 21 || id == 22 { do_shift(id) }
         else if id == 23 { do_push() }

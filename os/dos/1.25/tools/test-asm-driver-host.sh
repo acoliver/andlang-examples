@@ -637,6 +637,50 @@ fn main() {
         i = 0
         while i < 6 { if CAPTURE[i as usize] != no_wait_stack_expected[i as usize] { fail(182 + i as! u8) }; i = i + 1 }
 
+        const fn_spellings = "ORG 800H\r\nFNCOMPP\r\nFNCLEX\r\nFNLD ST(2)\r\nFNLDCW [BX]\r\nFNLDENV [DI]\r\nFNNOP\r\nFNRSTOR [SI]\r\nFNST ST(3)\r\nFNSTP ST(4)\r\nFNTST\r\nFXCH\r\nFNXCH\r\nFXCH ST(0)\r\nFNXCH ST(7)\r\nFNFREE ST(2)\r\nFNFCLEX\r\nFNFLD ST(1)\r\nFNFST ST(0)\r\nFNFSTP ST(1)\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(fn_spellings.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(fn_spellings.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x828 { fail(248) }
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x828 || CAPTURE_LEN != 40 || CAPTURE_ADDR_LEN != 19 { fail(249) }
+        const fn_locations: [u16; 19] = [0x800,0x802,0x804,0x806,0x808,0x80A,0x80C,0x80E,0x810,0x812,0x814,0x817,0x819,0x81C,0x81E,0x820,0x822,0x824,0x826]
+        const fn_expected: [u8; 40] = [0xDE,0xD9, 0xD9,0xE2, 0xD9,0xC2, 0xD9,0x2F, 0xD9,0x25, 0xD9,0xD0, 0xDD,0x24, 0xDD,0xD3, 0xDD,0xDC, 0xD9,0xE4, 0x9B,0xD9,0xC9, 0xD9,0xC9, 0x9B,0xD9,0xC8, 0xD9,0xCF, 0xDD,0xC2, 0xD9,0xE2, 0xD9,0xC1, 0xDD,0xD0, 0xDD,0xD9]
+        i = 0
+        while i < 19 { if CAPTURE_ADDR[i as usize] != fn_locations[i as usize] { fail(250) }; i = i + 1 }
+        i = 0
+        while i < 40 { if CAPTURE[i as usize] != fn_expected[i as usize] { fail(251) }; i = i + 1 }
+
+        const fn_bad = "FNCOMPPX AX\r\nFNNOPX AX\r\nFNLDENVX [BX]\r\nFNTST ST\r\nFNFREE\r\nFXCH ST(8)\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(fn_bad.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(fn_bad.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 6 || DONE_FLAG == 0 || LC != 0 { fail(252) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 6 || LC != 0 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(253) }
+
         const x87_negative = "FCHS AX\r\nFNABS AX\r\nFCHSX\r\nFNCHSX\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(x87_negative.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
