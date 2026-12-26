@@ -330,15 +330,15 @@ The PUSH source-line fixture checks all eight word registers (`50`-`57`), ES/CS/
 
 
 The INC/DEC source-line fixture follows GETOP and GRP8 in the pinned
-ASM.ASM:391-468 and 1884-1929. The mnemonic table at 3124-3132 routes INC
-(`41H`) and DEC (`49H`) to GRP8. Its `ONEOP` path distinguishes byte from
-word registers; `ROP` emits `40H+reg` for INC and `48H+reg` for DEC when the
-operand is a word register, while byte registers use `FE C0` through `FE CF`.
-Thus DEC AX is `48`, not `FF C8`. For memory, MOP uses `[FLAG] & 1` at
-1905-1914: B selects `FE`, W selects `FF`, and the initial `-1` flag at
-ASMLIN:1233-1237 makes unflagged memory word-sized. The two-pass CRLF fixture
-checks all eight byte registers, all eight word registers, flag-on-register
-controls, direct and based memory, B/W flags and exact source locations.
-Segment registers and bare constants produce two-pass `Invalid operands`
-errors and no bytes. This is host evidence only; linking and ASM.COM execution
-remain open.
+ASM.ASM:391-468 and 1884-1928. The mnemonic table routes INC (`41H`) through
+GRP8 at 3128-3132 and DEC (`49H`) through GRP8 at 3071-3074. Its `ONEOP` path
+distinguishes byte from word registers; `ROP` emits `40H+reg` for INC and
+`48H+reg` for DEC when the operand is a word register, while byte registers
+use `FE C0` through `FE CF`. Thus DEC AX is `48`, not `FF C8`. For memory,
+MOP uses `[FLAG] & 1` at 1912-1920: B selects `FE`, W selects `FF`, and GETLAB
+initializes the flag to `-1` (no size flag) at 1196-1200, making unflagged
+memory word-sized. The two-pass CRLF fixture checks all eight byte registers,
+all eight word registers, flag-on-register controls, direct and based memory,
+B/W flags and exact source locations. Segment registers and bare constants
+produce two-pass `Invalid operands` errors and no bytes. This is host evidence
+only; linking and ASM.COM execution remain open.
