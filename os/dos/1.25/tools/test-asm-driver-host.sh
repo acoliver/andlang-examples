@@ -1001,7 +1001,34 @@ fn main() {
         i = 0
         while i < 57 { if CAPTURE[i as usize] != alu_group_expected[i as usize] { fail(239) }; i = i + 1 }
 
-        const alu_bad = "ADD 1,2\r\nADD [BX],1\r\nEND\r\n"
+        const alu_registers = "ORG 740H\r\nADD AL,BL\r\nADD BX,CX\r\nADC AL,BL\r\nADC BX,CX\r\nSUB AL,BL\r\nSUB BX,CX\r\nSBB AL,BL\r\nSBB BX,CX\r\nSBC AL,BL\r\nSBC BX,CX\r\nAND AL,BL\r\nAND BX,CX\r\nOR AL,BL\r\nOR BX,CX\r\nXOR AL,BL\r\nXOR BX,CX\r\nCMP AL,BL\r\nCMP BX,CX\r\nADD BL,AL\r\nADD CX,BX\r\nADD AL,[BX]\r\nADD [BX],AL\r\nADC CX,[BP+4]\r\nSUB [BP+4],DX\r\nADD AX,[BX+SI+4]\r\nSUB [BP+SI-128],CX\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(alu_registers.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(alu_registers.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0778 { fail(240) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        const alu_register_expected: [u8; 56] = [0x02,0xC3,0x03,0xD9,0x12,0xC3,0x13,0xD9,0x2A,0xC3,0x2B,0xD9,0x1A,0xC3,0x1B,0xD9,0x1A,0xC3,0x1B,0xD9,0x22,0xC3,0x23,0xD9,0x0A,0xC3,0x0B,0xD9,0x32,0xC3,0x33,0xD9,0x3A,0xC3,0x3B,0xD9,0x02,0xD8,0x03,0xCB,0x02,0x07,0x00,0x07,0x13,0x4E,0x04,0x29,0x56,0x04,0x03,0x40,0x04,0x29,0x4A,0x80]
+        const alu_register_locations: [u16; 26] = [0x0740,0x0742,0x0744,0x0746,0x0748,0x074A,0x074C,0x074E,0x0750,0x0752,0x0754,0x0756,0x0758,0x075A,0x075C,0x075E,0x0760,0x0762,0x0764,0x0766,0x0768,0x076A,0x076C,0x076F,0x0772,0x0775]
+        if ERR_COUNT != 0 || LC != 0x0778 || CAPTURE_LEN != 56 || CAPTURE_ADDR_LEN != 26 { fail(241) }
+        i = 0
+        while i < 56 { if CAPTURE[i as usize] != alu_register_expected[i as usize] { fail(242) }; i = i + 1 }
+        i = 0
+        while i < 26 { if CAPTURE_ADDR[i as usize] != alu_register_locations[i as usize] { fail(243) }; i = i + 1 }
+
+        const alu_bad = "ORG 780H\r\nADD 1,2\r\nADD [BX],1\r\nADD AX,BL\r\nADD [BX],[BP]\r\nADD DS,AX\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(alu_bad.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
         i = 0
@@ -1011,13 +1038,20 @@ fn main() {
         DONE_FLAG = 0
         LC = 0
         run_pass(1)
-        if ERR_COUNT != 2 || DONE_FLAG == 0 || LC != 0 { fail(235) }
+        if ERR_COUNT != 5 || DONE_FLAG == 0 || LC != 0x0780 { fail(235) }
         ERR_COUNT = 0
         REC_LEN = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
         CAPTURE_LEN = 0
         LC = 0
         run_pass(2)
-        if ERR_COUNT != 2 || LC != 0 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(236) }
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 5 || LC != 0x0780 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(236) }
+        const alu_bad_diag = "Invalid operands\r\nInvalid operands\r\nInvalid operands\r\nInvalid operands\r\nInvalid operands\r\n"
+        if DIAG_LEN != 90 { fail(244) }
+        i = 0
+        while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(alu_bad_diag.as_ptr().offset(i as! isize)) { fail(245) }; i = i + 1 }
 
         const missing_8086 = "ORG 110H\r\nSBC AL, 1\r\nSEG ES\r\nSEG DS\r\nESC 17, 0\r\nESC 17, [BX+SI+4]\r\nEND\r\n"
         source_len = 0

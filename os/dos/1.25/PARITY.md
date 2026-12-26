@@ -455,3 +455,25 @@ The full two-pass CRLF source driver checks register order, both memory/register
 ### ALU immediate forms
 
 The pinned mnemonic table routes `ADD`, `ADC`, `CMP`, `SUB`, `SBB` and the `SBC` alias through `GRP7`; `AND`, `OR` and `XOR` use `GRP13`. Their group fields are 0, 2, 7, 5, 3, 3, 4, 1 and 6 respectively (`ASM.ASM:1527-1560,1866-1883,1977-1997,2985-2992,3013-3014,3426-3433,3507-3508`). In GRP7, a resolved literal from -128 through 127 uses opcode 83H and one signed immediate byte for non-accumulator word registers and word memory; AL/AX keep their accumulator opcodes. Forward symbols and literals outside that range retain 81H and a word. GRP13 does not use 83H. The host driver checks accumulator AL/AX encodings for all nine operations, signed word-register and memory boundaries, byte-width forms, small forward-symbol word immediates, and GRP13 controls. It rejects immediate destinations and memory immediates without an explicit B/W width. Tests run both passes over CRLF input and compare emitted bytes and final locations. These assertions run extracted guest code on the host; linking, stack fit and ASM.COM execution remain open.
+
+The non-immediate ALU comparison follows `MROPS`/`RR` at pinned
+`ASM.ASM:259-375`. The first operand is the destination: for register pairs,
+the reference puts it in ModR/M `reg`, the second operand in `r/m`, and uses
+the register-destination opcode direction (`+2` for byte, `+3` for word).
+The guest had emitted the opposite direction and reversed fields, so
+`ADD AL,BL` encoded as `00 C8` rather than `02 C3`. `do_alu` now emits the
+reference direction and field order. The two-pass CRLF fixture checks both
+widths for all nine operations, reversed register order, both memory/register
+directions, BP and indexed displacements, exact bytes and each source-line
+address. Expected bytes are `02 C3 03 D9 12 C3 13 D9 2A C3 2B D9 1A C3 1B
+D9 1A C3 1B D9 22 C3 23 D9 0A C3 0B D9 32 C3 33 D9 3A C3 3B D9 02 D8 03
+CB 02 07 00 07 13 4E 04 29 56 04 03 40 04 29 4A 80`, at `0740H` through
+`0775H`; the final location is `0778H`. This check does not establish linked
+size, stack fit or ASM.COM execution.
+
+The same driver rejects immediate destinations, memory/immediate forms without
+a width flag, mixed byte/word registers, memory-to-memory and segment-register
+pairs. Both passes check the unchanged `0780H` location, zero emitted bytes,
+and five exact `Invalid operands` CRLF diagnostics. Running the new positive
+fixture against parent `299c53f` failed at the byte assertion (`00 D8` versus
+`02 C3` for `ADD AL,BL`), while the corrected guest passes.

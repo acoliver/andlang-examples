@@ -2268,11 +2268,11 @@ fn do_alu(id: u16) {
                 return
             }
             if OP1_KIND == 1 {
-                emit_byte(((base << 3) | 0) as! u8)
-                emit_modrm(3, OP2_REG, OP1_REG)
+                emit_byte(((base << 3) | 2) as! u8)
+                emit_modrm(3, OP1_REG, OP2_REG)
             } else {
-                emit_byte(((base << 3) | 1) as! u8)
-                emit_modrm(3, OP2_REG, OP1_REG)
+                emit_byte(((base << 3) | 3) as! u8)
+                emit_modrm(3, OP1_REG, OP2_REG)
             }
             return
         }
