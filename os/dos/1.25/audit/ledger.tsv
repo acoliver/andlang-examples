@@ -6336,179 +6336,179 @@ TRANS.ASM	1210	1210	RAL	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
 TRANS.ASM	1211	1211	RIX	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
 TRANS.ASM	1212	1212	RIY	data	-	DS 1	1171	T01	main:1533,write_output:1499	-
 TRANS.ASM	1213	1213	-	EOF	-	-	1171	T01	main:1533,write_output:1499	-
-ASM.ASM	1	3	-	note	-	-	1	A01	main:3986	-
-ASM.ASM	4	4	-	blank	-	-	1	A01	main:3986	-
-ASM.ASM	5	26	-	note	-	-	1	A01	main:3986	-
-ASM.ASM	27	27	-	blank	-	-	1	A01	main:3986	-
-ASM.ASM	28	28	SYMWID	directive	-	EQU 5	1	A01	main:3986	-
-ASM.ASM	29	29	FCB	directive	-	EQU 5CH	1	A01	main:3986	-
-ASM.ASM	30	30	BUFSIZ	directive	-	EQU 1024	1	A01	main:3986	-
-ASM.ASM	31	31	LSTBUFSIZ	directive	-	EQU BUFSIZ	1	A01	main:3986	-
-ASM.ASM	32	32	HEXBUFSIZ	directive	-	EQU 70	1	A01	main:3986	-
-ASM.ASM	33	33	EOL	directive	-	EQU 13	1	A01	main:3986	-
-ASM.ASM	34	34	OBJECT	directive	-	EQU 100H	1	A01	main:3986	-
-ASM.ASM	35	35	-	blank	-	-	1	A01	main:3986	-
-ASM.ASM	36	36	-	note	-	-	1	A01	main:3986	-
-ASM.ASM	37	37	PRINTMES	directive	-	EQU 9	1	A01	main:3986	-
-ASM.ASM	38	38	OPEN	directive	-	EQU 15	1	A01	main:3986	-
-ASM.ASM	39	39	CLOSE	directive	-	EQU 16	1	A01	main:3986	-
-ASM.ASM	40	40	READ	directive	-	EQU 20	1	A01	main:3986	-
-ASM.ASM	41	41	SETDMA	directive	-	EQU 26	1	A01	main:3986	-
-ASM.ASM	42	42	MAKE	directive	-	EQU 22	1	A01	main:3986	-
-ASM.ASM	43	43	BLKWRT	directive	-	EQU 40	1	A01	main:3986	-
-ASM.ASM	44	44	-	blank	-	-	1	A01	main:3986	-
-ASM.ASM	45	45	-	note	-	-	1	A01	main:3986	-
-ASM.ASM	46	46	UNDEFID	directive	-	EQU 0	1	A01	main:3986	-
-ASM.ASM	47	47	CONST	directive	-	EQU 1	1	A01	main:3986	-
-ASM.ASM	48	48	REG	directive	-	EQU 2	1	A01	main:3986	-
-ASM.ASM	49	49	XREG	directive	-	EQU 3	1	A01	main:3986	-
-ASM.ASM	50	50	SREG	directive	-	EQU 4	1	A01	main:3986	-
-ASM.ASM	51	51	FREG	directive	-	EQU 6	1	A01	main:3986	-
-ASM.ASM	52	52	-	blank	-	-	1	A01	main:3986	-
-ASM.ASM	53	53	-	note	-	-	1	A01	main:3986	-
-ASM.ASM	54	54	ONEREG	directive	-	EQU 40H	1	A01	main:3986	-
-ASM.ASM	55	55	NEEDOP	directive	-	EQU 80H	1	A01	main:3986	-
-ASM.ASM	56	56	INTEGER	directive	-	EQU 20H	1	A01	main:3986	-
-ASM.ASM	57	57	REAL	directive	-	EQU 28H	1	A01	main:3986	-
-ASM.ASM	58	58	EXTENDED	directive	-	EQU 10H	1	A01	main:3986	-
-ASM.ASM	59	59	MEMORY	directive	-	EQU 18H	1	A01	main:3986	-
-ASM.ASM	60	60	STACKOP	directive	-	EQU 10H	1	A01	main:3986	-
-ASM.ASM	61	61	ARITH	directive	-	EQU 8	1	A01	main:3986	-
-ASM.ASM	62	62	-	blank	-	-	1	A01	main:3986	-
-ASM.ASM	63	63	-	directive	-	ORG 100H	1	A01	main:3986	-
-ASM.ASM	64	64	-	directive	-	PUT 100H	1	A01	main:3986	-
-ASM.ASM	65	65	-	blank	-	-	1	A01	main:3986	-
-ASM.ASM	66	66	-	edge	-	JMPS BEGIN	1	A01	main:3986	-
-ASM.ASM	67	67	-	blank	-	-	1	A01	main:3986	-
-ASM.ASM	68	68	HEADER	data	-	DB 13,10,'Seattle Computer Products 8086 Assembler Version 2.44'	1	A01	main:3986	-
-ASM.ASM	69	69	-	data	-	DB 13,10,'Copyright 1979-1983 by Seattle Computer Products, Inc.'	1	A01	main:3986	-
-ASM.ASM	70	70	-	data	-	DB 13,10,13,10,'$'	1	A01	main:3986	-
-ASM.ASM	71	71	-	blank	-	-	1	A01	main:3986	-
-ASM.ASM	72	72	BEGIN	label	-	-	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	73	75	-	code	-	MOV,MOV,MOV	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	76	76	-	edge	-	INT 33	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	77	80	-	code	-	MOV,MOV,MOV,LODB	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	81	81	-	edge	-	CALL CHKDSK	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	82	82	-	code	-	OR	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	83	83	-	edge	-	JZ DEFAULT	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	84	84	-	code	-	MOV	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	85	85	DEFAULT	label	-	-	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	86	87	-	code	-	LODB,CMP	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	88	88	-	edge	-	JZ L0000	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	89	89	-	edge	-	CALL CHKDSK	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	90	90	L0000	label	-	-	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	91	94	-	code	-	MOV,LODB,MOV,CMP	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	95	95	-	edge	-	JZ NOPRN	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	96	96	-	code	-	CMP	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	97	97	-	edge	-	JZ NOPRN	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	98	99	-	code	-	MOV,CMP	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	100	100	-	edge	-	JZ NOPRN	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	101	102	-	code	-	MOV,CMP	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	103	103	-	edge	-	JZ NOPRN	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	104	104	-	edge	-	CALL CHKDSK	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	105	105	-	code	-	MOV	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	106	106	NOPRN	label	-	-	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	107	115	-	code	-	MOV,MOV,MOV,MOV,MOVW,MOVB,MOVW,MOV,MOV	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	116	116	-	edge	-	INT 33	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	117	118	-	code	-	MOV,OR	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	119	119	-	edge	-	JZ $+5	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	120	120	-	edge	-	JMP PRERR	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	121	121	-	code	-	MOV	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	122	122	-	edge	-	CALL MAKFIL	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	123	123	-	code	-	MOV	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	124	124	-	edge	-	CALL MAKFIL	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	125	142	-	code	-	XOR,MOV,MOV,MOV,MOV,MOV,MOV,XOR,MOV,MOV,MOV,MOV,MOV,DEC,MOV,MOV,MOV,MOV	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	143	143	-	blank	-	-	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	144	144	-	note	-	-	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	145	145	-	blank	-	-	72	A01	main:3986,load_source:3804,create_output:3854	work
-ASM.ASM	146	146	LOOP	label	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	147	147	-	edge	-	CALL NEXTCHR	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	148	148	-	code	-	CMP	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	149	149	-	edge	-	JZ ENDJ	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	150	151	-	code	-	MOV,MOV	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	152	152	-	edge	-	CALL ASMLIN	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	153	154	-	code	-	MOV,CMP	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	155	155	-	edge	-	JNZ L0002	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	156	156	-	edge	-	CALL GETSYM	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	157	157	L0002	label	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	158	158	-	code	-	CMP	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	159	159	-	edge	-	JZ ENDLN	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	160	160	-	code	-	CMP	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	161	161	-	edge	-	JZ ENDLN	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	162	162	-	code	-	MOV	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	163	163	-	edge	-	JP ENDLIN	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	164	164	ENDJ	edge	-	JMP END	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	165	165	-	blank	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	166	166	ENDLN	label	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	167	167	-	code	-	XOR	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	168	168	ENDLIN	label	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	169	169	-	note	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	170	170	-	code	-	MOV	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	171	171	-	edge	-	CALL NEXLIN	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	172	172	-	edge	-	JP LOOP	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	173	173	-	blank	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	174	174	NEXLIN	label	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	175	175	-	code	-	MOV	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	176	176	-	edge	-	CALL PUTCD	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	177	177	-	edge	-	CALL GEN1	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	178	178	-	code	-	MOV	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	179	179	GETEOL	label	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	180	180	-	code	-	CMP	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	181	181	-	edge	-	JZ RET	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	182	182	-	code	-	CMP	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	183	183	-	edge	-	JZ ENDJ	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	184	184	-	edge	-	CALL NEXTCHR	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	185	185	-	edge	-	JP GETEOL	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	186	186	-	blank	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	187	187	ABORT	label	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	188	188	-	code	-	MOV	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	189	189	PRERR	label	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	190	191	-	code	-	MOV,MOV	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	192	192	-	edge	-	INT 33	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	193	193	-	edge	-	INT 32	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	194	194	-	blank	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	195	195	MAKFIL	label	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	196	198	-	code	-	MOV,LODB,CMP	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	199	199	-	edge	-	JNC RET	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	200	205	-	code	-	MOV,MOV,MOV,REP,MOVW,MOV	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	206	206	-	edge	-	INT 33	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	207	209	-	code	-	MOV,MOV,OR	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	210	210	-	edge	-	JNZ PRERR	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	211	211	-	edge	-	RET	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	212	212	-	blank	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	213	213	CHKDSK	label	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	214	214	-	code	-	SUB	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	215	215	-	edge	-	JZ RET	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	216	216	-	code	-	SUB	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	217	217	-	edge	-	JZ DSKERR	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	218	218	-	code	-	CMP	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	219	219	-	edge	-	JC RET	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	220	220	DSKERR	label	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	221	221	-	code	-	MOV	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	222	222	-	edge	-	JP PRERR	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	223	223	-	blank	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	224	224	ERROR	label	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	225	225	-	code	-	MOV	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	226	226	-	edge	-	JMP ENDLIN	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	227	227	-	blank	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	228	228	NEXTCHR	label	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	229	230	-	code	-	MOV,CMP	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	231	231	-	edge	-	JNZ GETCH	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	232	232	-	note	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	233	236	-	code	-	PUSH,PUSH,MOV,MOV	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	237	237	-	edge	-	INT 33	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	238	239	-	code	-	MOV,MOV	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	240	240	-	edge	-	INT 33	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	241	246	-	code	-	XCHG,POP,MOV,POP,CMP,MOV	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	247	247	-	edge	-	JZ NOMOD	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	248	248	GETCH	label	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	249	250	-	code	-	LODB,CMP	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	251	251	-	edge	-	JNZ NOMOD	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	252	252	-	code	-	MOV	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	253	253	NOMOD	label	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	254	255	-	code	-	MOV,MOV	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	256	256	-	edge	-	RET	146	A01	run_pass:3867,process_line:3559,report_error:356	work
-ASM.ASM	257	258	-	blank	-	-	146	A01	run_pass:3867,process_line:3559,report_error:356	work
+ASM.ASM	1	3	-	note	-	-	1	A01	main:4006	-
+ASM.ASM	4	4	-	blank	-	-	1	A01	main:4006	-
+ASM.ASM	5	26	-	note	-	-	1	A01	main:4006	-
+ASM.ASM	27	27	-	blank	-	-	1	A01	main:4006	-
+ASM.ASM	28	28	SYMWID	directive	-	EQU 5	1	A01	main:4006	-
+ASM.ASM	29	29	FCB	directive	-	EQU 5CH	1	A01	main:4006	-
+ASM.ASM	30	30	BUFSIZ	directive	-	EQU 1024	1	A01	main:4006	-
+ASM.ASM	31	31	LSTBUFSIZ	directive	-	EQU BUFSIZ	1	A01	main:4006	-
+ASM.ASM	32	32	HEXBUFSIZ	directive	-	EQU 70	1	A01	main:4006	-
+ASM.ASM	33	33	EOL	directive	-	EQU 13	1	A01	main:4006	-
+ASM.ASM	34	34	OBJECT	directive	-	EQU 100H	1	A01	main:4006	-
+ASM.ASM	35	35	-	blank	-	-	1	A01	main:4006	-
+ASM.ASM	36	36	-	note	-	-	1	A01	main:4006	-
+ASM.ASM	37	37	PRINTMES	directive	-	EQU 9	1	A01	main:4006	-
+ASM.ASM	38	38	OPEN	directive	-	EQU 15	1	A01	main:4006	-
+ASM.ASM	39	39	CLOSE	directive	-	EQU 16	1	A01	main:4006	-
+ASM.ASM	40	40	READ	directive	-	EQU 20	1	A01	main:4006	-
+ASM.ASM	41	41	SETDMA	directive	-	EQU 26	1	A01	main:4006	-
+ASM.ASM	42	42	MAKE	directive	-	EQU 22	1	A01	main:4006	-
+ASM.ASM	43	43	BLKWRT	directive	-	EQU 40	1	A01	main:4006	-
+ASM.ASM	44	44	-	blank	-	-	1	A01	main:4006	-
+ASM.ASM	45	45	-	note	-	-	1	A01	main:4006	-
+ASM.ASM	46	46	UNDEFID	directive	-	EQU 0	1	A01	main:4006	-
+ASM.ASM	47	47	CONST	directive	-	EQU 1	1	A01	main:4006	-
+ASM.ASM	48	48	REG	directive	-	EQU 2	1	A01	main:4006	-
+ASM.ASM	49	49	XREG	directive	-	EQU 3	1	A01	main:4006	-
+ASM.ASM	50	50	SREG	directive	-	EQU 4	1	A01	main:4006	-
+ASM.ASM	51	51	FREG	directive	-	EQU 6	1	A01	main:4006	-
+ASM.ASM	52	52	-	blank	-	-	1	A01	main:4006	-
+ASM.ASM	53	53	-	note	-	-	1	A01	main:4006	-
+ASM.ASM	54	54	ONEREG	directive	-	EQU 40H	1	A01	main:4006	-
+ASM.ASM	55	55	NEEDOP	directive	-	EQU 80H	1	A01	main:4006	-
+ASM.ASM	56	56	INTEGER	directive	-	EQU 20H	1	A01	main:4006	-
+ASM.ASM	57	57	REAL	directive	-	EQU 28H	1	A01	main:4006	-
+ASM.ASM	58	58	EXTENDED	directive	-	EQU 10H	1	A01	main:4006	-
+ASM.ASM	59	59	MEMORY	directive	-	EQU 18H	1	A01	main:4006	-
+ASM.ASM	60	60	STACKOP	directive	-	EQU 10H	1	A01	main:4006	-
+ASM.ASM	61	61	ARITH	directive	-	EQU 8	1	A01	main:4006	-
+ASM.ASM	62	62	-	blank	-	-	1	A01	main:4006	-
+ASM.ASM	63	63	-	directive	-	ORG 100H	1	A01	main:4006	-
+ASM.ASM	64	64	-	directive	-	PUT 100H	1	A01	main:4006	-
+ASM.ASM	65	65	-	blank	-	-	1	A01	main:4006	-
+ASM.ASM	66	66	-	edge	-	JMPS BEGIN	1	A01	main:4006	-
+ASM.ASM	67	67	-	blank	-	-	1	A01	main:4006	-
+ASM.ASM	68	68	HEADER	data	-	DB 13,10,'Seattle Computer Products 8086 Assembler Version 2.44'	1	A01	main:4006	-
+ASM.ASM	69	69	-	data	-	DB 13,10,'Copyright 1979-1983 by Seattle Computer Products, Inc.'	1	A01	main:4006	-
+ASM.ASM	70	70	-	data	-	DB 13,10,13,10,'$'	1	A01	main:4006	-
+ASM.ASM	71	71	-	blank	-	-	1	A01	main:4006	-
+ASM.ASM	72	72	BEGIN	label	-	-	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	73	75	-	code	-	MOV,MOV,MOV	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	76	76	-	edge	-	INT 33	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	77	80	-	code	-	MOV,MOV,MOV,LODB	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	81	81	-	edge	-	CALL CHKDSK	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	82	82	-	code	-	OR	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	83	83	-	edge	-	JZ DEFAULT	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	84	84	-	code	-	MOV	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	85	85	DEFAULT	label	-	-	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	86	87	-	code	-	LODB,CMP	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	88	88	-	edge	-	JZ L0000	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	89	89	-	edge	-	CALL CHKDSK	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	90	90	L0000	label	-	-	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	91	94	-	code	-	MOV,LODB,MOV,CMP	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	95	95	-	edge	-	JZ NOPRN	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	96	96	-	code	-	CMP	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	97	97	-	edge	-	JZ NOPRN	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	98	99	-	code	-	MOV,CMP	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	100	100	-	edge	-	JZ NOPRN	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	101	102	-	code	-	MOV,CMP	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	103	103	-	edge	-	JZ NOPRN	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	104	104	-	edge	-	CALL CHKDSK	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	105	105	-	code	-	MOV	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	106	106	NOPRN	label	-	-	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	107	115	-	code	-	MOV,MOV,MOV,MOV,MOVW,MOVB,MOVW,MOV,MOV	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	116	116	-	edge	-	INT 33	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	117	118	-	code	-	MOV,OR	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	119	119	-	edge	-	JZ $+5	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	120	120	-	edge	-	JMP PRERR	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	121	121	-	code	-	MOV	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	122	122	-	edge	-	CALL MAKFIL	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	123	123	-	code	-	MOV	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	124	124	-	edge	-	CALL MAKFIL	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	125	142	-	code	-	XOR,MOV,MOV,MOV,MOV,MOV,MOV,XOR,MOV,MOV,MOV,MOV,MOV,DEC,MOV,MOV,MOV,MOV	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	143	143	-	blank	-	-	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	144	144	-	note	-	-	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	145	145	-	blank	-	-	72	A01	main:4006,load_source:3824,create_output:3874	work
+ASM.ASM	146	146	LOOP	label	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	147	147	-	edge	-	CALL NEXTCHR	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	148	148	-	code	-	CMP	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	149	149	-	edge	-	JZ ENDJ	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	150	151	-	code	-	MOV,MOV	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	152	152	-	edge	-	CALL ASMLIN	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	153	154	-	code	-	MOV,CMP	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	155	155	-	edge	-	JNZ L0002	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	156	156	-	edge	-	CALL GETSYM	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	157	157	L0002	label	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	158	158	-	code	-	CMP	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	159	159	-	edge	-	JZ ENDLN	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	160	160	-	code	-	CMP	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	161	161	-	edge	-	JZ ENDLN	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	162	162	-	code	-	MOV	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	163	163	-	edge	-	JP ENDLIN	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	164	164	ENDJ	edge	-	JMP END	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	165	165	-	blank	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	166	166	ENDLN	label	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	167	167	-	code	-	XOR	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	168	168	ENDLIN	label	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	169	169	-	note	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	170	170	-	code	-	MOV	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	171	171	-	edge	-	CALL NEXLIN	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	172	172	-	edge	-	JP LOOP	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	173	173	-	blank	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	174	174	NEXLIN	label	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	175	175	-	code	-	MOV	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	176	176	-	edge	-	CALL PUTCD	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	177	177	-	edge	-	CALL GEN1	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	178	178	-	code	-	MOV	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	179	179	GETEOL	label	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	180	180	-	code	-	CMP	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	181	181	-	edge	-	JZ RET	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	182	182	-	code	-	CMP	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	183	183	-	edge	-	JZ ENDJ	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	184	184	-	edge	-	CALL NEXTCHR	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	185	185	-	edge	-	JP GETEOL	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	186	186	-	blank	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	187	187	ABORT	label	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	188	188	-	code	-	MOV	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	189	189	PRERR	label	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	190	191	-	code	-	MOV,MOV	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	192	192	-	edge	-	INT 33	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	193	193	-	edge	-	INT 32	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	194	194	-	blank	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	195	195	MAKFIL	label	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	196	198	-	code	-	MOV,LODB,CMP	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	199	199	-	edge	-	JNC RET	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	200	205	-	code	-	MOV,MOV,MOV,REP,MOVW,MOV	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	206	206	-	edge	-	INT 33	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	207	209	-	code	-	MOV,MOV,OR	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	210	210	-	edge	-	JNZ PRERR	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	211	211	-	edge	-	RET	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	212	212	-	blank	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	213	213	CHKDSK	label	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	214	214	-	code	-	SUB	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	215	215	-	edge	-	JZ RET	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	216	216	-	code	-	SUB	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	217	217	-	edge	-	JZ DSKERR	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	218	218	-	code	-	CMP	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	219	219	-	edge	-	JC RET	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	220	220	DSKERR	label	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	221	221	-	code	-	MOV	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	222	222	-	edge	-	JP PRERR	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	223	223	-	blank	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	224	224	ERROR	label	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	225	225	-	code	-	MOV	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	226	226	-	edge	-	JMP ENDLIN	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	227	227	-	blank	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	228	228	NEXTCHR	label	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	229	230	-	code	-	MOV,CMP	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	231	231	-	edge	-	JNZ GETCH	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	232	232	-	note	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	233	236	-	code	-	PUSH,PUSH,MOV,MOV	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	237	237	-	edge	-	INT 33	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	238	239	-	code	-	MOV,MOV	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	240	240	-	edge	-	INT 33	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	241	246	-	code	-	XCHG,POP,MOV,POP,CMP,MOV	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	247	247	-	edge	-	JZ NOMOD	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	248	248	GETCH	label	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	249	250	-	code	-	LODB,CMP	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	251	251	-	edge	-	JNZ NOMOD	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	252	252	-	code	-	MOV	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	253	253	NOMOD	label	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	254	255	-	code	-	MOV,MOV	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	256	256	-	edge	-	RET	146	A01	run_pass:3887,process_line:3559,report_error:356	work
+ASM.ASM	257	258	-	blank	-	-	146	A01	run_pass:3887,process_line:3559,report_error:356	work
 ASM.ASM	259	259	MROPS	label	-	-	259	A02	parse_operand:1256,do_mov:1700,emit_mem_op:1615	-
 ASM.ASM	260	260	-	blank	-	-	259	A02	parse_operand:1256,do_mov:1700,emit_mem_op:1615	-
 ASM.ASM	261	262	-	note	-	-	259	A02	parse_operand:1256,do_mov:1700,emit_mem_op:1615	-
@@ -7845,251 +7845,251 @@ ASM.ASM	2335	2335	ERRJMP	edge	-	JMP ERROR	2288	A02	do_if:3371,do_endif:3395	-
 ASM.ASM	2336	2336	-	blank	-	-	2288	A02	do_if:3371,do_endif:3395	-
 ASM.ASM	2337	2341	-	note	-	-	2288	A02	do_if:3371,do_endif:3395	-
 ASM.ASM	2342	2342	-	blank	-	-	2288	A02	do_if:3371,do_endif:3395	-
-ASM.ASM	2343	2343	END	label	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2344	2344	-	code	-	MOV	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2345	2345	WREND	label	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2346	2347	-	code	-	MOV,MOV	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2348	2348	-	edge	-	CALL GEN	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2349	2349	-	code	-	DEC	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2350	2350	-	edge	-	JNZ WREND	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2351	2361	-	code	-	MOV,MOV,MOV,MOV,XOR,MOV,MOV,MOV,MOV,MOV,MOV	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2362	2362	-	edge	-	INT 33	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2363	2369	-	code	-	XOR,MOV,MOV,MOV,MOV,MOV,MOV	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2370	2370	FIXLINE	label	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2371	2374	-	code	-	MOV,XOR,MOV,MOV	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2375	2375	NEXBT	label	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2376	2377	-	code	-	SHL,DEC	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2378	2378	-	edge	-	JNZ TESTTYP	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2379	2381	-	code	-	LODB,MOV,MOV	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2382	2382	TESTTYP	label	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2383	2383	-	code	-	SHL	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2384	2384	-	edge	-	JO FIXUP	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2385	2385	-	code	-	LODB	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2386	2386	-	edge	-	JC EMARK	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2387	2387	OBJBT	label	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2388	2388	-	code	-	STOB	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2389	2389	-	edge	-	JP NEXBT	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2390	2390	-	blank	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2391	2391	FIXUP	label	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2392	2392	-	note	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2393	2397	-	code	-	LODW,XCHG,LODW,ADD,CMP	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2398	2398	-	edge	-	JNZ HAVDEF	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2399	2400	-	code	-	MOV,XOR	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2401	2401	HAVDEF	label	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2402	2402	-	code	-	OR	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2403	2403	-	edge	-	JS DEFBYT	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2404	2404	-	code	-	STOW	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2405	2405	-	edge	-	JP NEXBT	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2406	2406	-	blank	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2407	2407	DEFBYT	label	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2408	2410	-	code	-	MOV,CBW,CMP	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2411	2411	-	edge	-	JZ OBJBT	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2412	2413	-	code	-	NOT,CMP	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2414	2414	-	edge	-	JNZ RNGERR	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2415	2415	-	note	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2416	2416	-	code	-	CMP	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2417	2417	-	edge	-	JNZ OBJBT	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2418	2419	-	code	-	MOV,CMP	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2420	2420	-	edge	-	JZ RNGERR	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2421	2422	-	code	-	AND,CMP	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2423	2423	-	edge	-	JZ RNGERR	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2424	2426	-	code	-	AND,CMP,MOV	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2427	2427	-	edge	-	JNZ OBJBT	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2428	2428	RNGERR	label	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2429	2429	-	code	-	MOV	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2430	2430	-	edge	-	JP OBJBT	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2431	2431	-	blank	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2432	2432	FINIJ	edge	-	JMP FINI	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2433	2433	-	blank	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2434	2434	EMARK	label	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2435	2435	-	code	-	CMP	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2436	2436	-	edge	-	JZ FINIJ	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2437	2437	-	code	-	CMP	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2438	2438	-	edge	-	JA SPEND	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2439	2444	-	code	-	PUSH,PUSH,PUSH,MOV,AND,OR	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2445	2445	-	edge	-	JZ NOERR	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2446	2446	-	code	-	OR	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2447	2447	NOERR	label	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2448	2449	-	code	-	MOV,MOV	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2450	2450	-	edge	-	CALL STRTLIN	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2451	2452	-	code	-	MOV,SUB	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2453	2453	-	edge	-	JZ SHOLIN	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2454	2454	CODLP	label	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2455	2455	-	code	-	LODB	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2456	2456	-	edge	-	CALL SAVCD	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2457	2457	-	edge	-	LOOP CODLP	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2458	2458	SHOLIN	label	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2459	2463	-	code	-	MOV,XCHG,MOV,SUB,MOV	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2464	2464	-	edge	-	JZ NOFIL	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2465	2465	BLNK	label	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2466	2466	-	edge	-	CALL LIST	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2467	2467	-	edge	-	CALL LIST	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2468	2468	-	edge	-	CALL LIST	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2469	2469	-	edge	-	LOOP BLNK	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2470	2470	NOFIL	label	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2471	2471	-	edge	-	CALL OUTLIN	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2472	2472	-	code	-	POP	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2473	2473	-	edge	-	CALL REPERR	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2474	2474	-	code	-	MOV	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2475	2475	-	edge	-	CALL REPERR	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2476	2479	-	code	-	POP,POP,MOV,OR	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2480	2480	-	edge	-	JNZ SPCFUN	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2481	2481	-	edge	-	JMP FIXLINE	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2482	2482	-	blank	-	-	2343	A01	run_pass:3867,write_prn_line:3675	-
-ASM.ASM	2483	2483	SPEND	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2484	2486	-	code	-	MOV,LODW,MOV	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2487	2487	-	edge	-	JMP NEXBT	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2488	2488	-	blank	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2489	2489	SPCFUN	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2490	2491	-	code	-	MOV,CMP	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2492	2492	-	edge	-	JZ DORG	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2493	2493	-	code	-	CMP	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2494	2494	-	edge	-	JZ DPUT	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2495	2495	DDS	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2496	2496	-	note	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2497	2498	-	code	-	ADD,ADD	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2499	2499	-	edge	-	JMP FIXLINE	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2500	2500	-	blank	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2501	2501	DORG	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2502	2502	-	note	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2503	2503	-	code	-	MOV	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2504	2504	-	edge	-	JMP FIXLINE	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2505	2505	-	blank	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2506	2506	DPUT	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2507	2507	-	note	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2508	2508	-	code	-	MOV	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2509	2509	-	edge	-	JMP FIXLINE	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2510	2510	-	blank	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2511	2511	OUTLIN	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2512	2515	-	note	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2516	2518	-	code	-	MOV,XCHG,OR	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2519	2519	-	edge	-	JNZ CRLF	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2520	2523	-	code	-	MOV,INC,MOV,MOV	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2524	2524	-	edge	-	CALL OUT10	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2525	2525	-	code	-	MOV	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2526	2526	-	edge	-	CALL LIST	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2527	2528	-	code	-	MOV,CMP	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2529	2529	-	edge	-	JZ CRLF	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2530	2530	-	code	-	PUSH	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2531	2531	OUTLN	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2532	2532	-	edge	-	CALL NEXTCHR	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2533	2533	-	edge	-	CALL LIST	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2534	2534	-	code	-	CMP	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2535	2535	-	edge	-	JNZ OUTLN	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2536	2536	-	code	-	POP	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2537	2537	-	edge	-	RET	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2538	2538	-	blank	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2539	2539	PRTCNT	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2540	2541	-	code	-	MOV,MOV	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2542	2542	PRNT10	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2543	2543	-	code	-	PUSH	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2544	2544	-	edge	-	CALL PRINT	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2545	2546	-	code	-	POP,MOV	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2547	2547	-	edge	-	CALL OUT10	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2548	2548	CRLF	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2549	2549	-	code	-	MOV	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2550	2550	-	edge	-	CALL LIST	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2551	2551	-	code	-	MOV	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2552	2552	-	edge	-	JP LIST	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2553	2553	-	blank	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2554	2554	OUT10	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2555	2558	-	code	-	XOR,MOV,DIV,OR	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2559	2559	-	edge	-	JNZ LEAD	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2560	2560	-	code	-	SUB	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2561	2561	LEAD	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2562	2562	-	code	-	ADD	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2563	2563	-	edge	-	CALL LIST	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2564	2567	-	code	-	XCHG,MOV,DIV,MOV	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2568	2568	-	edge	-	CALL HIDIG	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2569	2569	-	edge	-	CALL DIGIT	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2570	2570	-	code	-	MOV	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2571	2571	-	edge	-	CALL HIDIG	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2572	2572	-	code	-	MOV	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2573	2573	-	edge	-	JP DIGIT	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2574	2574	-	blank	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2575	2575	HIDIG	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2576	2577	-	code	-	AAM,OR	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2578	2578	DIGIT	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2579	2580	-	code	-	XCHG,CMP	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2581	2581	-	edge	-	JZ SUPZ	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2582	2582	-	code	-	MOV	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2583	2583	SUPZ	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2584	2584	-	code	-	SUB	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2585	2585	-	edge	-	JP LIST	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2586	2586	-	blank	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2587	2587	STRTLIN	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2588	2590	-	code	-	MOV,MOV,MOV	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2591	2591	-	edge	-	CALL PHEX	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2592	2592	-	code	-	MOV	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2593	2593	PHEXB	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2594	2594	-	edge	-	CALL PHEX	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2595	2595	-	code	-	MOV	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2596	2596	LIST	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2597	2601	-	code	-	PUSH,PUSH,AND,MOV,TEST	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2602	2602	-	edge	-	JZ PRNCHK	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2603	2603	-	code	-	MOV	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2604	2604	-	edge	-	INT 33	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2605	2605	PRNCHK	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2606	2606	-	code	-	TEST	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2607	2607	-	edge	-	JZ FILCHK	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2608	2608	-	code	-	MOV	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2609	2609	-	edge	-	INT 33	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2610	2610	FILCHK	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2611	2613	-	code	-	MOV,POP,TEST	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2614	2614	-	edge	-	JZ LISTRET	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2615	2615	-	edge	-	CALL WRTBUF	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2616	2616	LISTRET	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2617	2617	-	code	-	POP	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2618	2618	-	edge	-	RET	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2619	2619	-	blank	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2620	2620	WRTBUF	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2621	2624	-	code	-	PUSH,MOV,STOB,CMP	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2625	2625	-	edge	-	JNZ SAVPT	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2626	2628	-	code	-	PUSH,PUSH,PUSH	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2629	2629	-	edge	-	CALL FLUSHBUF	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2630	2632	-	code	-	POP,POP,POP	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2633	2633	SAVPT	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2634	2635	-	code	-	MOV,POP	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2636	2636	-	edge	-	RET	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2637	2637	-	blank	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2638	2638	PHEX	label	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2639	2639	-	code	-	PUSH	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2640	2640	-	edge	-	CALL UHALF	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2641	2641	-	edge	-	CALL LIST	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2642	2642	-	code	-	POP	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2643	2643	-	edge	-	CALL LHALF	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2644	2644	-	edge	-	JP LIST	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2645	2645	-	blank	-	-	2483	A01	write_prn_line:3675,prn_putc:1471	-
-ASM.ASM	2646	2646	FINI	label	-	-	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2647	2647	-	code	-	OR	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2648	2648	-	edge	-	CALL PRTCNT	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2649	2651	-	code	-	MOV,MOV,SUB	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2652	2652	-	edge	-	CALL PRNT10	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2653	2655	-	code	-	MOV,MOV,SUB	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2656	2656	-	edge	-	CALL PRNT10	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2657	2659	-	code	-	AND,MOV,CMP	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2660	2660	-	edge	-	JZ SYMDMP	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2661	2662	-	code	-	MOV,CMP	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2663	2663	-	edge	-	JZ L0012	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2664	2664	-	edge	-	CALL ENHEXL	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2665	2665	L0012	label	-	-	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2666	2666	-	code	-	MOV	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2667	2667	-	edge	-	CALL PUTCHR	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2668	2668	-	code	-	MOV	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2669	2669	HEXEND	label	-	-	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2670	2671	-	code	-	PUSH,MOV	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2672	2672	-	edge	-	CALL PUTCHR	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2673	2674	-	code	-	POP,DEC	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2675	2675	-	edge	-	JNZ HEXEND	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2676	2676	-	code	-	MOV	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2677	2677	-	edge	-	CALL PUTCHR	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2678	2678	-	code	-	MOV	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2679	2679	-	edge	-	CALL PUTCHR	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2680	2680	-	code	-	MOV	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2681	2681	-	edge	-	CALL PUTCHR	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2682	2682	-	edge	-	CALL WRTHEX	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2683	2684	-	code	-	MOV,MOV	2646	A01	write_eof:1564,main:3986	-
-ASM.ASM	2685	2685	-	edge	-	INT 33	2646	A01	write_eof:1564,main:3986	-
+ASM.ASM	2343	2343	END	label	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2344	2344	-	code	-	MOV	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2345	2345	WREND	label	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2346	2347	-	code	-	MOV,MOV	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2348	2348	-	edge	-	CALL GEN	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2349	2349	-	code	-	DEC	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2350	2350	-	edge	-	JNZ WREND	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2351	2361	-	code	-	MOV,MOV,MOV,MOV,XOR,MOV,MOV,MOV,MOV,MOV,MOV	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2362	2362	-	edge	-	INT 33	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2363	2369	-	code	-	XOR,MOV,MOV,MOV,MOV,MOV,MOV	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2370	2370	FIXLINE	label	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2371	2374	-	code	-	MOV,XOR,MOV,MOV	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2375	2375	NEXBT	label	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2376	2377	-	code	-	SHL,DEC	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2378	2378	-	edge	-	JNZ TESTTYP	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2379	2381	-	code	-	LODB,MOV,MOV	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2382	2382	TESTTYP	label	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2383	2383	-	code	-	SHL	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2384	2384	-	edge	-	JO FIXUP	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2385	2385	-	code	-	LODB	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2386	2386	-	edge	-	JC EMARK	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2387	2387	OBJBT	label	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2388	2388	-	code	-	STOB	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2389	2389	-	edge	-	JP NEXBT	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2390	2390	-	blank	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2391	2391	FIXUP	label	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2392	2392	-	note	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2393	2397	-	code	-	LODW,XCHG,LODW,ADD,CMP	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2398	2398	-	edge	-	JNZ HAVDEF	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2399	2400	-	code	-	MOV,XOR	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2401	2401	HAVDEF	label	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2402	2402	-	code	-	OR	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2403	2403	-	edge	-	JS DEFBYT	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2404	2404	-	code	-	STOW	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2405	2405	-	edge	-	JP NEXBT	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2406	2406	-	blank	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2407	2407	DEFBYT	label	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2408	2410	-	code	-	MOV,CBW,CMP	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2411	2411	-	edge	-	JZ OBJBT	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2412	2413	-	code	-	NOT,CMP	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2414	2414	-	edge	-	JNZ RNGERR	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2415	2415	-	note	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2416	2416	-	code	-	CMP	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2417	2417	-	edge	-	JNZ OBJBT	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2418	2419	-	code	-	MOV,CMP	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2420	2420	-	edge	-	JZ RNGERR	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2421	2422	-	code	-	AND,CMP	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2423	2423	-	edge	-	JZ RNGERR	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2424	2426	-	code	-	AND,CMP,MOV	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2427	2427	-	edge	-	JNZ OBJBT	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2428	2428	RNGERR	label	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2429	2429	-	code	-	MOV	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2430	2430	-	edge	-	JP OBJBT	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2431	2431	-	blank	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2432	2432	FINIJ	edge	-	JMP FINI	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2433	2433	-	blank	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2434	2434	EMARK	label	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2435	2435	-	code	-	CMP	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2436	2436	-	edge	-	JZ FINIJ	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2437	2437	-	code	-	CMP	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2438	2438	-	edge	-	JA SPEND	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2439	2444	-	code	-	PUSH,PUSH,PUSH,MOV,AND,OR	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2445	2445	-	edge	-	JZ NOERR	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2446	2446	-	code	-	OR	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2447	2447	NOERR	label	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2448	2449	-	code	-	MOV,MOV	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2450	2450	-	edge	-	CALL STRTLIN	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2451	2452	-	code	-	MOV,SUB	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2453	2453	-	edge	-	JZ SHOLIN	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2454	2454	CODLP	label	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2455	2455	-	code	-	LODB	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2456	2456	-	edge	-	CALL SAVCD	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2457	2457	-	edge	-	LOOP CODLP	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2458	2458	SHOLIN	label	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2459	2463	-	code	-	MOV,XCHG,MOV,SUB,MOV	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2464	2464	-	edge	-	JZ NOFIL	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2465	2465	BLNK	label	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2466	2466	-	edge	-	CALL LIST	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2467	2467	-	edge	-	CALL LIST	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2468	2468	-	edge	-	CALL LIST	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2469	2469	-	edge	-	LOOP BLNK	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2470	2470	NOFIL	label	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2471	2471	-	edge	-	CALL OUTLIN	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2472	2472	-	code	-	POP	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2473	2473	-	edge	-	CALL REPERR	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2474	2474	-	code	-	MOV	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2475	2475	-	edge	-	CALL REPERR	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2476	2479	-	code	-	POP,POP,MOV,OR	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2480	2480	-	edge	-	JNZ SPCFUN	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2481	2481	-	edge	-	JMP FIXLINE	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2482	2482	-	blank	-	-	2343	A01	run_pass:3887,write_prn_line:3695	-
+ASM.ASM	2483	2483	SPEND	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2484	2486	-	code	-	MOV,LODW,MOV	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2487	2487	-	edge	-	JMP NEXBT	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2488	2488	-	blank	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2489	2489	SPCFUN	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2490	2491	-	code	-	MOV,CMP	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2492	2492	-	edge	-	JZ DORG	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2493	2493	-	code	-	CMP	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2494	2494	-	edge	-	JZ DPUT	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2495	2495	DDS	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2496	2496	-	note	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2497	2498	-	code	-	ADD,ADD	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2499	2499	-	edge	-	JMP FIXLINE	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2500	2500	-	blank	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2501	2501	DORG	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2502	2502	-	note	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2503	2503	-	code	-	MOV	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2504	2504	-	edge	-	JMP FIXLINE	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2505	2505	-	blank	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2506	2506	DPUT	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2507	2507	-	note	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2508	2508	-	code	-	MOV	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2509	2509	-	edge	-	JMP FIXLINE	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2510	2510	-	blank	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2511	2511	OUTLIN	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2512	2515	-	note	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2516	2518	-	code	-	MOV,XCHG,OR	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2519	2519	-	edge	-	JNZ CRLF	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2520	2523	-	code	-	MOV,INC,MOV,MOV	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2524	2524	-	edge	-	CALL OUT10	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2525	2525	-	code	-	MOV	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2526	2526	-	edge	-	CALL LIST	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2527	2528	-	code	-	MOV,CMP	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2529	2529	-	edge	-	JZ CRLF	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2530	2530	-	code	-	PUSH	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2531	2531	OUTLN	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2532	2532	-	edge	-	CALL NEXTCHR	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2533	2533	-	edge	-	CALL LIST	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2534	2534	-	code	-	CMP	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2535	2535	-	edge	-	JNZ OUTLN	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2536	2536	-	code	-	POP	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2537	2537	-	edge	-	RET	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2538	2538	-	blank	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2539	2539	PRTCNT	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2540	2541	-	code	-	MOV,MOV	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2542	2542	PRNT10	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2543	2543	-	code	-	PUSH	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2544	2544	-	edge	-	CALL PRINT	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2545	2546	-	code	-	POP,MOV	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2547	2547	-	edge	-	CALL OUT10	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2548	2548	CRLF	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2549	2549	-	code	-	MOV	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2550	2550	-	edge	-	CALL LIST	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2551	2551	-	code	-	MOV	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2552	2552	-	edge	-	JP LIST	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2553	2553	-	blank	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2554	2554	OUT10	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2555	2558	-	code	-	XOR,MOV,DIV,OR	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2559	2559	-	edge	-	JNZ LEAD	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2560	2560	-	code	-	SUB	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2561	2561	LEAD	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2562	2562	-	code	-	ADD	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2563	2563	-	edge	-	CALL LIST	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2564	2567	-	code	-	XCHG,MOV,DIV,MOV	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2568	2568	-	edge	-	CALL HIDIG	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2569	2569	-	edge	-	CALL DIGIT	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2570	2570	-	code	-	MOV	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2571	2571	-	edge	-	CALL HIDIG	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2572	2572	-	code	-	MOV	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2573	2573	-	edge	-	JP DIGIT	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2574	2574	-	blank	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2575	2575	HIDIG	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2576	2577	-	code	-	AAM,OR	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2578	2578	DIGIT	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2579	2580	-	code	-	XCHG,CMP	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2581	2581	-	edge	-	JZ SUPZ	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2582	2582	-	code	-	MOV	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2583	2583	SUPZ	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2584	2584	-	code	-	SUB	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2585	2585	-	edge	-	JP LIST	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2586	2586	-	blank	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2587	2587	STRTLIN	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2588	2590	-	code	-	MOV,MOV,MOV	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2591	2591	-	edge	-	CALL PHEX	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2592	2592	-	code	-	MOV	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2593	2593	PHEXB	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2594	2594	-	edge	-	CALL PHEX	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2595	2595	-	code	-	MOV	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2596	2596	LIST	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2597	2601	-	code	-	PUSH,PUSH,AND,MOV,TEST	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2602	2602	-	edge	-	JZ PRNCHK	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2603	2603	-	code	-	MOV	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2604	2604	-	edge	-	INT 33	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2605	2605	PRNCHK	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2606	2606	-	code	-	TEST	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2607	2607	-	edge	-	JZ FILCHK	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2608	2608	-	code	-	MOV	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2609	2609	-	edge	-	INT 33	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2610	2610	FILCHK	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2611	2613	-	code	-	MOV,POP,TEST	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2614	2614	-	edge	-	JZ LISTRET	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2615	2615	-	edge	-	CALL WRTBUF	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2616	2616	LISTRET	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2617	2617	-	code	-	POP	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2618	2618	-	edge	-	RET	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2619	2619	-	blank	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2620	2620	WRTBUF	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2621	2624	-	code	-	PUSH,MOV,STOB,CMP	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2625	2625	-	edge	-	JNZ SAVPT	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2626	2628	-	code	-	PUSH,PUSH,PUSH	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2629	2629	-	edge	-	CALL FLUSHBUF	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2630	2632	-	code	-	POP,POP,POP	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2633	2633	SAVPT	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2634	2635	-	code	-	MOV,POP	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2636	2636	-	edge	-	RET	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2637	2637	-	blank	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2638	2638	PHEX	label	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2639	2639	-	code	-	PUSH	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2640	2640	-	edge	-	CALL UHALF	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2641	2641	-	edge	-	CALL LIST	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2642	2642	-	code	-	POP	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2643	2643	-	edge	-	CALL LHALF	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2644	2644	-	edge	-	JP LIST	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2645	2645	-	blank	-	-	2483	A01	write_prn_line:3695,prn_putc:1471	-
+ASM.ASM	2646	2646	FINI	label	-	-	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2647	2647	-	code	-	OR	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2648	2648	-	edge	-	CALL PRTCNT	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2649	2651	-	code	-	MOV,MOV,SUB	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2652	2652	-	edge	-	CALL PRNT10	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2653	2655	-	code	-	MOV,MOV,SUB	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2656	2656	-	edge	-	CALL PRNT10	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2657	2659	-	code	-	AND,MOV,CMP	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2660	2660	-	edge	-	JZ SYMDMP	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2661	2662	-	code	-	MOV,CMP	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2663	2663	-	edge	-	JZ L0012	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2664	2664	-	edge	-	CALL ENHEXL	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2665	2665	L0012	label	-	-	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2666	2666	-	code	-	MOV	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2667	2667	-	edge	-	CALL PUTCHR	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2668	2668	-	code	-	MOV	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2669	2669	HEXEND	label	-	-	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2670	2671	-	code	-	PUSH,MOV	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2672	2672	-	edge	-	CALL PUTCHR	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2673	2674	-	code	-	POP,DEC	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2675	2675	-	edge	-	JNZ HEXEND	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2676	2676	-	code	-	MOV	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2677	2677	-	edge	-	CALL PUTCHR	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2678	2678	-	code	-	MOV	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2679	2679	-	edge	-	CALL PUTCHR	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2680	2680	-	code	-	MOV	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2681	2681	-	edge	-	CALL PUTCHR	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2682	2682	-	edge	-	CALL WRTHEX	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2683	2684	-	code	-	MOV,MOV	2646	A01	write_eof:1564,main:4006	-
+ASM.ASM	2685	2685	-	edge	-	INT 33	2646	A01	write_eof:1564,main:4006	-
 ASM.ASM	2686	2686	SYMDMP	label	-	-	2686	A01	-	-
 ASM.ASM	2687	2688	-	code	-	MOV,CMP	2686	A01	-	-
 ASM.ASM	2689	2689	-	edge	-	JNZ ENDSYM	2686	A01	-	-
@@ -9240,71 +9240,71 @@ ASM.ASM	3938	3938	BADDSK	data	-	DB 13,10,'Bad disk specifier',13,10,'$'	3898	A01
 ASM.ASM	3939	3939	ERCNTM	data	-	DM 13,10,13,10,'Error Count ='	3898	A01	report_error:356	-
 ASM.ASM	3940	3940	SYMSIZE	data	-	DM 13,10,'Symbol Table size = '	3898	A01	report_error:356	-
 ASM.ASM	3941	3941	FRESIZE	data	-	DM       'Free space =        '	3898	A01	report_error:356	-
-ASM.ASM	3942	3942	SYMMES	data	-	DM 13,10,'Symbol Table',13,10,13,10	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3943	3943	EXTEND	data	-	DB 'ASM',0,0	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3944	3944	IFEND	data	-	DB 5,'endif'	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3945	3945	IFNEST	data	-	DB 2,'if'	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3946	3946	RETSTR	data	-	DM 'ret'	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3947	3947	HEXFCB	data	-	DB 0,'        HEX',0,0,0,0	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3948	3948	-	data	-	DS 16	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3949	3949	-	data	-	DB 0,0,0,0,0	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3950	3950	LSTFCB	data	-	DB 0,'        PRN',0,0,0,0	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3951	3951	-	data	-	DS 16	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3952	3952	-	data	-	DB 0,0,0,0,0	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3953	3953	PC	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3954	3954	OLDPC	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3955	3955	LABPT	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3956	3956	FLAG	data	-	DS 1	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3957	3957	MAXFLG	data	-	DS 1	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3958	3958	ADDR	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3959	3959	ALABEL	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3960	3960	DATA	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3961	3961	DLABEL	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3962	3962	CON	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3963	3963	UNDEF	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3964	3964	LENID	data	-	DS 1	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3965	3965	ID	data	-	DS 80	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3966	3966	CHR	data	-	DS 1	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3967	3967	SYM	data	-	DS 1	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3968	3968	BASE	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3969	3969	HEAP	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3970	3970	SYMFLG	data	-	DS 1	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3971	3971	SYMLIN	data	-	DS 1	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3972	3972	CODE	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3973	3973	DATSIZ	data	-	DS 1	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3974	3974	RELOC	data	-	DS 1	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3975	3975	BCOUNT	data	-	DS 1	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3976	3976	COUNT	data	-	DS 1	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3977	3977	ERR	data	-	DS 1	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3978	3978	LINE	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3979	3979	HEXLEN	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3980	3980	HEXADD	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3981	3981	LASTAD	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3982	3982	HEXCNT	data	-	DS 1	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3983	3983	CHKSUM	data	-	DS 1	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3984	3984	LINFLG	data	-	DS 1	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3985	3985	PREV	data	-	DS 1	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3986	3986	IFFLG	data	-	DS 1	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3987	3987	CHKLAB	data	-	DS 1	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3988	3988	ERRCNT	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3989	3989	LSTRET	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3990	3990	RETPT	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3991	3991	LSTDEV	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3992	3992	SPC	data	-	DS 1	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3993	3993	NOWAIT	data	-	DS 1	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3994	3994	IX	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3995	3995	IY	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3996	3996	HEXPNT	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3997	3997	LSTPNT	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3998	3998	HEXBUF	data	-	DS HEXBUFSIZ	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	3999	3999	LSTBUF	data	-	DS LSTBUFSIZ	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	4000	4000	BUFPT	data	-	DS 2	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	4001	4001	SRCBUF	data	-	DS BUFSIZ	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	4002	4002	-	data	-	DS 100H	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	4003	4003	-	directive	-	ALIGN	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	4004	4004	STACK	directive	-	EQU $	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	4005	4005	START	directive	-	EQU $	3942	A01	main:3986,run_pass:3867	-
-ASM.ASM	4006	4006	-	EOF	-	-	3942	A01	main:3986,run_pass:3867	-
+ASM.ASM	3942	3942	SYMMES	data	-	DM 13,10,'Symbol Table',13,10,13,10	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3943	3943	EXTEND	data	-	DB 'ASM',0,0	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3944	3944	IFEND	data	-	DB 5,'endif'	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3945	3945	IFNEST	data	-	DB 2,'if'	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3946	3946	RETSTR	data	-	DM 'ret'	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3947	3947	HEXFCB	data	-	DB 0,'        HEX',0,0,0,0	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3948	3948	-	data	-	DS 16	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3949	3949	-	data	-	DB 0,0,0,0,0	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3950	3950	LSTFCB	data	-	DB 0,'        PRN',0,0,0,0	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3951	3951	-	data	-	DS 16	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3952	3952	-	data	-	DB 0,0,0,0,0	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3953	3953	PC	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3954	3954	OLDPC	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3955	3955	LABPT	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3956	3956	FLAG	data	-	DS 1	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3957	3957	MAXFLG	data	-	DS 1	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3958	3958	ADDR	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3959	3959	ALABEL	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3960	3960	DATA	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3961	3961	DLABEL	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3962	3962	CON	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3963	3963	UNDEF	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3964	3964	LENID	data	-	DS 1	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3965	3965	ID	data	-	DS 80	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3966	3966	CHR	data	-	DS 1	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3967	3967	SYM	data	-	DS 1	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3968	3968	BASE	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3969	3969	HEAP	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3970	3970	SYMFLG	data	-	DS 1	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3971	3971	SYMLIN	data	-	DS 1	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3972	3972	CODE	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3973	3973	DATSIZ	data	-	DS 1	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3974	3974	RELOC	data	-	DS 1	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3975	3975	BCOUNT	data	-	DS 1	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3976	3976	COUNT	data	-	DS 1	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3977	3977	ERR	data	-	DS 1	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3978	3978	LINE	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3979	3979	HEXLEN	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3980	3980	HEXADD	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3981	3981	LASTAD	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3982	3982	HEXCNT	data	-	DS 1	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3983	3983	CHKSUM	data	-	DS 1	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3984	3984	LINFLG	data	-	DS 1	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3985	3985	PREV	data	-	DS 1	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3986	3986	IFFLG	data	-	DS 1	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3987	3987	CHKLAB	data	-	DS 1	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3988	3988	ERRCNT	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3989	3989	LSTRET	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3990	3990	RETPT	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3991	3991	LSTDEV	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3992	3992	SPC	data	-	DS 1	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3993	3993	NOWAIT	data	-	DS 1	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3994	3994	IX	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3995	3995	IY	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3996	3996	HEXPNT	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3997	3997	LSTPNT	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3998	3998	HEXBUF	data	-	DS HEXBUFSIZ	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	3999	3999	LSTBUF	data	-	DS LSTBUFSIZ	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	4000	4000	BUFPT	data	-	DS 2	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	4001	4001	SRCBUF	data	-	DS BUFSIZ	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	4002	4002	-	data	-	DS 100H	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	4003	4003	-	directive	-	ALIGN	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	4004	4004	STACK	directive	-	EQU $	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	4005	4005	START	directive	-	EQU $	3942	A01	main:4006,run_pass:3887	-
+ASM.ASM	4006	4006	-	EOF	-	-	3942	A01	main:4006,run_pass:3887	-
 HEX2BIN.ASM	1	2	-	note	-	-	1	H01	main:459,third_word:331,parse_adjustment:297	hex2bin-guest
 HEX2BIN.ASM	3	3	-	blank	-	-	1	H01	main:459,third_word:331,parse_adjustment:297	hex2bin-guest
 HEX2BIN.ASM	4	4	FCB	directive	-	EQU 5CH	1	H01	main:459,third_word:331,parse_adjustment:297	hex2bin-guest

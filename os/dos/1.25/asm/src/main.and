@@ -3608,21 +3608,37 @@ fn process_line() {
         skip_ws()
         if peek_ch() == 58 {
             P = P + 1
-            define_label_at(LC)
             skip_ws()
+            if at_eol() {
+                define_label_at(LC)
+                if PASS == 2 { write_prn_line() }
+                return
+            }
+            if !is_alpha(peek_ch()) {
+                define_label_at(LC)
+                report_error(ERR_BAD.as_mut_ptr())
+                if PASS == 2 { write_prn_line() }
+                return
+            }
             if !at_eol() && is_alpha(peek_ch()) {
                 const n2 = read_ident()
                 if n2 > 0 {
                     const mid = mnemonic_id()
                     if mid == 76 {
+                        EXPR_FORWARD = 0
+                        const value = parse_expr()
                         if PASS == 1 {
-                            add_sym(FIRSTBUF.as_mut_ptr(), FIRST_LEN, parse_expr())
-                        } else {
-                            const _ = parse_expr()
+                            if EXPR_UNDEFINED != 0 || EXPR_FORWARD != 0 {
+                                report_error(ERR_UNDEF.as_mut_ptr())
+                            } else {
+                                add_sym(FIRSTBUF.as_mut_ptr(), FIRST_LEN, value)
+                            }
                         }
                     } else if mid != 0 {
+                        define_label_at(LC)
                         dispatch(mid)
                     } else {
+                        define_label_at(LC)
                         report_error(ERR_BAD.as_mut_ptr())
                     }
                 } else {
@@ -3650,10 +3666,14 @@ fn process_line() {
             if n2 > 0 {
                 const mid = mnemonic_id()
                 if mid == 76 {
+                    EXPR_FORWARD = 0
+                    const value = parse_expr()
                     if PASS == 1 {
-                        add_sym(FIRSTBUF.as_mut_ptr(), FIRST_LEN, parse_expr())
-                    } else {
-                        const _ = parse_expr()
+                        if EXPR_UNDEFINED != 0 || EXPR_FORWARD != 0 {
+                            report_error(ERR_UNDEF.as_mut_ptr())
+                        } else {
+                            add_sym(FIRSTBUF.as_mut_ptr(), FIRST_LEN, value)
+                        }
                     }
                     if PASS == 2 { write_prn_line() }
                     return

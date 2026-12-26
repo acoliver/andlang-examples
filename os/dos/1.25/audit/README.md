@@ -426,3 +426,10 @@ The source-line driver now checks control transfers against pinned `ASM.ASM:2001
 
 
 The conditional-assembly comparison follows the pinned `ASM.ASM` routing of `IF` through GRP5 (`1814-1823`) into `IF` and the skipped-line scanner (`2288-2332`); `ENDIF` maps to error 36 when `IFFLG` is zero (`2327-2332,3925`). No `ELSE` descriptor appears in the reference table. A nonzero IF expression increments the active nesting count. A zero expression scans lines until the matching ENDIF, counting nested IF tokens without evaluating skipped expressions or entering labels. The reference accepts EOF with an open IF without issuing a conditional error; EOF while scanning a false IF reaches `END`. The host source-line fixture checks these cases in both CRLF passes, including exact emitted bytes and locations, skipped undefined symbols and labels, unmatched-ENDIF diagnostic bytes and END termination. `ELSE` is checked as an ordinary label. This is extracted guest-code evidence and does not execute ASM.COM.
+
+The source-line host driver also checks EQU handling against the pinned
+`ASM.ASM` GRP5 sequence (lines 1791-1796, 1838-1845): bare and colon forms,
+prior definitions, forward and missing dependencies rejected in pass 1, and
+duplicate definitions preserving the earlier value. It asserts exact symbol
+values and CRLF diagnostics in both passes. Pass 2 never repairs a rejected
+EQU. This does not establish ASM.COM execution.

@@ -243,6 +243,63 @@ fn check_forward_int(source: *mut u8, expected_vector: u16, expected_byte: u8, e
     }
 }
 
+fn check_equ_case(source: *mut u8, source_len: u16, name: *mut u8, name_len: u16, expected: u16, expect_symbol: bool, pass1_errors: u16, pass2_errors: u16, pass1_diag: *mut u8, pass1_diag_len: u16, pass2_diag: *mut u8, pass2_diag_len: u16, expected_bytes: u16, expected_byte: u8, code: u8) {
+    unsafe {
+        var i: u16 = 0
+        while i < source_len {
+            std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(source.offset(i as! isize)))
+            i = i + 1
+        }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        run_pass(1)
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != pass1_errors || DONE_FLAG == 0 || DIAG_LEN != pass1_diag_len { fail(code) }
+        i = 0
+        while i < pass1_diag_len {
+            if DIAG_CAPTURE[i as usize] != std.ptr.read(pass1_diag.offset(i as! isize)) { fail(code + 1) }
+            i = i + 1
+        }
+        ERR_COUNT = 0
+        DIAG_LEN = 0
+        CAPTURE_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != pass2_errors || DIAG_LEN != pass2_diag_len || CAPTURE_LEN != expected_bytes { fail(code + 2) }
+        if expected_bytes != 0 && CAPTURE[0] != expected_byte { fail(code + 3) }
+        i = 0
+        while i < pass2_diag_len {
+            if DIAG_CAPTURE[i as usize] != std.ptr.read(pass2_diag.offset(i as! isize)) { fail(code + 3) }
+            i = i + 1
+        }
+        const actual = find_sym(name, name_len)
+        if (SYM_FOUND != 0) != expect_symbol || (expect_symbol && actual != expected) { fail(code + 4) }
+    }
+}
+
+fn test_equ_forms() {
+    const none = ""
+    const undefined = "Undefined symbol\r\n"
+    const duplicate = "Duplicate symbol\r\n"
+    const bare = "BASE EQU 1234H\r\nEND\r\n"
+    check_equ_case(bare.as_ptr() as *mut u8, 21, "BASE".as_ptr() as *mut u8, 4, 0x1234, true, 0, 0, none.as_ptr() as *mut u8, 0, none.as_ptr() as *mut u8, 0, 0, 0, 210)
+    const colon = "COLON: EQU 2345H\r\nEND\r\n"
+    check_equ_case(colon.as_ptr() as *mut u8, 22, "COLON".as_ptr() as *mut u8, 5, 0x2345, true, 0, 0, none.as_ptr() as *mut u8, 0, none.as_ptr() as *mut u8, 0, 0, 0, 220)
+    const prior = "BASE EQU 1234H\r\nALIAS EQU BASE+1\r\nEND\r\n"
+    check_equ_case(prior.as_ptr() as *mut u8, 39, "ALIAS".as_ptr() as *mut u8, 5, 0x1235, true, 0, 0, none.as_ptr() as *mut u8, 0, none.as_ptr() as *mut u8, 0, 0, 0, 230)
+    const forward = "ALIAS EQU LATER\r\nLATER: DB 0\r\nEND\r\n"
+    check_equ_case(forward.as_ptr() as *mut u8, 35, "ALIAS".as_ptr() as *mut u8, 5, 0, false, 1, 0, undefined.as_ptr() as *mut u8, 18, none.as_ptr() as *mut u8, 0, 1, 0, 240)
+    const missing = "ALIAS EQU MISSING\r\nEND\r\n"
+    check_equ_case(missing.as_ptr() as *mut u8, 24, "ALIAS".as_ptr() as *mut u8, 5, 0, false, 1, 1, undefined.as_ptr() as *mut u8, 18, undefined.as_ptr() as *mut u8, 18, 0, 0, 250)
+    const duplicate_equ = "SAME EQU 1\r\nSAME EQU 2\r\nEND\r\n"
+    check_equ_case(duplicate_equ.as_ptr() as *mut u8, 29, "SAME".as_ptr() as *mut u8, 4, 1, true, 1, 0, duplicate.as_ptr() as *mut u8, 18, none.as_ptr() as *mut u8, 0, 0, 0, 250)
+}
+
 fn main() {
     unsafe {
         var default_fcb: [u8; 37] = [0; 37]
@@ -3290,6 +3347,7 @@ fn main() {
         ERR_COUNT = 0
         run_pass(2)
         if ERR_COUNT != 0 { fail(245) }
+        test_equ_forms()
     }
     std.process.exit(0)
 }

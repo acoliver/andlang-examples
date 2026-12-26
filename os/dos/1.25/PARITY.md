@@ -435,7 +435,6 @@ LES to GRP6 (3261-3272, 3740-3755). The guest had also treated an unbracketed
 constant as a direct address, so `LDS AX, 1234H` emitted bytes instead of an
 operand diagnostic. The guest now rejects that form and accepts the original
 B/W size flag before the destination.
-
 `test-asm-driver-host.sh` checks both passes with CRLF source, exact bytes and
 addresses for direct, indexed, BP-based and signed-displacement operands,
 including -128, +127 and +128, and forward/backward direct-address symbol
@@ -482,6 +481,7 @@ reference direction and field order. The two-pass CRLF fixture checks both
 widths for all nine operations, reversed register order, both memory/register
 directions, BP and indexed displacements, exact bytes and each source-line
 address. Expected bytes are `02 C3 03 D9 12 C3 13 D9 2A C3 2B D9 1A C3 1B
+
 D9 1A C3 1B D9 22 C3 23 D9 0A C3 0B D9 32 C3 33 D9 3A C3 3B D9 02 D8 03
 CB 02 07 00 07 13 4E 04 29 56 04 03 40 04 29 4A 80`, at `0740H` through
 `0775H`; the final location is `0778H`. This check does not establish linked
@@ -493,3 +493,12 @@ pairs. Both passes check the unchanged `0780H` location, zero emitted bytes,
 and five exact `Invalid operands` CRLF diagnostics. Running the new positive
 fixture against parent `299c53f` failed at the byte assertion (`00 D8` versus
 `02 C3` for `ADD AL,BL`), while the corrected guest passes.
+
+## EQU symbol resolution
+
+The guest assembler accepts bare and colon-prefixed `EQU` forms only when every
+symbol dependency was defined earlier in pass 1. Forward and missing dependencies
+are rejected in pass 1; pass 2 does not backfill an EQU value. Duplicate names
+retain the first definition. `tools/test-asm-driver-host.sh` checks both CRLF
+passes, exact symbol values, emitted bytes and diagnostics, including those cases.
+This is host-extracted source evidence, not a guest COM run.
