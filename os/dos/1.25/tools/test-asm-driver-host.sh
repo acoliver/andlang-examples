@@ -2717,7 +2717,7 @@ fn main() {
         i = 0
         while i < 36 { if DIAG_CAPTURE[i as usize] != std.ptr.read(mov_diagnostics.as_ptr().offset(i as! isize)) { fail(249) }; i = i + 1 }
 
-        const mov_immediate_source = "ORG 0D24H\r\nMOV [BX],1234H\r\nMOV B [BX],12H\r\nMOV W [BP],1234H\r\nMOV B [BX],AX\r\nMOV W [BX],AL\r\nMOV B AX,1\r\nEND\r\n"
+        const mov_immediate_source = "ORG 0D24H\r\nMOV AL,12H\r\nMOV AX,1234H\r\nMOV [BX],1234H\r\nMOV B [BX],12H\r\nMOV W [BP],1234H\r\nMOV B [BX],AX\r\nMOV W [BX],AL\r\nMOV B AX,1\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(mov_immediate_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
         i = 0
@@ -2731,7 +2731,7 @@ fn main() {
         LC = 0
         run_pass(1)
         DIAG_CAPTURE_ACTIVE = 0
-        if ERR_COUNT != 3 || DONE_FLAG == 0 || LC != 0x0D30 || DIAG_LEN != 54 { fail(250) }
+        if ERR_COUNT != 3 || DONE_FLAG == 0 || LC != 0x0D35 || DIAG_LEN != 54 { fail(250) }
         i = 0
         while i < 54 { if DIAG_CAPTURE[i as usize] != std.ptr.read(mov_immediate_diagnostics.as_ptr().offset(i as! isize)) { fail(249) }; i = i + 1 }
         ERR_COUNT = 0
@@ -2745,13 +2745,13 @@ fn main() {
         run_pass(2)
         DIAG_CAPTURE_ACTIVE = 0
         CAPTURE_LOCATIONS = 0
-        if ERR_COUNT != 3 || LC != 0x0D30 || CAPTURE_LEN != 12 || CAPTURE_ADDR_LEN != 3 || DIAG_LEN != 54 { fail(251) }
-        const mov_immediate_expected: [u8; 12] = [0xC7,0x07,0x34,0x12, 0xC6,0x07,0x12, 0xC7,0x46,0x00,0x34,0x12]
+        if ERR_COUNT != 3 || LC != 0x0D35 || CAPTURE_LEN != 17 || CAPTURE_ADDR_LEN != 5 || DIAG_LEN != 54 { fail(251) }
+        const mov_immediate_expected: [u8; 17] = [0xB0,0x12, 0xB8,0x34,0x12, 0xC7,0x07,0x34,0x12, 0xC6,0x07,0x12, 0xC7,0x46,0x00,0x34,0x12]
         i = 0
-        while i < 12 { if CAPTURE[i as usize] != mov_immediate_expected[i as usize] { fail(210 + i as! u8) }; i = i + 1 }
-        const mov_immediate_locations: [u16; 3] = [0x0D24,0x0D28,0x0D2B]
+        while i < 17 { if CAPTURE[i as usize] != mov_immediate_expected[i as usize] { fail(210 + i as! u8) }; i = i + 1 }
+        const mov_immediate_locations: [u16; 5] = [0x0D24,0x0D26,0x0D29,0x0D2D,0x0D30]
         i = 0
-        while i < 3 { if CAPTURE_ADDR[i as usize] != mov_immediate_locations[i as usize] { fail(222) }; i = i + 1 }
+        while i < 5 { if CAPTURE_ADDR[i as usize] != mov_immediate_locations[i as usize] { fail(222) }; i = i + 1 }
         i = 0
         while i < 54 { if DIAG_CAPTURE[i as usize] != std.ptr.read(mov_immediate_diagnostics.as_ptr().offset(i as! isize)) { fail(223) }; i = i + 1 }
     }
