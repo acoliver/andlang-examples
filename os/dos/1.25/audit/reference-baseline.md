@@ -1,0 +1,256 @@
+# Source-built MSVER comparison baseline
+
+## Pinned source and build
+
+The unchanged upstream inputs are from `msdos-ref` commit
+`2d04cacc5322951f187bb17e017c12920ac8ebe2`, source-tree revision
+`47a0729616c1e9b5280968ca44d657d1e63a8adb`.
+
+| Input | SHA-256 |
+| --- | --- |
+| `STDDOS.ASM` | `fccc3509ffac1e3bf9d363fc8b33db947fece172ebb2e69f4bcb3c2793424e9f` |
+| `MSDOS.ASM` | `a89742e6549854cf64b5d8f4644f076034b7693c7051feb348d5b2d6157fa7ec` |
+
+`STDDOS.ASM` remains on `MSVER=TRUE`, `IBM=FALSE`, and `HIGHMEM=FALSE`.
+`tools/ref125/assemble.pl` verifies the pinned hashes and switches before
+writing generated inputs under ignored `build/ref125/adapted`. It also verifies
+the expected source syntax sites before applying its dialect lowering.
+
+The source declares `BIOSSEG=40H` in the selected MSVER branch. Segment
+`0040h` is the PC BIOS data area, so the adapter changes only the generated
+copy's absolute `BIOSSEG` definition to `60H`, requiring exactly one matching
+source definition. This is a harness relocation: the pinned upstream source
+remains unchanged, while `boot.asm` loads `bios.asm` at `0060:0000`, matching
+the generated kernel's absolute interface. The BIOS termination vector's
+segment is also `0060h`. The original MSVER constant itself is `40H`, not
+`60H`.
+
+Other adapter changes are assembler-dialect only: remove the empty
+`SEGBIOS SEGMENT` / `SEGBIOS ENDS` pair before its absolute declaration, rename
+whole-word `IN`, `OUT`, and `FSAVE`, rename the `IRET` label and qualified
+references, add explicit `WORD PTR` for the listed direct-memory operations,
+remove unsupported `NEAR PTR` local-branch decoration, strip only terminal
+DOS Ctrl-Z, and normalize CRLF. These preserve the original input files.
+
+The generated raw kernel group is `DOSGROUP` at offset zero. The link map
+reports `CODE` at `0000:0000` size `1581h`, `CONSTANTS` at `0000:1581` size
+`4dh`, `DATA` at `0000:15ce` size `25eh`, and absolute `SEGBIOS` at `0000:0060`
+size `2dh`. The generated kernel SHA-256 is
+`0bb6892855e4c892144b9bb07e643f05db922f0ef26edca79adee5e6a180438f`.
+
+## Comparison command and evidence
+
+From `andlang-examples/os/dos/1.25`, run:
+
+```sh
+bash tools/ref125/compare.sh
+```
+
+The command builds the source-derived reference with `tools/ref125/build.sh`,
+runs the shared `tools/tests/boundary.asm` fixture against that kernel in a
+disposable QEMU disk, then runs `bash tools/test-boundary.sh` against the
+existing port build. Each runner fails if the fixture's complete marker is
+missing. The comparison script extracts and compares the real marker from
+both runs, requiring the exact value:
+
+```text
+KABCDEFGHIJKL MNOPQRSTUVWXYZ0123
+```
+
+The shared fixture now starts with K07: it opens a NUL FCB twice, with a close
+between opens. Each open checks that NR and all three RR bytes survive, while
+OPENDEV-written fields reset (high extent byte, RECSIZ, FILSIZ and DEVID). It
+also checks representative fields outside OPENDEV's write range remain
+unchanged. The ordinary BND.DAT close/reopen cursor check and transfer-boundary
+cases then run as before.
+
+The compatibility defect was in the port's prior `open_device` loop, which
+zeroed offsets 12 through 36 before filling selected fields. Upstream
+The K07 fixture also exercises NUL sequential read/write, random read/write,
+and block read/write. NUL reads report EOF without changing the DTA; sequential
+EOF clears the device's no-more-data bit without advancing its record cursor.
+Random EOF still applies FINRND's derived extent/NR cursor, and successful
+random writes restore the caller's RR after the sequential device path. Block
+reads report zero records at EOF, while block writes accept the requested
+record count. The reference and rebuilt port both pass these assertions while
+retaining the original marker, `KABCDEFGHIJKL MNOPQRSTUVWXYZ0123`.
+
+`MSDOS.ASM` OPENDEV instead starts at offset 13 and writes through offset 24;
+this leaves NR/RR and other later FCB bytes alone. The K07 sentinels make the
+previous implementation fail on NR/RR and the unchanged post-DEVID fields.
+The fix narrows clearing to offsets 13 through 24, matching OPENDEV's field
+range, and the generated code then explicitly supplies the same record size,
+file size, date/time, and device id.
+
+Observed final comparison: the source-built reference printed
+`KABCDEFGHIJKL MNOPQRSTUVWXYZ0123`; the AndLang port printed the same marker.
+The comparison also requires all five AH=29h probe lines to match exactly.
+
+## AH=29h MAKEFCB boundary observation
+
+`tools/tests/boundary.asm` calls INT 21h AH=29h before the existing FCB
+marker sequence. It checks overlong name and extension tokens, wildcard
+expansion and ambiguity, AL=0Fh delimiter-skip/default-field behavior, the
+returned SI location, drive/name/extension bytes, and bytes beyond the 16-byte
+FCB. It also probes AL bit 0 with `.` and `/`, which are GETLET terminators
+but are not members of the one-shot DELIM skip set. The fixture is shared by
+the source-built MSVER and AndLang runners.
+
+The source evidence is `msdos-ref/v1.25/source/MSDOS.ASM` lines 3189-3335.
+MAKEFCB returns AL from DL (0 unambiguous, 1 ambiguous, FFh invalid drive),
+updates SI to the terminator position, and writes the selected drive/name/
+extension fields plus four zero bytes. GETWORD and MUSTGETWORD continue
+calling GETLET after the field count reaches zero, consuming the remainder of
+overlong tokens; `*` pads the current field with `?` and marks ambiguity.
+MAKEFCB's one-shot DELIM skip after AL bit 0 is narrower than GETLET's field
+terminators: it skips `+`, `=`, `;`, `,`, tab, or space, not `.` or `/`.
+
+The fixture prints a shared hex probe immediately after each of five AH=29h
+calls, before evaluating its assertions. Each line is the case ID, 16-bit
+SI-minus-input displacement, AL, and all 16 FCB bytes. Both source-built MSVER
+and AndLang guests produced these exact compact lines:
+
+```text
+L00140000414243444546474858595A00000000
+W0008010041423F3F3F3F3F3F544F4F00000000
+S00010002454D414E4520202054585400000000
+D00010000202020202020202020202000000000
+R00000000202020202020202020202000000000
+```
+
+`L` is `ABCDEFGHIJKL.XYZLONG/`: SI advances 20 bytes to `/`, AL is 0, and
+the FCB contains `ABCDEFGH` / `XYZ`. `W` is `AB*.TOOL/`: SI advances 8
+bytes to `/`, AL is 1, and the fields are `AB??????` / `TOO`. `S` uses AL
+`0Fh` and a leading comma: SI advances one byte past the comma, AL is 0, and
+the drive/name/extension defaults remain `2` / `NAME` / `EXT`. `D` starts on
+`.` with AL bit 0: SI advances one byte because MAKEFCB recognizes the dot as
+the name/extension separator; `R` starts on `/` with AL bit 0 and SI remains
+at the slash. Both return AL 0 and blank name/extension fields. The comparison
+script checks all five complete SI/AL/FCB lines in both outputs, in addition
+to the existing marker. In particular, the original long-token assertion is
+correct: SI points at the slash after consuming the overlong extension. The
+AndLang implementation matches the source-built reference behavior.
+
+The same fixture also checks numeric, valid and invalid drive prefixes. For
+`1:FOO/`, MAKEFCB returns AL `FFh`, leaves SI at the slash (offset 5), stores
+drive byte `F1h` (the source byte minus `40h`), and parses `FOO` into the name
+field. The `A:FOO/` and `Z:FOO/` cases check drive bytes 1 and 26 and AL values
+0 and `FFh`. It then runs all 16 combinations of AL bits 0-3 on empty input,
+checking defaulted or preserved drive, name and extension bytes plus the guard
+byte after the FCB. Both the source-built reference and port run this shared
+fixture; a successful boundary test requires every assertion to pass.
+
+The source was checked directly at `msdos-ref/v1.25/source/MSDOS.ASM` lines
+3189-3335: GETWORD/MUSTGETWORD repeatedly call GETLET after CX reaches zero,
+so overlong tokens are consumed fully; `*` fills the remainder of its field
+with `?`; MAKEFCB returns AL from DL and stores SI through `SPSAVE`. The
+one-shot `DELIM` set is `+`, `=`, `;`, `,`, tab, and space. Dot and slash are
+GETLET terminators but are not in the one-shot skip set. The AndLang helper
+`is_parse_skip_delim` has the same set.
+
+The probes pass against both the source-built reference and the AndLang port.
+The port's final VGA capture wraps probe output and can scroll startup banners
+out of view, so the comparison removes whitespace before checking each full
+probe record. The boundary runner retains startup-banner guards by checking
+its earlier VGA poll captures; its marker assertion allows leading screen
+padding while anchoring the complete marker and prompt. Final runs of
+`bash tools/ref125/compare.sh` and `bash tools/check-standalone.sh` passed.
+The standalone run verified its output checksums, including
+`build/dos125.img` and `build/dos125.com`. The reference emitted OpenWatcom
+warnings W249, W1014, and W1023; QEMU exited by the harness timeout as
+expected for its idle BIOS harness. No upstream source was changed and no
+historical binary was used.
+
+## Verification limits
+
+This is a focused FCB differential, not proof of complete DOS 1.25 parity. The
+shared fixture covers the listed open/reopen cursor-preservation and FCB
+transfer boundary cases; it does not exercise every kernel service, device,
+disk geometry, or startup/error path. The reference harness uses adapted
+assembler syntax and relocates its generated BIOS interface from the upstream
+`40H` constant to `60H`; it is not an untouched stock bootable release image.
+
+No assembler listing or QEMU monitor transcript was captured. There are no
+source-symbol breakpoints, register snapshots, or data watchpoints for
+`FATSIZTAB`/`DRVCNT`, and no initialized-versus-uninitialized runtime
+inspection is claimed. The link map establishes raw `DOSGROUP` offsets and the
+absolute `SEGBIOS` placement, but not emitted addresses for `BADINIT`,
+`FATSIZTAB`, or `DRVCNT`. The marker comparison is evidence for the executed
+fixture only.
+
+## COMMAND COPY differential
+
+Source reading and runtime comparison were kept separate. The source reading
+used the unchanged `msdos-ref/v1.25/source/COMMAND.ASM`: `COPY`/`GETDEST`
+(1322-1418) determines ambiguity after `BUILDNAME` (1563-1581) substitutes
+question marks by byte position; `FIRSTSRC`/`COPERRJ` (1428-1461) sends a
+self-copy to `COPERR` and then `ENDCOPY`; `SHONAME` (1155-1164) prints eight
+name bytes, one space and three extension bytes; `CLOSEFIL` (1682-1725)
+increments `FILECNT` once per completed destination. These source facts predict
+that a literal `ALPHA.TXT` to `*.BAK` creates `ALPHA.BAK`, a two-source `+`
+list reports one destination, and an ambiguous wildcard self-copy prints the
+first source name, stops, and reports zero.
+
+For the separate behavioral check, `tools/build-reference-command.sh` built
+the MSVER `COMMAND.ASM` as a COM in `build/reference/COMMAND.COM`. It was
+4,858 bytes, SHA-256
+`96b237d0f3248fbea91189cfd6dd94e2da9236468cfdd91b7575dc606ee2e01c`. A
+throwaway copy of generated `build/dos125.img` received that source-built COM
+and the same ALPHA/BETA wildcard fixtures; the generated kernel was unchanged.
+QEMU produced `ALPHA.BAK` (5 bytes, `41 4C 50 48 41`) and `JOIN.TXT` (10 bytes,
+`41 4C 50 48 41 42 45 54 41 1A`). Its screen showed one copy for each
+command, then `ALPHA    TXT`, `File cannot be copied onto itself`, and zero
+copies for `COPY *.TXT *.TXT`. This is a focused shell comparison using the
+AndLang kernel, not an independent-kernel or full-command comparison. The
+one-off runner was not added to the standalone suite, and paths outside the
+three commands were not compared.
+
+The AndLang `COMMAND.COM` from the earlier focused run was 16,744 bytes,
+SHA-256 `f2c2073cd59de3d2277dabd91abfba1e0675a5628f82d5e4d0ee5931bc1803fa`.
+The tracked `test-copy-wild.sh` verifies source substitution, joined-output
+count, first self-copy name and stop, zero-match output, destination sizes and
+bytes, timestamps, directory count, and the fresh prompt on a disposable QEMU
+image. `test-copy.sh` retains the binary COPY and failure checks. Both
+source-built reference and port runs use the same AndLang-kernel image family;
+no OEM or historical executable is used.
+
+The durable [direct COMMAND comparison](../tools/test-command-copy-compare.sh)
+builds COMMAND from the pinned MSVER source and uses `mkboot.and` to create two
+disposable disks with the same generated AndLang kernel, one source-built shell
+and one AndLang shell. The comparison tool and its source-build helper are
+tracked. The helper verifies the original source commit and COMMAND.ASM digest,
+then adapts only the generated copy for OpenWatcom. It does not use an untracked
+build script, an executable, or a historical binary. The run compares literal
+`COPY ALPHA.TXT LITERAL.BAK`, repeated-source
+`COPY ALPHA.TXT+ALPHA.TXT REPEAT.TXT`, wildcard `COPY B*.TXT C*.BAK`, and
+missing-source `COPY GONE.TXT GONE.BAK` against matching ALPHA/BETA fixtures.
+It compares normalized copy-count/error messages and checks destination sizes
+and bytes on both images. The prompt difference (`A:` in MSVER and `A>` in the
+port) is excluded from the message comparison.
+
+The fresh differential showed that the AndLang shell printed `File not found`
+before `0 File(s) copied`, while the source-built shell printed only the zero
+count. The port no longer emits that extra message. The direct comparison then
+matched all four commands. Original `READIN` returns directly when the INT 21h
+open fails (COMMAND.ASM 1608-1610), so the `COPY ALPHA.TXT+NONE.TXT` assertion
+in `test-copy-omitted.sh` now checks the zero count without a not-found message.
+The independent [wildcard QEMU regression](../tools/test-copy-wild.sh) retains
+assertions for command echoes, copy counts, and destination data; each command
+echo is checked in its own uniquely named VGA poll capture, so later screen
+scrolling cannot invalidate the assertion. This comparison does not cover all
+C04 paths, disk-full behavior, source read faults, output patterns that change
+the live wildcard search, or every file metadata field. Both disks use one
+AndLang-kernel build, so this is not a reference-kernel comparison.
+
+## COMMAND batch reopening comparison
+
+`tools/test-command-batch-reopen-compare.sh` builds both the pinned source
+COMMAND and the AndLang COMMAND. The shared image fixture replaces the active
+`REOPEN.BAT` while it runs, advances the subsequent batch cursor past 128
+bytes, and checks that both shells execute `DIR %1` as `DIR hello`. A second
+fixture deletes the active batch. The reference prompts `Insert disk with
+batch file` / `and strike any key when ready`; the port now waits for a key and
+retries reopening rather than reading stale FCB data. The comparison confirms
+both prompt lines on each shell. `tools/test-batch-reopen.sh` independently
+checks replacement and `%1` expansion in the standalone suite without using
+the reference build.

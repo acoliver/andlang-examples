@@ -1,0 +1,43 @@
+bits 16
+org 0
+        db 'MZ'
+        dw endfile % 512, (endfile + 511) / 512
+        dw 1, 2, 16, 0xffff
+        dw 0x20, 0x100, 0, start-image, 0, 28, 0
+        dw target-image, 0
+image:
+target: dw 0x1234
+start:
+        mov ax, ds
+        mov bx, es
+        cmp ax, bx
+        jne fail
+        cmp word [0], 0x20cd
+        jne fail
+        add ax, 16
+        mov bx, cs
+        cmp ax, bx
+        jne fail
+        add ax, 0x20
+        mov dx, ss
+        cmp ax, dx
+        jne fail
+        cmp sp, 0x100
+        jne fail
+        add bx, 0x1234
+        cmp [cs:target-image], bx
+        jne fail
+        mov ah, 2
+        mov dl, 'E'
+        int 21h
+        mov ah, 2
+        mov dl, 'X'
+        int 21h
+        mov dl, 'R'
+        jmp done
+fail:   mov dl, 'F'
+done:   mov ah, 2
+        int 21h
+        int 20h
+        times 512-($-image) db 0
+endfile equ $-$$

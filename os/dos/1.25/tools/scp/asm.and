@@ -1,0 +1,1984 @@
+// Native AndLang SCP ASM-compatible utility for the useful COM-code subset.
+// A two-pass 8086 assembler in Intel register syntax with H-suffixed
+// hexadecimal constants, labels (including `.local` labels scoped to the
+// preceding global label), EQU constants, memory operands with segment
+// overrides and BYTE/WORD/DWORD PTR sizes, far (segment:offset) and
+// indirect far jumps and calls, conditional assembly (IF/ELSE/ENDIF),
+// ORG/DB/DW/DS/ALIGN/EVEN/END, the `$` current-location operator, a
+// source listing, and Intel HEX output (write to a .HEX file, or pass
+// a .HEX path as the last argument). Forward references resolve in
+// every operand, including memory displacements. Unsupported forms
+// fail with an error instead of emitting guessed bytes.
+//
+// Assembling: `asm asm <input> <object> [listing]`, or
+// `asm asm <input> <object> <listing> <hex>`.
+// Disassembling: `asm disasm <input.bin> <origin>`.
+//
+// Limits: 8087 mnemonics and segment-relative expressions (SEG) are
+// not supported, since this assembler emits flat COM images.
+import std.env
+import std.fs
+import std.process
+
+fn fail(message: str) -> Never {
+    eprintln("ASM: {message}")
+    process.exit(1)
+}
+
+fn upper(c: u8) -> u8 {
+    if c >= 97 && c <= 122 { return c - 32 }
+    c
+}
+fn space(c: u8) -> bool { c == 32 || c == 9 || c == 13 }
+fn equal(s: str, a: usize, b: usize, word: str) -> bool {
+    if b - a != word.len() { return false }
+    var i = 0
+    while i < word.len() {
+        if upper(s.byte_at(a + i)) != word.byte_at(i) { return false }
+        i += 1
+    }
+    true
+}
+fn hex_digit(c: u8) -> i32 {
+    if c >= 48 && c <= 57 { return (c - 48) as! i32 }
+    if upper(c) >= 65 && upper(c) <= 70 { return (upper(c) - 55) as! i32 }
+    -1
+}
+fn is_ident(c: u8) -> bool {
+    (c >= 48 && c <= 57) || (upper(c) >= 65 && upper(c) <= 90) || c == 95 || c == 46
+}
+fn is_digit(c: u8) -> bool { c >= 48 && c <= 57 }
+
+// ---------------------------------------------------------------------------
+// Labels and constants: a fixed-capacity parallel table (names, lengths,
+// addresses). Names are stored uppercased in a byte buffer (32 bytes per
+// label) because static arrays are written through std.ptr.write.
+// Constants defined with EQU share the table and are flagged separately.
+const MAX_LABELS: usize = 256
+const LABEL_NAME_LEN: usize = 32
+const LABEL_BUF_LEN: usize = 8192
+
+static mut LABEL_BUF: [u8; LABEL_BUF_LEN] = [0; LABEL_BUF_LEN]
+static mut LABEL_LENS: [usize; MAX_LABELS] = [0; MAX_LABELS]
+static mut LABEL_VALUES: [usize; MAX_LABELS] = [0; MAX_LABELS]
+static mut LABEL_IS_CONST: [u8; MAX_LABELS] = [0; MAX_LABELS]
+static mut LABEL_COUNT: usize = 0
+// Current location as seen by the `$` operator. Pass one records each
+// line's location in LINE_PC so expression evaluation stays accurate
+// while labels are being collected; pass two keeps it current as
+// bytes are emitted.
+static mut CURRENT_PC: usize = 0x100
+static mut LINE_PC: [usize; 4096] = [0; 4096]
+static mut LINE_PC_COUNT: usize = 0
+static mut CURRENT_SCOPE: [u8; 32] = [0; 32]
+static mut CURRENT_SCOPE_LEN: usize = 0
+
+fn label_matches(index: usize, name: str) -> bool {
+    unsafe {
+        if std.ptr.read(LABEL_LENS.as_mut_ptr().offset(index as! isize)) != name.len() { return false }
+        var i = 0
+        while i < name.len() {
+            const stored = std.ptr.read(LABEL_BUF.as_mut_ptr().offset((index * LABEL_NAME_LEN + i) as! isize))
+            if stored != upper(name.byte_at(i)) { return false }
+            i += 1
+        }
+    }
+    true
+}
+
+fn find_label(name: str) -> i32 {
+    var i = 0
+    while i < LABEL_COUNT {
+        if label_matches(i, name) {
+            unsafe { return std.ptr.read(LABEL_VALUES.as_mut_ptr().offset(i as! isize)) as! i32 }
+        }
+        i += 1
+    }
+    -1
+}
+
+fn find_scoped_label(name: str) -> i32 {
+    if CURRENT_SCOPE_LEN == 0 { return -1 }
+    var full = String.new()
+    var i = 0
+    while i < CURRENT_SCOPE_LEN {
+        unsafe { fs.push_byte(std.ptr.addr_of_mut(mut full), std.ptr.read(CURRENT_SCOPE.as_ptr().offset(i as! isize))) }
+        i += 1
+    }
+    fs.push_byte(std.ptr.addr_of_mut(mut full), 46)
+    var j = 0
+    while j < name.len() { fs.push_byte(std.ptr.addr_of_mut(mut full), upper(name.byte_at(j))); j += 1 }
+    find_label(full.as_str())
+}
+
+fn set_scope(name: str) {
+    CURRENT_SCOPE_LEN = 0
+    if name.len() == 0 || name.byte_at(0) == 46 { return }
+    var i = 0
+    while i < name.len() && i < 32 {
+        unsafe { std.ptr.write(CURRENT_SCOPE.as_mut_ptr().offset(i as! isize), upper(name.byte_at(i))) }
+        i += 1
+    }
+    CURRENT_SCOPE_LEN = i
+}
+
+fn lookup_label(name: str) -> i32 {
+    if name.len() > 0 && name.byte_at(0) == 46 {
+        var rest = String.new()
+        var i = 1
+        while i < name.len() { fs.push_byte(std.ptr.addr_of_mut(mut rest), name.byte_at(i)); i += 1 }
+        const v = find_scoped_label(rest.as_str())
+        if v >= 0 { return v }
+        return find_label(name)
+    }
+    const direct = find_label(name)
+    if direct >= 0 { return direct }
+    if name.len() > 0 && name.byte_at(0) != 46 {
+        const scoped = find_scoped_label(name)
+        if scoped >= 0 { return scoped }
+    }
+    -1
+}
+
+fn define_symbol(name: str, value: usize, is_const: bool) {
+    if find_label(name) >= 0 { fail("duplicate symbol: {name}") }
+    if LABEL_COUNT >= MAX_LABELS { fail("too many labels") }
+    if name.len() > LABEL_NAME_LEN { fail("label name too long: {name}") }
+    unsafe {
+        var i = 0
+        while i < name.len() {
+            std.ptr.write(LABEL_BUF.as_mut_ptr().offset((LABEL_COUNT * LABEL_NAME_LEN + i) as! isize), upper(name.byte_at(i)))
+            i += 1
+        }
+        std.ptr.write(LABEL_LENS.as_mut_ptr().offset(LABEL_COUNT as! isize), name.len())
+        std.ptr.write(LABEL_VALUES.as_mut_ptr().offset(LABEL_COUNT as! isize), value)
+        std.ptr.write(LABEL_IS_CONST.as_mut_ptr().offset(LABEL_COUNT as! isize), if is_const { 1 } else { 0 })
+    }
+    LABEL_COUNT += 1
+}
+
+fn define_label(name: str, value: usize) { define_symbol(name, value, false) }
+fn define_const(name: str, value: usize) { define_symbol(name, value, true) }
+
+// ---------------------------------------------------------------------------
+// Conditional assembly state. Each IF pushes a level recording whether the
+// enclosing block was active, whether this branch is active, whether any
+// branch was taken, and whether ELSE was seen. Skipped regions still track
+// nesting so an ENDIF inside a dead branch does not close an outer IF.
+static mut COND_DEPTH: usize = 0
+static mut COND_PARENT: [u8; 16] = [0; 16]
+static mut COND_ACTIVE: [u8; 16] = [0; 16]
+static mut COND_TAKEN: [u8; 16] = [0; 16]
+static mut COND_IN_ELSE: [u8; 16] = [0; 16]
+
+fn cond_reset() { COND_DEPTH = 0 }
+
+fn cond_current_active() -> bool {
+    if COND_DEPTH == 0 { return true }
+    unsafe { return std.ptr.read(COND_ACTIVE.as_mut_ptr().offset((COND_DEPTH - 1) as! isize)) == 1 }
+}
+
+fn cond_push(parent: bool, active: bool, taken: bool) {
+    if COND_DEPTH >= 16 { fail("conditional nesting too deep") }
+    unsafe {
+        std.ptr.write(COND_PARENT.as_mut_ptr().offset(COND_DEPTH as! isize), if parent { 1 } else { 0 })
+        std.ptr.write(COND_ACTIVE.as_mut_ptr().offset(COND_DEPTH as! isize), if active { 1 } else { 0 })
+        std.ptr.write(COND_TAKEN.as_mut_ptr().offset(COND_DEPTH as! isize), if taken { 1 } else { 0 })
+        std.ptr.write(COND_IN_ELSE.as_mut_ptr().offset(COND_DEPTH as! isize), 0)
+    }
+    COND_DEPTH += 1
+}
+
+fn cond_if(src: str, ob: usize, body_end: usize) {
+    if !cond_current_active() {
+        cond_push(false, false, false)
+    } else {
+        const (oa, oe) = operand_bounds(src, ob, body_end)
+        const value = eval_expr(src, oa, oe)
+        cond_push(true, value != 0, value != 0)
+    }
+}
+
+fn cond_else() {
+    if COND_DEPTH == 0 { fail("ELSE without IF") }
+    unsafe {
+        const top = (COND_DEPTH - 1) as! isize
+        if std.ptr.read(COND_IN_ELSE.as_mut_ptr().offset(top)) == 1 { fail("duplicate ELSE") }
+        const parent = std.ptr.read(COND_PARENT.as_mut_ptr().offset(top)) == 1
+        const taken = std.ptr.read(COND_TAKEN.as_mut_ptr().offset(top)) == 1
+        const active = parent && !taken
+        std.ptr.write(COND_ACTIVE.as_mut_ptr().offset(top), if active { 1 } else { 0 })
+        std.ptr.write(COND_TAKEN.as_mut_ptr().offset(top), if taken || active { 1 } else { 0 })
+        std.ptr.write(COND_IN_ELSE.as_mut_ptr().offset(top), 1)
+    }
+}
+
+fn cond_endif() {
+    if COND_DEPTH == 0 { fail("ENDIF without IF") }
+    COND_DEPTH -= 1
+}
+
+// ---------------------------------------------------------------------------
+// Expressions.
+//
+// Grammar, loosest first: additive (+ -), multiplicative (* / %),
+// unary (-), primary (number, label, parenthesized expression).
+// Arithmetic wraps at 16 bits; division by zero fails.
+
+fn skip_space(s: str, p: usize) -> usize {
+    var q = p
+    while q < s.len() && space(s.byte_at(q)) { q += 1 }
+    q
+}
+
+fn token_text(s: str, a: usize, b: usize) -> String {
+    var text = String.new()
+    var i = a
+    while i < b { fs.push_byte(std.ptr.addr_of_mut(mut text), s.byte_at(i)); i += 1 }
+    text
+}
+
+fn parse_primary(s: str, p: usize) -> (i32, usize) {
+    var p = skip_space(s, p)
+    if p >= s.len() { fail("expression ends unexpectedly") }
+    const c = s.byte_at(p)
+    if c == 40 { // '('
+        const (v, after) = parse_expr(s, p + 1)
+        const q = skip_space(s, after)
+        if q >= s.len() || s.byte_at(q) != 41 { fail("expression missing closing parenthesis") }
+        (v, q + 1)
+    } else if c == 45 { // unary minus
+        const (v, after) = parse_primary(s, p + 1)
+        ((-v) & 65535, after)
+    } else if c == 36 { // '$': current location
+        (CURRENT_PC as! i32, p + 1)
+    } else if c == 46 { // `.local` label reference
+        var end = p + 1
+        while end < s.len() && is_ident(s.byte_at(end)) { end += 1 }
+        if end == p + 1 { fail("expected local label name after '.'") }
+        const text = token_text(s, p, end)
+        const v = lookup_label(text.as_str())
+        if v < 0 { fail("undefined label in expression: {text.as_str()}") }
+        (v, end)
+    } else if is_digit(c) {
+        // SCP style: a leading 0x/0X marks hexadecimal.
+        if c == 48 && p + 1 < s.len() && (s.byte_at(p + 1) == 120 || s.byte_at(p + 1) == 88) {
+            var end = p + 2
+            while end < s.len() && (is_digit(s.byte_at(end)) || (upper(s.byte_at(end)) >= 65 && upper(s.byte_at(end)) <= 70)) { end += 1 }
+            const text = token_text(s, p, end)
+            const v = number(text.as_str())
+            if v < 0 { fail("invalid number in expression") }
+            return (v, end)
+        }
+        // A numeric token is a run of digits and hex letters. A trailing
+        // H marks it hexadecimal; otherwise the run must be all digits.
+        var end = p
+        while end < s.len() && (is_digit(s.byte_at(end)) || (upper(s.byte_at(end)) >= 65 && upper(s.byte_at(end)) <= 70) || upper(s.byte_at(end)) == 72) { end += 1 }
+        if end - p >= 2 && upper(s.byte_at(end - 1)) == 72 {
+            const text = token_text(s, p, end)
+            const v = number(text.as_str())
+            if v < 0 { fail("invalid number in expression") }
+            (v, end)
+        } else {
+            var i = p
+            while i < end && is_digit(s.byte_at(i)) { i += 1 }
+            const text = token_text(s, p, i)
+            const v = number(text.as_str())
+            if v < 0 { fail("invalid number in expression") }
+            (v, i)
+        }
+    } else if is_ident(c) {
+        var end = p
+        while end < s.len() && is_ident(s.byte_at(end)) { end += 1 }
+        // `name` may continue as `name.local` (global-qualified local).
+        if end < s.len() && s.byte_at(end) == 46 && end + 1 < s.len() && is_ident(s.byte_at(end + 1)) {
+            end += 1
+            while end < s.len() && is_ident(s.byte_at(end)) { end += 1 }
+        }
+        const text = token_text(s, p, end)
+        const v = lookup_label(text.as_str())
+        if v < 0 { fail("undefined label in expression: {text.as_str()}") }
+        (v, end)
+    } else {
+        fail("unexpected character in expression")
+    }
+}
+
+fn parse_term(s: str, p: usize) -> (i32, usize) {
+    var (v, after) = parse_primary(s, p)
+    var p = after
+    loop {
+        const q = skip_space(s, p)
+        if q < s.len() && (s.byte_at(q) == 42 || s.byte_at(q) == 47 || s.byte_at(q) == 37) {
+            const op = s.byte_at(q)
+            const (r, after2) = parse_primary(s, q + 1)
+            if (op == 47 || op == 37) && r == 0 { fail("division by zero in expression") }
+            if op == 42 { v = (v * r) & 65535 }
+            else if op == 47 { v = (v / r) & 65535 }
+            else { v = (v % r) & 65535 }
+            p = after2
+        } else { break }
+    }
+    (v, p)
+}
+
+fn parse_expr(s: str, p: usize) -> (i32, usize) {
+    var (v, after) = parse_term(s, p)
+    var p = after
+    loop {
+        const q = skip_space(s, p)
+        if q < s.len() && (s.byte_at(q) == 43 || s.byte_at(q) == 45) {
+            const op = s.byte_at(q)
+            const (r, after2) = parse_term(s, q + 1)
+            if op == 43 { v = (v + r) & 65535 } else { v = (v - r) & 65535 }
+            p = after2
+        } else { break }
+    }
+    (v, p)
+}
+
+// Evaluate a complete expression occupying s[a..b]; trailing junk fails.
+fn eval_expr(s: str, a: usize, b: usize) -> i32 {
+    const sub = token_text(s, a, b)
+    const (v, after) = parse_expr(sub.as_str(), 0)
+    if skip_space(sub.as_str(), after) != sub.len() { fail("trailing characters in expression") }
+    v
+}
+
+// In pass one, an undefined label inside a memory displacement is a
+// forward reference: pass one forces the widest (2-byte) displacement
+// so pass-one and pass-two sizes agree, and pass two evaluates the
+// real displacement. Outside memory, undefined labels still fail.
+fn has_undefined_label(s: str, a: usize, b: usize) -> bool {
+    var i = a
+    while i < b {
+        const c = s.byte_at(i)
+        if c == 46 {
+            var end = i + 1
+            while end < b && is_ident(s.byte_at(end)) { end += 1 }
+            if end > i + 1 {
+                const text = token_text(s, i, end)
+                if lookup_label(text.as_str()) < 0 { return true }
+            }
+            i = end
+        } else if is_ident(c) {
+            var end = i
+            while end < b && is_ident(s.byte_at(end)) { end += 1 }
+            const text = token_text(s, i, end)
+            if number(text.as_str()) < 0 && lookup_label(text.as_str()) < 0 { return true }
+            i = end
+        } else { i += 1 }
+    }
+    false
+}
+
+// A bare numeric literal (decimal, or hexadecimal with an H suffix),
+// returning -1 for anything else.
+fn number(s: str) -> i32 {
+    if s.len() == 0 { return -1 }
+    // SCP style: a leading 0x/0X marks hexadecimal.
+    if s.len() >= 2 && s.byte_at(0) == 48 && (s.byte_at(1) == 120 || s.byte_at(1) == 88) {
+        var n: i32 = 0
+        var i = 2
+        if i == s.len() { return -1 }
+        while i < s.len() {
+            const d = hex_digit(s.byte_at(i))
+            if d < 0 { return -1 }
+            n = n * 16 + d
+            if n > 65535 { return -1 }
+            i += 1
+        }
+        return n
+    }
+    var end = s.len()
+    var base = 10
+    if upper(s.byte_at(end - 1)) == 72 { base = 16; end -= 1 }
+    if end == 0 { return -1 }
+    var n: i32 = 0
+    var i = 0
+    while i < end {
+        const d = hex_digit(s.byte_at(i))
+        if d < 0 || d >= base { return -1 }
+        n = n * base + d
+        if n > 65535 { return -1 }
+        i += 1
+    }
+    n
+}
+
+// ---------------------------------------------------------------------------
+// Registers and addressing.
+
+fn reg(s: str, a: usize, b: usize) -> i32 {
+    if equal(s,a,b,"AL") { return 0 }
+    if equal(s,a,b,"CL") { return 1 }
+    if equal(s,a,b,"DL") { return 2 }
+    if equal(s,a,b,"BL") { return 3 }
+    if equal(s,a,b,"AH") { return 4 }
+    if equal(s,a,b,"CH") { return 5 }
+    if equal(s,a,b,"DH") { return 6 }
+    if equal(s,a,b,"BH") { return 7 }
+    if equal(s,a,b,"AX") { return 8 }
+    if equal(s,a,b,"CX") { return 9 }
+    if equal(s,a,b,"DX") { return 10 }
+    if equal(s,a,b,"BX") { return 11 }
+    if equal(s,a,b,"SP") { return 12 }
+    if equal(s,a,b,"BP") { return 13 }
+    if equal(s,a,b,"SI") { return 14 }
+    if equal(s,a,b,"DI") { return 15 }
+    -1
+}
+
+fn seg_reg(s: str, a: usize, b: usize) -> i32 {
+    if equal(s,a,b,"ES") { return 0 }
+    if equal(s,a,b,"CS") { return 1 }
+    if equal(s,a,b,"SS") { return 2 }
+    if equal(s,a,b,"DS") { return 3 }
+    -1
+}
+
+fn name_match(s: str, a: usize, b: usize, n: str) -> bool { equal(s,a,b,n) }
+
+fn trim_b(s: str, a: usize, b: usize) -> (usize, usize) {
+    var a = a
+    var b = b
+    while a < b && space(s.byte_at(a)) { a += 1 }
+    while b > a && space(s.byte_at(b - 1)) { b -= 1 }
+    (a, b)
+}
+
+// Return the 8086 r/m field, displacement value, displacement width
+// (0, 1 or 2 bytes), operand size (-1 unknown, 0 byte, 1 word, 2
+// dword), segment override prefix (-1 none, else seg_reg value), and
+// whether the operand is a memory operand at all. Width selection
+// follows the 8086 rules: no displacement uses no byte except for
+// BP-only addressing, which always takes one byte; a displacement in
+// [-128, 127] takes one byte; anything else takes two bytes.
+fn memory(s: str, a: usize, b: usize) -> (i32, i32, i32, i32, i32, bool, bool) {
+    var (p, end) = trim_b(s, a, b)
+    var size: i32 = -1
+    var q = p
+    while q + 1 < end && space(s.byte_at(q)) { q += 1 }
+    if q + 4 <= end && equal(s, q, q + 4, "BYTE") && q + 4 < end && s.byte_at(q + 4) == 32 {
+        size = 0; p = q + 4
+    } else if q + 4 <= end && equal(s, q, q + 4, "WORD") && q + 4 < end && s.byte_at(q + 4) == 32 {
+        size = 1; p = q + 4
+    } else if q + 5 <= end && equal(s, q, q + 5, "DWORD") && q + 5 < end && s.byte_at(q + 5) == 32 {
+        size = 2; p = q + 5
+    } else if q + 3 <= end && equal(s, q, q + 3, "FAR") && q + 3 < end && s.byte_at(q + 3) == 32 {
+        // `FAR` prefix: implies a dword (far) pointer operand.
+        size = 2; p = q + 3
+    }
+    var (p2, _) = trim_b(s, p, end)
+    p = p2
+    // Skip a leading `PTR` keyword after the size.
+    if p + 3 <= end && equal(s, p, p + 3, "PTR") && (p + 3 == end || space(s.byte_at(p + 3))) {
+        p = p + 3
+        while p < end && space(s.byte_at(p)) { p += 1 }
+    }
+    var ovr_seg: i32 = -1
+    // Segment override: `seg:` immediately before the brackets, or
+    // `seg:` inside the brackets (`[cs:1234h]`, `[es:bx]`).
+    if p < end && s.byte_at(p) != 91 {
+        var c2 = p
+        while c2 < end && s.byte_at(c2) != 58 { c2 += 1 }
+        if c2 < end && c2 > p {
+            const (sa, sb) = trim_b(s, p, c2)
+            const sg = seg_reg(s, sa, sb)
+            if sg >= 0 { ovr_seg = sg; p = c2 + 1; while p < end && space(s.byte_at(p)) { p += 1 } }
+        }
+    }
+    var inner_start = p + 1
+    if p < end && s.byte_at(p) == 91 {
+        const colon = find_colon(s, p + 1, end)
+        if colon >= 0 && (colon as! usize) < end {
+            const (sa, sb) = trim_b(s, p + 1, colon as! usize)
+            const sg = seg_reg(s, sa, sb)
+            if sg >= 0 { ovr_seg = sg; inner_start = (colon as! usize) + 1 }
+        }
+    }
+    if end - p < 3 || s.byte_at(p) != 91 || s.byte_at(end - 1) != 93 { return (-1, 0, 0, size, ovr_seg, false, false) }
+    const inner_end = end - 1
+    var idx = inner_start
+    var base_reg: i32 = -1
+    var idx_reg: i32 = -1
+    var disp: i32 = 0
+    var have_disp = false
+    var sign: i32 = 1
+    var first = true
+    var parse_ok = true
+    var has_base = false
+    loop {
+        while idx < inner_end && space(s.byte_at(idx)) { idx += 1 }
+        if idx >= inner_end { parse_ok = false; break }
+        var seg_start = idx
+        while idx < inner_end && s.byte_at(idx) != 43 && s.byte_at(idx) != 45 { idx += 1 }
+        var seg_end = idx
+        while seg_end > seg_start && space(s.byte_at(seg_end - 1)) { seg_end -= 1 }
+        if seg_start < seg_end {
+            const r = reg(s, seg_start, seg_end)
+            if r == 11 || r == 13 || r == 14 || r == 15 {
+                has_base = true
+                if first { base_reg = r }
+                else if idx_reg < 0 { idx_reg = r }
+                else { parse_ok = false; break }
+            } else if r >= 0 {
+                parse_ok = false; break
+            } else {
+                // A displacement that references an undefined label
+                // is a forward reference: force the widest (2-byte)
+                // displacement in pass one so pass-one and pass-two
+                // sizes agree, and defer evaluation to pass two.
+                if has_undefined_label(s, seg_start, seg_end) {
+                    have_disp = true
+                    disp = 65536 + disp
+                } else {
+                    disp += sign * eval_expr(s, seg_start, seg_end)
+                    have_disp = true
+                }
+            }
+        }
+        first = false
+        if idx >= inner_end { break }
+        if s.byte_at(idx) == 43 { sign = 1 } else { sign = -1 }
+        idx += 1
+    }
+    if !parse_ok { return (-1, 0, 0, size, ovr_seg, false, false) }
+    if base_reg < 0 && idx_reg < 0 {
+        // Direct address: in pass one, an undefined label would
+        // already have failed in eval_expr above, so reaching here
+        // means the displacement resolved or was numeric.
+        return (6, disp, 2, size, ovr_seg, true, false)
+    }
+    var rm: i32 = -1
+    if base_reg >= 0 && idx_reg >= 0 {
+        if (base_reg == 11 && idx_reg == 14) || (base_reg == 14 && idx_reg == 11) { rm = 0 }
+        else if (base_reg == 11 && idx_reg == 15) || (base_reg == 15 && idx_reg == 11) { rm = 1 }
+        else if (base_reg == 13 && idx_reg == 14) || (base_reg == 14 && idx_reg == 13) { rm = 2 }
+        else if (base_reg == 13 && idx_reg == 15) || (base_reg == 15 && idx_reg == 13) { rm = 3 }
+        else { return (-1, 0, 0, size, ovr_seg, false, false) }
+    } else {
+        const solo = if base_reg >= 0 { base_reg } else { idx_reg }
+        if solo == 11 { rm = 7 }
+        else if solo == 13 { rm = 6 }
+        else if solo == 14 { rm = 4 }
+        else if solo == 15 { rm = 5 }
+        else { return (-1, 0, 0, size, ovr_seg, false, false) }
+    }
+    if !have_disp {
+        if rm == 6 { return (rm, 0, 1, size, ovr_seg, true, has_base) }
+        return (rm, 0, 0, size, ovr_seg, true, has_base)
+    }
+    if disp >= -128 && disp <= 127 {
+        if rm == 6 { return (rm, disp, 1, size, ovr_seg, true, has_base) }
+        if disp == 0 { return (rm, 0, 0, size, ovr_seg, true, has_base) }
+        return (rm, disp, 1, size, ovr_seg, true, has_base)
+    }
+    (rm, disp, 2, size, ovr_seg, true, has_base)
+}
+
+fn find_colon(s: str, a: usize, b: usize) -> i32 {
+    var i = a
+    while i < b {
+        if s.byte_at(i) == 58 { return i as! i32 }
+        i += 1
+    }
+    -1
+}
+
+fn emit_override(out: *mut String, ovr_seg: i32) {
+    if ovr_seg < 0 { return }
+    if ovr_seg == 0 { emit_byte(out, 0x26) }
+    else if ovr_seg == 1 { emit_byte(out, 0x2E) }
+    else if ovr_seg == 2 { emit_byte(out, 0x36) }
+    else if ovr_seg == 3 { emit_byte(out, 0x3E) }
+}
+
+fn emit_rm(out: *mut String, reg_field: i32, rm: i32, disp: i32, width: i32) {
+    // rm=6 with width=2 and a direct address is the mod=0 form
+    // (disp16 only); width=2 with a base register (BP) is mod=2.
+    // The width passed for a direct address is 2, so callers that
+    // must distinguish use the has_base flag before reaching here:
+    // direct addresses are handled by the A0-A3 MOFFS forms in MOV
+    // and by emit_rm_direct below for other instructions.
+    var mode = 0
+    if width == 1 { mode = 64 }
+    else if width == 2 { mode = 128 }
+    emit_byte(out, (mode | ((reg_field & 7) << 3) | rm) as! u8)
+    if width > 0 { emit_byte(out, (disp & 255) as! u8) }
+    if width == 2 { emit_byte(out, ((disp >> 8) & 255) as! u8) }
+}
+
+fn emit_rm_direct(out: *mut String, reg_field: i32, disp: i32) {
+    // Direct address: mod=0, rm=6, disp16 follows.
+    emit_byte(out, (((reg_field & 7) << 3) | 6) as! u8)
+    emit_byte(out, (disp & 255) as! u8)
+    emit_byte(out, ((disp >> 8) & 255) as! u8)
+}
+
+fn emit_rm_override(out: *mut String, ovr_seg: i32, reg_field: i32, rm: i32, disp: i32, width: i32) {
+    emit_override(out, ovr_seg)
+    emit_rm(out, reg_field, rm, disp, width)
+}
+
+fn emit_rm_override_direct(out: *mut String, ovr_seg: i32, reg_field: i32, disp: i32) {
+    emit_override(out, ovr_seg)
+    emit_rm_direct(out, reg_field, disp)
+}
+
+fn is_far_memory(s: str, a: usize, b: usize) -> bool {
+    var (p, _) = trim_b(s, a, b)
+    return p + 4 <= b && equal(s, p, p + 4, "FAR")
+}
+
+fn starts_with_word(s: str, a: usize, b: usize, word: str) -> bool {
+    var p = a
+    while p < b && space(s.byte_at(p)) { p += 1 }
+    return p + word.len() <= b && equal(s, p, p + word.len(), word)
+        && (p + word.len() == b || space(s.byte_at(p + word.len())))
+}
+
+fn emit_imm(out: *mut String, value: i32, word: bool) {
+    emit_byte(out, (value & 255) as! u8)
+    if word { emit_byte(out, ((value >> 8) & 255) as! u8) }
+}
+
+// ---------------------------------------------------------------------------
+// Opcode classification helpers.
+
+fn alu_base(op: str) -> i32 {
+    if op == "ADD" { return 0 }
+    if op == "OR" { return 8 }
+    if op == "AND" { return 32 }
+    if op == "SUB" { return 40 }
+    if op == "XOR" { return 48 }
+    if op == "CMP" { return 56 }
+    // TEST uses 84/85 register forms and A8/A9 accumulator forms,
+    // not a base opcode; keep it out of the base table so the
+    // dedicated branches handle it.
+    -1
+}
+
+fn alu_group(op: str) -> i32 {
+    if op == "ADD" { return 0 }
+    if op == "OR" { return 1 }
+    if op == "AND" { return 4 }
+    if op == "SUB" { return 5 }
+    if op == "XOR" { return 6 }
+    if op == "CMP" { return 7 }
+    // TEST uses the F6/F7 immediate form, not an 80/81 group entry.
+    -1
+}
+
+fn shift_group(op: str) -> i32 {
+    if op == "ROL" { return 0 }
+    if op == "ROR" { return 1 }
+    if op == "RCL" { return 2 }
+    if op == "RCR" { return 3 }
+    if op == "SHL" || op == "SAL" { return 4 }
+    if op == "SHR" { return 5 }
+    if op == "SAR" { return 7 }
+    -1
+}
+
+fn is_shift_op(s: str, a: usize, b: usize) -> bool {
+    name_match(s,a,b,"SHL") || name_match(s,a,b,"SAL") || name_match(s,a,b,"SHR")
+        || name_match(s,a,b,"SAR") || name_match(s,a,b,"ROL") || name_match(s,a,b,"ROR")
+        || name_match(s,a,b,"RCL") || name_match(s,a,b,"RCR")
+}
+
+fn cond_jump_op(s: str, a: usize, b: usize) -> i32 {
+    if name_match(s,a,b,"JO") { return 0x70 }
+    if name_match(s,a,b,"JNO") { return 0x71 }
+    if name_match(s,a,b,"JB") || name_match(s,a,b,"JC") || name_match(s,a,b,"JNAE") { return 0x72 }
+    if name_match(s,a,b,"JAE") || name_match(s,a,b,"JNB") || name_match(s,a,b,"JNC") { return 0x73 }
+    if name_match(s,a,b,"JE") || name_match(s,a,b,"JZ") { return 0x74 }
+    if name_match(s,a,b,"JNE") || name_match(s,a,b,"JNZ") { return 0x75 }
+    if name_match(s,a,b,"JBE") || name_match(s,a,b,"JNA") { return 0x76 }
+    if name_match(s,a,b,"JA") { return 0x77 }
+    if name_match(s,a,b,"JS") { return 0x78 }
+    if name_match(s,a,b,"JNS") { return 0x79 }
+    if name_match(s,a,b,"JP") || name_match(s,a,b,"JPE") { return 0x7A }
+    if name_match(s,a,b,"JNP") || name_match(s,a,b,"JPO") { return 0x7B }
+    if name_match(s,a,b,"JL") || name_match(s,a,b,"JNGE") { return 0x7C }
+    if name_match(s,a,b,"JGE") || name_match(s,a,b,"JNL") { return 0x7D }
+    if name_match(s,a,b,"JLE") || name_match(s,a,b,"JNG") { return 0x7E }
+    if name_match(s,a,b,"JG") || name_match(s,a,b,"JNLE") { return 0x7F }
+    if name_match(s,a,b,"JMP") { return 0xEB }
+    if name_match(s,a,b,"LOOP") { return 0xE2 }
+    if name_match(s,a,b,"LOOPE") || name_match(s,a,b,"LOOPZ") { return 0xE1 }
+    if name_match(s,a,b,"LOOPNE") || name_match(s,a,b,"LOOPNZ") { return 0xE0 }
+    if name_match(s,a,b,"JCXZ") { return 0xE3 }
+    -1
+}
+
+fn single_byte_op(s: str, a: usize, b: usize) -> i32 {
+    if name_match(s,a,b,"NOP") { return 0x90 }
+    if name_match(s,a,b,"RET") { return 0xC3 }
+    if name_match(s,a,b,"RETF") { return 0xCB }
+    if name_match(s,a,b,"IRET") { return 0xCF }
+    if name_match(s,a,b,"HLT") { return 0xF4 }
+    if name_match(s,a,b,"CLI") { return 0xFA }
+    if name_match(s,a,b,"STI") { return 0xFB }
+    if name_match(s,a,b,"CLD") { return 0xFC }
+    if name_match(s,a,b,"STD") { return 0xFD }
+    if name_match(s,a,b,"CLC") { return 0xF8 }
+    if name_match(s,a,b,"STC") { return 0xF9 }
+    if name_match(s,a,b,"CMC") { return 0xF5 }
+    if name_match(s,a,b,"PUSHF") { return 0x9C }
+    if name_match(s,a,b,"POPF") { return 0x9D }
+    if name_match(s,a,b,"LAHF") { return 0x9F }
+    if name_match(s,a,b,"SAHF") { return 0x9E }
+    if name_match(s,a,b,"CBW") { return 0x98 }
+    if name_match(s,a,b,"CWD") { return 0x99 }
+    if name_match(s,a,b,"WAIT") { return 0x9B }
+    if name_match(s,a,b,"INTO") { return 0xEE }
+    if name_match(s,a,b,"DAA") { return 0x27 }
+    if name_match(s,a,b,"DAS") { return 0x2F }
+    if name_match(s,a,b,"AAA") { return 0x37 }
+    if name_match(s,a,b,"AAS") { return 0x3F }
+    if name_match(s,a,b,"REP") || name_match(s,a,b,"REPZ") { return 0xF3 }
+    if name_match(s,a,b,"REPNZ") || name_match(s,a,b,"REPNE") { return 0xF2 }
+    -1
+}
+
+fn mnemonic_text(s: str, a: usize, b: usize) -> String {
+    var text = String.new()
+    var i = a
+    while i < b { fs.push_byte(std.ptr.addr_of_mut(mut text), upper(s.byte_at(i))); i += 1 }
+    text
+}
+
+// ---------------------------------------------------------------------------
+// Line splitting and operand parsing shared by both passes.
+
+fn line_end(src: str, start: usize) -> usize {
+    var i = start
+    while i < src.len() && src.byte_at(i) != 10 { i += 1 }
+    i
+}
+
+// Comment position: the first ';' outside a single-quoted character literal.
+fn comment_end(src: str, a: usize, b: usize) -> usize {
+    var in_quote = false
+    var i = a
+    while i < b {
+        const c = src.byte_at(i)
+        if c == 39 { in_quote = !in_quote }
+        else if c == 59 && !in_quote { return i }
+        i += 1
+    }
+    b
+}
+
+// The next comma at paren depth zero, outside quotes, starting at `from`;
+// returns `end` when there is none.
+fn next_comma(src: str, from: usize, end: usize) -> usize {
+    var depth: i32 = 0
+    var in_quote = false
+    var i = from
+    while i < end {
+        const c = src.byte_at(i)
+        if c == 39 { in_quote = !in_quote }
+        else if !in_quote {
+            if c == 40 { depth += 1 }
+            else if c == 41 { depth -= 1 }
+            else if c == 44 && depth == 0 { return i }
+        }
+        i += 1
+    }
+    end
+}
+
+fn trim_bounds(src: str, a: usize, b: usize) -> (usize, usize) {
+    var a = a
+    var b = b
+    while a < b && space(src.byte_at(a)) { a += 1 }
+    while b > a && space(src.byte_at(b - 1)) { b -= 1 }
+    (a, b)
+}
+
+// Split an operand list into (first, first_end, comma, second, second_end).
+// Only the first two operands are supported.
+fn split_operands(src: str, a: usize, b: usize) -> (usize, usize, usize, usize, usize) {
+    const (fa, fb) = trim_bounds(src, a, b)
+    const comma = next_comma(src, fa, fb)
+    if comma >= fb {
+        return (fa, fb, fb, fb, fb)
+    }
+    const (sa, sb) = trim_bounds(src, comma + 1, fb)
+    (fa, comma, comma, sa, sb)
+}
+
+fn is_string_item(src: str, a: usize, b: usize) -> bool {
+    b - a >= 2 && src.byte_at(a) == 39 && src.byte_at(b - 1) == 39
+}
+
+// Byte count of a DB operand list: a quoted string contributes its length.
+fn count_db_bytes(src: str, a: usize, b: usize) -> usize {
+    const (ta, tb) = trim_bounds(src, a, b)
+    if ta >= tb { fail("data directive needs at least one item") }
+    var total: usize = 0
+    var pos = ta
+    while pos < tb {
+        const item_end = next_comma(src, pos, tb)
+        const (ia, ib) = trim_bounds(src, pos, item_end)
+        if is_string_item(src, ia, ib) { total += ib - ia - 2 } else { total += 1 }
+        pos = item_end + 1
+    }
+    total
+}
+
+fn count_items(src: str, a: usize, b: usize) -> usize {
+    const (ta, tb) = trim_bounds(src, a, b)
+    if ta >= tb { fail("data directive needs at least one item") }
+    var count: usize = 0
+    var pos = ta
+    while pos < tb {
+        count += 1
+        pos = next_comma(src, pos, tb) + 1
+    }
+    count
+}
+
+// Parse one DB/DW item at a..b. A single-character literal yields its
+// character code; anything else is evaluated as an expression.
+fn data_item_value(src: str, a: usize, b: usize) -> i32 {
+    if b - a == 3 && src.byte_at(a) == 39 && src.byte_at(b - 1) == 39 {
+        return src.byte_at(a + 1) as! i32
+    }
+    if b - a >= 2 && src.byte_at(a) == 39 && src.byte_at(b - 1) == 39 {
+        fail("character literal must be a single character")
+    }
+    eval_expr(src, a, b)
+}
+
+// Parse a line header: returns (label_start, label_end, opcode_start,
+// opcode_end, body_end, has_label). A label may be written with a colon
+// or, before EQU, without one.
+fn parse_header(src: str, start: usize, end: usize) -> (usize, usize, usize, usize, usize, bool) {
+    var a = start
+    while a < end && space(src.byte_at(a)) { a += 1 }
+    var opend = a
+    while opend < end && !space(src.byte_at(opend)) && src.byte_at(opend) != 58 && src.byte_at(opend) != 59 { opend += 1 }
+    if opend < end && src.byte_at(opend) == 58 {
+        var li = a
+        while li < opend {
+            if !is_ident(src.byte_at(li)) { fail("invalid label on source line") }
+            li += 1
+        }
+        var oa = opend + 1
+        while oa < end && space(src.byte_at(oa)) { oa += 1 }
+        var ob = oa
+        while ob < end && !space(src.byte_at(ob)) && src.byte_at(ob) != 59 { ob += 1 }
+        if ob < end && src.byte_at(ob) == 58 { fail("multiple labels on one line are not supported") }
+        (a, opend, oa, ob, comment_end(src, oa, end), true)
+    } else {
+        // Implicit label before EQU: NAME EQU value
+        var q = opend
+        while q < end && space(src.byte_at(q)) { q += 1 }
+        var qe = q
+        while qe < end && !space(src.byte_at(qe)) && src.byte_at(qe) != 59 { qe += 1 }
+        if q < qe && name_match(src, q, qe, "EQU") {
+            var li = a
+            while li < opend {
+                if !is_ident(src.byte_at(li)) { fail("invalid label on source line") }
+                li += 1
+            }
+            (a, opend, q, qe, comment_end(src, q, end), true)
+        } else {
+            (a, a, a, opend, comment_end(src, a, end), false)
+        }
+    }
+}
+
+fn symbol_name(src: str, a: usize, b: usize) -> String {
+    var name = String.new()
+    var i = a
+    while i < b { fs.push_byte(std.ptr.addr_of_mut(mut name), upper(src.byte_at(i))); i += 1 }
+    name
+}
+
+// Operand bounds for an opcode ending at b within body ending at end.
+fn operand_bounds(src: str, b: usize, end: usize) -> (usize, usize) {
+    var a = b
+    while a < end && space(src.byte_at(a)) { a += 1 }
+    var e = end
+    while e > a && space(src.byte_at(e - 1)) { e -= 1 }
+    (a, e)
+}
+
+// ---------------------------------------------------------------------------
+// Output helpers.
+
+fn emit_byte(out: *mut String, v: u8) { fs.push_byte(out, v) }
+
+fn hex_val(v: u8) -> u8 { if v < 10 { 48 + v } else { 55 + v } }
+
+fn emit_hex2(out: *mut String, v: u8) {
+    emit_byte(out, hex_val((v >> 4) & 15))
+    emit_byte(out, hex_val(v & 15))
+}
+
+fn emit_hex4(out: *mut String, v: usize) {
+    emit_hex2(out, ((v >> 8) & 255) as! u8)
+    emit_hex2(out, (v & 255) as! u8)
+}
+
+fn emit_text(out: *mut String, s: str) {
+    var i = 0
+    while i < s.len() { emit_byte(out, s.byte_at(i)); i += 1 }
+}
+
+// Append the bytes emitted for one line to the listing, using the
+// pending start address and the original source line text.
+fn listing_line(lst: *mut String, start_addr: usize, bytes: String, text: str) {
+    emit_hex4(lst, start_addr)
+    emit_byte(lst, 32)
+    var i = 0
+    while i < bytes.len() {
+        emit_hex2(lst, bytes.byte_at(i))
+        emit_byte(lst, 32)
+        i += 1
+    }
+    emit_text(lst, text)
+    emit_byte(lst, 10)
+}
+
+fn ends_hex(path: str) -> bool {
+    if path.len() < 4 { return false }
+    upper(path.byte_at(path.len() - 4)) == 46
+        && upper(path.byte_at(path.len() - 3)) == 72
+        && upper(path.byte_at(path.len() - 2)) == 69
+        && upper(path.byte_at(path.len() - 1)) == 88
+}
+
+// Intel HEX records for the contiguous object image, which always
+// starts at 0x100 (ORG pads with zeros, so addresses stay contiguous).
+fn write_hex_file(path: str, code: String) {
+    var hex = String.new()
+    var start: usize = 0
+    while start < code.len() {
+        var count: usize = code.len() - start
+        if count > 16 { count = 16 }
+        const addr = 0x100 + start
+        var sum: i32 = count as! i32 + ((addr >> 8) & 255) as! i32 + (addr & 255) as! i32
+        emit_byte(std.ptr.addr_of_mut(mut hex), 58)
+        emit_hex2(std.ptr.addr_of_mut(mut hex), count as! u8)
+        emit_hex2(std.ptr.addr_of_mut(mut hex), ((addr >> 8) & 255) as! u8)
+        emit_hex2(std.ptr.addr_of_mut(mut hex), (addr & 255) as! u8)
+        emit_hex2(std.ptr.addr_of_mut(mut hex), 0)
+        var k = 0
+        while k < count {
+            const byte = code.byte_at(start + k)
+            sum += byte as! i32
+            emit_hex2(std.ptr.addr_of_mut(mut hex), byte)
+            k += 1
+        }
+        emit_hex2(std.ptr.addr_of_mut(mut hex), ((-sum) & 255) as! u8)
+        emit_byte(std.ptr.addr_of_mut(mut hex), 10)
+        start += count
+    }
+    emit_text(std.ptr.addr_of_mut(mut hex), ":00000001FF\n")
+    match fs.write_file(path, hex.as_str()) { Ok(_) => (), Err(e) => fail("cannot write hex file: {e}") }
+}
+
+// ---------------------------------------------------------------------------
+// Pass-one sizing. Mirrors emit_line's accepted forms; returns 0 for an
+// unsupported line so the caller can report it.
+fn line_size_pass1(src: str, a: usize, b: usize, end: usize, pc: usize) -> usize {
+    if a >= b { return 0 }
+    if name_match(src,a,b,"DB") { return count_db_bytes(src, b, end) }
+    if name_match(src,a,b,"DW") { return 2 * count_items(src, b, end) }
+    if name_match(src,a,b,"DS") {
+        const (oa, oe) = operand_bounds(src, b, end)
+        const n = eval_expr(src, oa, oe)
+        if n < 0 { fail("DS count must not be negative") }
+        return n as! usize
+    }
+    if name_match(src,a,b,"ALIGN") || name_match(src,a,b,"EVEN") {
+        const (oa, oe) = operand_bounds(src, b, end)
+        if oa >= oe { return if pc % 2 == 1 { 1 } else { 0 } }
+        // ALIGN n / EVEN n: pad to the next multiple of n.
+        const n = eval_expr(src, oa, oe)
+        if n <= 0 { fail("ALIGN/EVEN boundary must be positive") }
+        if pc % (n as! usize) == 0 { return 0 }
+        return (n - (pc % (n as! usize)) as! i32) as! usize
+    }
+    if name_match(src,a,b,"ORG") { return 0 }
+    const (x, xe, comma, y, ye) = split_operands(src, b, end)
+    if y < ye && next_comma(src, y, ye) < ye { fail("too many operands") }
+    const r = reg(src, x, xe)
+    const r2 = reg(src, y, ye)
+    const sg = seg_reg(src, x, xe)
+    const sg2 = seg_reg(src, y, ye)
+    if single_byte_op(src, a, b) >= 0 {
+        if (name_match(src,a,b,"RET") || name_match(src,a,b,"RETF")) && x < xe { return 3 }
+        if x < xe { return 0 }
+        return 1
+    }
+    if name_match(src,a,b,"INT") { return 2 }
+    if cond_jump_op(src, a, b) >= 0 && !name_match(src, a, b, "JMP") { return 2 }
+    if name_match(src,a,b,"JMP") || name_match(src,a,b,"CALL") {
+        if name_match(src, x, xe, "SHORT") { return 2 }
+        if name_match(src, x, xe, "NEAR") { return 3 }
+        if y >= ye && (starts_with_word(src, x, xe, "SHORT") || starts_with_word(src, x, xe, "NEAR")) {
+            return if starts_with_word(src, x, xe, "SHORT") { 2 } else { 3 }
+        }
+        if y >= ye && (starts_with_word(src, x, xe, "FAR") || starts_with_word(src, x, xe, "DWORD")) {
+            var q = x
+            while q < xe && space(src.byte_at(q)) { q += 1 }
+            q += if starts_with_word(src, x, xe, "FAR") { 3 } else { 5 }
+            while q < xe && space(src.byte_at(q)) { q += 1 }
+            if q + 3 <= xe && equal(src, q, q + 3, "PTR") && (q + 3 == xe || space(src.byte_at(q + 3))) {
+                q = q + 3
+                while q < xe && space(src.byte_at(q)) { q += 1 }
+            }
+            if q >= xe { return 0 }
+            const (rm, _, dw, _, _, is_mem, _) = memory(src, q, xe)
+            if is_mem && rm >= 0 { return 2 + (dw as! usize) }
+            return 5
+        }
+        if y < ye && (name_match(src, x, xe, "FAR") || name_match(src, x, xe, "DWORD")) {
+            if name_match(src, x, xe, "DWORD") {
+                const (rm, _, dw, _, _, is_mem, _) = memory(src, y, ye)
+                if is_mem && rm >= 0 { return 2 + (dw as! usize) }
+                return 5
+            }
+            const (rm, _, dw, _, _, is_mem, _) = memory(src, y, ye)
+            if is_mem && rm >= 0 { return 2 + (dw as! usize) }
+            return 5
+        }
+        if find_colon(src, x, xe) >= 0 { return 5 }
+        if x < xe && y >= ye && !name_match(src, a, b, "JMP") { return 3 }
+        if name_match(src, a, b, "JMP") && x < xe && y >= ye && memory(src, x, xe).5 == false { return 2 }
+        if r >= 8 { return 2 }
+        const (rm, _, dw, _, _, is_mem, _) = memory(src, x, xe)
+        if is_mem && rm >= 0 { return 2 + (dw as! usize) }
+        return 0
+    }
+    if name_match(src,a,b,"MOV") {
+        if sg >= 0 && r2 >= 8 { return 2 }
+        if r >= 8 && sg2 >= 0 { return 2 }
+        if sg >= 0 || sg2 >= 0 {
+            const (rm, _, dw, _, _, _, _) = memory(src, x, xe)
+            if rm >= 0 { return 2 + (dw as! usize) }
+            const (rm2, _, dw2, _, _, _, _) = memory(src, y, ye)
+            if rm2 >= 0 { return 2 + (dw2 as! usize) }
+            return 0
+        }
+        if r >= 0 && r2 >= 0 { return 2 }
+        if r >= 0 && y < ye && memory(src, y, ye).0 < 0 { return if r >= 8 { 3 } else { 2 } }
+        const (rm, _, dw, _, _, _, _) = memory(src, y, ye)
+        if r >= 0 && rm >= 0 { return 2 + (dw as! usize) }
+        const (rmx, _, dwx, _, _, _, _) = memory(src, x, xe)
+        if rmx >= 0 && r2 >= 0 { return 2 + (dwx as! usize) }
+        return 0
+    }
+    if name_match(src,a,b,"LEA") || name_match(src,a,b,"LES") || name_match(src,a,b,"LDS") {
+        const (rm, _, dw, _, _, _, _) = memory(src, y, ye)
+        if r >= 8 && rm >= 0 { return 2 + (dw as! usize) }
+        return 0
+    }
+    if name_match(src,a,b,"XCHG") {
+        if r >= 0 && r2 >= 0 { return 2 }
+        const (rm, _, dw, _, _, _, _) = memory(src, y, ye)
+        if r >= 0 && rm >= 0 { return 2 + (dw as! usize) }
+        const (rmx, _, dwx, _, _, _, _) = memory(src, x, xe)
+        if rmx >= 0 && r2 >= 0 { return 2 + (dwx as! usize) }
+        return 0
+    }
+    if name_match(src,a,b,"PUSH") || name_match(src,a,b,"POP") {
+        if r >= 8 { return 1 }
+        if sg >= 0 { return 1 }
+        const (rm, _, dw, _, _, _, _) = memory(src, x, xe)
+        if rm >= 0 { return 2 + (dw as! usize) }
+        return 0
+    }
+    if name_match(src,a,b,"INC") || name_match(src,a,b,"DEC") {
+        if r >= 0 { return if r >= 8 { 1 } else { 2 } }
+        const (rm, _, dw, size, _, _, _) = memory(src, x, xe)
+        if rm >= 0 && size >= 0 { return 2 + (dw as! usize) }
+        if rm >= 0 { return 0 }
+        return 0
+    }
+    if name_match(src,a,b,"NOT") || name_match(src,a,b,"NEG") {
+        if r >= 0 { return 2 }
+        const (rm, _, dw, size, _, _, _) = memory(src, x, xe)
+        if rm >= 0 && size >= 0 { return 2 + (dw as! usize) }
+        return 0
+    }
+    if is_shift_op(src, a, b) {
+        if r >= 0 {
+            if r2 != 1 && y < ye && eval_expr(src, y, ye) != 1 { return 3 }
+            return 2
+        }
+        const (rm, _, dw, size, _, _, _) = memory(src, x, xe)
+        if rm >= 0 && size >= 0 {
+            if r2 != 1 && y < ye && eval_expr(src, y, ye) != 1 { return 3 + (dw as! usize) }
+            return 2 + (dw as! usize)
+        }
+        return 0
+    }
+    const alu_text = mnemonic_text(src, a, b)
+    if alu_base(alu_text.as_str()) >= 0 || alu_text.as_str() == "TEST" {
+        if r >= 0 && r2 >= 0 { return 2 }
+        const (rm, _, dw, size, _, _, _) = memory(src, y, ye)
+        if r >= 0 && rm >= 0 { return 2 + (dw as! usize) }
+        const (rmx, _, dwx, _, _, _, _) = memory(src, x, xe)
+        if rmx >= 0 && r2 >= 0 { return 2 + (dwx as! usize) }
+        if r >= 0 && y < ye {
+            if r == 0 || r == 8 {
+                // Accumulator immediate: 3 bytes for a word, 2 for a
+                // byte. The ADD AX imm83 form also uses 3 bytes.
+                return if r >= 8 { 3 } else { 2 }
+            }
+            return if r >= 8 { 4 } else { 3 }
+        }
+        if x < xe && y < ye {
+            const (rmx, _, dwx, sizex, _, is_memx, _) = memory(src, x, xe)
+            if is_memx && rmx >= 0 {
+                if sizex == 0 { return 2 + (dwx as! usize) + 1 }
+                if sizex == 1 { return 2 + (dwx as! usize) + 2 }
+                return 0
+            }
+            return 0
+        }
+        return 0
+    }
+    if name_match(src,a,b,"IN") || name_match(src,a,b,"INB") || name_match(src,a,b,"INW")
+        || name_match(src,a,b,"OUT") || name_match(src,a,b,"OUTB") || name_match(src,a,b,"OUTW") {
+        if name_match(src,a,b,"IN") || name_match(src,a,b,"INB") || name_match(src,a,b,"INW") {
+            if (r == 0 || r == 8) && y < ye { return if name_match(src,y,ye,"DX") { 1 } else { 2 } }
+            return 0
+        }
+        if (r2 == 0 || r2 == 8) && x < xe { return if name_match(src,x,xe,"DX") { 1 } else { 2 } }
+        return 0
+    }
+    0
+}
+
+// ---------------------------------------------------------------------------
+fn assemble(input: str, output: str, listing: str, hex: str) {
+    const src = match fs.read_bytes(input) { Ok(data) => data, Err(e) => fail("cannot read source: {e}") }
+    var have_listing = listing.len() > 0
+    var write_hex = hex.len() > 0 || ends_hex(output)
+    var hex_dest = if hex.len() > 0 { hex } else { output }
+
+    // Pass one: define every label and constant and validate every line.
+    cond_reset()
+    var pc: usize = 0x100
+    var start: usize = 0
+    while start <= src.len() {
+        const raw_end = line_end(src, start)
+        var end = raw_end
+        if end > start && src.byte_at(end - 1) == 13 { end -= 1 }
+        if end > start {
+            const (la, lb, oa, ob, body_end, has_label) = parse_header(src, start, end)
+            var skip = false
+            if oa < ob && name_match(src, oa, ob, "IF") { cond_if(src, ob, body_end); skip = true }
+            else if oa < ob && name_match(src, oa, ob, "ELSE") { cond_else(); skip = true }
+            else if oa < ob && name_match(src, oa, ob, "ENDIF") { cond_endif(); skip = true }
+            else if oa < ob && name_match(src, oa, ob, "END") { break }
+            else if !cond_current_active() { skip = true }
+            if !skip {
+                if has_label {
+                    const name = symbol_name(src, la, lb)
+                    if oa < ob && name_match(src, oa, ob, "EQU") {
+                        const (va, vb) = operand_bounds(src, ob, body_end)
+                        define_const(name.as_str(), eval_expr(src, va, vb) as! usize)
+                    } else if name.as_str().len() > 0 && name.as_str().byte_at(0) == 46 {
+                        // `.local:` defines `<scope>.<local>` plus a
+                        // bare `.local` alias so forward references
+                        // from inside the scope resolve through
+                        // lookup_label before the definition appears.
+                        var full = String.new()
+                        var si = 0
+                        while si < CURRENT_SCOPE_LEN {
+                            unsafe { fs.push_byte(std.ptr.addr_of_mut(mut full), std.ptr.read(CURRENT_SCOPE.as_mut_ptr().offset(si as! isize))) }
+                            si += 1
+                        }
+                        fs.push_byte(std.ptr.addr_of_mut(mut full), 46)
+                        var li = 1
+                        while li < name.len() { fs.push_byte(std.ptr.addr_of_mut(mut full), name.byte_at(li)); li += 1 }
+                        if CURRENT_SCOPE_LEN > 0 {
+                            define_label(full.as_str(), pc)
+                            define_label(name.as_str(), pc)
+                        } else {
+                            define_label(name.as_str(), pc)
+                        }
+                    } else {
+                        define_label(name.as_str(), pc)
+                        set_scope(name.as_str())
+                    }
+                }
+                if oa < ob && !(oa < ob && name_match(src, oa, ob, "EQU")) {
+                    if name_match(src, oa, ob, "ORG") {
+                        const (va, vb) = operand_bounds(src, ob, body_end)
+                        pc = eval_expr(src, va, vb) as! usize
+                    } else if name_match(src, oa, ob, "ALIGN") || name_match(src, oa, ob, "EVEN") {
+                        // ALIGN/EVEN emit padding in pass two and
+                        // only advance pc in pass one (no bytes).
+                        const (va, vb) = operand_bounds(src, ob, body_end)
+                        if va >= vb { pc += if pc % 2 == 1 { 1 } else { 0 } }
+                        else {
+                            const n = eval_expr(src, va, vb) as! usize
+                            if n == 0 { fail("ALIGN/EVEN boundary must be positive") }
+                            while pc % n != 0 { pc += 1 }
+                        }
+                    } else {
+                        CURRENT_PC = pc
+                        const size = line_size_pass1(src, oa, ob, body_end, pc)
+                        if size == 0 { fail("unsupported instruction or operands on source line") }
+                        pc += size
+                    }
+                }
+            }
+        }
+        if raw_end == src.len() { break }
+        start = raw_end + 1
+    }
+
+    // Pass two: emit bytes, now that every label is known.
+    cond_reset()
+    var code = String.new()
+    var lst = String.new()
+    pc = 0x100
+    start = 0
+    while start <= src.len() {
+        const raw_end = line_end(src, start)
+        var end = raw_end
+        if end > start && src.byte_at(end - 1) == 13 { end -= 1 }
+        if end > start {
+            const (la, lb, oa, ob, body_end, has_label) = parse_header(src, start, end)
+            var skip = false
+            if oa < ob && name_match(src, oa, ob, "IF") { cond_if(src, ob, body_end); skip = true }
+            else if oa < ob && name_match(src, oa, ob, "ELSE") { cond_else(); skip = true }
+            else if oa < ob && name_match(src, oa, ob, "ENDIF") { cond_endif(); skip = true }
+            else if oa < ob && name_match(src, oa, ob, "END") { break }
+            else if !cond_current_active() { skip = true }
+            if !skip {
+                if has_label && !(oa < ob && name_match(src, oa, ob, "EQU")) {
+                    const lname = symbol_name(src, la, lb)
+                    if lname.as_str().len() > 0 && lname.as_str().byte_at(0) != 46 { set_scope(lname.as_str()) }
+                }
+                if has_label && have_listing && !(oa < ob && name_match(src, oa, ob, "EQU")) {
+                    emit_text(std.ptr.addr_of_mut(mut lst), symbol_name(src, la, lb).as_str())
+                    emit_byte(std.ptr.addr_of_mut(mut lst), 61)
+                    emit_hex4(std.ptr.addr_of_mut(mut lst), pc)
+                    emit_byte(std.ptr.addr_of_mut(mut lst), 10)
+                }
+                if oa < ob && !(oa < ob && name_match(src, oa, ob, "EQU")) {
+                    const (va, vb) = operand_bounds(src, ob, body_end)
+                    if name_match(src, oa, ob, "ORG") {
+                        const target = eval_expr(src, va, vb) as! usize
+                        if target < pc { fail("ORG moves backwards") }
+                        while pc < target { emit_byte(std.ptr.addr_of_mut(mut code), 0); pc += 1 }
+                    } else if name_match(src, oa, ob, "ALIGN") || name_match(src, oa, ob, "EVEN") {
+                        if va < vb {
+                            const n = eval_expr(src, va, vb) as! usize
+                            if n == 0 { fail("ALIGN/EVEN boundary must be positive") }
+                            while pc % n != 0 { emit_byte(std.ptr.addr_of_mut(mut code), 0); pc += 1 }
+                        } else if pc % 2 == 1 {
+                            emit_byte(std.ptr.addr_of_mut(mut code), 0); pc += 1
+                        }
+                    } else {
+                        const before = code.len()
+                        CURRENT_PC = pc
+                        emit_line(src, oa, ob, va, vb, std.ptr.addr_of_mut(mut code), pc)
+                        pc += code.len() - before
+                        if have_listing {
+                            var bytes = String.new()
+                            var bi = before
+                            while bi < code.len() { fs.push_byte(std.ptr.addr_of_mut(mut bytes), code.byte_at(bi)); bi += 1 }
+                            var text = String.new()
+                            var ti = start
+                            while ti < end { fs.push_byte(std.ptr.addr_of_mut(mut text), src.byte_at(ti)); ti += 1 }
+                            listing_line(std.ptr.addr_of_mut(mut lst), pc - (code.len() - before), bytes, text.as_str())
+                        }
+                    }
+                }
+            }
+        }
+        if raw_end == src.len() { break }
+        start = raw_end + 1
+    }
+    if write_hex {
+        write_hex_file(hex_dest, code)
+        println("ASM: wrote {code.len()} bytes")
+    } else {
+        match fs.write_file(output, code.as_str()) { Ok(_) => println("ASM: wrote {code.len()} bytes"), Err(e) => fail("cannot write object: {e}") }
+    }
+    if have_listing {
+        match fs.write_file(listing, lst.as_str()) { Ok(_) => (), Err(e) => fail("cannot write listing: {e}") }
+    }
+}
+
+// Check a memory operand's size against a register operand's width.
+fn check_mem_size(size: i32, reg_value: i32, what: str) {
+    if size == 1 && reg_value < 8 { fail("{what}: word memory with byte register") }
+    if size == 0 && reg_value >= 8 { fail("{what}: byte memory with word register") }
+}
+
+fn emit_line(src: str, a: usize, b: usize, oa: usize, ob: usize, out: *mut String, pc: usize) {
+    const (x, xe, comma, y, ye) = split_operands(src, oa, ob)
+    const r = reg(src, x, xe)
+    const r2 = reg(src, y, ye)
+    const sg = seg_reg(src, x, xe)
+    const sg2 = seg_reg(src, y, ye)
+    const op_text = mnemonic_text(src, a, b)
+    const op = op_text.as_str()
+    const single = single_byte_op(src, a, b)
+    if single >= 0 {
+        if name_match(src, a, b, "RET") && x < xe {
+            emit_byte(out, 0xC2)
+            emit_imm(out, eval_expr(src, x, xe), true)
+        } else if name_match(src, a, b, "RETF") && x < xe {
+            emit_byte(out, 0xCA)
+            emit_imm(out, eval_expr(src, x, xe), true)
+        } else if x < xe {
+            fail("operand not allowed for this instruction")
+        } else {
+            emit_byte(out, single as! u8)
+        }
+    } else if name_match(src, a, b, "INT") {
+        emit_byte(out, 0xCD)
+        emit_byte(out, (eval_expr(src, x, xe) & 255) as! u8)
+    } else if name_match(src, a, b, "MOV") {
+        if sg >= 0 && r2 >= 8 {
+            emit_byte(out, 0x8E)
+            emit_byte(out, 0xC0 | ((sg as! u8) << 3) | ((r2 & 7) as! u8))
+        } else if r >= 8 && sg2 >= 0 {
+            emit_byte(out, 0x8C)
+            emit_byte(out, 0xC0 | ((sg2 as! u8) << 3) | ((r & 7) as! u8))
+        } else if sg >= 0 {
+            const (rm, disp, dw, size, ovr, is_mem, have_base) = memory(src, y, ye)
+            if !is_mem || rm < 0 { fail("unsupported MOV operands") }
+            if size == 0 { fail("MOV segment register from byte memory") }
+            if sg == 1 { fail("MOV to CS is not encodable") }
+            emit_byte(out, 0x8E)
+            if rm == 6 && !have_base { emit_rm_override_direct(out, ovr, sg, disp) } else { emit_rm_override(out, ovr, sg, rm, disp, dw) }
+        } else if sg2 >= 0 {
+            const (rm, disp, dw, size, ovr, is_mem, have_base) = memory(src, x, xe)
+            if !is_mem || rm < 0 { fail("unsupported MOV operands") }
+            if size == 0 { fail("MOV byte memory from segment register") }
+            emit_byte(out, 0x8C)
+            if rm == 6 && !have_base { emit_rm_override_direct(out, ovr, sg2, disp) } else { emit_rm_override(out, ovr, sg2, rm, disp, dw) }
+        } else if r >= 0 && r2 >= 0 {
+            emit_byte(out, if r >= 8 { 0x89 } else { 0x88 })
+            emit_byte(out, 0xC0 | (((r2 & 7) as! u8) << 3) | ((r & 7) as! u8))
+        } else if r >= 0 && y < ye {
+            const (rm, disp, dw, size, ovr, is_mem, have_base) = memory(src, y, ye)
+            if is_mem && rm >= 0 {
+                check_mem_size(size, r, "MOV")
+                if r == 0 && rm == 6 && !have_base {
+                    emit_override(out, ovr)
+                    emit_byte(out, 0xA0)
+                    emit_imm(out, disp, true)
+                } else if r == 8 && rm == 6 && !have_base {
+                    emit_override(out, ovr)
+                    emit_byte(out, 0xA1)
+                    emit_imm(out, disp, true)
+                } else if rm == 6 && !have_base {
+                    emit_byte(out, if r >= 8 { 0x8B } else { 0x8A })
+                    emit_rm_override_direct(out, ovr, r, disp)
+                } else {
+                    emit_byte(out, if r >= 8 { 0x8B } else { 0x8A })
+                    emit_rm_override(out, ovr, r, rm, disp, dw)
+                }
+            } else {
+                const imm = eval_expr(src, y, ye)
+                if r < 8 { emit_byte(out, 0xB0 + (r as! u8)); emit_byte(out, (imm & 255) as! u8) }
+                else { emit_byte(out, 0xB8 + ((r - 8) as! u8)); emit_imm(out, imm, true) }
+            }
+        } else if r2 >= 0 && x < xe {
+            const (rm, disp, dw, size, ovr, is_mem, have_base) = memory(src, x, xe)
+            if is_mem && rm >= 0 {
+                check_mem_size(size, r2, "MOV")
+                if r2 == 0 && rm == 6 && !have_base {
+                    emit_override(out, ovr)
+                    emit_byte(out, 0xA2)
+                    emit_imm(out, disp, true)
+                } else if r2 == 8 && rm == 6 && !have_base {
+                    emit_override(out, ovr)
+                    emit_byte(out, 0xA3)
+                    emit_imm(out, disp, true)
+                } else if rm == 6 && !have_base {
+                    emit_byte(out, if r2 >= 8 { 0x89 } else { 0x88 })
+                    emit_rm_override_direct(out, ovr, r2, disp)
+                } else {
+                    emit_byte(out, if r2 >= 8 { 0x89 } else { 0x88 })
+                    emit_rm_override(out, ovr, r2, rm, disp, dw)
+                }
+            } else if y < ye {
+                const (rm2, disp2, dw2, size2, ovr2, is_mem2, have_base2) = memory(src, y, ye)
+                if is_mem2 && rm2 >= 0 {
+                    check_mem_size(size2, r, "MOV")
+                    emit_byte(out, if r >= 8 { 0x89 } else { 0x88 })
+                    if rm2 == 6 && !have_base2 { emit_rm_override_direct(out, ovr2, r, disp2) } else { emit_rm_override(out, ovr2, r, rm2, disp2, dw2) }
+                } else { fail("unsupported MOV operands") }
+            } else { fail("unsupported MOV operands") }
+        } else { fail("unsupported MOV operands") }
+    } else if name_match(src, a, b, "LEA") || name_match(src, a, b, "LES") || name_match(src, a, b, "LDS") {
+        const (rm, disp, dw, _, ovr, is_mem, have_base) = memory(src, y, ye)
+        if r < 8 || !is_mem || rm < 0 { fail("LEA/LES/LDS needs a word register and memory") }
+        emit_byte(out, if name_match(src, a, b, "LEA") { 0x8D } else if name_match(src, a, b, "LES") { 0xC4 } else { 0xC5 })
+        if rm == 6 && !have_base { emit_rm_override_direct(out, ovr, r, disp) } else { emit_rm_override(out, ovr, r, rm, disp, dw) }
+    } else if name_match(src, a, b, "XCHG") {
+        if r >= 0 && r2 >= 0 {
+            if r >= 8 && r2 >= 8 && (r == 8 || r2 == 8) {
+                const other = if r == 8 { r2 } else { r }
+                emit_byte(out, 0x90 + ((other - 8) as! u8))
+            } else {
+                // 87/86: reg field is the first operand, r/m is the
+                // second (mirroring the MOV store form).
+                emit_byte(out, if r >= 8 { 0x87 } else { 0x86 })
+                emit_byte(out, 0xC0 | (((r & 7) as! u8) << 3) | ((r2 & 7) as! u8))
+            }
+        } else if r >= 0 && y < ye {
+            const (rm, disp, dw, size, ovr, is_mem, have_base) = memory(src, y, ye)
+            if !is_mem || rm < 0 { fail("unsupported XCHG operands") }
+            check_mem_size(size, r, "XCHG")
+            emit_byte(out, if r >= 8 { 0x87 } else { 0x86 })
+            if rm == 6 && !have_base { emit_rm_override_direct(out, ovr, r, disp) } else { emit_rm_override(out, ovr, r, rm, disp, dw) }
+        } else if r2 >= 0 && x < xe {
+            const (rm, disp, dw, size, ovr, is_mem, have_base) = memory(src, x, xe)
+            if !is_mem || rm < 0 { fail("unsupported XCHG operands") }
+            check_mem_size(size, r2, "XCHG")
+            emit_byte(out, if r2 >= 8 { 0x87 } else { 0x86 })
+            if rm == 6 && !have_base { emit_rm_override_direct(out, ovr, r2, disp) } else { emit_rm_override(out, ovr, r2, rm, disp, dw) }
+        } else { fail("unsupported XCHG operands") }
+    } else if name_match(src, a, b, "PUSH") || name_match(src, a, b, "POP") {
+        if sg >= 0 {
+            // Segment-register stack forms: PUSH seg = 06h | (seg<<3),
+            // POP seg = 07h | (seg<<3) (ES=0, CS=1, SS=2, DS=3).
+            emit_byte(out, if name_match(src, a, b, "PUSH") { 0x06 + ((sg as! u8) << 3) } else { 0x07 + ((sg as! u8) << 3) })
+        } else if r >= 8 {
+            emit_byte(out, (if name_match(src, a, b, "PUSH") { 0x50 } else { 0x58 }) + ((r - 8) as! u8))
+        } else {
+            const (rm, disp, dw, size, ovr, is_mem, have_base) = memory(src, x, xe)
+            if !is_mem || rm < 0 { fail("PUSH/POP requires a word register or memory") }
+            if size == 0 { fail("PUSH/POP requires word memory") }
+            emit_byte(out, if name_match(src, a, b, "PUSH") { 0xFF } else { 0x8F })
+            if rm == 6 && !have_base { emit_rm_override_direct(out, ovr, if name_match(src, a, b, "PUSH") { 6 } else { 0 }, disp) } else { emit_rm_override(out, ovr, if name_match(src, a, b, "PUSH") { 6 } else { 0 }, rm, disp, dw) }
+        }
+    } else if name_match(src, a, b, "INC") || name_match(src, a, b, "DEC") {
+        const field = if name_match(src, a, b, "INC") { 0 } else { 1 }
+        if r >= 8 {
+            emit_byte(out, (if name_match(src, a, b, "INC") { 0x40 } else { 0x48 }) + ((r - 8) as! u8))
+        } else if r >= 0 {
+            emit_byte(out, 0xFE)
+            emit_byte(out, 0xC0 | ((field as! u8) << 3) | (r as! u8))
+        } else {
+            const (rm, disp, dw, size, ovr, is_mem, have_base) = memory(src, x, xe)
+            if !is_mem || rm < 0 { fail("INC/DEC requires a register or sized memory") }
+            if size == 0 { emit_byte(out, 0xFE) }
+            else if size == 1 { emit_byte(out, 0xFF) }
+            else { fail("INC/DEC memory requires BYTE or WORD") }
+            if rm == 6 && !have_base { emit_rm_override_direct(out, ovr, field as! i32, disp) } else { emit_rm_override(out, ovr, field as! i32, rm, disp, dw) }
+        }
+    } else if name_match(src, a, b, "NOT") || name_match(src, a, b, "NEG") {
+        const field = if name_match(src, a, b, "NOT") { 2 } else { 3 }
+        if r >= 0 {
+            emit_byte(out, if r >= 8 { 0xF7 } else { 0xF6 })
+            emit_byte(out, 0xC0 | ((field as! u8) << 3) | ((r & 7) as! u8))
+        } else {
+            const (rm, disp, dw, size, ovr, is_mem, have_base) = memory(src, x, xe)
+            if !is_mem || rm < 0 { fail("NOT/NEG requires a register or sized memory") }
+            if size == 0 { emit_byte(out, 0xF6) }
+            else if size == 1 { emit_byte(out, 0xF7) }
+            else { fail("NOT/NEG memory requires BYTE or WORD") }
+            if rm == 6 && !have_base { emit_rm_override_direct(out, ovr, field as! i32, disp) } else { emit_rm_override(out, ovr, field as! i32, rm, disp, dw) }
+        }
+    } else if is_shift_op(src, a, b) {
+        const group = shift_group(op)
+        var word_op = false
+        var rm_byte: i32 = -1
+        var disp: i32 = 0
+        var dw: i32 = 0
+        var mem_ovr: i32 = -1
+        if r >= 0 {
+            word_op = r >= 8
+            rm_byte = 0xC0 | (r & 7)
+        } else {
+            const (rm, d, w, size, ovr, is_mem, hb) = memory(src, x, xe)
+            if !is_mem || rm < 0 { fail("shift requires a register or sized memory") }
+            if size == 1 { word_op = true }
+            else if size == 0 { word_op = false }
+            else { fail("shift memory requires BYTE or WORD") }
+            if rm == 6 && !hb {
+                // Direct address: emit the mod=0 form here since the
+                // generic rm_byte path would use mode=2.
+                if r2 == 1 { emit_byte(out, if word_op { 0xD3 } else { 0xD2 }) }
+                else if y < ye && eval_expr(src, y, ye) == 1 { emit_byte(out, if word_op { 0xD1 } else { 0xD0 }) }
+                else if y < ye { emit_byte(out, if word_op { 0xC1 } else { 0xC0 }) }
+                else { fail("shift count must be CL or 1") }
+                emit_rm_override_direct(out, ovr, group, d)
+                if y < ye && r2 != 1 && eval_expr(src, y, ye) != 1 { emit_byte(out, (eval_expr(src, y, ye) & 255) as! u8) }
+                return
+            }
+            rm_byte = rm
+            disp = d
+            dw = w
+            mem_ovr = ovr
+        }
+        if r2 == 1 {
+            emit_byte(out, if word_op { 0xD3 } else { 0xD2 })
+        } else if y < ye {
+            const count = eval_expr(src, y, ye)
+            if count == 1 {
+                emit_byte(out, if word_op { 0xD1 } else { 0xD0 })
+            } else {
+                // Immediate shift count other than 1 uses the C1/C0
+                // form with an imm8 count.
+                emit_byte(out, if word_op { 0xC1 } else { 0xC0 })
+            }
+        } else { fail("shift count must be CL or 1") }
+        if r >= 0 { emit_byte(out, 0xC0 | ((group as! u8) << 3) | ((r & 7) as! u8)) }
+        else { emit_rm_override(out, mem_ovr, group, rm_byte, disp, dw) }
+        if y < ye && r2 != 1 {
+            const count = eval_expr(src, y, ye)
+            if count != 1 { emit_byte(out, (count & 255) as! u8) }
+        }
+    } else if alu_base(op) >= 0 || op == "TEST" {
+        const base = alu_base(op)
+        if r >= 0 && r2 >= 0 {
+            if op == "TEST" {
+                emit_byte(out, if r >= 8 { 0x85 } else { 0x84 })
+                emit_byte(out, 0xC0 | (((r2 & 7) as! u8) << 3) | ((r & 7) as! u8))
+            } else {
+                emit_byte(out, (base + (if r >= 8 { 1 } else { 0 })) as! u8)
+                emit_byte(out, 0xC0 | (((r2 & 7) as! u8) << 3) | ((r & 7) as! u8))
+            }
+        } else if r >= 0 && y < ye {
+            const (rm, disp, dw, size, ovr, is_mem, have_base) = memory(src, y, ye)
+            if is_mem && rm >= 0 {
+                check_mem_size(size, r, op)
+                emit_byte(out, (base + (if r >= 8 { 1 } else { 0 })) as! u8)
+                if rm == 6 && !have_base { emit_rm_override_direct(out, ovr, r, disp) } else { emit_rm_override(out, ovr, r, rm, disp, dw) }
+            } else if r == 0 || r == 8 {
+                // Accumulator immediate form. TEST has its own
+                // opcodes (A8 byte, A9 word), not base+4.
+                if op == "TEST" {
+                    emit_byte(out, if r >= 8 { 0xA9 } else { 0xA8 })
+                } else if op == "ADD" && r >= 8 {
+                    // NASM uses the 83 sign-extended form for a word
+                    // accumulator immediate in -128..127, e.g. ADD AX,5
+                    // is 83 C0 05, not 05 05 00.
+                    const imm = eval_expr(src, y, ye)
+                    if imm >= -128 && imm <= 127 {
+                        emit_byte(out, 0x83)
+                        emit_byte(out, 0xC0)
+                        emit_byte(out, (imm & 255) as! u8)
+                    } else {
+                        emit_byte(out, 0x05)
+                        emit_imm(out, imm, true)
+                    }
+                } else {
+                    emit_byte(out, (base + 4 + (if r >= 8 { 1 } else { 0 })) as! u8)
+                    emit_imm(out, eval_expr(src, y, ye), r >= 8)
+                }
+            } else {
+                const imm = eval_expr(src, y, ye)
+                if op == "TEST" {
+                    fail("TEST immediate is only valid for AL/AX")
+                } else if r >= 8 && imm >= -128 && imm <= 127 {
+                    emit_byte(out, 0x83)
+                    emit_byte(out, 0xC0 | ((alu_group(op) as! u8) << 3) | ((r & 7) as! u8))
+                    emit_byte(out, (imm & 255) as! u8)
+                } else {
+                    emit_byte(out, if r >= 8 { 0x81 } else { 0x80 })
+                    emit_byte(out, 0xC0 | ((alu_group(op) as! u8) << 3) | ((r & 7) as! u8))
+                    emit_imm(out, imm, r >= 8)
+                }
+            }
+        } else if r2 >= 0 && x < xe {
+            const (rm, disp, dw, size, ovr, is_mem, have_base) = memory(src, x, xe)
+            if !is_mem || rm < 0 { fail("unsupported arithmetic operands") }
+            check_mem_size(size, r2, op)
+            emit_byte(out, (base + (if r2 >= 8 { 1 } else { 0 })) as! u8)
+            if rm == 6 && !have_base { emit_rm_override_direct(out, ovr, r2, disp) } else { emit_rm_override(out, ovr, r2, rm, disp, dw) }
+        } else if x < xe && y < ye {
+            const (rm, disp, dw, size, ovr, is_mem, have_base) = memory(src, x, xe)
+            if !is_mem || rm < 0 { fail("unsupported arithmetic operands") }
+            if op == "TEST" {
+                // TEST mem,imm uses F6/F7, not the 80/81 group.
+                if size == 0 { emit_byte(out, 0xF6) }
+                else if size == 1 { emit_byte(out, 0xF7) }
+                else { fail("TEST memory requires BYTE or WORD") }
+                if rm == 6 && !have_base { emit_rm_override_direct(out, ovr, 0, disp) } else { emit_rm_override(out, ovr, 0, rm, disp, dw) }
+                emit_imm(out, eval_expr(src, y, ye), size == 1)
+            } else {
+                if size == 0 { emit_byte(out, 0x80) }
+                else if size == 1 { emit_byte(out, 0x81) }
+                else { fail("memory immediate requires BYTE or WORD") }
+                if rm == 6 && !have_base { emit_rm_override_direct(out, ovr, alu_group(op), disp) } else { emit_rm_override(out, ovr, alu_group(op), rm, disp, dw) }
+                emit_imm(out, eval_expr(src, y, ye), size == 1)
+            }
+        } else { fail("unsupported arithmetic operands") }
+    } else if name_match(src, a, b, "JMP") || name_match(src, a, b, "CALL") {
+        const is_jmp = name_match(src, a, b, "JMP")
+        // `JMP/CALL FAR target` and `JMP/CALL DWORD target` are
+        // written without a comma in classic MASM syntax.
+        if y >= ye && (starts_with_word(src, x, xe, "FAR") || starts_with_word(src, x, xe, "DWORD")) {
+            const (ta, tb) = trim_b(src, x, xe)
+            var kw = if starts_with_word(src, ta, tb, "FAR") { 3 } else { 5 }
+            var q = ta + kw
+            while q < tb && space(src.byte_at(q)) { q += 1 }
+            // Skip an optional `PTR` keyword after FAR/DWORD.
+            if q + 3 <= tb && equal(src, q, q + 3, "PTR") && (q + 3 == tb || space(src.byte_at(q + 3))) {
+                q = q + 3
+                while q < tb && space(src.byte_at(q)) { q += 1 }
+            }
+            if q >= tb { fail("missing far jump/call target") }
+            const (rm, disp, dw, size, ovr, is_mem, have_base) = memory(src, q, tb)
+            if is_mem && rm >= 0 {
+                emit_byte(out, 0xFF)
+                if rm == 6 && !have_base { emit_rm_override_direct(out, ovr, if is_jmp { 5 } else { 3 }, disp) } else { emit_rm_override(out, ovr, if is_jmp { 5 } else { 3 }, rm, disp, dw) }
+            } else {
+                const target = eval_expr(src, q, tb)
+                emit_byte(out, if is_jmp { 0xEA } else { 0x9A })
+                emit_imm(out, target, true)
+                emit_imm(out, 0, true)
+            }
+        } else if y >= ye && (starts_with_word(src, x, xe, "SHORT") || starts_with_word(src, x, xe, "NEAR")) {
+            // `JMP SHORT target` / `JMP NEAR target` / `CALL NEAR
+            // target` (no comma). JMP NEAR is E9, CALL NEAR is E8.
+            var q = x
+            while q < xe && space(src.byte_at(q)) { q += 1 }
+            const is_short = starts_with_word(src, x, xe, "SHORT")
+            q += if is_short { 5 } else { 4 }
+            while q < xe && space(src.byte_at(q)) { q += 1 }
+            if q >= xe { fail("missing jump target") }
+            const target = eval_expr(src, q, xe)
+            if is_short {
+                const rel = target - (pc as! i32) - 2
+                if rel < -128 || rel > 127 { fail("short jump out of range") }
+                emit_byte(out, 0xEB)
+                emit_byte(out, (rel & 255) as! u8)
+            } else {
+                emit_byte(out, if is_jmp { 0xE9 } else { 0xE8 })
+                emit_imm(out, target - (pc as! i32) - 3, true)
+            }
+        } else if y < ye && name_match(src, x, xe, "SHORT") {
+            const target = eval_expr(src, y, ye)
+            const rel = target - (pc as! i32) - 2
+            if rel < -128 || rel > 127 { fail("short jump out of range") }
+            emit_byte(out, 0xEB)
+            emit_byte(out, (rel & 255) as! u8)
+        } else if y < ye && name_match(src, x, xe, "NEAR") {
+            const target = eval_expr(src, y, ye)
+            emit_byte(out, if is_jmp { 0xE9 } else { 0xE8 })
+            emit_imm(out, target - (pc as! i32) - 3, true)
+        } else if y < ye && (name_match(src, x, xe, "FAR") || name_match(src, x, xe, "DWORD")) {
+            // `JMP/CALL FAR label` or `JMP/CALL DWORD label`: far
+            // transfer to a same-segment label uses segment 0 (this
+            // assembler emits a single flat image; `seg:label` forms
+            // below carry the real segment value).
+            const (rm, disp, dw, size, ovr, is_mem, have_base) = memory(src, y, ye)
+            if is_mem && rm >= 0 {
+                emit_byte(out, 0xFF)
+                if rm == 6 && !have_base { emit_rm_override_direct(out, ovr, if is_jmp { 5 } else { 3 }, disp) } else { emit_rm_override(out, ovr, if is_jmp { 5 } else { 3 }, rm, disp, dw) }
+            } else {
+                const target = eval_expr(src, y, ye)
+                emit_byte(out, if is_jmp { 0xEA } else { 0x9A })
+                emit_imm(out, target, true)
+                emit_imm(out, 0, true)
+            }
+        } else if y < ye && name_match(src, x, xe, "PTR") {
+            // `JMP/CALL PTR label` is only valid as the tail of a
+            // `DWORD PTR` form, which split_operands cannot expose
+            // as a single operand; a bare `PTR` here is an error.
+            fail("unsupported far jump/call operand")
+        } else if y >= ye && is_far_memory(src, x, xe) {
+            // `JMP FAR [BX]` / `CALL FAR [BX]`: FAR prefix is part of
+            // the single memory operand, not a separate comma field.
+            const (rm, disp, dw, size, ovr, is_mem, have_base) = memory(src, x, xe)
+            if is_mem && rm >= 0 {
+                emit_byte(out, 0xFF)
+                if rm == 6 && !have_base { emit_rm_override_direct(out, ovr, if is_jmp { 5 } else { 3 }, disp) } else { emit_rm_override(out, ovr, if is_jmp { 5 } else { 3 }, rm, disp, dw) }
+            } else { fail("unsupported far jump/call operand") }
+        } else if r >= 8 {
+            emit_byte(out, 0xFF)
+            emit_byte(out, 0xC0 | ((if is_jmp { 4 } else { 2 }) as! u8 << 3) | ((r & 7) as! u8))
+        } else if x < xe {
+            const colon = find_colon(src, x, xe)
+            if colon >= 0 {
+                const (seg_a, seg_b) = trim_b(src, x, colon as! usize)
+                const (off_a, off_b) = trim_b(src, (colon as! usize) + 1, xe)
+                const seg_val = eval_expr(src, seg_a, seg_b)
+                const off_val = eval_expr(src, off_a, off_b)
+                emit_byte(out, if is_jmp { 0xEA } else { 0x9A })
+                emit_imm(out, off_val, true)
+                emit_imm(out, seg_val, true)
+            } else {
+                const (rm, disp, dw, size, ovr, is_mem, have_base) = memory(src, x, xe)
+                if is_mem && rm >= 0 {
+                    if size == 2 {
+                        emit_byte(out, 0xFF)
+                        if rm == 6 && !have_base { emit_rm_override_direct(out, ovr, if is_jmp { 5 } else { 3 }, disp) } else { emit_rm_override(out, ovr, if is_jmp { 5 } else { 3 }, rm, disp, dw) }
+                    } else if size == 1 {
+                        emit_byte(out, 0xFF)
+                        if rm == 6 && !have_base { emit_rm_override_direct(out, ovr, if is_jmp { 4 } else { 2 }, disp) } else { emit_rm_override(out, ovr, if is_jmp { 4 } else { 2 }, rm, disp, dw) }
+                    } else if size == 0 { fail("indirect jump/call requires word or dword memory") }
+                    else {
+                        if name_match(src, a, b, "JMP") && is_far_memory(src, x, xe) {
+                            fail("indirect far jump/call requires DWORD PTR")
+                        }
+                        emit_byte(out, 0xFF)
+                        if rm == 6 && !have_base { emit_rm_override_direct(out, ovr, if is_jmp { 4 } else { 2 }, disp) } else { emit_rm_override(out, ovr, if is_jmp { 4 } else { 2 }, rm, disp, dw) }
+                    }
+                } else {
+                    const target = eval_expr(src, x, xe)
+                    if is_jmp {
+                        // Bare `JMP label` is a short (EB) jump: it
+                        // must use the 2-byte form to match pass one.
+                        const rel = target - (pc as! i32) - 2
+                        if rel < -128 || rel > 127 { fail("short jump out of range") }
+                        emit_byte(out, 0xEB)
+                        emit_byte(out, (rel & 255) as! u8)
+                    } else {
+                        emit_byte(out, 0xE8)
+                        emit_imm(out, target - (pc as! i32) - 3, true)
+                    }
+                }
+            }
+        } else { fail("unsupported jump operands") }
+    } else if cond_jump_op(src, a, b) >= 0 {
+        const target = eval_expr(src, x, xe)
+        const rel = target - (pc as! i32) - 2
+        if rel < -128 || rel > 127 { fail("short jump out of range") }
+        emit_byte(out, cond_jump_op(src, a, b) as! u8)
+        emit_byte(out, (rel & 255) as! u8)
+    } else if name_match(src, a, b, "IN") || name_match(src, a, b, "INB") || name_match(src, a, b, "INW")
+        || name_match(src, a, b, "OUT") || name_match(src, a, b, "OUTB") || name_match(src, a, b, "OUTW") {
+        const is_in = name_match(src, a, b, "IN") || name_match(src, a, b, "INB") || name_match(src, a, b, "INW")
+        if is_in {
+            if (r == 0 || r == 8) && y < ye && name_match(src, y, ye, "DX") {
+                emit_byte(out, if r >= 8 { 0xED } else { 0xEC })
+            } else if (r == 0 || r == 8) && y < ye {
+                emit_byte(out, if r >= 8 { 0xE5 } else { 0xE4 })
+                emit_byte(out, (eval_expr(src, y, ye) & 255) as! u8)
+            } else { fail("unsupported IN operands") }
+        } else {
+            if (r2 == 0 || r2 == 8) && x < xe && name_match(src, x, xe, "DX") {
+                emit_byte(out, if r2 >= 8 { 0xEF } else { 0xEE })
+            } else if (r2 == 0 || r2 == 8) && x < xe {
+                emit_byte(out, if r2 >= 8 { 0xE7 } else { 0xE6 })
+                emit_byte(out, (eval_expr(src, x, xe) & 255) as! u8)
+            } else { fail("unsupported OUT operands") }
+        }
+    } else if name_match(src, a, b, "DB") {
+        var pos = oa
+        while pos < ob {
+            const item_end = next_comma(src, pos, ob)
+            const (ia, ib) = trim_bounds(src, pos, item_end)
+            if is_string_item(src, ia, ib) {
+                var k = ia + 1
+                while k < ib - 1 { emit_byte(out, src.byte_at(k)); k += 1 }
+            } else {
+                emit_byte(out, (data_item_value(src, ia, ib) & 255) as! u8)
+            }
+            pos = item_end + 1
+        }
+    } else if name_match(src, a, b, "DW") {
+        var pos = oa
+        while pos < ob {
+            const item_end = next_comma(src, pos, ob)
+            const (ia, ib) = trim_bounds(src, pos, item_end)
+            emit_imm(out, data_item_value(src, ia, ib), true)
+            pos = item_end + 1
+        }
+    } else if name_match(src, a, b, "DS") {
+        const n = eval_expr(src, oa, ob)
+        if n < 0 { fail("DS count must not be negative") }
+        var k: i32 = 0
+        while k < n { emit_byte(out, 0); k += 1 }
+    } else { fail("unsupported instruction or operands on source line") }
+}
+
+fn main() {
+    const args = env.args()
+    if args[1].as_str() == "asm" && args.len() == 4 {
+        assemble(args[2].as_str(), args[3].as_str(), "", "")
+        return
+    }
+    if args[1].as_str() == "asm" && args.len() == 5 {
+        if ends_hex(args[4].as_str()) {
+            assemble(args[2].as_str(), args[3].as_str(), "", args[4].as_str())
+        } else {
+            assemble(args[2].as_str(), args[3].as_str(), args[4].as_str(), "")
+        }
+        return
+    }
+    if args[1].as_str() == "asm" && args.len() == 6 {
+        assemble(args[2].as_str(), args[3].as_str(), args[4].as_str(), args[5].as_str())
+        return
+    }
+    if args[1].as_str() == "disasm" && args.len() == 4 {
+        disassemble(args[2].as_str(), args[3].as_str())
+        return
+    }
+    fail("usage: asm asm <input.asm> <output> [listing] [hex] | asm disasm <input.bin> <origin>")
+}
+
+// ---------------------------------------------------------------------------
+// Disassembly of the subset the assembler emits.
+
+fn reg8_name(n: i32) -> str {
+    if n == 0 { return "AL" }
+    if n == 1 { return "CL" }
+    if n == 2 { return "DL" }
+    if n == 3 { return "BL" }
+    if n == 4 { return "AH" }
+    if n == 5 { return "CH" }
+    if n == 6 { return "DH" }
+    return "BH"
+}
+
+fn reg16_name(n: i32) -> str {
+    if n == 0 { return "AX" }
+    if n == 1 { return "CX" }
+    if n == 2 { return "DX" }
+    if n == 3 { return "BX" }
+    if n == 4 { return "SP" }
+    if n == 5 { return "BP" }
+    if n == 6 { return "SI" }
+    return "DI"
+}
+
+fn base_name(rm: i32) -> str {
+    if rm == 0 { return "BX+SI" }
+    if rm == 1 { return "BX+DI" }
+    if rm == 2 { return "BP+SI" }
+    if rm == 3 { return "BP+DI" }
+    if rm == 4 { return "SI" }
+    if rm == 5 { return "DI" }
+    if rm == 6 { return "BP" }
+    return "BX"
+}
+
+// Decode the operand for a ModR/M byte. Returns (text, next index, next pc).
+fn modrm_operand(data: str, i: usize, pc: usize, word: bool) -> (String, usize, usize) {
+    const modrm = data.byte_at(i)
+    const mode = ((modrm >> 6) & 3) as! i32
+    const rm = (modrm & 7) as! i32
+    var idx = i + 1
+    var address = pc + 1
+    if mode == 3 {
+        var reg_text = String.new()
+        emit_text(std.ptr.addr_of_mut(mut reg_text), if word { reg16_name(rm) } else { reg8_name(rm) })
+        return (reg_text, idx, address)
+    }
+    var text = String.new()
+    fs.push_byte(std.ptr.addr_of_mut(mut text), 91)
+    if mode == 0 && rm == 6 {
+        const lo = data.byte_at(idx) as! i32
+        const hi = data.byte_at(idx + 1) as! i32
+        var digits = String.new()
+        var value = lo | (hi << 8)
+        var place: i32 = 10000
+        while place > 0 {
+            fs.push_byte(std.ptr.addr_of_mut(mut digits), 48 + ((value / place) % 10) as! u8)
+            place /= 10
+        }
+        var k = 0
+        while k < digits.len() {
+            if digits.byte_at(k) == 48 && k < digits.len() - 1 { k += 1 } else { break }
+        }
+        var j = k
+        while j < digits.len() { fs.push_byte(std.ptr.addr_of_mut(mut text), digits.byte_at(j)); j += 1 }
+        idx += 2
+        address += 2
+    } else {
+        var base = base_name(rm)
+        var k = 0
+        while k < base.len() { fs.push_byte(std.ptr.addr_of_mut(mut text), base.byte_at(k)); k += 1 }
+        if mode == 1 || mode == 2 {
+            var disp = data.byte_at(idx) as! i32
+            if mode == 1 && disp > 127 { disp -= 256 }
+            if mode == 2 {
+                disp = disp | ((data.byte_at(idx + 1) as! i32) << 8)
+            }
+            if disp != 0 {
+                fs.push_byte(std.ptr.addr_of_mut(mut text), if disp < 0 { 45 } else { 43 })
+                var mag = if disp < 0 { -disp } else { disp }
+                var digits = String.new()
+                var place: i32 = 10000
+                while place > 0 {
+                    fs.push_byte(std.ptr.addr_of_mut(mut digits), 48 + ((mag / place) % 10) as! u8)
+                    place /= 10
+                }
+                var j = 0
+                while j < digits.len() {
+                    if digits.byte_at(j) == 48 && j < digits.len() - 1 { j += 1 } else { break }
+                }
+                while j < digits.len() { fs.push_byte(std.ptr.addr_of_mut(mut text), digits.byte_at(j)); j += 1 }
+            }
+            idx += if mode == 1 { 1 } else { 2 }
+            address += if mode == 1 { 1 } else { 2 }
+        }
+    }
+    fs.push_byte(std.ptr.addr_of_mut(mut text), 93)
+    (text, idx, address)
+}
+
+fn disassemble(path: str, origin_text: str) {
+    const data = match fs.read_bytes(path) { Ok(d) => d, Err(e) => fail("cannot read object: {e}") }
+    const org = number(origin_text)
+    if org < 0 { fail("disassembly origin must be decimal or hexadecimal-H") }
+    var pc = org
+    var i: usize = 0
+    while i < data.len() {
+        const b = data.byte_at(i)
+        if b == 0x90 { println("{pc:04X}  NOP"); i += 1; pc += 1 }
+        else if b == 0xC3 { println("{pc:04X}  RET"); i += 1; pc += 1 }
+        else if b == 0xF4 { println("{pc:04X}  HLT"); i += 1; pc += 1 }
+        else if b == 0xFA { println("{pc:04X}  CLI"); i += 1; pc += 1 }
+        else if b == 0xFB { println("{pc:04X}  STI"); i += 1; pc += 1 }
+        else if b >= 0x40 && b <= 0x47 {
+            println("{pc:04X}  INC {reg16_name((b - 0x40) as! i32)}"); i += 1; pc += 1
+        } else if b >= 0x48 && b <= 0x4F {
+            println("{pc:04X}  DEC {reg16_name((b - 0x48) as! i32)}"); i += 1; pc += 1
+        } else if b >= 0x50 && b <= 0x57 {
+            println("{pc:04X}  PUSH {reg16_name((b - 0x50) as! i32)}"); i += 1; pc += 1
+        } else if b >= 0x58 && b <= 0x5F {
+            println("{pc:04X}  POP {reg16_name((b - 0x58) as! i32)}"); i += 1; pc += 1
+        } else if b >= 0xB0 && b <= 0xB7 {
+            if i + 1 >= data.len() { fail("truncated immediate instruction") }
+            println("{pc:04X}  MOV {reg8_name((b - 0xB0) as! i32)},{data.byte_at(i + 1)}"); i += 2; pc += 2
+        } else if b >= 0xB8 && b <= 0xBF {
+            if i + 2 >= data.len() { fail("truncated immediate instruction") }
+            const v = (data.byte_at(i + 1) as! i32) | ((data.byte_at(i + 2) as! i32) << 8)
+            println("{pc:04X}  MOV {reg16_name((b - 0xB8) as! i32)},{v}"); i += 3; pc += 3
+        } else if b == 0xCD {
+            if i + 1 >= data.len() { fail("truncated INT instruction") }
+            println("{pc:04X}  INT {data.byte_at(i + 1)}"); i += 2; pc += 2
+        } else if b == 0x88 || b == 0x89 || b == 0x8A || b == 0x8B || b == 0x86 || b == 0x87 {
+            if i + 1 >= data.len() { fail("truncated ModR/M instruction") }
+            const modrm = data.byte_at(i + 1)
+            const word = b == 0x89 || b == 0x8B || b == 0x87
+            const reg_field = ((modrm >> 3) & 7) as! i32
+            const reg_text = if word { reg16_name(reg_field) } else { reg8_name(reg_field) }
+            const (rm_text, next_i, next_pc) = modrm_operand(data, i + 1, pc as! usize, word)
+            if b == 0x88 || b == 0x89 {
+                println("{pc:04X}  MOV {rm_text},{reg_text}")
+            } else if b == 0x8A || b == 0x8B {
+                println("{pc:04X}  MOV {reg_text},{rm_text}")
+            } else {
+                println("{pc:04X}  XCHG {reg_text},{rm_text}")
+            }
+            i = next_i; pc = next_pc as! i32
+        } else if b >= 0x70 && b <= 0x7F {
+            if i + 1 >= data.len() { fail("truncated jump instruction") }
+            var rel = data.byte_at(i + 1) as! i32
+            if rel > 127 { rel -= 256 }
+            println("{pc:04X}  JMP {pc + 2 + rel}"); i += 2; pc += 2
+        } else if b == 0xE9 || b == 0xE8 {
+            if i + 2 >= data.len() { fail("truncated near jump") }
+            const rel = (data.byte_at(i + 1) as! i32) | ((data.byte_at(i + 2) as! i32) << 8)
+            if b == 0xE9 { println("{pc:04X}  JMP {pc + 3 + rel}") } else { println("{pc:04X}  CALL {pc + 3 + rel}") }
+            i += 3; pc += 3
+        } else { fail("unsupported opcode in disassembly") }
+    }
+}

@@ -1,0 +1,192 @@
+# File and guest source. Rows: first line, gap, candidate functions, nearby test scripts, contract to check. Ends immediately before next row or at EOF.
+[STDDOS src/main.and]
+1 B01 - - Standard build, IBM alternative, relocation and debug stack switches, include
+[MSDOS src/main.and]
+1 B01 main - Revision scope and build assumptions
+47 K03 buffered_input,device_id devices Escape, cancel, insert and print modes, device count and extent defaults
+63 K01 int21_handler,setmem call5 Limits, vector and PSP offsets
+78 K06 fcb_stage_in,fcb_normalize xfcb FCB width, offsets and overlap
+98 K04 get_dpb,pack_dpb diskpt DPB layout and aliases
+151 B01 main boot Segment groups and entry layout
+168 I01 - - BIOS far entry offsets and optional IBM base
+196 K01 int21_handler interrupts Saved frame layout
+213 B01 main boot DOS entry transfer
+220 K03 esc_copy,buffered_input - Editor dispatch bytes in both variants
+253 B01 main - Banner and build suffixes
+266 K01 int20_handler,int21_handler,dispatch21 call5,interrupts Exit, AH and CL bounds, stack conversion, redispatch and restore
+349 K01 dispatch21 - Indexed services, shared zero stubs (see services.txt)
+407 K05 verify_lba auxprn Verify latch and low bit
+412 K03 dispatch21,bios_stat - Flush and restricted redispatch
+432 K03 aux_in,aux_out auxprn Reader and punch
+448 K05 fat_get,critical_error fat-recovery FAT12 extraction, invalid link and bad FAT interrupt
+484 K05 fat_set rndwrt Neighbour nibble and dirty state
+516 K03 device_id devices Name lookup, aliases, COM1 case
+545 K06 find_file,fcb_search xfcb Match, mask, deleted entries, wildcard, free and end markers
+632 K06 read_dir_sector,fcb_search dir Directory sector stepping and bounds
+704 K06 fcb_delete mutate,xfcb All-files guard, release, next and failure
+744 K06 fcb_rename mutate,xfcb Wildcard rename, conflict and partial completion
+804 K06 fcb_normalize,fcb_drive,phydrv xfcb Attribute filter, case and physical drive
+865 K06 fcb_open,open_ent,open_device devices,boundary Preserve cursor, seed fields, device and FAT failure
+932 K04 load_fat,read_fat,get_dpb fat-recovery,drive Media change, mirror retry, mapping and total failure
+1013 K06 fcb_close,fcb_close_readonly xfcb Stale entry, timestamps and close errors
+1055 K05 write_fat,flush_all_fats fat-recovery Dirty owner, duplicate FAT writes and failures
+1095 K06 fcb_close,fcb_create copy-full Compare directory, reuse or truncate existing, extend terminator
+1194 K05 read_dir_sector,disk_read_lba critical Directory read, cache, retry and ignore
+1239 K02 critical_error,disk_abort critical,crit-media Failed sector offset, region bits, INT 24 stack and decisions
+1290 K05 disk_read_lba,disk_write_lba,verify_lba shell-critical Read, dirty directory flush, write and verify retry
+1356 K01 abort_to_shell,int22_handler interrupts Restore vectors, stack and terminate
+1396 K07 fcb_seq_work,rnd_work,fcb_read_random_block27,fcb_write_random_block28 rndwrt Entry families and post-transfer cursor rules
+1440 K07 fcb_advance_cursor,fcb_set_random_record,fcb_normalize boundary Extent carry, random position and invalid file
+1471 K07 fcb_fit_count,fcb_fit_trims,fcb_reset_cursor boundary SETUP defaults, segment equality, partial fit, EOF and no room
+1588 K07 fcb_read_seq_piece,fcb_write_seq_piece boundary Decompose first, middle and last sectors
+1621 K07 fcb_read_seq_piece,cluster_sector rndwrt Cluster walk, cached position and missing link
+1660 K05 disk_read_lba,disk_write_lba - Sector buffer ownership, dirty eviction, even transfers and next link
+1797 K03 read_device,read_con_record devices Device EOF, AUX, console CR and residual line
+1865 K07 fcb_read_seq_piece,fcb_read_random_piece,fcb_read_random_block27 boundary,rndwrt Limit by size, contiguous run, zero fill, actual records and last sector
+2011 K03 write_device devices Printer, punch, console and short records
+2048 K07 fcb_write_seq_piece,fcb_write_random_piece,fcb_write_random_block28 rndwrt,boundary Extension, no space, middle and tail writes, size and cursor
+2189 K07 fcb_write_block_eof rndwrt Zero-count truncate, growth, release and dirty flag
+2228 K07 fcb_read_seq_piece,fcb_write_seq_piece loader Adjacent cluster coalescing and run limits
+2315 K07 fcb_set_random_record,fcb_normalize boundary Record and extent conversion
+2362 K05 alloc_cluster copy-full Free space search, partial capacity and link selection
+2452 K05 fcb_delete,fcb_write_block_eof mutate Free suffix and EOF marker
+2494 K06 fcb_search1112,fcb_search xfcb,devices DTA continuation, device, invalid and extended search
+2573 K07 dispatch21,fcb_open devices File size rounding and device size
+2611 K04 dispatch21,pack_dpb diskpt DMA, current or specified FAT and DPB pointers
+2656 K05 flush_all_fats,dispatch21 - Reset and write back all owners
+2683 K04 get_current_drive drive Default drive
+2688 K07 fcb_set_random_record call5 Random field width
+2698 K04 dispatch21,drive_count drive Select and return count
+2705 K03 buffered_input,store_line - Initial template, bell, escape, cancel and new line
+2813 K03 backstep,back_mes - Tab and control width erasure
+2874 K03 esc_copy,find_old,copy_each - Copy, skip, re-edit and insert modes
+2988 K03 buf_out,con_out,in_chk,ctrlc - Ctrl-Z, pause, printer echo, break, tab and cursor state
+3122 K03 bios_stat,in_,raw_console,bios_print,str_out auxprn Status, echo, ZF, raw, list and dollar terminator
+3189 K06 parse29,parse29_field,is_parse_delim,is_parse_skip_delim dir-switches Defaults, device and drive syntax, wildcard fill, separators and returned SI
+3342 K01 dispatch21 critical Set and replace IVT entry
+3353 K01 newbase26,setmem,seed_exit_table hello,call5 PSP identity, memory top, vectors and long call
+3412 K08 date16,readtime,compute_weekday clockset Packed date, rollover and leap adjustment
+3515 K08 read_rtc_date,set_date_work clockset Date bounds, weekday and failed set
+3592 K08 dos_time,set_time_work clockset Hundredths and invalid time
+3619 K01 divide_overflow,divov_handler interrupts Divide overflow report and termination
+3638 K03 device_id,con_out devices Device lists and cursor flags
+3649 K05 load_fat,flush_dirty - Dirty flags, DMA, cache state and ownership
+3664 K08 readtime - Calendar state
+3669 B01 main - Resident sizing and drive tables
+3678 K06 fcb_stage_in,fcb_search - Shared scratch buffers, names, attributes and transfer state
+3734 K05 load_fat - Move and initialise FAT storage
+3755 K04 init_drive,apply_bpb_layout,init_drive_nobpb drive-geometry Per-drive geometry, FAT sizing, aliasing and invalid init
+3904 B01 memscan,main,setmem boot RAM probe, end, relocation, vectors, low and high layout
+3976 B01 main,init_drive - FAT address fixups, maximum and init failure table
+[IO src/main.and]
+1 I01 - - Board, baud, geometry, queue, timing and register switches
+109 I01 - - Jump slots and device map (see tables.tsv)
+130 I01 main,load_com boot Vector, timer, serial initialisation and COMMAND load failure
+268 K08 dos_time,set_time_work,set_date_work clockset STC reads, BCD and date stub versus PC clock
+350 I02 bios_stat,bios_in - Polled status, input, flush and queue
+401 I02 bios_in,in_chk - Interrupt input, overflow, print spool arbitration and ring buffers
+566 I02 bios_out,bios_print,aux_in,aux_out auxprn Ready loops, printer and serial or parallel handshakes
+619 I03 - - Controller bits, commands, sectors and density
+675 I03 load_fat,get_dpb drive Media change, density history, conversion and motor delay
+817 K02 disk_read_lba,disk_write_lba,critical_error crit-media Sector loops and controller error translation
+895 K02 abs_disk_work absolute Direct vectors, drive conversion and return flags
+955 I03 int13_transfer - Track and side computation, seek retry, select, stepping and sector origin
+1180 I03 - - Read timing, forced interrupt, data loop and timeout
+1248 I03 - - Write handshake, retry and status
+1313 I03 - - Restore, home, fast seek and controller wait
+1458 I03 bios_layout,init_drive_nobpb drive-geometry Physical mapping, track pointers, all init permutations and format blocks
+1929 I01 - - Absolute DOS offsets used by board layer
+[COMMAND command/src/main.and]
+1 C01 main startup Resident split, high placement, prompt options, constants and groups
+101 K02 crit24_text,critical_prompt shell-critical Error code strings and choices
+123 C01 main - Reload messages and resident state
+154 C02 prompt_loop - Diagnostics, command table and transient lengths
+209 C02 prompt_loop,do_launch - FCB, switch, transfer and loader storage
+283 C01 main,ctrlc_handler interrupts Entry, batch interruption and return
+321 C01 - - Checksum and reload transient before return
+350 C01 tsr_handler,tsr_release tsr Retain memory and terminate
+359 K02 crit24_handler,critical_prompt critical,shell-critical Error selection, abort, retry, ignore and bad FAT
+431 C01 - - Reload disk prompt, read, checksum and wrong copy
+498 C01 main,tsr_handler,ctrlc_handler startup Vector setup, relocation, drive and AUTOEXEC startup
+637 C02 prompt_loop,select_drive drive Prompt, drive, reset and command buffer
+661 C03 batch_line,batch_byte batch,batch-args Parameter expansion, reopen prompt, RR and EOF
+749 C02 prompt_loop,matches_word,parse29 dir,dir-switches Command tail, switch errors, internal dispatch and drive check
+884 C01 do_launch loader,exe External extension search
+905 C03 start_batch,batch_line batch-args BAT parameter setup and replacement
+953 C01 do_launch,setbase26 hello,loader COM sizing, PSP, tail, two FCBs, stack and errors
+1008 C02 do_dir,scan_dir_switches dir,dir-switches Search, paging, wide, date, time, count and no match
+1155 C02 print_dta_name,print_dir_num,print_u32 dir Columns, decimal conversion and blanking
+1241 C02 do_file_op mutate ERASE or DEL all confirmation, REN or RENAME and conflict
+1284 C02 do_type type TYPE open, output termination and short read
+1322 C04 do_copy,next_operand,copy_skip copy-modes Switches, verify, destination and ambiguity
+1367 C04 copy_matches,join,each_source copy-wild,copy-omitted Wildcards, append, self and destination count
+1420 C04 join,visit_source,write_source copy-concat,copy-many First source, binary append, close and continuation
+1495 C04 next_operand,copy_scan_switch,copy_run_setasc copy-modes Parse source list, search and ASCII defaults
+1563 C04 substitute,match_names,expand_wildcard copy-wild Build and compare name, read errors
+1599 C04 read_console,write_source,logical_eof copy-con,copy-modes Buffer fill, Ctrl-Z and binary reads
+1651 C04 join,set_size,write_at copy-full Final Ctrl-Z, timestamp, flush, create, existing, error and seek end
+1743 C03 batch_byte,batch_line batch EOF, refill and resume
+1762 C02 delim,do_pause batch Delimiters and PAUSE
+1790 C05 do_clock,prompt_clock,parse_date_value datetime,startup Startup, DATE prompt, separators, bias and retry
+1881 C05 parse_time_value,set_time datetime TIME fields and retry
+1938 C05 dt_read_line,read_number,print_current_date,print_current_time datetime Prompt input, numeric boundaries, digit and zero suppression
+2028 C01 load_mz,do_exe exe Page count, placement, short read, relocation, PSP and entry registers
+[TRANS trans/src/main.and]
+1 T01 main,load_input work File defaults, opens, create, tail and abort
+69 T01 translate_line,write_output work Line, comment, final fill and write errors
+116 T01 is_delim,out_put,inb - Delimiter, buffering, record refill and EOF
+204 T02 translate_line,split_first_comma - Labels, operand limits, quotes, brackets and identifiers
+316 T02 emit_register,emit_operand - Reserved words, IX or IY displacement and substitution
+408 T02 find_opcode,translate_line work,scp-guest Mnemonic lookup, length and failure; guest test checks selected dispatch results
+485 T02 translate_line,emit_op_operand work LD special cases, two, one and zero operands
+546 T02 emit_io,emit_dx_setup - Port and accumulator choices, warnings and temporary registers
+624 T02 emit_operand,emit_push_pop_af - Indirect pair transfers, token expansion and AF preservation
+691 T02 emit_block,emit_dad,emit_incdec_pair - Direction, arithmetic and flag preservation
+741 T02 cond_code,emit_cond_ret,emit_cond_call,emit_label_id scp-guest Jump, parity warning, return, call and label carry; guest JP P/M checks require JNS POS and JS NEG
+821 T02 emit_ex_special,is_directive - Stack exchange and pseudo operations
+845 T02 emit_bit_op,parse_bit,translate_line scp-guest Bit range, byte size, masks and shifts; guest BIT and SET checks assert full output operands
+918 T02 find_opcode,is_directive work Letter buckets and handler pairs (tables.tsv)
+1095 T02 opcode_name,emit_block,emit_exx,emit_register - Expansion templates, warnings, tokens and reserved registers
+1171 T01 main,write_output - Messages, label seed, buffers, stack and scratch
+[ASM asm/src/main.and]
+1 A01 main - Revision, lengths, symbol flags, operand classes and startup
+72 A01 main,load_source,create_output work Extension options, output selection, passes and source errors
+146 A01 run_pass,process_line,report_error work Lines, creation, disk errors and character refill
+259 A02 parse_operand,do_mov,emit_mem_op - Register or memory direction, segment override, accumulator and errors
+383 A02 parse_operand,parse_two,base_reg_id - Operand flags, addressing and displacement
+525 A02 parse_expr,parse_term,parse_factor - Precedence, signs, products and undefined terms
+617 A02 parse_factor,parse_single_value - Index combinations, parentheses, literal length and strings
+735 A02 read_ident,parse_number - Location, decimal, hex, identifiers, register flags and case
+931 A04 - - Floating register syntax and range
+959 A02 reg8_id,reg16_id,seg_id - Register and segment classes
+1021 A02 find_sym,add_sym,define_label_at - Tree lookup, insertion, heap bounds, forward and duplicate labels
+1233 A03 process_line,mnemonic_id work Mnemonic length, group dispatch and error
+1292 A04 - - 8087 wait, stack direction, memory widths, format and errors
+1505 A03 do_mov,emit_modrm - Immediate, register and accumulator forms
+1563 A02 emit_byte,emit_word,emit_mem_op - Generation, width, address fixups and undefined range
+1700 A03 do_push,do_pop,do_xchg,do_in_out asm-driver-host Stack, exchange, port and fixed forms
+1800 A02 dispatch,do_ds,process_line - Location, ALIGN, reservation, EQU and ORG
+1860 A03 do_alu,do_neg_not,do_inc_dec,do_shift,do_mul_div,do_test asm-driver-host Arithmetic, unary, shifts, implied operands and widths
+2001 A03 do_jmp,do_call,do_return,do_cond_jmp,emit_rel8 asm-driver-host Direct, indirect and return encodings, immediate fixups, short range and invalid operands
+2158 A03 do_int,do_return,dispatch asm-driver-host INT vector selection/fixups, INTO/IRET and near/far return immediates
+2263 A02 do_data - Initialisers and list errors
+2288 A02 do_if,do_else,do_endif - Nested skip, ENDIF and imbalance
+2343 A01 run_pass,write_prn_line - End, fixup stream, phase, range and error marks
+2483 A01 write_prn_line,prn_putc - Special locations, line layout, digits and listing records
+2646 A01 write_eof,main - Final HEX and trailer
+2686 A01 - - Symbol dump, traversal and space report
+2810 A01 report_error,print_str - Diagnostic lookup and output
+2858 A01 emit_byte,flush_rec,write_eof work HEX addresses, lengths, checksums, flush and full disk
+2975 A03 mnemonic_id,dispatch work 8086 mnemonic, directive, group and byte tables (tables.tsv)
+3523 A04 - - Floating opcode descriptors and modifiers
+3721 A03 mnemonic_id - First-letter and length index, empty cells
+3866 A04 - - Floating index
+3898 A01 report_error - Error text, counts and file messages
+3942 A01 main,run_pass - Extensions, counters, flags, buffers, stack and heap boundary
+[HEX2BIN hex2bin/src/main.and]
+1 H01 main,third_word,parse_adjustment hex2bin-guest FCB, default extension, adjustment sign and load segment
+73 H01 convert,getch hex2bin-guest Open, DMA, scan colon, zero count, address, ignored type, high water
+112 H01 getch,print_msg - No file, bounds, refill error and Ctrl-Z
+136 H01 getbyt,hexchk - Nibble acceptance and error fall-through
+168 H01 convert work COM naming, create, RR, block write, close and full directory
+201 H01 main,convert - Messages, sign, buffer and segment sizing

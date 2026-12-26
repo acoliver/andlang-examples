@@ -1,0 +1,425 @@
+# DOS 1.25 source audit
+
+The guest ASM source-line driver now checks location-counter and quoted-data
+expressions against SCP ASM 2.44 at the pinned Microsoft/MS-DOS commit
+`2d04cacc5322951f187bb17e017c12920ac8ebe2`. `DOLLAR` returns `OLDPC`, set at
+the beginning of `ASMLIN` (ASM.ASM:772-775 and 1233-1237), so `$` resolves to
+the source-line start. The expression parser handles signed terms and rejects
+division by zero (ASM.ASM:525-628). Its string-factor path distinguishes
+single-character factors from data strings and rejects signed string factors
+(ASM.ASM:683-732). In data directives, a quoted DB, DW or DM item can adjust
+its final character: `DB "AB"+1` emits `41 43`, `DW` emits `41 00 43 00`, and
+`DM` emits `41 C3`. Doubled delimiters, commas and mixed quoted items remain
+covered. Unterminated literal factors, signed multicharacter factors and
+division by zero are rejected. The host fixture checks both passes, exact
+bytes, source-line locations and Intel HEX checksum; negative fixtures are
+independent lines. This does not execute ASM.COM.
+
+The numeric-token check follows the pinned `ASM.ASM` GETSY/READID/DEC/HEX
+routes at lines 779-890. The original decimal, H-suffixed hexadecimal and
+B-suffixed binary accumulators operate in 16-bit registers, so overflow wraps
+modulo 65536. The guest retains its `0x` hexadecimal extension, but now
+consumes and validates the complete alphanumeric token. Bare `0x` and invalid
+characters beyond the former 15-character capture are rejected. The full
+source-line host driver covers long leading-zero and nonzero literals, both
+hexadecimal spellings, binary, exact bytes and source-line locations in both
+passes, with malformed-token negative controls. The check runs on extracted
+guest code on the host and does not execute ASM.COM.
+
+
+The full port remains open. This is a static comparison of the seven published assembly files with [the examples tree at cbfddfd](https://github.com/acoliver/andlang-examples/tree/cbfddfd3f76dfdd29b56c0e39a4b55e03fb7f8c2/os/dos/1.25). Start with the [gap analysis](gaps.md) for differences that can change data or execution. The [implementation and validation plan](plan.md) lists prerequisites and acceptance checks for each ID.
+
+
+The host source-line driver checks immediate ALU dispatch against the pinned `ASM.ASM` tables. `ADD`, `ADC`, `SUB`, `SBB`, `SBC`, `CMP`, `AND`, `OR` and `XOR` map to the reference operation fields 0, 2, 5, 3, 3, 7, 4, 1 and 6; the source mnemonic table routes ADD/ADC/CMP/SUB/SBB/SBC through `GRP7` and AND/OR/XOR through `GRP13` (`ASM.ASM:1527-1560,1866-1883,1977-1997,2985-2992,3013-3014,3426-3433,3507-3508`). The source test checks accumulator AL and AX forms, byte and word destinations, explicit B/W memory widths, signed word literal boundaries, small forward-symbol immediates, and both-pass CRLF input. GRP7 uses 83h with a signed immediate byte for resolved literals -128 through 127 on non-accumulator word registers and word memory. AL/AX retain their accumulator encodings; out-of-range values and forward symbols retain 81h with a word. GRP13 retains 81h for word immediate forms. Immediate-only destinations and unqualified memory-immediate operands are rejected in both passes. This remains host-driver evidence and does not execute ASM.COM or establish linked size and stack fit.
+
+Focused source-built MS-DOS reference comparisons are recorded in
+[reference-baseline.md](reference-baseline.md). The pinned source is adapted
+only in generated build copies for the OpenWatcom dialect and harness BIOS
+relocation. The shared FCB fixture produced the same marker on both kernels;
+the C04 direct COMMAND comparison checks COPY messages and file bytes on two
+disks made with the same AndLang kernel. The batch reopening comparison checks
+self-replacement after a cursor advance beyond 128 bytes and the reference's
+missing-batch disk prompt after self-deletion. These are narrow compatibility
+results, not a full DOS parity claim.
+
+## Which release?
+
+I could authenticate **1.25**. I could not locate a distinct **1.26** source release. The outstanding input is a source path, archive with provenance or repository and revision for 1.26.
+
+Microsoft's [2.0 revision history](https://github.com/microsoft/MS-DOS/blob/80ab2fddfdf30f09f0a0a637654cbb3cd5c7baa6/v2.0/source/MSHEAD.ASM#L37-L46) identifies five changes under 1.26. The separate [1.26 history comparison and test plan](1.26-history.md) traces them back to 1.25 and records a delete-all experiment on the AndLang guest. It provides no 1.26 source coverage.
+
+The local `msdos-ref` checkout was clean at [Microsoft/MS-DOS 2d04cacc](https://github.com/microsoft/MS-DOS/tree/2d04cacc5322951f187bb17e017c12920ac8ebe2), also the upstream main head. Its Git tree lists v1.25, v2.0, v4.0-ozzie and v4.0. The remote advertised main and no release tags. The [v1.25/source tree](https://github.com/microsoft/MS-DOS/tree/2d04cacc5322951f187bb17e017c12920ac8ebe2/v1.25/source) is `47a0729616c1e9b5280968ca44d657d1e63a8adb`. [Paterson's note](https://github.com/microsoft/MS-DOS/blob/2d04cacc5322951f187bb17e017c12920ac8ebe2/v1.25/Tim_Paterson_16Dec2013_email.txt) identifies the shipment and separates the OEM kernel and COMMAND from the SCP files. STDDOS:1 gives March 3, 1982. MSDOS:1,30-31,254 gives the revision and banner. The last change adds the 00 directory marker. The component headers are COMMAND 1.17, IO for 1.20 and later (revised 8-02-82), TRANS 2.21, ASM 2.44 and HEX2BIN 1.02.
+
+The workspace search included hidden and ignored paths, release names, assembly headers and documentation. It checked `1.26`, `1_26`, `1-26`, DOS126 and source filenames. `andlang/docs/evals/results/v0.07.md` uses 1.26 as a speed ratio. `dos-history-listings/3_source_code/MS-DOS_1.25` has only MSDOS and STDDOS. Their raw hashes differ, but `diff -uw` against the two Microsoft files reported no differences. The adjacent listings include 86-DOS 1.00 and PC-DOS 1.00 development material. The examples and compiler branch checks found `os-dos-125`, `dos-kernel` and `dos-port`, no 1.26 branch. Nearby names checked included the sibling `andlang-examples`, `compiler-2`, `compiler-3` and `dos-port`.
+
+Archive member lists for `dos-port/ow-linux-x64.tar.xz` and `ow-snapshot.tar.xz` contained toolchain examples, no matching DOS source. `dos-port/fdbase11.zip` was HTML. `dos10-image/msdos125.zip` listed a Compaq OEM disk image, no source tree. No disk image or original executable was used. Broader recursive searches across neighbouring trees timed out. This is evidence about the accessible sources, not a claim that 1.26 never existed.
+
+## Reading the inventory
+
+[sources.tsv](sources.tsv) pins raw SHA-256, bytes and counts per file. The seven files have 13,580 LF characters and seven final unterminated Ctrl-Z records. [ledger.tsv](ledger.tsv) partitions all 13,587 records into 9,467 inclusive ranges, with 2,004 definition occurrences and 169 IF openings. **All ranges remain open for review** under 24 IDs. These are inventory counts. They give neither a percentage ported nor a count of distinct behaviours.
+
+Use `(source, first)` to identify a range. `definition` includes repeated labels in different arms, local labels, fields, constants, procedures, groups and segment declarations. `-` in that column means no new definition. `condition` gives the enclosing expressions, with `!` for the other arm. A switch line records the context before the switch. The ledger retains both arms, including variants not built. `detail` gives instruction names in order, individual control transfers with operands, or the data or directive statement. Blank lines, comment runs and EOF have their own rows. Look up operands and comments in the original file by line. Edges include error and indirect paths. They are lexical entries, not a reconstructed runtime call graph.
+
+`area` points to the starting line under the corresponding file in [areas.txt](areas.txt). That file gives the guest source path and behaviour to inspect. `guest_candidates` identifies functions and declaration lines **for that area**, not proof that each label, data byte or exit has an equivalent. A dash means no candidate assigned. The [gaps](gaps.md) distinguish known omissions from unknowns and PC adaptations. `nearby_tests` gives `tools/test-NAME.sh` by stem. A dash means no test assigned. Even a named script leaves that particular path unverified unless its assertion is checked separately.
+
+[tables.tsv](tables.tsv) adds 47 INT 21h slots, 11 COMMAND words, 15 board slots and the original spelling and route for each tool table entry. Exact guest lookup misses are 0 of 149 8086 entries including directives, 0 of 70 original 8087 descriptors and 0 of 59 Z80 entries. Of the 70 8087 descriptors, 69 have supported guest lookups and FOP is recorded separately as an intentional rejection. The supported set includes the earlier fixed, arithmetic and stack-register forms plus FCOM, FCOMP, FCOMPP, FDISI, FENI, FINIT, FXAM and the nine memory-only operations. Accepted FN spellings are aliases, not additional descriptors. The check reads literal comparisons in the guest token functions only. It does not expand prefixes, prove an entry reachable, check operands or count alternate syntax as a match. [services.txt](services.txt) records each AH value, guest branch, test lead and remaining check. For example, to follow a failed disk write from the DOS handler to COMMAND:
+
+```sh
+awk -F '\t' '$9 == "K02" && ($5 == "edge" || $4 != "-")' audit/ledger.tsv
+awk -F '\t' '$3 == "8086" && $6 == "-"' audit/tables.tsv
+```
+
+## Interrupts and build boundaries
+
+The kernel installs vectors at [main](../src/main.and#L6492). The [startup assembly](../src/kernel_startup.asm) supplies the absolute disk and CALL 5 entry stubs. The 00h and 20h through 27h vector numbers below are hexadecimal. AH service numbers in [services.txt](services.txt) are a separate namespace.
+
+| Entry | Original | Guest and test lead | Still open |
+| --- | --- | --- | --- |
+| 00 | MSDOS:3619-3637 | `divov_handler` 5163, interrupts | Message, stack and abort |
+| 20 | MSDOS:266-269,1356-1395 | `int20_handler` 5157, loader | Return with restored vectors |
+| 21 | MSDOS:270-276,288-405 | `int21_handler` 4232, `dispatch21` 4255 | All rows, invalid AH, preservation |
+| CALL 5 | MSDOS:63,277-287,3363-3411 | `setmem` 4071, startup:46-62, call5 | CL 00h through 24h, reject above, flags and return order |
+| 22 | MSDOS:1356-1395, COMMAND:321-358 | `int22_handler` 5242, interrupts | Child to resident handoff |
+| 23 | MSDOS:3040-3075, COMMAND:298-320 | `int23_handler` 5254, shell `ctrlc_handler` 633, interrupts | Resume versus abort and batch prompt |
+| 24 | MSDOS:1239-1289, COMMAND:359-430 | `int24_handler` 5261, shell `crit24_handler` 842, critical, crit-media, shell-critical | Code, region, retry, ignore and unwind |
+| 25, 26 | IO:895-954, MSDOS initial vector setup | startup:63-75, `abs_disk_work` 5195, absolute | Read and write, count, CF and stacked FLAGS |
+| 27 | COMMAND:321-358,498-636 | `int27_handler` 5356, shell `tsr_handler` 597, tsr | Retained size, next PSP and reload |
+
+[build.sh](../build.sh#L29) removes HOSTED sections before emitting the bare kernel, links [kernel startup](../src/kernel_startup.asm) first, and compiles the hosted EXE separately. The hosted FCB probes are excluded from guest candidates. The [boot sector](../boot/boot.asm) loads a relocatable kernel. [mkboot.and](../tools/mkboot.and) builds the empty-COMMAND fallback image and the standalone image using [build-command.sh](../tools/build-command.sh). [build-work.sh](../tools/build-work.sh) builds and installs four guest tools. EDLIN is an addition with no original listing here. The binary distribution and utilities without assembly listings are outside this seven-file inventory.
+
+[inputs.tsv](inputs.tsv) pins the tracked AndLang, assembly, shell and Perl inputs below the project, excluding this audit. [test-asm](../tools/test-asm.sh), [test-trans](../tools/test-trans.sh) and [test-hex2bin](../tools/test-hex2bin.sh) exercise native [ASM](../tools/scp/asm.and), [TRANS](../tools/scp/trans.and) and [HEX2BIN](../tools/scp/hex2bin.and). Their results do not transfer to the guest. [test-asm-branches-host](../tools/test-asm-branches-host.sh) compiles selected guest ASM lookup and emission functions for the host, checking JMPS and JP recognition, short-jump bytes, and signed displacement limits; its operand parser is stubbed, so it does not establish guest line parsing. [test-asm-lines-host](../tools/test-asm-lines-host.sh) compiles the guest tokenizer, operand and expression parsers, symbol-table functions, and branch encoders on the host. It checks JP/JMPS/JPE forward and backward encodings after populating the real symbol table through its two-pass API, unresolved-symbol diagnostics, mnemonic boundary rejection and out-of-range short-branch diagnostics. The harness supplies symbol definitions and controls the pass transition directly; it does not execute the complete source-line driver, collect labels from an assembly file, run a guest COM, or test file I/O. [test-asm-driver-host](../tools/test-asm-driver-host.sh) extracts the guest assembler driver and its dependencies for a host executable, then feeds it CRLF assembly text. Pass 1 must discover `BACK` and `FORWARD` and establish their addresses without a prefilled symbol table; pass 2 checks emitted JP/JMPS/JPE bytes and all 20 byte/word string spellings against the original table routes, including the separate SCAS `AE/AF` opcodes. It also checks unresolved-symbol and unknown-mnemonic rejection and output length. The symbol-table regression assembles labels and EQU definitions in two passes, compares exact PRN bytes in alphabetical order, tests selected and suppressed output, checks the no-symbol header, and retains the exact HEX stream assertion. The command-selection check calls the guest `command_requests_symbols` routine with `/S`, a non-switch suffix `/SX`, and the reference selector in byte 17 of the PSP default FCB. The pinned ASM entry reads `[FCB+17]` into `SYMFLG` (ASM.ASM:77-78), and the listing gate compares that value with `S` (ASM.ASM:2687-2689); `/S` remains supported as a guest-tail extension. A separate exact PRN fixture inserts six names out of order and verifies five entries at the `SYMWID` boundary before the sixth wraps. The existing full-driver forward-JP fixture checks that later-discovered symbols still resolve after the pass-1 table is sorted. A pass-two Y-route fixture brackets unresolved JP, JPE and LOOP targets with valid source lines and asserts their zero displacement bytes, one undefined-symbol diagnostic per line and exact listing rows. Separate X/Y/P/Z endpoint checks assert that non-file routes make no FCB writes. These checks capture through the guest output boundary but do not read an external assembly file, exercise guest file I/O, or establish DOS parser/COM execution. The original assembler's JP/JPE dispatch and encoders are in [ASM.ASM lines 2002-2100](https://github.com/microsoft/MS-DOS/blob/2d04cacc5322951f187bb17e017c12920ac8ebe2/v1.25/source/ASM.ASM#L2002-L2100); the source uses JMPS in local short transfers, for example lines 604 and 611. These host harnesses are focused checks, not full guest executable tests. [test-hex2bin-guest](../tools/test-hex2bin-guest.sh) and [test-scp-guest](../tools/test-scp-guest.sh) are focused guest probes; the latter uses the already-built project kernel, boot sector, COMMAND, ASM and TRANS binaries and checks SCP JP/JPE encodings plus selected TRANS output and diagnostics. [test-work](../tools/test-work.sh) starts with the distribution and types input. [test-image-layout](../tools/test-image-layout.sh) checks host-side disk structure. Injected caller and scripted disk checks can isolate a service, but cannot prove independent creation in the guest or equivalence to DOS. The static inventory claims no runtime results.
+
+The source-line driver also covers INT's byte-vector boundary from the pinned
+ASM.ASM `GRP18` and `PUTBYT` routes (2158-2176 and 1617-1636). Forward EQU
+fixtures exercise -256, -1, 255, -257 and 257 independently, checking final
+symbol presence, bytes, source locations and range diagnostics. `find_sym`
+tracks lookup presence separately from its 16-bit value because `FFFFh` is a
+valid symbol value. These checks do not run ASM.COM.
+
+`test-command-asm-host.sh` compiles the production COMMAND COM-loader first/second FCB parse statements, the kernel's function-29 parser, and ASM's `command_requests_symbols` routine into one host harness. The raw command tail enters both extracted loader calls. Assertions check first-FCB drive, name and extension fields and the second FCB byte at PSP offset 6Dh, which must come from the second parser call. Cases cover bare `S`, `/S`, `/SX`, no selector, lowercase and whitespace variants, and a drive-qualified name with an extension. Bare `S` in the second argument produces `S` at 6Dh; slash switches leave that byte blank and are handled by ASM's raw-tail check. The `/SX` negative case therefore rejects. The ASM decision consumes the parsed FCB and the same raw tail; the test never writes the expected selector byte. An external scratch negative control replaces COMMAND's second parser call with a no-op result and fails on the missing 6Dh selector as expected. The same harness feeds three-letter drive selectors through COMMAND's real FCB parser, then calls the guest selector routine. It checks source, HEX and PRN drive values, exact output FCB names and extensions, rejects an invalid output selector and instruments the guest output functions to confirm that Z-suppressed HEX/PRN paths make no FCB writes. The harness stubs console and printer calls; it does not establish their guest device behavior. It does not run DOS, the guest COM or guest file I/O. Function extraction balances braces, and the COMMAND statements are selected from their second COM-loader occurrence before renaming the parser call for the harness.
+
+The source-line driver also checks direct near `JMP` and `CALL` fixups against `ASM.ASM:2002-2065` and the second-pass `FIXUP` path at 2391-2411. With resolved forward and backward labels, the two-pass case checks exact rel16 bytes and addresses; register-indirect `JMP BX` and `CALL BX` retain their ModR/M forms. `FIXUP` adds the symbol to the relative addend, then on an undefined symbol sets error 100 and zeroes AX, clearing the complete displacement. The guest emits `E9 00 00` and `E8 00 00` for unresolved near targets regardless of literal terms, including `MISSING+3` and `CALL 3+MISSING`. The data fixture checks unresolved DB/DW/DM fields, deferred DM range checks, exact bytes and one undefined-symbol diagnostic per source line despite repeated missing operands. The pass-2 Y listing checks the unresolved near rows. Invalid segment-register targets are rejected without output bytes. Guest COM behavior remains open.
+
+`test-asm-driver-host.sh` separately checks the ASM tail-only `/S` and `/SX` routes with a zeroed default FCB. It does not seed byte 17. These checks do not establish guest COM execution.
+
+For the PRN selector, the pinned `ASM.ASM` setup maps X to console output, Y to error-only console listing, P to printer output and Z to no listing device (lines 90-108). `EMARK` sets the console bit for an errored source line before `STRTLIN` and `OUTLIN` write that line (lines 2438-2470, 2596-2616). The guest `process_line` sets `LINE_ERROR` from the actual `report_error` path, and pass 2 calls `write_prn_line`; its Y route temporarily exposes only errored source rows through the existing console bit consumed by `prn_putc`. The host source driver runs both passes for unresolved JP, JPE and LOOP targets, checks one `Undefined symbol` diagnostic per line, and verifies zero displacement placeholder bytes and the exact Y listing rows. A separate resolved-target fixture checks that JP, JPE and LOOP each retain their own out-of-range diagnostic and emitted displacement. A separate production-function routing harness checks X, Y, P and Z endpoints and no FCB writes for non-file routes. These host checks do not run ASM.COM or guest file I/O; guest COM behavior remains open.
+
+The two-pass CRLF source-line driver also checks POP against the pinned GRP22 route at ASM.ASM:2248-2262. Exact bytes and locations cover direct memory, indexed displacement, BP+0, all eight word registers, ES/CS/SS/DS, and B/W-flagged memory. ASMLIN sets `MAXFLG=1`; GRP22 emits word POP encodings for either allowed flag. `POP AL` and bare `POP 1234H` each produce one error per pass and no bytes. The regression exposed bare-constant acceptance as direct memory and B/W flags treated as address expressions; the guest now rejects the former and consumes the flags before parsing the address. This host check does not execute ASM.COM.
+
+The host source-line driver now covers stack-register forms for FXCH, FFREE,
+FLD, FST and FSTP. `ST` defaults to ST(0); `ST(n)` accepts only 0 through 7.
+Both passes check CRLF guest input, exact bytes and final locations, plus
+rejection of out-of-range indexes, memory operands and extra operands. Each
+accepted form emits the standard 9B WAIT prefix. In the pinned ASM.ASM,
+FPREG at lines 931-963 defines the ST/ST(n) syntax and 0-7 limit; the x87
+operand handler at lines 1370-1418 applies the one-register descriptor flag.
+The descriptors at FFREE 3579, FLD 3613, FST 3669, FSTP 3671 and FXCH 3706
+are all part of the original 70. The host driver implements their stack
+register forms only. FLD/FST/FSTP memory forms and all other 8087 memory
+operands remain unsupported.
+This host evidence does not run the guest COM.
+
+The A03 host driver recognizes the five repeat-prefix spellings in the pinned
+ASM table: REP, REPZ, REPE, REPNZ and REPNE. They emit their original F3/F2
+prefix byte as a source-line record, so a following string instruction receives
+the prefix in the assembled byte stream. It also recognizes DI, DOWN, EI,
+HALT, LOCK, UP and WAIT. These emit FA, FD, FB, F4, F0, FC and 9B; the
+aliases reuse the existing CLI, STD, STI, HLT and CLD emission routes. INB,
+INW, OUTB and OUTW accept the immediate-port and DX-port forms from the pinned
+GRP4 routes, emitting E4/E5/E6/E7 plus the immediate byte, or EC/ED/EE/EF for
+DX. The full source-line driver checks both passes and exact bytes, rejects
+longer near-miss spellings. LOCK is emitted as a standalone F0 byte. Prefix attachment and segment-override syntax
+remain unsupported, and this host test does not execute the guest COM. The
+same driver checks ALIGN at odd and even locations. At an odd location it
+advances the address without adding a data byte, matching ASM.ASM's DS pseudo
+operation; at an even location it does nothing. The pinned GRP23 route at
+ASM.ASM:2263-2287 assigns DB=1, DW=0 and DM=2. Only DW uses word output.
+DB and DM emit bytes; DM ORs bit 7 into only the final value of the full
+comma-separated list. Its numeric range requires a high byte of 00 or FF
+(-256 through 255). Quoted strings emit bytes at every mode, including doubled
+quote delimiters. The driver checks quoted semicolons, multiple list elements,
+final numeric values, both DM byte-limit boundaries, oversized scalars, empty
+DB/DM lists, trailing commas, exact bytes, listing locations and Intel HEX
+checksums in both passes on CRLF input. It emits `41 3B 42 22 43 58 00 59 00
+4D 3B CE` and checks `:0C010000413B422243580059004D3BCEC9`. A 17-byte DM fixture
+checks the flush into two Intel HEX records without modifying emitted bytes.
+The driver now checks SBC's SBB
+encoding route, SEG segment-register prefix bytes, and ESC
+register-immediate and memory forms with exact bytes and locations in both
+passes. Negative cases cover mismatched SBC operands, a non-segment SEG
+operand, and an out-of-range ESC first operand. The audit verifier now finds
+the guest mnemonic lookup by function boundaries rather than fixed line
+numbers, so insertions before the lookup do not create false misses. The
+lookup remains textual: it does not prove emission, operand validity,
+reachability, or guest COM behavior. These host assertions are not a full
+reference comparison or guest executable test.
+The same source-line driver checks the 15 added 8087 fixed-operation descriptors in both passes, plus the corresponding 15 FN spellings that omit the 9B wait prefix. These aliases do not increase the original descriptor count. The emitted bytes are checked against ASM.ASM's fixed operation bytes at lines 3534, 3550, 3554, 3567, 3606, 3653-3657, 3662, 3681-3683, 3696, 3710-3717; the wait-prefix behavior is checked separately. The stack-register cases cover FXCH, FFREE, FLD, FST and FSTP, with both passes checking exact bytes and locations. FNFLD, FNFST and FNFSTP register cases also check that the wait prefix is omitted. Together with the earlier matches, guest lookup covers 42 of 70 original descriptors, leaving 28 absent. Operand-bearing FLD1 and invalid FNWAIT remain rejected without bytes. These host assertions do not run a guest COM.
+
+
+The host source-line driver now covers the pinned 8087 register arithmetic
+routes for FADD, FMUL, FSUB, FSUBR, FDIV and FDIVR, plus FADDP, FMULP,
+FSUBP, FSUBRP, FDIVP and FDIVRP. It checks both ST, ST(n) and ST(n), ST
+operand directions where valid, exact 9B-prefixed bytes, per-line addresses,
+CRLF input and both passes. FN-prefixed forms omit 9B; selected regular and
+pop variants verify that path. Invalid missing, extra, out-of-range and
+non-ST operands, plus invalid pop direction, are rejected in both passes
+without bytes. The pinned `ASM.ASM` arithmetic descriptors are at lines
+3582-3601; `NDPOP` parses the optional no-wait N at 1292-1303, `HAVNDP`
+checks register count and direction at 1366-1418, and the `NOOPS` path applies
+the reverse-direction bit at 1434. The source-line driver also checks the
+memory forms of FADD, FMUL, FSUB, FSUBR, FDIV and FDIVR with S and L sizes,
+including direct, based, indexed and BP-based addressing. Exact encodings and
+line addresses are checked in both passes. FNDIV and FNDIVR fixtures verify
+that FN arithmetic aliases omit 9B; in particular, `FNDIV S [BX+SI]` emits
+`D8 30`. `MEMOP`/`FORMATTAB` at lines 1450-1518 determine format and opcode
+fields, and `NOOPS` at lines 1432-1445 handles reversed subtraction and
+division register routes. Unsupported sizes remain rejected. This is host
+source-line evidence only; it does not run the guest COM.
+
+The source-line driver also checks FLD, FST and FSTP memory operands. The
+implemented sizes match `FORMATTAB` and the original descriptors: FLD accepts
+W (integer 16), S (real 32), L (real 64) and T (extended 80); FST accepts S
+and L; FSTP accepts W, S, L and T. FST W/T are invalid. Waiting forms emit
+9B before the escape opcode; `HAVNDP` at lines 1366-1372 emits that prefix
+unless the mnemonic is an FN spelling. The guest implements waiting and
+FN-prefixed FLD/FST/FSTP memory forms. `MEMOP`/`FORMATTAB` at lines 1450-1518
+select the original size/format encoding. `GETVAL` lines 499-514 selects no
+displacement, signed disp8 or disp16. A known expression is narrowed when its
+value sign-extends from 8 bits; an undefined symbol forces disp16, while a
+known BP-based zero uses disp8 zero. The guest stores each pass-1 symbol's
+source-line number with its value. That lets both passes recognize a backward
+reference as already defined, while forward references retain disp16 after the
+symbol table has been fully populated. The guest's shared `emit_mem_op`
+narrows based displacements at -128 and 127, preserves direct addresses, and
+uses disp8 zero for `[BP]`; a known based zero omits the displacement except
+for BP. `test-asm-driver-host` checks exact bytes and line locations for
+symbolic zero, BP zero, forward references, and backward symbols at -128,
+127, -129 and 128. Its MOV/FLD fixture also checks that the forward symbolic
+reference remains wide in both passes while the later backward reference is
+narrowed. Numeric based addresses, direct addresses and `[BP]` remain covered.
+The branch driver checks forward/backward JP/JMPS/JPE symbol paths, unresolved JP/JPE/LOOP placeholders, and retained range diagnostics for resolved short targets. These host checks do not run the guest COM.
+The short-branch source-line fixture follows `FIXUP` and `DEFBYT` at
+ASM.ASM:2391-2430. Resolved forward-symbol cases check +127, +128, +255 and
++256, plus -128, -129, -256 and -257, with exact bytes, diagnostics and Y
+listing rows. The pinned 8086 path writes its clobbered AL on out-of-range
+forward short branches: JP leaves EB, LOOP/JCXZ leaves the masked E0, and
+conditional branches restore the displacement from DL. For displacements
+Immediate and effective-address expressions now clear the whole encoded field
+when pass 2 finds an undefined symbol. This includes a literal addend on
+either side of the symbol; the pass-1 width of a forward displacement is
+retained, and a defined symbol still contributes its value plus the addend.
+The full source-line driver checks both operand orders, direct and indexed
+memory, memory destinations with immediate operands, `TEST` and ALU
+immediates, resolved-symbol controls, exact bytes and source locations, and
+one undefined-symbol diagnostic for each erroneous line. The pinned path is
+`GETVAL` at ASM.ASM:473-529, `PUTWOR`/`PUTBYT` at 1607-1660, `PUTADD` at
+1674 onward, and `FIXUP` at 2391-2411. `FIXUP` first adds the constant to the
+symbol value, then clears all of AX when the symbol is undefined.
+
+outside -256 through +255, the earlier range jump preserves the low byte.
+Known backward and numeric targets do not take this forward-fixup path.
+Unresolved symbols retain the separate `Undefined symbol` diagnostic and
+zero displacement placeholder. This remains host evidence and does not
+execute ASM.COM.
+
+
+## Reproduce the checks
+
+From the [project](../README.md), use an unmodified checkout with LF line endings. Set `ref` to the absolute Microsoft repository path. The verifier needs Git, Perl and Digest::SHA. It does not invoke a compiler or emulator.
+
+```sh
+ref=/absolute/path/to/msdos-ref
+git -C "$ref" rev-parse HEAD HEAD:v1.25/source
+git -C "$ref" status --short -- v1.25/source
+perl -c audit/verify.pl
+perl audit/verify.pl "$ref/v1.25/source"
+```
+
+[verify.pl](verify.pl) checks the source set, EOF, range continuity, switch nesting, definitions, service order, candidate functions outside hosted blocks, script paths, ID references and local document links. It regenerates the four TSVs in memory and compares every byte, including the original and port digests. It prints all open counts by ID. Only use `--write` after reviewing a changed baseline and updating the manual maps. Run without the option afterwards. Textual checks cannot establish functional equivalence or validate a human mapping. Source extracts in the inventories carry the [Microsoft MIT notice](source-notice.txt).
+
+
+The source-line host driver now checks the 11 integer-memory descriptors from
+ASM.ASM: FILD, FIST, FISTP, FIADD, FIMUL, FISUB, FISUBR, FIDIV, FIDIVR,
+FICOM and FICOMP. Both passes check 37 instruction locations and 110 emitted
+bytes, including the WAIT prefix for waiting forms and its omission for FN
+aliases, including FNICOM and FNICOMP. The fixture includes FILD L, encoded as `9B DF /5`, and FISTP L,
+encoded as `9B DF /7`; `HAVNDP` lines 1366-1371 controls the prefix, `MEMOP`
+and `FORMATTAB` lines 1452-1503 combine the integer format with the
+instruction descriptor, and the integer routes are listed at lines 3583-3605.
+Invalid extended sizes and non-memory or extra operands are rejected in both
+passes without emitted bytes. The capture arrays each hold 128 entries, above
+the 110-byte and 37-address fixture totals; the host harness prints the byte
+or address index, actual value and expected value on a mismatch. This is host
+source-line evidence only and does not run the guest COM.
+
+
+The comparison/control and memory-only forms add the remaining guest lookups in this table. FCOM, FCOMP and FCOMPP accept their pinned one-register, sized-memory and no-operand routes; FDISI, FENI, FINIT and FXAM use fixed no-operand encodings, with the corresponding FN aliases omitting 9B. The memory-only descriptors FBLD, FBSTP, FLDCW, FLDENV, FRSTOR, FSAVE, FSTCW, FSTENV and FSTSW use `NEEDOP+MEMORY` with a fixed opcode and ModR/M digit, not `REAL`, `INTEGER` or the memory-format bit. ASM.ASM:1452-1487 routes these through `PUTMEM`; only descriptors carrying bit 20h enter `GETFORMAT` and consume W/S/L/T flags. The guest therefore takes a bare bracketed address for these nine operations. Its host driver checks all nine regular descriptors and six available FN aliases, with exact bytes and locations in both passes. It rejects size modifiers and non-memory forms. FOP is not an instruction route: ASM.ASM:1348-1359 sends its special descriptor to `OPERR` when no N was parsed, while FNOP emits 9B D9 D0. The verifier records FOP as `intentional rejection`, separate from supported lookup hits. These are host source-line checks, not a guest COM execution result.
+
+The source-line fixture now checks omitted operands against the pinned
+`NDPA`/`NDPC` descriptors and `NOOPS`: FADD, FMUL, FSUB, FSUBR, FDIV, FDIVR,
+FCOM and FCOMP default to ST(1), with reverse-direction bits for subtraction
+and division. Their FN aliases omit 9B; pop arithmetic still needs valid
+explicit operands. The real-memory `FORMATTAB` cells reject W for FLD and
+FSTP; integer FILD and FISTP W forms remain covered separately. FNNOP remains
+the NDPN descriptor's no-wait D9 D0 form, while FNOP uses NDPO's special
+route and emits 9B D9 D0. The fixture asserts exact bytes and locations in
+both passes and includes invalid controls. It runs the guest source-line
+driver on the host, not ASM.COM.
+
+The source-line driver also checks a mixed-location fixture against the pinned
+ASM.ASM behavior: ORG changes logical labels and listing addresses, PUT changes
+Intel HEX output addresses, and data emission advances both counters. The case
+uses ORG 100H, PUT 300H, ORG 102H and PUT 201H, with label BACK at 0100H and a
+backward JMP encoded as E9 F9 FF. It compares all three exact Intel HEX records:
+`:0101000011ED`, `:020300002233A6` and `:0402010044E9F9FFD4`, each with CRLF.
+The harness executes the guest pass driver and HEX record formatter on the host,
+not the guest COM.
+
+
+The location-counter checks now cover the reference's no-PUT initialization
+(`HEXADD=OBJECT=100H`, ASM.ASM:34, 2375) as well as PUT and ORG transitions.
+With ORG 100H followed by ORG 110H and no PUT, the guest keeps listing and
+symbol addresses at 0100H and 0110H while physical output continues from
+0100H. The exact record is `:080100001122E9ECFFE9F9FF0F`. A forward JMP from
+0100H to the label at 0110H remains E9 0D 00 when PUT moves following output
+to 0300H; records are `:03010000E90D0006` and `:02030000334484`. The prior
+fixture checks PUT 0300H then ORG 0102H and PUT 0201H, including its backward
+JMP and all three checksums. These behaviors follow pass-2 DORG/DPUT at
+ASM.ASM:2501-08, relative fixups at 2388-2416 and output initialization at
+2375. Guest ORG and PUT dispatch to `parse_expr` (`asm/src/main.and:2950-2956`);
+missing operands and malformed numeric operands are checked in both passes at
+`tools/test-asm-driver-host.sh:1233-1275`. The harness runs the guest source
+line driver and record formatter on the host; it does not run ASM.COM.
+
+The forward-fixup path for DM marks bit 7 on the constant part before adding
+a resolved forward symbol, matching `ENDDAT` at ASM.ASM:2275-2282 followed by
+`FIXUP` at 2391-2411. The source-line host fixture checks `DM 1+FORWARD` on
+both sides of the forward definition and asserts exact bytes `01 00 81`.
+For an unresolved DM symbol, `FIXUP` clears the full field after the DM marker
+and addend have been formed, so `DM 1+MISSING` emits `00` with one pass-2
+undefined-symbol error. The mixed unresolved DB/DW/DM fixture checks zeroed
+fields, followed resolved constants and `DM MISSING+1234H`, which must not
+trigger the pass-1 byte-range diagnostic. The existing numeric boundary
+fixture checks -256 and 255, with exact output `00 FF 00 FF 34 B4`; oversized
+resolved values remain rejected. These tests run the guest source-line driver
+on the host and do not execute ASM.COM or DOS.
+
+The host source-line driver now exercises record formatting after both assembly
+passes. The pinned ASM buffer is `26*2 + 5*2 + 3 + EXTRA` bytes at ASM.ASM:32;
+`CODBYT` starts a record at HEXCNT=-5 and `HEXBYT` flushes at count 26
+(lines 2865-2921). The fixture emits 27 bytes from ORG 100H and checks exact
+addresses 0100H and 011AH, the 26-byte and one-byte records, both checksums,
+CRLF, the ten-zero type-00 terminator and trailing Ctrl-Z. The guest
+HEX2BIN parser stops on a zero count before reading the type (HEX2BIN.ASM
+lines 103-110, `hex2bin/src/main.and` lines 381-393), so this terminator ends
+conversion without changing the consumer. The host test calls the guest
+formatter; it does not execute either COM program. The QEMU guest consumer
+check remains open.
+
+The same driver checks a 36-byte source line across seven-byte listing rows.
+It compares all row addresses and bytes, requires the source text on the first
+row only, and checks a following source line with no emitted bytes. The
+expected listing is byte-for-byte, including CRLF. The 36-byte fixture also
+checks both complete Intel HEX records, their checksums, the ten-zero
+type-00 terminator and Ctrl-Z. The 27-byte record fixture remains the stream
+exported to `test-asm-hex2bin-roundtrip-host.sh`; the larger listing case does
+not replace that round-trip input. This is host source-line evidence, not a
+guest COM result.
+
+
+`tools/test-asm-hex2bin-roundtrip-host.sh` now takes the formatter's captured
+stream from that source-line driver and compiles the actual guest
+`hex2bin/src/main.and` conversion functions for the host. The harness replaces
+only FCB/DTA and console operations. It checks the 27 original bytes, the
+0100h-to-zero default adjustment, a +0010h adjustment with zero-filled prefix,
+a zero-count type-02 record followed by data, and a malformed data nibble.
+The data after zero count is ignored and the malformed digit is rejected,
+matching the read-only reference's `READHEX`/`HEXCHK` routes in
+HEX2BIN.ASM:84-92 and 147-162. This is still a host parser test, not a guest COM run.
+Existing guest output expectations were inspected and left unchanged; the
+QEMU guest consumer check remains open.
+
+
+`asm/build.sh` now runs `tools/check-asm-footprint.sh --linked` against the
+COM and map from its immediately preceding WLINK invocation, before reporting
+or hashing the artifact. `tools/test-asm-footprint-host.sh` checks this build
+wiring and exercises the checker with synthetic OpenWatcom map fixtures. This
+host regression does not establish that the current ASM source links or that
+its guest executable runs; runtime stack use remains unmeasured.
+
+
+The PUSH source-line fixture checks all eight word registers (`50`-`57`), ES/CS/SS/DS (`06 0E 16 1E`), direct memory (`FF 36 34 12`), indexed memory (`FF 77 04`), BP zero (`FF 76 00`) and B/W-flagged `[BX]` (`FF 37`) in both passes. The pinned `GRP2` route at `ASM.ASM:1700-1713` sends memory through `PMEM` and word registers through `PXREG`; `PUTADD` at 1663-1692 emits the addressing mode and displacement. The guest also accepts the four segment-register push opcodes. Bare constant `PUSH 1234H` and byte-register `PUSH AL` are rejected with exact `Invalid operands` diagnostics and no output. `do_push` now consumes B/W flags before parsing memory and rejects a bare constant rather than treating it as direct memory. This is host evidence only; ASM.COM execution and linking remain open.
+
+
+The INC/DEC source-line fixture follows GETOP and GRP8 in the pinned
+ASM.ASM:391-468 and 1884-1928. The mnemonic table routes INC (`41H`) through
+GRP8 at 3128-3132 and DEC (`49H`) through GRP8 at 3071-3074. Its `ONEOP` path
+distinguishes byte from word registers; `ROP` emits `40H+reg` for INC and
+The GRP10 source comparison is now explicit in the host source-line test. At pinned `ASM.ASM:1929-1950`, the handler calls `GETOP`, checks the first operand's type against `XREG` or `REG`, then calls `GETOP` again for the second operand. The mnemonic table routes `MUL` and `DIV` at 3144-3148 and `IMUL`/`IDIV` at 3075-3076 and 3316-3317. The guest now accepts those accumulator-first pairs: AL selects F6 and byte width; AX selects F7 and word width, including for memory operands. The former one-operand guest forms remain an extension and are not attributed to SCP GRP10. The CRLF two-pass fixture checks exact bytes, addresses and invalid-first-operand diagnostics; this does not run ASM.COM.
+
+`48H+reg` for DEC when the operand is a word register, while byte registers
+use `FE C0` through `FE CF`. Thus DEC AX is `48`, not `FF C8`. For memory,
+MOP uses `[FLAG] & 1` at 1912-1920: B selects `FE`, W selects `FF`, and GETLAB
+initializes the flag to `-1` (no size flag) at 1196-1200, making unflagged
+memory word-sized. The two-pass CRLF fixture checks all eight byte registers,
+all eight word registers, flag-on-register controls, direct and based memory,
+B/W flags and exact source locations. Segment registers and bare constants
+produce two-pass `Invalid operands` errors and no bytes. This is host evidence
+only; linking and ASM.COM execution remain open.
+
+
+The unary source-line fixture compares NOT, NEG, MUL, IMUL, DIV and IDIV with
+pinned `ASM.ASM`. The mnemonic entries route NOT/NEG to GRP9 at lines
+3337-3342, MUL/DIV to GRP10 at 3144-3148, and IMUL/IDIV to GRP10 at
+3316-3317 and 3075-3076. GRP9 and ONEOP at 1888-1928 reject constants and
+segment registers, select F6/F7 from register width, and take memory width
+from `[FLAG] & 1`; GETLAB initializes unflagged memory to word width at
+1196-1200. Both CRLF passes check byte/word registers, B/W-flagged register
+controls, direct and indexed memory including BP, unflagged and sized memory,
+exact bytes and locations, and invalid operand diagnostics. The parent
+source fails the new pass-1 assertions: an unflagged memory operation emits
+an error and leaves LC short. This is host evidence, not ASM.COM execution.
+
+The shift/rotate source-line fixture compares the eight GRP12 spellings in the
+pinned ASM.ASM mnemonic table (`ROL`, `ROR`, `RCL`, `RCR`, `SHL`, `SAL`, `SHR`,
+`SAR`; lines 3388-3456) with the handler at 1955-1975. The original accepts an
+omitted count as one position and explicit CL, but not an immediate count or
+explicit `,1`. The guest now handles omitted counts, correctly classifies CL
+as the byte-register operand, retains `,1` as a guest extension, and rejects
+other immediate counts. B/W memory flags select byte or word, and unflagged
+memory is word-sized. Register width takes precedence over a conflicting B/W
+flag. The CRLF two-pass fixture checks every group, omitted, `1`, `CL` and
+rejected `2` counts, direct memory and BP-based forms, conflicting register
+flags, exact bytes, locations and diagnostics. Its bytes are `D1 C0 D1 CB D3
+D1 D0 26 34 12 D1 66 00 D2 6E 04 D1 7A 08 D1 E0 D2 F8` at locations `0900`,
+`0902`, `0904`, `0906`, `090A`, `090D`, `0910`, `0913` and `0915`. Invalid
+second-register and memory operands produce `Invalid operands`; count 2
+produces `Shift count must be 1`. This is host source-line evidence, not
+ASM.COM execution.
+
+The source-line driver also checks LEA, LDS and LES against `ASM.ASM`'s
+GETOP/GETOP2 operand classes (391-478), GRP6 dispatch (1860), mnemonic routes
+(3261-3272, 3740-3755), and PUTADD displacement emission (1674-1700). The
+reference treats bracketed addresses as memory and unbracketed expressions as
+immediates; GRP6 requires a 16-bit register destination and a memory source.
+The guest previously accepted an unbracketed constant as a direct address for
+all three instructions. It now rejects that path and consumes the allowed B/W
+size flag before the destination. Two-pass CRLF fixtures check direct memory,
+register-pair addressing, BP's mandatory zero displacement, signed -128 and
++127 displacements, disp16 at +128, B/W flags, forward and backward direct
+address fixups, exact emitted bytes, locations, and errors for byte-register,
+register-source and memory-destination forms. This is host execution of
+extracted guest code, not ASM.COM execution.
+
+The XCHG source-line check follows the pinned table's GRP3 route at ASM.ASM:3505-3513. RR/RR1 at 291-315 emits register pairs with the first register in ModR/M reg and the second in r/m. If either word operand is AX, the original handler emits 90H+reg in either operand order. The guest previously used ModR/M for those accumulator pairs, reversed register fields, and failed to consume B/W flags. The CRLF two-pass host fixture checks both AX/BX orders (`93`), AX/AX (`90`), non-AX word order (`87 D9`, `87 CB`), byte register order (`86 C1`, `86 C8`), direct memory in both directions, BP and indexed addressing, accepted B/W flags, and invalid mixed-width, segment, bare-constant and memory-memory pairs. Other exact bytes include direct `87 06 34 12` and indexed `87 40 04`. This runs extracted guest functions on the host, not ASM.COM.
+
+
+
+The two-pass MOV fixture now compares `do_mov` with the pinned `GETOP` and `GRP1` routes (`ASM.ASM:269-373,1505-1524,3311-3317`). Accumulator direct loads and stores use short `A0`-`A3` forms; other register/memory directions retain `8A`/`8B`/`88`/`89` with the destination in ModR/M `reg`. Segment transfers use `8C`/`8E`, cover CS as source and reject CS as destination. Memory immediates select `C6 /0` for B and `C7 /0` for W or the default word width. CRLF pass fixtures assert exact bytes (including byte/word register directions `88 D8` and `89 DA`), locations, invalid width combinations and the repeated `Invalid operands` diagnostics. This runs extracted guest source on the host only; ASM.COM linking and guest execution remain open.
+The TEST comparison follows the pinned T4 mnemonic entry and GRP20 at ASM.ASM:3490-3495 and 1986-1999. MROPS handles matching register/register and register/memory pairs, with the register in ModR/M reg; it accepts either memory/register order. IMMED/AIMM emits A8/A9 for AL/AX immediates and F6/F7 /0 for other registers and memory. Memory defaults to word width and its B/W flag selects byte or word; register width must match any supplied flag. The two-pass CRLF source driver checks accumulator immediates, non-accumulator register immediates, both memory/register orders, memory immediates, B/W selection, direct/indexed/BP addressing, exact bytes and locations. Mismatched register widths, contradictory flags, segment and memory/memory operands report exact `Invalid operands` diagnostics. An undefined immediate emits a zero word and reports `Undefined symbol`. The parent handler fails with five errors and a short location count. This host evidence does not establish linking or ASM.COM execution.
+
+
+The INT and return fixture compares the guest with the pinned `ASM.ASM` GRP18 and GRP16 routes. GRP18 at `ASM.ASM:2158-2176` checks `DLABEL` before testing the value 3: only a resolved full value of 3 uses `CC`; every other accepted vector emits `CD` and calls `PUTBYT`. `PUTBYT` at `ASM.ASM:1617-1636` accepts values whose high byte is `00` or `FF`, so the inclusive range -256 through 255 is accepted and the low byte is emitted. Known 256 and -257 report error 31 after `CD` has already been emitted. A forward out-of-range value reports error 101 in pass 2 and retains the two-byte form, including the resolved low byte. The CRLF driver checks known -256, -1, 255, `0FF03H`, 256 and -257, along with isolated forward EQU values -256, -1, 255, -257 and 257; each forward fixture checks the resolved symbol, exact bytes, diagnostics and source address. `find_sym` now tracks presence separately from its 16-bit value so `FFFFh` is not confused with an absent symbol. A prior `EQU 3` uses `CC`, and an unresolved operand retains `CD 00` with its pass-2 undefined-symbol diagnostic. INTO and IRET use fixed `CE` and `CF` bytes (ASM.ASM:3138-3154). GRP16 emits omitted near RET as `C3`, immediate near RET as `C2 iw`, and the `L`-flag far forms as `CB`/`CA iw`; the guest accepts both `RET L` and `RETF` spellings. Missing, register and extra operands emit no bytes. This exercises extracted guest code on the host and does not link or run ASM.COM.
+
+
+The source-line driver now checks control transfers against pinned `ASM.ASM:2001-2054` GRP14 and GETOP's CONST, REG, SREG and XREG classes. CONST with a comma emits direct far `CALL ptr16:16` (`9A 00 06 0B 06` at 0601H) or `JMP ptr16:16` (`EA 0B 06 00 06` at 0606H); unresolved pointer components are independently zeroed and each reports `Undefined symbol`. Without a comma, the existing relative near `E8`/`E9` path remains. XREG accepts near register-indirect forms, while byte REG and SREG are rejected. Memory indirection emits near `CALL /2` and `JMP /4`, and `L`-flagged far `CALL /3` and `JMP /5`. Exact CRLF two-pass bytes include near `CALL [BX]` = `FF 17`, near `JMP [BP+SI+4]` = `FF 62 04`, far `CALL L [BP+BACK]` = `FF 9E 80 06`, and far `JMP L [BX+FUTURE]` = `FF AF 8E 06`; locations and both symbol values are asserted. Far-indirect byte and segment-register operands, and `L` applied to an immediate near target, produce `Invalid operands` in each pass without bytes. The driver also checks the direct far-pointer fixture's labels and locations. This is host execution of extracted source-line code, not ASM.COM; linking, dynamic stack use and guest execution remain open.

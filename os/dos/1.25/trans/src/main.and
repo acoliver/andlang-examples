@@ -1,0 +1,1595 @@
+// AndLang TRANS.COM for MS-DOS 1.25: a standalone Z80 to 8086
+// source translator, following msdos-ref/v1.25/source/TRANS.ASM
+// and the native workflow in tools/scp/trans.and.
+//
+// The translator is a plain DOS COM: the generated C is compiled
+// with OpenWatcom in the tiny (-0) model with stack checks
+// disabled (-s) and no default library (-zl), then linked with
+// `wlink format dos com` against clibs.lib for the runtime
+// helpers it actually needs (int86x and the 32-bit division
+// routines) but WITHOUT the C library startup. Entry is provided
+// by src/startup.asm, a small 8086 stub at ORG 100h that sets
+// CS=DS=ES=SS, calls main_, and terminates with INT 20h. The stub
+// also defines `_cstart_` and `__acrtused`, the two marker
+// symbols wcc emits for a unit defining `main`, so the linker
+// never pulls the CRT startup object. No binary patches and no
+// Python are involved.
+//
+// The reference drives the default FCB at PSP:5Ch through the
+// INT 33h dispatch numbers (OPEN=15, READ=20, SETDMA=26,
+// CREATE=22, CLOSE=16) and writes output in 128-byte blocks.
+// The guest kernel does not implement AH=20h, 26h, 38h or 40h,
+// so this port uses the FCB APIs the kernel does implement,
+// following HEX2BIN's and EDLIN's pattern:
+//   AH=0F  open a file through a 37-byte FCB (DS:DX)
+//   AH=10  close an FCB
+//   AH=14  sequential FCB read (DTA at the DMA address)
+//   AH=15  sequential FCB write (DTA at the DMA address)
+//   AH=16  create an FCB file
+//   AH=1A  set the DTA (DS:DX)
+//   AH=29  parse a file name into a 16-byte FCB (DS:SI input,
+//          ES:DI FCB)
+//   AH=09  write a '$'-terminated string
+//   AH=02  write one character (DL)
+// The command tail at PSP:80h is read directly, as EDLIN does,
+// and parsed with AH=29h, exactly as COMMAND.ASM's SETUP does
+// for the default FCBs.
+//
+// Behaviour kept from the references:
+//   * TRANS name.Z80 or TRANS name writes name.ASM. A bare name
+//     gains a .Z80 input extension; the output is always the
+//     same stem with .ASM.
+//   * The whole input file is loaded into a static buffer and
+//     translated line by line into a second static buffer,
+//     then written out with RECLEN=1 so every byte lands at
+//     its exact position.
+//   * Directives DB, DW, DS, ORG, EQU and END pass through
+//     with their argument text preserved; a label before a
+//     directive or mnemonic is uppercased and kept.
+//   * Mnemonics follow TRANS.ASM's OPTAB/TOKTAB: LD->MOV,
+//     JP->JMP, JR->JMPS, DJNZ expands to DEC CH plus a JNZ,
+//     conditional CALL/RET expand through generated Lxxxx
+//     labels, BIT/SET/RES become mask TEST/OR/AND sequences,
+//     IN/OUT through (C) preserve DX, 16-bit INC/DEC and
+//     ADD HL wrap in LAHF/SAHF, PUSH/POP AF and EX AF use
+//     the flag-preserving sequences, and LDDR/CPDR emit the
+//     block transfer sequences. Parity conditions (PO/PE)
+//     carry the parity warning. Unknown opcodes are echoed
+//     and flagged with "*** Opcode Error ".
+//   * Register mapping: A->AL, B->CH, C->CL, D->DH, E->DL,
+//     H->BH, L->BL, AF->AX, BC->CX, DE->DX, HL->BX, SP->SP,
+//     IX->SI, IY->DI, (HL)->[BX], (BC)->[CX], (DE)->[DX],
+//     and (IX+d)/(IY+d) keep their displacement against
+//     SI/DI, matching TRANS.ASM's TOKTAB (BC=CX, DE=DX,
+//     HL=BX, with the 8086 halves B=CH, C=CL, D=DH, E=DL,
+//     H=BH, L=BL). Byte-mode memory operands take the "B,"
+//     prefix, including LD immediate-to-memory forms.
+//   * A missing input prints "File not found" and writes no
+//     output. Lines are split on LF with CR stripped; a
+//     Ctrl-Z ends input. The output ends with one extra
+//     blank line, as in tools/scp/trans.and.
+// Limitations:
+//   * Input is capped at 8191 bytes and output at 16383
+//     bytes; inputs or outputs that would exceed a cap are
+//     rejected before any output file is written.
+//   * The reference's trailing pad of 127 Ctrl-Z bytes is
+//     not written.
+//   * Quoted strings in operands are copied verbatim without
+//     quote-aware delimiter handling beyond the first comma
+//     split, and expressions in operands pass through
+//     unchanged apart from register substitution.
+//   * IM, RST and the decimal-adjust instructions pass
+//     through with the OPTAB mapping only.
+
+@repr(C)
+struct Regs {
+    ax: u16
+    bx: u16
+    cx: u16
+    dx: u16
+    si: u16
+    di: u16
+    bp: u16
+    sp: u16
+}
+
+// Result of an INT 21h AH=29h parse: the AL code (0 = unambiguous,
+// 1 = ambiguous, 0xFF = illegal drive) and the updated SI.
+@repr(C)
+struct Parse29Result {
+    code: u8
+    si: u16
+}
+
+// One INT 21h call through std.x86.interrupt, returning AX.
+@unchecked
+fn interrupt21(ax: u16, bx: u16, cx: u16, dx: u16, si: u16, di: u16) -> u16 {
+    unsafe {
+        var r: Regs = Regs { ax: ax, bx: bx, cx: cx, dx: dx, si: si, di: di, bp: 0, sp: 0 }
+        const _ = std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r))
+        r.ax
+    }
+}
+
+// Write one byte to the console (INT 21h AH=02h, DL).
+@unchecked
+fn con_out(c: u8) {
+    const _ = interrupt21(0x0200, 0, 0, c as! u16, 0, 0)
+}
+
+// Write a '$'-terminated string (INT 21h AH=09h). The string is
+// in the program's own data segment, so DS:DX is the pointer.
+@unchecked
+fn print_str(p: *mut u8) {
+    unsafe { const _ = interrupt21(0x0900, 0, 0, p as usize as! u16, 0, 0) }
+}
+
+@unchecked
+fn print_crlf() {
+    con_out(0x0D)
+    con_out(0x0A)
+}
+
+// Print a '$'-terminated message followed by CR/LF.
+@unchecked
+fn print_msg(p: *mut u8) {
+    print_str(p)
+    print_crlf()
+}
+
+// Set the disk transfer address (INT 21h AH=1Ah, DS:DX).
+@unchecked
+fn set_dta(p: *mut u8) {
+    unsafe { const _ = interrupt21(0x1A00, 0, 0, p as usize as! u16, 0, 0) }
+}
+
+// One FCB call with DS:DX pointing at the 37-byte FCB: AH=10h
+// close, 14h sequential read, 15h sequential write, 16h create.
+// Returns AL: 0 on success; for 14h, 1 marks EOF.
+@unchecked
+fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
+    unsafe {
+        var r: Regs = Regs { ax: ah << 8, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        (*rp).dx = fcb as usize as! u16
+        const _ = std.x86.interrupt(0x21, rp)
+        (r.ax & 0xFF) as! u8
+    }
+}
+
+// INT 21h AH=0Fh: open the file named by the 37-byte FCB at
+// DS:DX. AL is 0 on success and non-zero when the file does
+// not exist.
+@unchecked
+fn fcb_open(fcb: *mut u8) -> u8 {
+    fcb_call(0x0F, fcb)
+}
+
+// INT 21h AH=29h: parse the file name at DS:SI into the 16-byte
+// FCB at ES:DI. ES is set to the program's own segment first
+// (the FCB lives in our data segment), so the kernel's parse
+// writes back into the caller's FCB through the same segment
+// the caller reads through. AL=1 skips one leading delimiter
+// before the name.
+@unchecked
+fn parse29(input: *mut u8, fcb: *mut u8) -> Parse29Result {
+    unsafe {
+        std.x86.set_es(std.x86.get_ds())
+        var r: Regs = Regs { ax: 0x2901, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        (*rp).si = input as usize as! u16
+        (*rp).di = fcb as usize as! u16
+        const _ = std.x86.interrupt(0x21, rp)
+        Parse29Result { code: (r.ax & 0xFF) as! u8, si: r.si }
+    }
+}
+
+// Reset an FCB's sequential cursor (extent/NR/RR) and set its
+// record length, the same reset HEX2BIN performs after an open.
+@unchecked
+fn reset_source(fcb: *mut u8, reclen: u16) {
+    unsafe {
+        std.ptr.write(fcb.offset(33), 0)
+        std.ptr.write(fcb.offset(34), 0)
+        std.ptr.write(fcb.offset(35), 0)
+        std.ptr.write(fcb.offset(36), 0)
+        std.ptr.write(fcb.offset(12), 0)
+        std.ptr.write(fcb.offset(13), 0)
+        std.ptr.write(fcb.offset(32), 0)
+        std.ptr.write(fcb.offset(14), reclen as! u8)
+        std.ptr.write(fcb.offset(15), (reclen >> 8) as! u8)
+    }
+}
+
+@unchecked
+fn upper(c: u8) -> u8 {
+    if c >= 97 && c <= 122 { c - 32 } else { c }
+}
+
+@unchecked
+fn is_space(c: u8) -> bool {
+    c == 32 || c == 9
+}
+
+@unchecked
+fn is_delim(c: u8) -> bool {
+    is_space(c) || c == 13 || c == 10 || c == 26 || c == 59 || c == 58 || c == 44
+}
+
+@unchecked
+fn is_id(c: u8) -> bool {
+    (c >= 48 && c <= 57) || (upper(c) >= 65 && upper(c) <= 90) || c == 39
+}
+
+// The whole input file, loaded before translation.
+static mut INPUT: [u8; 8192] = [0; 8192]
+// The translated output, written out after translation.
+static mut OUTPUT: [u8; 16384] = [0; 16384]
+static mut DTA: [u8; 16] = [0; 16]
+static mut IN_FCB: [u8; 37] = [0; 37]
+static mut OUT_FCB: [u8; 37] = [0; 37]
+static mut TAIL: [u8; 132] = [0; 132]
+
+// Translation state.
+static mut IN_LEN: u16 = 0
+static mut OUT_POS: u16 = 0
+static mut OUT_OVERFLOW: bool = false
+static mut LABEL_NEXT: u16 = 0
+
+static mut MSG_HEADER: [u8; 38] = [90,56,48,32,116,111,32,56,48,54,32,84,114,97,110,115,108,97,116,111,114,32,32,118,101,114,115,105,111,110,32,50,46,50,49,36,0,0] // "Z80 to 8086 Translator  version 2.21$"
+static mut MSG_NOFILE: [u8; 17] = [70,105,108,101,32,110,111,116,32,102,111,117,110,100,36,0,0] // "File not found$"
+static mut MSG_CREATE: [u8; 22] = [70,105,108,101,32,99,114,101,97,116,105,111,110,32,101,114,114,111,114,36,0,0] // "File creation error$"
+static mut MSG_END: [u8; 22] = [84,114,97,110,115,108,97,116,105,111,110,32,99,111,109,112,108,101,116,101,36,0] // "Translation complete$"
+static mut MSG_TOO_BIG: [u8; 32] = [70,105,108,101,32,116,111,111,32,108,97,114,103,101,32,102,111,114,32,116,114,97,110,115,108,97,116,105,111,110,36,0] // "File too large for translation$"
+static mut WARN_DJNZ: [u8; 56] = [59,32,42,42,42,32,87,65,82,78,73,78,71,58,32,68,74,78,90,32,100,111,101,115,32,110,111,116,32,97,102,102,101,99,116,32,102,108,97,103,115,32,45,32,68,69,67,32,100,111,101,115,46,0,0,0] // "; *** WARNING: DJNZ does not affect flags - DEC does."
+static mut WARN_PAR: [u8; 52] = [59,32,42,42,42,32,87,65,82,78,73,78,72,58,32,80,97,114,105,116,121,32,102,108,97,103,32,110,111,116,32,97,108,119,97,121,115,32,115,97,109,101,32,97,115,32,90,56,48,46,0,0] // "; *** WARNING: Parity flag not always same as Z80."
+static mut ERR_BIT: [u8; 44] = [59,32,42,42,42,32,69,82,82,79,82,58,32,67,97,110,110,111,116,32,100,101,116,101,114,109,105,110,101,32,98,105,116,32,110,117,109,98,101,114,46,0,0,0] // "; *** ERROR: Cannot determine bit number."
+static mut OPERR: [u8; 19] = [42,42,42,32,79,112,99,111,100,101,32,69,114,114,111,114,32,0,0] // "*** Opcode Error "
+
+// Read one byte of the input buffer.
+@unchecked
+fn inb(i: u16) -> u8 {
+    unsafe { std.ptr.read(INPUT.as_mut_ptr().offset(i as! isize)) }
+}
+
+// Append one byte to the output buffer. Overflow past the
+// cap is recorded in OUT_OVERFLOW; main refuses to write
+// the output file instead of silently truncating it.
+@unchecked
+fn out_put(c: u8) {
+    unsafe {
+        if OUT_POS < 16383 {
+            std.ptr.write(OUTPUT.as_mut_ptr().offset(OUT_POS as! isize), c)
+            OUT_POS = OUT_POS + 1
+        } else {
+            OUT_OVERFLOW = true
+        }
+    }
+}
+
+@unchecked
+fn out_crlf() {
+    out_put(13)
+    out_put(10)
+}
+
+@unchecked
+fn out_crlf_tab() {
+    out_put(13)
+    out_put(10)
+    out_put(9)
+}
+
+// Emit a literal word packed big-endian in `val` (first letter
+// in the most significant byte of the `len` bytes). Keeps the
+// opcode and register tables free of string literals.
+@unchecked
+fn emit_word(val: u32, len: u16) {
+    var i: u16 = len
+    while i > 0 {
+        i = i - 1
+        out_put(((val >> (i * 8)) & 0xFF) as! u8)
+    }
+}
+
+// Emit a NUL-terminated static literal.
+@unchecked
+fn emit_lit(p: *mut u8) {
+    unsafe {
+        var q = p
+        var c = std.ptr.read(q)
+        while c != 0 {
+            out_put(c)
+            q = q.offset(1)
+            c = std.ptr.read(q)
+        }
+    }
+}
+
+@unchecked
+fn emit_upper_range(a: u16, b: u16) {
+    var i = a
+    while i < b {
+        out_put(upper(inb(i)))
+        i = i + 1
+    }
+}
+
+@unchecked
+fn emit_raw_range(a: u16, b: u16) {
+    var i = a
+    while i < b {
+        out_put(inb(i))
+        i = i + 1
+    }
+}
+
+// True when INPUT[a..b] is `len` letters spelling `val`
+// (packed big-endian), case-insensitively.
+@unchecked
+fn word_is(a: u16, b: u16, val: u32, len: u16) -> bool {
+    if b - a != len { return false }
+    var v: u32 = 0
+    var i: u16 = 0
+    while i < len {
+        v = (v << 8) | upper(inb(a + i)) as! u32
+        i = i + 1
+    }
+    v == val
+}
+
+// Opcode codes for find_opcode; 0 means unknown.
+@unchecked
+fn find_opcode(a: u16, b: u16) -> u16 {
+    if word_is(a, b, 0x4C44, 2) { return 1 }      // LD -> MOV
+    if word_is(a, b, 0x4A50, 2) { return 2 }      // JP -> JMP
+    if word_is(a, b, 0x4A52, 2) { return 3 }      // JR -> JMPS
+    if word_is(a, b, 0x444A4E5A, 4) { return 4 }  // DJNZ
+    if word_is(a, b, 0x414443, 3) { return 5 }    // ADC
+    if word_is(a, b, 0x414444, 3) { return 6 }    // ADD
+    if word_is(a, b, 0x414E44, 3) { return 7 }    // AND
+    if word_is(a, b, 0x424954, 3) { return 8 }    // BIT -> TEST
+    if word_is(a, b, 0x43414C4C, 4) { return 9 }  // CALL
+    if word_is(a, b, 0x434346, 3) { return 10 }   // CCF -> CMC
+    if word_is(a, b, 0x4350, 2) { return 11 }     // CP -> CMP
+    if word_is(a, b, 0x43504452, 4) { return 12 } // CPDR
+    if word_is(a, b, 0x43504952, 4) { return 13 } // CPIR -> UP
+    if word_is(a, b, 0x435049, 3) { return 13 }   // CPI -> UP
+    if word_is(a, b, 0x435044, 3) { return 12 }   // CPD -> CPDR block
+    if word_is(a, b, 0x43504C, 3) { return 15 }   // CPL -> NOT
+    if word_is(a, b, 0x444141, 3) { return 16 }   // DAA
+    if word_is(a, b, 0x444543, 3) { return 17 }   // DEC
+    if word_is(a, b, 0x4449, 2) { return 18 }     // DI -> CLI
+    if word_is(a, b, 0x4549, 2) { return 19 }     // EI -> STI
+    if word_is(a, b, 0x4558, 2) { return 20 }     // EX -> XCHG
+    if word_is(a, b, 0x455858, 3) { return 21 }   // EXX
+    if word_is(a, b, 0x48414C54, 4) { return 22 } // HALT -> HLT
+    if word_is(a, b, 0x494D, 2) { return 23 }     // IM
+    if word_is(a, b, 0x494E, 2) { return 24 }     // IN
+    if word_is(a, b, 0x494E4452, 4) { return 25 } // INDR
+    if word_is(a, b, 0x494E44, 3) { return 26 }   // IND
+    if word_is(a, b, 0x494E43, 3) { return 27 }   // INC
+    if word_is(a, b, 0x4C4444, 3) { return 14 }   // LDD -> DOWN
+    if word_is(a, b, 0x4C444452, 4) { return 56 } // LDDR
+    if word_is(a, b, 0x4C4449, 3) { return 13 }   // LDI -> UP
+    if word_is(a, b, 0x4C444952, 4) { return 13 } // LDIR -> UP
+    if word_is(a, b, 0x4E4547, 3) { return 28 }   // NEG
+    if word_is(a, b, 0x4E4F50, 3) { return 29 }   // NOP
+    if word_is(a, b, 0x4F52, 2) { return 30 }     // OR
+    if word_is(a, b, 0x4F544452, 4) { return 31 } // OTDR
+    if word_is(a, b, 0x4F544952, 4) { return 32 } // OTIR
+    if word_is(a, b, 0x4F5554, 3) { return 33 }   // OUT
+    if word_is(a, b, 0x4F555444, 4) { return 34 } // OUTD
+    if word_is(a, b, 0x4F555449, 4) { return 35 } // OUTI
+    if word_is(a, b, 0x504F50, 3) { return 36 }   // POP
+    if word_is(a, b, 0x50555348, 4) { return 37 } // PUSH
+    if word_is(a, b, 0x524553, 3) { return 38 }   // RES -> AND
+    if word_is(a, b, 0x524554, 3) { return 39 }   // RET
+    if word_is(a, b, 0x52455449, 4) { return 40 } // RETI -> IRET
+    if word_is(a, b, 0x5245544E, 4) { return 40 } // RETN -> IRET
+    if word_is(a, b, 0x524C, 2) { return 41 }     // RL -> RCL
+    if word_is(a, b, 0x524C41, 3) { return 41 }   // RLA -> RCL
+    if word_is(a, b, 0x524C43, 3) { return 42 }   // RLC -> ROL
+    if word_is(a, b, 0x524C4341, 4) { return 42 } // RLCA -> ROL
+    if word_is(a, b, 0x524C44, 3) { return 43 }   // RLD
+    if word_is(a, b, 0x5252, 2) { return 44 }     // RR -> RCR
+    if word_is(a, b, 0x525241, 3) { return 44 }   // RRA -> RCR
+    if word_is(a, b, 0x525243, 3) { return 45 }   // RRC -> ROR
+    if word_is(a, b, 0x52524341, 4) { return 45 } // RRCA -> ROR
+    if word_is(a, b, 0x525244, 3) { return 46 }   // RRD
+    if word_is(a, b, 0x525354, 3) { return 47 }   // RST -> CALL
+    if word_is(a, b, 0x534243, 3) { return 48 }   // SBC -> SBB
+    if word_is(a, b, 0x534346, 3) { return 49 }   // SCF -> STC
+    if word_is(a, b, 0x534554, 3) { return 50 }   // SET -> OR
+    if word_is(a, b, 0x534C41, 3) { return 51 }   // SLA -> SAL
+    if word_is(a, b, 0x535241, 3) { return 52 }   // SRA -> SAR
+    if word_is(a, b, 0x53524C, 3) { return 53 }   // SRL -> SHR
+    if word_is(a, b, 0x535542, 3) { return 54 }   // SUB
+    if word_is(a, b, 0x584F52, 3) { return 55 }   // XOR
+    0
+}
+
+// The 8086 name for an opcode code: packed word and length.
+@unchecked
+fn opcode_name(code: u16) -> (u32, u16) {
+    if code == 1 { return (0x4D4F56, 3) }  // MOV
+    if code == 2 { return (0x4A4D50, 3) }  // JMP
+    if code == 3 { return (0x4A4D5053, 4) } // JMPS
+    if code == 4 { return (0x444543, 3) }  // DEC
+    if code == 5 { return (0x414443, 3) }  // ADC
+    if code == 6 { return (0x414444, 3) }  // ADD
+    if code == 7 { return (0x414E44, 3) }  // AND
+    if code == 8 { return (0x54455354, 4) } // TEST
+    if code == 9 { return (0x43414C4C, 4) } // CALL
+    if code == 10 { return (0x434D43, 3) } // CMC
+    if code == 11 { return (0x434D50, 3) } // CMP
+    if code == 12 { return (0x43504452, 4) } // CPDR
+    if code == 13 { return (0x5550, 2) }   // UP
+    if code == 14 { return (0x444F574E, 4) } // DOWN
+    if code == 15 { return (0x4E4F54, 3) } // NOT
+    if code == 16 { return (0x444141, 3) } // DAA
+    if code == 17 { return (0x444543, 3) } // DEC
+    if code == 18 { return (0x434C49, 3) } // CLI
+    if code == 19 { return (0x535449, 3) } // STI
+    if code == 20 { return (0x58434847, 4) } // XCHG
+    if code == 21 { return (0x58434847, 4) } // XCHG
+    if code == 22 { return (0x484C54, 3) } // HLT
+    if code == 23 { return (0x494D, 2) }   // IM
+    if code == 24 { return (0x494E, 2) }   // IN
+    if code == 25 { return (0x494E4452, 4) } // INDR
+    if code == 26 { return (0x494E44, 3) } // IND
+    if code == 27 { return (0x494E43, 3) } // INC
+    if code == 28 { return (0x4E4547, 3) } // NEG
+    if code == 29 { return (0x4E4F50, 3) } // NOP
+    if code == 30 { return (0x4F52, 2) }   // OR
+    if code == 31 { return (0x4F544452, 4) } // OTDR
+    if code == 32 { return (0x4F544952, 4) } // OTIR
+    if code == 33 { return (0x4F5554, 3) } // OUT
+    if code == 34 { return (0x4F555444, 4) } // OUTD
+    if code == 35 { return (0x4F555449, 4) } // OUTI
+    if code == 36 { return (0x504F50, 3) } // POP
+    if code == 37 { return (0x50555348, 4) } // PUSH
+    if code == 38 { return (0x414E44, 3) } // AND
+    if code == 39 { return (0x524554, 3) } // RET
+    if code == 40 { return (0x49524554, 4) } // IRET
+    if code == 41 { return (0x52434C, 3) } // RCL
+    if code == 42 { return (0x524F4C, 3) } // ROL
+    if code == 43 { return (0x524C44, 3) } // RLD
+    if code == 44 { return (0x524352, 3) } // RCR
+    if code == 45 { return (0x524F52, 3) } // ROR
+    if code == 46 { return (0x525244, 3) } // RRD
+    if code == 47 { return (0x43414C4C, 4) } // CALL
+    if code == 48 { return (0x534243, 3) } // SBB
+    if code == 49 { return (0x535443, 3) } // STC
+    if code == 50 { return (0x4F52, 2) }   // OR
+    if code == 51 { return (0x53414C, 3) } // SAL
+    if code == 52 { return (0x535241, 3) } // SAR
+    if code == 53 { return (0x534852, 3) } // SHR
+    if code == 54 { return (0x535542, 3) } // SUB
+    if code == 55 { return (0x584F52, 3) } // XOR
+    if code == 56 { return (0x4C444452, 4) } // LDDR
+    (0, 0)
+}
+
+// Condition code: 1 NZ, 2 Z, 3 NC, 4 C, 5 PO, 6 PE, 7 P, 8 M, else 0.
+@unchecked
+fn cond_code(a: u16, b: u16) -> u16 {
+    if word_is(a, b, 0x4E5A, 2) { return 1 }
+    if word_is(a, b, 0x5A, 1) { return 2 }
+    if word_is(a, b, 0x4E43, 2) { return 3 }
+    if word_is(a, b, 0x43, 1) { return 4 }
+    if word_is(a, b, 0x504F, 2) { return 5 }
+    if word_is(a, b, 0x5045, 2) { return 6 }
+    if word_is(a, b, 0x50, 1) { return 7 }
+    if word_is(a, b, 0x4D, 1) { return 8 }
+    0
+}
+
+@unchecked
+fn cond_jmp_name(code: u16) -> (u32, u16) {
+    if code == 1 { return (0x4A4E5A, 3) }  // JNZ
+    if code == 2 { return (0x4A5A, 2) }    // JZ
+    if code == 3 { return (0x4A4E43, 3) }  // JNC
+    if code == 4 { return (0x4A43, 2) }    // JC
+    if code == 5 { return (0x4A504F, 3) }  // JPO
+    if code == 6 { return (0x4A5045, 3) }  // JPE
+    if code == 7 { return (0x4A4E53, 3) }  // JNS
+    if code == 8 { return (0x4A53, 2) }    // JS
+    (0, 0)
+}
+
+@unchecked
+fn is_directive(a: u16, b: u16) -> bool {
+    word_is(a, b, 0x444D, 2) || word_is(a, b, 0x4442, 2) || word_is(a, b, 0x4457, 2) || word_is(a, b, 0x4453, 2)
+        || word_is(a, b, 0x4946, 2) || word_is(a, b, 0x455155, 3)
+        || word_is(a, b, 0x4F5247, 3) || word_is(a, b, 0x454E44, 3)
+        || (b - a == 5 && upper(inb(a)) == 69 && upper(inb(a + 1)) == 78
+            && upper(inb(a + 2)) == 68 && upper(inb(a + 3)) == 73
+            && upper(inb(a + 4)) == 70)
+}
+
+@unchecked
+fn is_mnemonic(a: u16, b: u16) -> bool {
+    find_opcode(a, b) != 0 || is_directive(a, b)
+}
+
+@unchecked
+fn trim_range(a: u16, b: u16) -> (u16, u16) {
+    var a = a
+    var b = b
+    while a < b && is_space(inb(a)) { a = a + 1 }
+    while b > a && is_space(inb(b - 1)) { b = b - 1 }
+    (a, b)
+}
+
+// Split a..b at the first comma outside parentheses and quotes.
+// Returns first and second operand ranges; the second is empty
+// when there is no comma.
+@unchecked
+fn split_first_comma(a: u16, b: u16) -> (u16, u16, u16, u16) {
+    var depth: i16 = 0
+    var in_quote = false
+    var i = a
+    while i < b {
+        const c = inb(i)
+        if c == 39 { in_quote = !in_quote }
+        else if !in_quote {
+            if c == 40 { depth = depth + 1 }
+            else if c == 41 { depth = depth - 1 }
+            else if c == 44 && depth == 0 {
+                const (fa, fb) = trim_range(a, i)
+                const (sa, sb) = trim_range(i + 1, b)
+                return (fa, fb, sa, sb)
+            }
+        }
+        i = i + 1
+    }
+    const (fa, fb) = trim_range(a, b)
+    (fa, fb, b, b)
+}
+
+@unchecked
+fn is_pair16(a: u16, b: u16) -> bool {
+    word_is(a, b, 0x4243, 2) || word_is(a, b, 0x4445, 2) || word_is(a, b, 0x484C, 2) || word_is(a, b, 0x5350, 2)
+}
+
+@unchecked
+fn is_mem(a: u16, b: u16) -> bool {
+    a < b && inb(a) == 40
+}
+
+@unchecked
+fn is_mem_sp(a: u16, b: u16) -> bool {
+    a + 1 < b && inb(a) == 40 && inb(b - 1) == 41 && word_is(a + 1, b - 1, 0x5350, 2)
+}
+
+@unchecked
+fn is_port_c(a: u16, b: u16) -> bool {
+    a + 1 < b && inb(a) == 40 && inb(b - 1) == 41 && word_is(a + 1, b - 1, 0x43, 1)
+}
+
+@unchecked
+fn is_mem_ix_iy(a: u16, b: u16) -> bool {
+    if a + 3 <= b - 1 && inb(a) == 40 && inb(b - 1) == 41 {
+        return word_is(a + 1, a + 3, 0x4958, 2) || word_is(a + 1, a + 3, 0x4959, 2)
+    }
+    false
+}
+
+// JP (HL)/(IX)/(IY) is register-indirect on the 8086, not a
+// memory operand. Returns the register word and length, or
+// length 0 when the operand is not one of those forms.
+@unchecked
+fn jp_indirect_reg(a: u16, b: u16) -> (u32, u16) {
+    if a + 1 < b && inb(a) == 40 && inb(b - 1) == 41 {
+        if word_is(a + 1, b - 1, 0x484C, 2) { return (0x4258, 2) } // BX
+        if word_is(a + 1, b - 1, 0x4958, 2) { return (0x5349, 2) } // SI
+        if word_is(a + 1, b - 1, 0x4959, 2) { return (0x4449, 2) } // DI
+    }
+    (0, 0)
+}
+
+// The first operand of a CALL is a condition only when a comma
+// follows it; the original checks OP2 for presence. Spaces
+// before the comma are skipped, as DELIM does.
+@unchecked
+fn operand_is_condition(a: u16, b: u16, comment: u16) -> bool {
+    if cond_code(a, b) == 0 { return false }
+    var i = b
+    while i < comment && is_space(inb(i)) { i = i + 1 }
+    i < comment && inb(i) == 44
+}
+
+// INC/DEC operands below CH/AL in TOKTAB order (the pair
+// registers and C, D, E, H, L) wrap in LAHF/SAHF in the
+// reference's INCDEC, whose test is against RCX+1 (CH).
+// B maps to CH and A to AL, so those two, plus memory
+// operands, stay plain.
+@unchecked
+fn is_incdec_wrap(a: u16, b: u16) -> bool {
+    is_pair16(a, b) || word_is(a, b, 0x43, 1) || word_is(a, b, 0x44, 1)
+        || word_is(a, b, 0x45, 1) || word_is(a, b, 0x48, 1) || word_is(a, b, 0x4C, 1)
+}
+
+@unchecked
+fn is_register_operand(a: u16, b: u16) -> bool {
+    word_is(a, b, 0x41, 1) || word_is(a, b, 0x42, 1) || word_is(a, b, 0x43, 1)
+        || word_is(a, b, 0x44, 1) || word_is(a, b, 0x45, 1) || word_is(a, b, 0x48, 1)
+        || word_is(a, b, 0x4C, 1) || is_pair16(a, b)
+}
+
+@unchecked
+fn is_ld_immediate_byte(o1a: u16, o1b: u16, o2a: u16, o2b: u16) -> bool {
+    if o1b <= o1a || !is_mem(o1a, o1b) { return false }
+    if is_mem_ix_iy(o1a, o1b) { return false }
+    if o2b <= o2a { return false }
+    if is_register_operand(o2a, o2b) { return false }
+    if is_mem(o2a, o2b) { return false }
+    true
+}
+
+@unchecked
+fn is_accum_op(a: u16, b: u16) -> bool {
+    word_is(a, b, 0x524C41, 3) || word_is(a, b, 0x525241, 3) || word_is(a, b, 0x524C4341, 4)
+        || word_is(a, b, 0x52524341, 4) || word_is(a, b, 0x4E4547, 3) || word_is(a, b, 0x43504C, 3)
+}
+
+@unchecked
+fn is_byte_op(a: u16, b: u16) -> bool {
+    word_is(a, b, 0x524C, 2) || word_is(a, b, 0x5252, 2) || word_is(a, b, 0x524C43, 3)
+        || word_is(a, b, 0x525243, 3) || word_is(a, b, 0x534C41, 3) || word_is(a, b, 0x535241, 3)
+        || word_is(a, b, 0x53524C, 3) || word_is(a, b, 0x494E43, 3) || word_is(a, b, 0x444543, 3)
+}
+
+// Emit one register or identifier. E maps to DL (and D to DH)
+// so the DE pair stays DX; see the header notes.
+@unchecked
+fn emit_register(a: u16, b: u16) {
+    if word_is(a, b, 0x41, 1) { emit_word(0x414C, 2); return } // A -> AL
+    if word_is(a, b, 0x42, 1) { emit_word(0x4348, 2); return } // B -> CH
+    if word_is(a, b, 0x43, 1) { emit_word(0x434C, 2); return } // C -> CL
+    if word_is(a, b, 0x44, 1) { emit_word(0x4448, 2); return } // D -> DH
+    if word_is(a, b, 0x45, 1) { emit_word(0x444C, 2); return } // E -> DL
+    if word_is(a, b, 0x48, 1) { emit_word(0x4248, 2); return } // H -> BH
+    if word_is(a, b, 0x4C, 1) { emit_word(0x424C, 2); return } // L -> BL
+    if word_is(a, b, 0x4146, 2) { emit_word(0x4158, 2); return } // AF -> AX
+    if word_is(a, b, 0x4243, 2) { emit_word(0x4358, 2); return } // BC -> CX
+    if word_is(a, b, 0x4445, 2) { emit_word(0x4458, 2); return } // DE -> DX
+    if word_is(a, b, 0x484C, 2) { emit_word(0x4258, 2); return } // HL -> BX
+    if word_is(a, b, 0x5350, 2) { emit_word(0x5350, 2); return } // SP -> SP
+    if word_is(a, b, 0x4958, 2) { emit_word(0x5349, 2); return } // IX -> SI
+    if word_is(a, b, 0x4959, 2) { emit_word(0x4449, 2); return } // IY -> DI
+    if a + 1 < b && inb(a) == 40 && inb(b - 1) == 41 {
+        if word_is(a + 1, b - 1, 0x484C, 2) { out_put(91); emit_word(0x4258, 2); out_put(93); return } // (HL) -> [BX]
+        if word_is(a + 1, b - 1, 0x4243, 2) { out_put(91); emit_word(0x4358, 2); out_put(93); return } // (BC) -> [CX]
+        if word_is(a + 1, b - 1, 0x4445, 2) { out_put(91); emit_word(0x4458, 2); out_put(93); return } // (DE) -> [DX]
+    }
+    emit_upper_range(a, b)
+}
+
+// Emit a whole operand range. Memory operands with an IX/IY
+// base keep their displacement against SI/DI; other memory
+// operands become bracketed forms with register substitution.
+@unchecked
+fn emit_operand(a: u16, b: u16) {
+    if a < b && inb(a) == 40 && b > a + 1 && inb(b - 1) == 41 {
+        var i = a + 1
+        while i + 2 <= b - 1 {
+            if word_is(i, i + 2, 0x4958, 2) {
+                out_put(91)
+                emit_word(0x5349, 2) // SI
+                var j = i + 2
+                while j < b - 1 { out_put(upper(inb(j))); j = j + 1 }
+                out_put(93)
+                return
+            }
+            if word_is(i, i + 2, 0x4959, 2) {
+                out_put(91)
+                emit_word(0x4449, 2) // DI
+                var j = i + 2
+                while j < b - 1 { out_put(upper(inb(j))); j = j + 1 }
+                out_put(93)
+                return
+            }
+            i = i + 1
+        }
+        out_put(91)
+        var j = a + 1
+        while j < b - 1 {
+            if j + 2 <= b - 1 && word_is(j, j + 2, 0x484C, 2) { emit_word(0x4258, 2); j = j + 2 }
+            else if j + 2 <= b - 1 && word_is(j, j + 2, 0x4243, 2) { emit_word(0x4358, 2); j = j + 2 }
+            else if j + 2 <= b - 1 && word_is(j, j + 2, 0x4445, 2) { emit_word(0x4458, 2); j = j + 2 }
+            else { out_put(upper(inb(j))); j = j + 1 }
+        }
+        out_put(93)
+        return
+    }
+    emit_register(a, b)
+}
+
+// Byte-memory operands take a B, prefix in the TRANS dialect.
+@unchecked
+fn emit_byte_operand(a: u16, b: u16) {
+    if is_mem(a, b) { emit_word(0x42, 1); out_put(44) } // "B,"
+    emit_operand(a, b)
+}
+
+@unchecked
+fn emit_op_operand(code: u16, a: u16, b: u16) {
+    const (v, l) = opcode_name(code)
+    emit_word(v, l)
+    out_put(9)
+    emit_operand(a, b)
+}
+
+@unchecked
+fn emit_incdec_pair(code: u16, a: u16, b: u16) {
+    emit_word(0x4C414846, 4) // LAHF
+    out_crlf_tab()
+    emit_op_operand(code, a, b)
+    out_crlf_tab()
+    emit_word(0x53414846, 4) // SAHF
+}
+
+@unchecked
+fn emit_push_pop_af(push: bool) {
+    if push {
+        emit_word(0x4C414846, 4) // LAHF
+        out_crlf_tab()
+        emit_word(0x58434847, 4) // XCHG
+        out_put(9)
+        emit_word(0x4148, 2) // AH
+        out_put(44)
+        emit_word(0x414C, 2) // AL
+        out_crlf_tab()
+        emit_word(0x50555348, 4) // PUSH
+        out_put(9)
+        emit_word(0x4158, 2) // AX
+        out_crlf_tab()
+        emit_word(0x58434847, 4) // XCHG
+        out_put(9)
+        emit_word(0x4148, 2) // AH
+        out_put(44)
+        emit_word(0x414C, 2) // AL
+    } else {
+        emit_word(0x504F50, 3) // POP
+        out_put(9)
+        emit_word(0x4158, 2) // AX
+        out_crlf_tab()
+        emit_word(0x58434847, 4) // XCHG
+        out_put(9)
+        emit_word(0x4148, 2) // AH
+        out_put(44)
+        emit_word(0x414C, 2) // AL
+        out_crlf_tab()
+        emit_word(0x53414846, 4) // SAHF
+    }
+}
+
+@unchecked
+fn emit_ex_special(a: u16, b: u16) {
+    if word_is(a, b, 0x4146, 2) {
+        emit_word(0x4C414846, 4) // LAHF
+        out_crlf_tab()
+        emit_word(0x58434847, 4) // XCHG
+        out_put(9)
+        emit_word(0x4158, 2) // AX
+        out_put(44)
+        emit_word(0x4250, 2) // BP
+        out_crlf_tab()
+        emit_word(0x53414846, 4) // SAHF
+    } else {
+        emit_word(0x504F50, 3) // POP
+        out_put(9)
+        emit_word(0x5349, 2) // SI
+        out_crlf_tab()
+        emit_word(0x58434847, 4) // XCHG
+        out_put(9)
+        emit_word(0x5349, 2) // SI
+        out_put(44)
+        emit_word(0x4258, 2) // BX
+        out_crlf_tab()
+        emit_word(0x50555348, 4) // PUSH
+        out_put(9)
+        emit_word(0x5349, 2) // SI
+    }
+}
+
+@unchecked
+fn emit_dad(a: u16, b: u16) {
+    emit_word(0x4C414846, 4) // LAHF
+    out_crlf_tab()
+    emit_word(0x414444, 3) // ADD
+    out_put(9)
+    emit_word(0x4258, 2) // BX
+    out_put(44)
+    emit_operand(a, b)
+    out_crlf_tab()
+    emit_word(0x524352, 3) // RCR
+    out_put(9)
+    emit_word(0x5349, 2) // SI
+    out_crlf_tab()
+    emit_word(0x53414846, 4) // SAHF
+    out_crlf_tab()
+    emit_word(0x52434C, 3) // RCL
+    out_put(9)
+    emit_word(0x5349, 2) // SI
+}
+
+@unchecked
+fn next_label() -> u16 {
+    const id = LABEL_NEXT
+    LABEL_NEXT = LABEL_NEXT + 1
+    id
+}
+
+@unchecked
+fn emit_label_id(id: u16) {
+    out_put(76) // L
+    var n = id % 10000
+    var digits: [u8; 4] = [0; 4]
+    var pos: i16 = 3
+    while pos >= 0 {
+        digits[pos as! usize] = (48 + (n % 10) as! u8)
+        n = n / 10
+        pos = pos - 1
+    }
+    var i: u16 = 0
+    while i < 4 { out_put(digits[i as usize]); i = i + 1 }
+}
+
+@unchecked
+fn emit_cond_word(a: u16, b: u16) {
+    out_put(74) // J
+    emit_upper_range(a, b)
+}
+
+@unchecked
+fn emit_cond_call(cc_a: u16, cc_b: u16, a: u16, b: u16) {
+    const first = next_label()
+    const second = next_label()
+    emit_cond_word(cc_a, cc_b)
+    out_put(9)
+    emit_label_id(first)
+    out_crlf_tab()
+    emit_word(0x4A4D50, 3) // JMP
+    out_put(9)
+    emit_label_id(second)
+    out_crlf_tab()
+    emit_label_id(first)
+    out_put(58) // :
+    out_put(9)
+    emit_word(0x43414C4C, 4) // CALL
+    out_put(9)
+    emit_operand(a, b)
+    out_crlf_tab()
+    emit_label_id(second)
+    out_put(58)
+}
+
+@unchecked
+fn emit_cond_ret(cc_a: u16, cc_b: u16) {
+    const id = next_label()
+    emit_cond_word(cc_a, cc_b)
+    out_put(9)
+    emit_label_id(id)
+    out_crlf_tab()
+    emit_word(0x524554, 3) // RET
+    out_crlf_tab()
+    emit_label_id(id)
+    out_put(58)
+}
+
+@unchecked
+fn parse_bit(a: u16, b: u16) -> i16 {
+    if b - a != 1 { return -1 }
+    const c = inb(a)
+    if c < 48 || c > 55 { return -1 }
+    (c - 48) as! i16
+}
+
+@unchecked
+fn emit_hex_byte(value: u8) {
+    const hi = (value >> 4) & 15
+    const lo = value & 15
+    out_put(if hi < 10 { 48 + hi } else { 55 + hi })
+    out_put(if lo < 10 { 48 + lo } else { 55 + lo })
+    out_put(72) // H
+}
+
+@unchecked
+fn emit_bit_op(os: u16, oe: u16, a1: u16, b1: u16, a2: u16, b2: u16) {
+    const bit = parse_bit(a1, b1)
+    if bit < 0 {
+        emit_word(0x54455354, 4) // TEST
+        out_put(9)
+        emit_byte_operand(a2, b2)
+        out_put(44)
+        emit_word(0x3030, 2) // 00
+        out_put(72) // H
+        out_crlf_tab()
+        unsafe { emit_lit(ERR_BIT.as_mut_ptr()) }
+        return
+    }
+    const mask: u8 = (1 << bit) as! u8
+    if word_is(os, oe, 0x534554, 3) {
+        emit_word(0x4C414846, 4) // LAHF
+        out_crlf_tab()
+        emit_word(0x4F52, 2) // OR
+        out_put(9)
+        emit_byte_operand(a2, b2)
+        out_put(44)
+        emit_hex_byte(mask)
+        out_crlf_tab()
+        emit_word(0x53414846, 4) // SAHF
+    } else if word_is(os, oe, 0x524553, 3) {
+        emit_word(0x4C414846, 4) // LAHF
+        out_crlf_tab()
+        emit_word(0x414E44, 3) // AND
+        out_put(9)
+        emit_byte_operand(a2, b2)
+        out_put(44)
+        emit_hex_byte((255u8 - mask) & 255)
+        out_crlf_tab()
+        emit_word(0x53414846, 4) // SAHF
+    } else {
+        emit_word(0x524352, 3) // RCR
+        out_put(9)
+        emit_word(0x4148, 2) // AH
+        out_crlf_tab()
+        emit_word(0x54455354, 4) // TEST
+        out_put(9)
+        emit_byte_operand(a2, b2)
+        out_put(44)
+        emit_hex_byte(mask)
+        out_crlf_tab()
+        emit_word(0x52434C, 3) // RCL
+        out_put(9)
+        emit_word(0x4148, 2) // AH
+    }
+}
+
+@unchecked
+fn emit_dx_setup() {
+    emit_word(0x4D4F56, 3) // MOV
+    out_put(9)
+    emit_word(0x4449, 2) // DI
+    out_put(44)
+    emit_word(0x4458, 2) // DX
+    out_crlf_tab()
+    emit_word(0x4D4F56, 3) // MOV
+    out_put(9)
+    emit_word(0x444C, 2) // DL
+    out_put(44)
+    emit_word(0x434C, 2) // CL
+    out_crlf_tab()
+    emit_word(0x584F52, 3) // XOR
+    out_put(9)
+    emit_word(0x4448, 2) // DH
+    out_put(44)
+    emit_word(0x4448, 2) // DH
+}
+
+@unchecked
+fn emit_inb_port_inner(a: u16, b: u16) {
+    // INB / OUTB with a bare immediate port: strip the parens
+    // and copy the inner text uppercased.
+    var i = a + 1
+    while i < b - 1 { out_put(upper(inb(i))); i = i + 1 }
+}
+
+@unchecked
+fn emit_io(os: u16, oe: u16, a1: u16, b1: u16, a2: u16, b2: u16) {
+    if word_is(os, oe, 0x494E, 2) {
+        if is_port_c(a2, b2) {
+            if word_is(a1, b1, 0x41, 1) {
+                emit_dx_setup()
+                out_crlf_tab()
+                emit_word(0x494E42, 3) // INB
+                out_put(9)
+                emit_word(0x4458, 2) // DX
+                out_crlf_tab()
+                emit_word(0x4D4F56, 3) // MOV
+                out_put(9)
+                emit_word(0x4458, 2) // DX
+                out_put(44)
+                emit_word(0x4449, 2) // DI
+            } else {
+                emit_word(0x58434847, 4) // XCHG
+                out_put(9)
+                emit_word(0x4158, 2) // AX
+                out_put(44)
+                emit_word(0x5349, 2) // SI
+                out_crlf_tab()
+                emit_dx_setup()
+                out_crlf_tab()
+                emit_word(0x494E42, 3) // INB
+                out_put(9)
+                emit_word(0x4458, 2) // DX
+                out_crlf_tab()
+                emit_word(0x4D4F56, 3) // MOV
+                out_put(9)
+                emit_operand(a1, b1)
+                out_put(44)
+                emit_word(0x414C, 2) // AL
+                out_crlf_tab()
+                emit_word(0x4D4F56, 3) // MOV
+                out_put(9)
+                emit_word(0x4458, 2) // DX
+                out_put(44)
+                emit_word(0x4449, 2) // DI
+                out_crlf_tab()
+                emit_word(0x58434847, 4) // XCHG
+                out_put(9)
+                emit_word(0x4158, 2) // AX
+                out_put(44)
+                emit_word(0x5349, 2) // SI
+            }
+        } else if is_mem(a2, b2) {
+            if word_is(a1, b1, 0x41, 1) {
+                emit_word(0x494E42, 3) // INB
+                out_put(9)
+                emit_inb_port_inner(a2, b2)
+            } else {
+                emit_word(0x58434847, 4) // XCHG
+                out_put(9)
+                emit_word(0x4158, 2) // AX
+                out_put(44)
+                emit_word(0x5349, 2) // SI
+                out_crlf_tab()
+                emit_word(0x494E42, 3) // INB
+                out_put(9)
+                emit_inb_port_inner(a2, b2)
+                out_crlf_tab()
+                emit_word(0x4D4F56, 3) // MOV
+                out_put(9)
+                emit_operand(a1, b1)
+                out_put(44)
+                emit_word(0x414C, 2) // AL
+                out_crlf_tab()
+                emit_word(0x58434847, 4) // XCHG
+                out_put(9)
+                emit_word(0x4158, 2) // AX
+                out_put(44)
+                emit_word(0x5349, 2) // SI
+            }
+        } else {
+            emit_word(0x494E, 2) // IN
+            out_put(9)
+            emit_operand(a1, b1)
+            out_put(44)
+            emit_operand(a2, b2)
+        }
+    } else if is_port_c(a1, b1) {
+        if word_is(a2, b2, 0x41, 1) {
+            emit_dx_setup()
+            out_crlf_tab()
+            emit_word(0x4F555442, 4) // OUTB
+            out_put(9)
+            emit_word(0x4458, 2) // DX
+            out_crlf_tab()
+            emit_word(0x4D4F56, 3) // MOV
+            out_put(9)
+            emit_word(0x4458, 2) // DX
+            out_put(44)
+            emit_word(0x4449, 2) // DI
+        } else {
+            emit_word(0x58434847, 4) // XCHG
+            out_put(9)
+            emit_word(0x4158, 2) // AX
+            out_put(44)
+            emit_word(0x5349, 2) // SI
+            out_crlf_tab()
+            emit_word(0x4D4F56, 3) // MOV
+            out_put(9)
+            emit_word(0x414C, 2) // AL
+            out_put(44)
+            emit_operand(a2, b2)
+            out_crlf_tab()
+            emit_dx_setup()
+            out_crlf_tab()
+            emit_word(0x4F555442, 4) // OUTB
+            out_put(9)
+            emit_word(0x4458, 2) // DX
+            out_crlf_tab()
+            emit_word(0x4D4F56, 3) // MOV
+            out_put(9)
+            emit_word(0x4458, 2) // DX
+            out_put(44)
+            emit_word(0x4449, 2) // DI
+            out_crlf_tab()
+            emit_word(0x58434847, 4) // XCHG
+            out_put(9)
+            emit_word(0x4158, 2) // AX
+            out_put(44)
+            emit_word(0x5349, 2) // SI
+        }
+    } else if is_mem(a1, b1) {
+        if word_is(a2, b2, 0x41, 1) {
+            emit_word(0x4F555442, 4) // OUTB
+            out_put(9)
+            emit_inb_port_inner(a1, b1)
+        } else {
+            emit_word(0x58434847, 4) // XCHG
+            out_put(9)
+            emit_word(0x4158, 2) // AX
+            out_put(44)
+            emit_word(0x5349, 2) // SI
+            out_crlf_tab()
+            emit_word(0x4D4F56, 3) // MOV
+            out_put(9)
+            emit_word(0x414C, 2) // AL
+            out_put(44)
+            emit_operand(a2, b2)
+            out_crlf_tab()
+            emit_word(0x4F555442, 4) // OUTB
+            out_put(9)
+            emit_inb_port_inner(a1, b1)
+            out_crlf_tab()
+            emit_word(0x58434847, 4) // XCHG
+            out_put(9)
+            emit_word(0x4158, 2) // AX
+            out_put(44)
+            emit_word(0x5349, 2) // SI
+        }
+    } else {
+        emit_word(0x4F5554, 3) // OUT
+        out_put(9)
+        emit_operand(a1, b1)
+        out_put(44)
+        emit_operand(a2, b2)
+    }
+}
+
+@unchecked
+fn emit_block(lddr: bool) {
+    if lddr {
+        emit_word(0x4D4F56, 3) // MOV
+        out_put(9)
+        emit_word(0x5349, 2) // SI
+        out_put(44)
+        emit_word(0x4258, 2) // BX
+        out_crlf_tab()
+        emit_word(0x4D4F56, 3) // MOV
+        out_put(9)
+        emit_word(0x4449, 2) // DI
+        out_put(44)
+        emit_word(0x4458, 2) // DX
+        out_crlf_tab()
+        emit_word(0x524550, 3) // REP
+        out_crlf_tab()
+        emit_word(0x4D4F5642, 4) // MOVB
+        out_crlf_tab()
+        emit_word(0x4D4F56, 3) // MOV
+        out_put(9)
+        emit_word(0x4458, 2) // DX
+        out_put(44)
+        emit_word(0x4449, 2) // DI
+        out_crlf_tab()
+        emit_word(0x4D4F56, 3) // MOV
+        out_put(9)
+        emit_word(0x4258, 2) // BX
+        out_put(44)
+        emit_word(0x5349, 2) // SI
+    } else {
+        emit_word(0x4D4F56, 3) // MOV
+        out_put(9)
+        emit_word(0x4449, 2) // DI
+        out_put(44)
+        emit_word(0x4258, 2) // BX
+        out_crlf_tab()
+        emit_word(0x52454E50, 4) // REPNZ
+        out_crlf_tab()
+        emit_word(0x53434142, 4) // SCAB
+        out_crlf_tab()
+        emit_word(0x4D4F56, 3) // MOV
+        out_put(9)
+        emit_word(0x4258, 2) // BX
+        out_put(44)
+        emit_word(0x4449, 2) // DI
+    }
+}
+
+@unchecked
+fn emit_exx() {
+    emit_word(0x58434847, 4) // XCHG
+    out_put(9)
+    emit_word(0x4258, 2) // BX
+    out_put(44)
+    out_put(91)
+    emit_word(0x484C, 2) // HL
+    out_put(93)
+    out_crlf_tab()
+    emit_word(0x58434847, 4) // XCHG
+    out_put(9)
+    emit_word(0x4458, 2) // DX
+    out_put(44)
+    out_put(91)
+    emit_word(0x4445, 2) // DE
+    out_put(93)
+    out_crlf_tab()
+    emit_word(0x58434847, 4) // XCHG
+    out_put(9)
+    emit_word(0x4358, 2) // CX
+    out_put(44)
+    out_put(91)
+    emit_word(0x4243, 2) // BC
+    out_put(93)
+}
+
+// Translate one input line INPUT[start..end). Returns true when
+// a Ctrl-Z stopped translation.
+@unchecked
+fn translate_line(start: u16, end: u16) -> bool {
+    unsafe {
+        var first = start
+        while first < end && is_space(inb(first)) { first = first + 1 }
+        if first >= end { out_crlf(); return false }
+        if inb(first) == 26 { return true }
+        if inb(first) == 59 {
+            emit_raw_range(first, end)
+            out_crlf()
+            return false
+        }
+        var p = first
+        while p < end && !is_delim(inb(p)) { p = p + 1 }
+        var has_label = false
+        var label_end: u16 = 0
+        var op_start = first
+        var op_end = p
+        if p < end && inb(p) == 58 {
+            has_label = true
+            label_end = p
+            op_start = p + 1
+            while op_start < end && is_space(inb(op_start)) { op_start = op_start + 1 }
+            op_end = op_start
+            while op_end < end && is_id(inb(op_end)) { op_end = op_end + 1 }
+        } else if !is_mnemonic(first, p) {
+            var after = p
+            while after < end && is_space(inb(after)) { after = after + 1 }
+            if after < end && after > p {
+                var we = after
+                while we < end && is_id(inb(we)) { we = we + 1 }
+                if is_mnemonic(after, we) {
+                    has_label = true
+                    label_end = p
+                    op_start = after
+                    op_end = we
+                }
+            }
+        }
+        if has_label {
+            emit_upper_range(first, label_end)
+            out_put(58) // :
+            out_put(9)
+        }
+        if op_end <= op_start { out_crlf(); return false }
+        var comment = end
+        var scan = op_end
+        var in_quote = false
+        while scan < end {
+            if inb(scan) == 39 { in_quote = !in_quote }
+            else if inb(scan) == 59 && !in_quote { comment = scan; break }
+            scan = scan + 1
+        }
+        var arg = op_end
+        while arg < comment && is_space(inb(arg)) { arg = arg + 1 }
+        if is_directive(op_start, op_end) {
+            emit_upper_range(op_start, op_end)
+            if arg < comment {
+                out_put(9)
+                emit_raw_range(arg, comment)
+            }
+            if comment < end {
+                out_put(9)
+                out_put(59) // ;
+                emit_raw_range(comment + 1, end)
+            }
+            out_crlf()
+            return false
+        }
+        const opcode = find_opcode(op_start, op_end)
+        if opcode == 0 {
+            emit_upper_range(op_start, op_end)
+            const (e1a, e1b, e2a, e2b) = split_first_comma(arg, comment)
+            if e1a < e1b {
+                out_put(9)
+                emit_upper_range(e1a, e1b)
+                if e2a < e2b {
+                    out_put(44)
+                    emit_upper_range(e2a, e2b)
+                }
+            }
+            out_put(13)
+            out_put(10)
+            emit_lit(OPERR.as_mut_ptr())
+            out_crlf()
+            return false
+        }
+        var sel_v: u32 = 0
+        var sel_l: u16 = 0
+        const (on_v, on_l) = opcode_name(opcode)
+        sel_v = on_v
+        sel_l = on_l
+        var parity_warning = false
+        if word_is(op_start, op_end, 0x4A52, 2) || word_is(op_start, op_end, 0x4A50, 2) {
+            var ce = arg
+            while ce < comment && is_id(inb(ce)) { ce = ce + 1 }
+            if ce < comment && inb(ce) == 44 {
+                const cc = cond_code(arg, ce)
+                if cc != 0 {
+                    const (jv, jl) = cond_jmp_name(cc)
+                    sel_v = jv
+                    sel_l = jl
+                    if cc == 5 || cc == 6 { parity_warning = true }
+                    arg = ce + 1
+                    while arg < comment && is_space(inb(arg)) { arg = arg + 1 }
+                }
+            }
+        }
+        const (o1a, o1b, o2a, o2b) = split_first_comma(arg, comment)
+        var handled = false
+        if word_is(op_start, op_end, 0x4C444452, 4) {
+            emit_block(true)
+            handled = true
+        } else if word_is(op_start, op_end, 0x43504452, 4) || word_is(op_start, op_end, 0x435044, 3) {
+            emit_block(false)
+            handled = true
+        } else if word_is(op_start, op_end, 0x4C444952, 4) || word_is(op_start, op_end, 0x43504952, 4) || word_is(op_start, op_end, 0x4C4449, 3) || word_is(op_start, op_end, 0x435049, 3) {
+            emit_word(0x5550, 2) // UP
+            handled = true
+        } else if word_is(op_start, op_end, 0x4C4444, 3) {
+            emit_word(0x444F574E, 4) // DOWN
+            handled = true
+        } else if word_is(op_start, op_end, 0x455858, 3) {
+            emit_exx()
+            handled = true
+        } else if word_is(op_start, op_end, 0x424954, 3) || word_is(op_start, op_end, 0x534554, 3) || word_is(op_start, op_end, 0x524553, 3) {
+            emit_bit_op(op_start, op_end, o1a, o1b, o2a, o2b)
+            handled = true
+        } else if word_is(op_start, op_end, 0x494E, 2) || word_is(op_start, op_end, 0x4F5554, 3) {
+            emit_io(op_start, op_end, o1a, o1b, o2a, o2b)
+            handled = true
+        } else if word_is(op_start, op_end, 0x414444, 3) && word_is(o1a, o1b, 0x484C, 2) && is_pair16(o2a, o2b) {
+            emit_dad(o2a, o2b)
+            handled = true
+        } else if (word_is(op_start, op_end, 0x494E43, 3) || word_is(op_start, op_end, 0x444543, 3)) && is_incdec_wrap(o1a, o1b) {
+            emit_incdec_pair(opcode, o1a, o1b)
+            handled = true
+        } else if (word_is(op_start, op_end, 0x50555348, 4) || word_is(op_start, op_end, 0x504F50, 3)) && word_is(o1a, o1b, 0x4146, 2) {
+            emit_push_pop_af(word_is(op_start, op_end, 0x50555348, 4))
+            handled = true
+        } else if word_is(op_start, op_end, 0x4558, 2) && (word_is(o1a, o1b, 0x4146, 2) || is_mem_sp(o1a, o1b)) {
+            emit_ex_special(o1a, o1b)
+            handled = true
+        } else if word_is(op_start, op_end, 0x43414C4C, 4) && operand_is_condition(o1a, o1b, comment) && o2a < o2b {
+            emit_cond_call(o1a, o1b, o2a, o2b)
+            if cond_code(o1a, o1b) == 5 || cond_code(o1a, o1b) == 6 {
+                out_crlf_tab()
+                emit_lit(WARN_PAR.as_mut_ptr())
+            }
+            handled = true
+        } else if word_is(op_start, op_end, 0x524554, 3) && cond_code(o1a, o1b) != 0 {
+            emit_cond_ret(o1a, o1b)
+            if cond_code(o1a, o1b) == 5 || cond_code(o1a, o1b) == 6 {
+                out_crlf_tab()
+                emit_lit(WARN_PAR.as_mut_ptr())
+            }
+            handled = true
+        } else if word_is(op_start, op_end, 0x4A50, 2) {
+            const (rv, rl) = jp_indirect_reg(o1a, o1b)
+            if rl != 0 {
+                emit_word(0x4A4D50, 3) // JMP
+                out_put(9)
+                emit_word(rv, rl)
+                handled = true
+            }
+        }
+        if !handled && word_is(op_start, op_end, 0x444A4E5A, 4) {
+            emit_word(0x444543, 3) // DEC
+            out_put(9)
+            emit_word(0x4348, 2) // CH
+            out_crlf_tab()
+            emit_lit(WARN_DJNZ.as_mut_ptr())
+            out_crlf_tab()
+            emit_word(0x4A4E5A, 3) // JNZ
+            out_put(9)
+            emit_operand(o1a, o1b)
+            handled = true
+        }
+        if !handled && is_accum_op(op_start, op_end) {
+            emit_word(sel_v, sel_l)
+            out_put(9)
+            emit_word(0x414C, 2) // AL
+            handled = true
+        }
+        if !handled {
+            emit_word(sel_v, sel_l)
+            out_put(9)
+            const ld_imm = word_is(op_start, op_end, 0x4C44, 2) && is_ld_immediate_byte(o1a, o1b, o2a, o2b)
+            if ld_imm || (is_byte_op(op_start, op_end) && arg < comment && inb(arg) == 40 && !is_mem_ix_iy(arg, comment)) {
+                emit_word(0x42, 1) // B
+                out_put(44)
+            }
+            var q = arg
+            while q < comment {
+                if is_space(inb(q)) { out_put(inb(q)); q = q + 1 }
+                else if inb(q) == 40 {
+                    var close = q + 1
+                    while close < comment && inb(close) != 41 { close = close + 1 }
+                    if close < comment { close = close + 1 } else { close = comment }
+                    emit_operand(q, close)
+                    q = close
+                } else if inb(q) == 41 {
+                    out_put(93)
+                    q = q + 1
+                } else {
+                    var te = q
+                    while te < comment && !is_delim(inb(te)) && inb(te) != 40 && inb(te) != 41 { te = te + 1 }
+                    if te == q { out_put(inb(q)); q = q + 1 }
+                    else { emit_register(q, te); q = te }
+                }
+            }
+        }
+        if parity_warning && !handled {
+            out_crlf_tab()
+            emit_lit(WARN_PAR.as_mut_ptr())
+        }
+        if comment < end {
+            out_put(9)
+            out_put(59) // ;
+            emit_raw_range(comment + 1, end)
+        }
+        out_crlf()
+        false
+    }
+}
+
+// Zero the 37-byte FCB, ready for a parse29 seed.
+@unchecked
+fn seed_fcb(fcb: *mut u8) {
+    unsafe {
+        var i: u16 = 0
+        while i < 37 { std.ptr.write(fcb.offset(i as! isize), 0); i = i + 1 }
+    }
+}
+
+// Load the input file byte by byte with RECLEN=1 into INPUT.
+// Returns false when the file does not open or exceeds the
+// 8191-byte cap; an oversized input is rejected instead of
+// being silently truncated.
+@unchecked
+fn load_input() -> bool {
+    unsafe {
+        reset_source(IN_FCB.as_mut_ptr(), 1)
+        if fcb_open(IN_FCB.as_mut_ptr()) != 0 {
+            print_msg(MSG_NOFILE.as_mut_ptr())
+            return false
+        }
+        reset_source(IN_FCB.as_mut_ptr(), 1)
+        set_dta(DTA.as_mut_ptr())
+        IN_LEN = 0
+        var too_big = false
+        loop {
+            const status = fcb_call(0x14, IN_FCB.as_mut_ptr())
+            if status == 1 || status == 0xFF { break }
+            const b = std.ptr.read(DTA.as_mut_ptr())
+            if b == 0x1A { break }
+            if IN_LEN < 8191 {
+                std.ptr.write(INPUT.as_mut_ptr().offset(IN_LEN as! isize), b)
+                IN_LEN = IN_LEN + 1
+            } else {
+                too_big = true
+                break
+            }
+        }
+        const _ = fcb_call(0x10, IN_FCB.as_mut_ptr())
+        if too_big {
+            print_msg(MSG_TOO_BIG.as_mut_ptr())
+            return false
+        }
+        true
+    }
+}
+
+// Create the output file and write OUT_POS bytes with
+// RECLEN=1. Returns false when creation fails or when any
+// one-byte write fails; a partial write is not success.
+@unchecked
+fn write_output() -> bool {
+    unsafe {
+        reset_source(OUT_FCB.as_mut_ptr(), 1)
+        if fcb_call(0x16, OUT_FCB.as_mut_ptr()) != 0 {
+            print_msg(MSG_CREATE.as_mut_ptr())
+            return false
+        }
+        set_dta(DTA.as_mut_ptr())
+        // AH=16h leaves RECLEN=128; force one-byte records so
+        // every byte lands at its exact position.
+        std.ptr.write(OUT_FCB.as_mut_ptr().offset(14), 1)
+        std.ptr.write(OUT_FCB.as_mut_ptr().offset(15), 0)
+        var i: u16 = 0
+        var write_failed = false
+        while i < OUT_POS {
+            std.ptr.write(DTA.as_mut_ptr(), std.ptr.read(OUTPUT.as_mut_ptr().offset(i as! isize)))
+            if fcb_call(0x15, OUT_FCB.as_mut_ptr()) != 0 {
+                write_failed = true
+                break
+            }
+            i = i + 1
+        }
+        const _ = fcb_call(0x10, OUT_FCB.as_mut_ptr())
+        if write_failed {
+            print_msg(MSG_CREATE.as_mut_ptr())
+            return false
+        }
+        true
+    }
+}
+
+// The termination entry calls main_ from startup.asm and INT
+// 20h follows when main_ returns.
+@unchecked
+fn main() {
+    unsafe {
+        print_msg(MSG_HEADER.as_mut_ptr())
+        // Copy the command tail from the PSP (byte 0x80 = count,
+        // text at 0x81) into TAIL as a CR-terminated line.
+        const base = (0 as usize) as *mut u8
+        var len = std.ptr.read(base.offset(0x80))
+        if len > 127 { len = 127 }
+        std.ptr.write(TAIL.as_mut_ptr(), 127)
+        std.ptr.write(TAIL.as_mut_ptr().offset(1), len)
+        var i: u8 = 0
+        while i < len {
+            std.ptr.write(TAIL.as_mut_ptr().offset((2 + i) as! isize), std.ptr.read(base.offset((0x81 + i) as! isize)))
+            i = i + 1
+        }
+        std.ptr.write(TAIL.as_mut_ptr().offset((2 + len) as! isize), 13)
+        if len == 0 { return }
+        seed_fcb(IN_FCB.as_mut_ptr())
+        const first = parse29(TAIL.as_mut_ptr().offset(2), IN_FCB.as_mut_ptr())
+        if first.code == 0xFF || std.ptr.read(IN_FCB.as_mut_ptr().offset(1)) == 32 { return }
+        // Default the input extension to Z80, as the reference
+        // does when FCB+9 is a space.
+        if std.ptr.read(IN_FCB.as_mut_ptr().offset(9)) == 32 {
+            std.ptr.write(IN_FCB.as_mut_ptr().offset(9), 90)
+            std.ptr.write(IN_FCB.as_mut_ptr().offset(10), 56)
+            std.ptr.write(IN_FCB.as_mut_ptr().offset(11), 48)
+        }
+        // The output is the same stem with a .ASM extension.
+        seed_fcb(OUT_FCB.as_mut_ptr())
+        var j: u8 = 0
+        while j < 12 {
+            std.ptr.write(OUT_FCB.as_mut_ptr().offset(j as! isize), std.ptr.read(IN_FCB.as_mut_ptr().offset(j as! isize)))
+            j = j + 1
+        }
+        std.ptr.write(OUT_FCB.as_mut_ptr().offset(9), 65)
+        std.ptr.write(OUT_FCB.as_mut_ptr().offset(10), 83)
+        std.ptr.write(OUT_FCB.as_mut_ptr().offset(11), 77)
+        if !load_input() { return }
+        OUT_POS = 0
+        OUT_OVERFLOW = false
+        LABEL_NEXT = 0
+        var start: u16 = 0
+        var pos: u16 = 0
+        var stopped = false
+        while pos <= IN_LEN && !stopped {
+            if pos == IN_LEN || inb(pos) == 10 {
+                var end = pos
+                if end > start && inb(end - 1) == 13 { end = end - 1 }
+                stopped = translate_line(start, end)
+                start = pos + 1
+            }
+            pos = pos + 1
+        }
+        if !stopped { out_crlf() }
+        if OUT_OVERFLOW {
+            print_msg(MSG_TOO_BIG.as_mut_ptr())
+            return
+        }
+        if write_output() {
+            print_msg(MSG_END.as_mut_ptr())
+        }
+    }
+}
