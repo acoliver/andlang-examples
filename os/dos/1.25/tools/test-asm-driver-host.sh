@@ -49,6 +49,51 @@ echo 'static mut LISTING_REPLAY: u8 = 0' >>"$work/harness.and"
 echo 'static mut Y_DATA_LINE: u8 = 0' >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
 
+static mut INPUT: [u8; 512] = [0; 512]
+static mut INPUT_LEN: u16 = 0
+static mut INPUT_POS: u16 = 0
+static mut READS: u16 = 0
+static mut CLOSES: u16 = 0
+@unchecked
+fn reset_source(_fcb: *mut u8, _reclen: u16) {}
+@unchecked
+fn fcb_open(_fcb: *mut u8) -> u8 { 0 }
+@unchecked
+fn set_dta(_p: *mut u8) {}
+@unchecked
+fn fcb_call(ah: u16, _fcb: *mut u8) -> u8 {
+    unsafe {
+        if ah == 0x10 { CLOSES = CLOSES + 1; return 0 }
+        if ah != 0x14 { return 0xFF }
+        READS = READS + 1
+        if INPUT_POS >= INPUT_LEN { return 1 }
+        var count: u16 = 0
+        while count < 1024 {
+            if INPUT_POS + count < INPUT_LEN {
+                std.ptr.write(DTA.as_mut_ptr().offset(count as! isize), INPUT[(INPUT_POS + count) as usize])
+            } else {
+                std.ptr.write(DTA.as_mut_ptr().offset(count as! isize), 0)
+            }
+            count = count + 1
+        }
+        const remaining = INPUT_LEN - INPUT_POS
+        if remaining >= 1024 {
+            INPUT_POS = INPUT_POS + 1024
+            0
+        } else {
+            INPUT_POS = INPUT_LEN
+            3
+        }
+    }
+}
+EOF
+awk '
+    /^fn load_source\(\) -> bool \{/ { copying=1 }
+    copying { print; opens += gsub(/\{/, "{"); closes += gsub(/\}/, "}") }
+    copying && opens > 0 && opens == closes { exit }
+' "$source" >>"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
+
 static mut CON_CAPTURE_ACTIVE: u8 = 0
 static mut CON_CAPTURE: [u8; 512] = [0; 512]
 static mut CON_CAPTURE_LEN: u16 = 0
@@ -4942,6 +4987,53 @@ fn main() {
         test_data_fixup_errors()
         test_equ_forms()
         test_forward_arithmetic()
+
+        INPUT_LEN = 0
+        INPUT_POS = 0
+        READS = 0
+        CLOSES = 0
+        var input_i: u16 = 0
+        std.ptr.write(INPUT.as_mut_ptr().offset(input_i as! isize), 59)
+        input_i = 1
+        while input_i < 127 {
+            std.ptr.write(INPUT.as_mut_ptr().offset(input_i as! isize), 88)
+            input_i = input_i + 1
+        }
+        std.ptr.write(INPUT.as_mut_ptr().offset(127), 13)
+        std.ptr.write(INPUT.as_mut_ptr().offset(128), 10)
+        const loaded_tail = "ORG 100H\r\nJP TARGET\r\nNOP\r\nTARGET: NOP\r\nEND\r\n"
+        var tail_i: u16 = 0
+        while std.ptr.read(loaded_tail.as_ptr().offset(tail_i as! isize)) != 0 {
+            std.ptr.write(INPUT.as_mut_ptr().offset(129 + tail_i as! isize), std.ptr.read(loaded_tail.as_ptr().offset(tail_i as! isize)))
+            tail_i = tail_i + 1
+        }
+        INPUT_LEN = 129 + tail_i
+        if !load_source() || LOAD_ERROR != 0 || SRC_LEN != INPUT_LEN || READS != 1 || CLOSES != 1 { fail(240) }
+        if SRCBUF[127] != 13 || SRCBUF[128] != 10 { fail(241) }
+        input_i = 0
+        while input_i < INPUT_LEN {
+            if SRCBUF[input_i as usize] != INPUT[input_i as usize] { fail(242) }
+            input_i = input_i + 1
+        }
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || SYM_CNT != 1 || LC != 0x0104 { fail(243) }
+        if find_sym("TARGET".as_ptr() as *mut u8, 6) != 0x0103 || SYM_FOUND == 0 { fail(244) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x0104 || CAPTURE_LEN != 4 || CAPTURE_ADDR_LEN != 3 { fail(245) }
+        if CAPTURE[0] != 0xEB || CAPTURE[1] != 1 || CAPTURE[2] != 0x90 || CAPTURE[3] != 0x90 { fail(246) }
+        if CAPTURE_ADDR[0] != 0x0100 || CAPTURE_ADDR[1] != 0x0102 || CAPTURE_ADDR[2] != 0x0103 { fail(247) }
+        if find_sym("TARGET".as_ptr() as *mut u8, 6) != 0x0103 || SYM_FOUND == 0 { fail(248) }
     }
     std.process.exit(0)
 }

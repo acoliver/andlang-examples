@@ -697,7 +697,12 @@ usable capacity in the 28,672-byte buffer, including the terminating zero.
 calls. It checks complete and partial physical EOF, statuses `02h` and `FFh`, Ctrl-Z,
 records containing CRLF at offsets 127/128 and 255/256, exactly 28,671 bytes,
 and 28,672 bytes. The tests check that one-over sets the overflow flag rather
-than silently truncating. This is source-extracted host evidence, not guest
-ASM.COM execution or real DOS file I/O. A valid CRLF source is covered by the
-separate source-line driver; combining that parser run with the loader in one
-harness remains open.
+than silently truncating. The full source-line driver also extracts production
+`load_source` and feeds its CRLF buffer directly into both production
+`run_pass` calls without reseeding `SRCBUF`. Its stubbed FCB/DTA read places CR
+at byte 127 and LF at 128, then checks `JP TARGET` resolves to 0103H and emits
+`EB 01 90 90` at 0100H, 0102H and 0103H. No exact HEX record is asserted for
+this loaded fixture; the same driver separately asserts exact HEX output, and
+the formatter-to-guest-HEX2BIN roundtrip is covered by
+`tools/test-asm-hex2bin-roundtrip-host.sh`. These are source-extracted host
+checks, not guest ASM.COM execution or real DOS file I/O.
