@@ -17,7 +17,7 @@ printf 'Guest ASM source-line host evidence: %s\n' "$work"
 source="${ASM_SOURCE:-$script_dir/../asm/src/main.and}"
 
 awk '
-    /^static mut / { if (!in_fn && $3 != "ORIG_LEN:") print; next }
+    /^static mut / { if (!in_fn && $3 != "ORIG_LEN:" && $3 != "LISTING_REPLAY:" && $3 != "Y_DATA_LINE:") print; next }
     /^@unchecked$/ { if (!in_fn) annotation = $0; next }
     /^fn [[:alnum:]_]+\(/ {
         name = $2
@@ -45,6 +45,8 @@ awk '
     /^\/\// { next }
 ' "$source" >"$work/harness.and"
 echo 'static mut ORIG_LEN: u16 = 0' >>"$work/harness.and"
+echo 'static mut LISTING_REPLAY: u8 = 0' >>"$work/harness.and"
+echo 'static mut Y_DATA_LINE: u8 = 0' >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
 
 static mut CON_CAPTURE_ACTIVE: u8 = 0
@@ -115,10 +117,10 @@ fn print_crlf() {
 @unchecked
 fn prn_putc(c: u8) {
     unsafe {
-        if LISTING_ACTIVE != 0 && (ROUTE_CAPTURE_ACTIVE == 0 || PRN_MODE != 4 || SYM_CONSOLE != 0) {
+        if LISTING_ACTIVE != 0 && (ROUTE_CAPTURE_ACTIVE == 0 || PRN_MODE != 4 || (SYM_CONSOLE != 0 && (LISTING_REPLAY != 0 || Y_DATA_LINE == 0))) {
             std.ptr.write(LISTING_CAPTURE.as_mut_ptr().offset(LISTING_LEN as! isize), c)
             LISTING_LEN = LISTING_LEN + 1
-            if ROUTE_CAPTURE_ACTIVE != 0 && PRN_MODE == 4 && SYM_CONSOLE != 0 && CON_CAPTURE_ACTIVE != 0 {
+            if ROUTE_CAPTURE_ACTIVE != 0 && PRN_MODE == 4 && SYM_CONSOLE != 0 && (LISTING_REPLAY != 0 || Y_DATA_LINE == 0) && CON_CAPTURE_ACTIVE != 0 {
                 std.ptr.write(CON_CAPTURE.as_mut_ptr().offset(CON_CAPTURE_LEN as! isize), c)
                 CON_CAPTURE_LEN = CON_CAPTURE_LEN + 1
             }
@@ -150,8 +152,10 @@ fn write_prn_chunk() {
             const b = LINE_BYTES[i as usize]
             prn_put_hex2(b)
             prn_putc(32)
-            std.ptr.write(CAPTURE.as_mut_ptr().offset(CAPTURE_LEN as! isize), b)
-            CAPTURE_LEN = CAPTURE_LEN + 1
+            if LISTING_REPLAY == 0 {
+                std.ptr.write(CAPTURE.as_mut_ptr().offset(CAPTURE_LEN as! isize), b)
+                CAPTURE_LEN = CAPTURE_LEN + 1
+            }
             i = i + 1
         }
         if first_chunk {
@@ -171,7 +175,7 @@ fn write_prn_chunk() {
         }
         prn_putc(13)
         prn_putc(10)
-        if CAPTURE_LOCATIONS != 0 && LINE_BYTES_LEN > 0 && first_chunk {
+        if CAPTURE_LOCATIONS != 0 && LINE_BYTES_LEN > 0 && first_chunk && LISTING_REPLAY == 0 {
             std.ptr.write(CAPTURE_ADDR.as_mut_ptr().offset(CAPTURE_ADDR_LEN as! isize), LINE_START)
             CAPTURE_ADDR_LEN = CAPTURE_ADDR_LEN + 1
         }
@@ -244,6 +248,18 @@ fn fail(code: u8) {
     i = 0
     while i < CAPTURE_ADDR_LEN {
         print(" {CAPTURE_ADDR[i as usize]}")
+        i = i + 1
+    }
+    println("")
+    i = 0
+    while i < LISTING_LEN {
+        print(" L{LISTING_CAPTURE[i as usize]}")
+        i = i + 1
+    }
+    println("")
+    i = 0
+    while i < CON_CAPTURE_LEN {
+        print(" C{CON_CAPTURE[i as usize]}")
         i = i + 1
     }
     println("")
@@ -495,6 +511,61 @@ fn listing_has(text: *mut u8) -> bool {
             start = start + 1
         }
         false
+    }
+}
+
+fn check_late_y_error(source: *mut u8, expected_console: *mut u8, expected_console_len: u16, expected_rows: *mut u8, expected_rows_len: u16, expected_bytes: *mut u8, expected_bytes_len: u16, code: u8) {
+    unsafe {
+        var source_len: u16 = 0
+        while std.ptr.read(source.offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        var i: u16 = 0
+        while i < source_len {
+            std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(source.offset(i as! isize)))
+            i = i + 1
+        }
+        SRC_LEN = source_len
+        PRN_MODE = 4
+        ROUTE_CAPTURE_ACTIVE = 1
+        LISTING_ACTIVE = 1
+        LISTING_LEN = 0
+        CON_CAPTURE_LEN = 0
+        CON_CAPTURE_ACTIVE = 1
+        DIAG_CAPTURE_ACTIVE = 1
+        DIAG_LEN = 0
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 { fail(code) }
+        ERR_COUNT = 0
+        LISTING_LEN = 0
+        CON_CAPTURE_LEN = 0
+        DIAG_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 1 || CON_CAPTURE_LEN != expected_console_len || LISTING_LEN != expected_rows_len || CAPTURE_LEN != expected_bytes_len { fail(code + 1) }
+        i = 0
+        while i < expected_console_len {
+            if CON_CAPTURE[i as usize] != std.ptr.read(expected_console.offset(i as! isize)) { fail(code + 2) }
+            i = i + 1
+        }
+        i = 0
+        while i < expected_rows_len {
+            if LISTING_CAPTURE[i as usize] != std.ptr.read(expected_rows.offset(i as! isize)) { fail(code + 3) }
+            i = i + 1
+        }
+        i = 0
+        while i < expected_bytes_len {
+            if CAPTURE[i as usize] != std.ptr.read(expected_bytes.offset(i as! isize)) { fail(code + 4) }
+            i = i + 1
+        }
+        PRN_MODE = 1
+        ROUTE_CAPTURE_ACTIVE = 0
+        LISTING_ACTIVE = 0
+        CON_CAPTURE_ACTIVE = 0
+        DIAG_CAPTURE_ACTIVE = 0
     }
 }
 
@@ -3185,7 +3256,7 @@ fn main() {
         var boundary_listing_len: u16 = 0
         while std.ptr.read(boundary_listing.as_ptr().offset(boundary_listing_len as! isize)) != 0 { boundary_listing_len = boundary_listing_len + 1 }
         var listing_pos: u16 = 0
-        while listing_pos < LISTING_LEN { if LISTING_CAPTURE[listing_pos as usize] != std.ptr.read(boundary_listing.as_ptr().offset(listing_pos as! isize)) { fail(223) }; listing_pos = listing_pos + 1 }
+        while listing_pos < LISTING_LEN { if LISTING_CAPTURE[listing_pos as usize] != std.ptr.read(boundary_listing.as_ptr().offset(listing_pos as! isize)) { print("boundary listing mismatch at {listing_pos}: {LISTING_CAPTURE[listing_pos as usize]} vs {std.ptr.read(boundary_listing.as_ptr().offset(listing_pos as! isize))}"); fail(223) }; listing_pos = listing_pos + 1 }
         if LISTING_LEN != boundary_listing_len { fail(224) }
 
         const backward_source = "ORG 600H\r\nBACK128: DB 0\r\nORG 67EH\r\nJP BACK128\r\nORG 700H\r\nBACK129: DB 0\r\nORG 77FH\r\nJPE BACK129\r\nORG 900H\r\nBACK256: DB 0\r\nORG 9FEH\r\nLOOP BACK256\r\nORG 9FFH\r\nJP BACK256\r\nORG 0B00H\r\nJPE 0B82H\r\nEND\r\n"
@@ -4707,6 +4778,54 @@ fn main() {
         if !listing_has("ORG 800H".as_ptr() as *mut u8) || !listing_has("FWD EQU 257".as_ptr() as *mut u8) || !listing_has("END".as_ptr() as *mut u8) { fail(243) }
         CON_CAPTURE_ACTIVE = 0
         DIAG_CAPTURE_ACTIVE = 0
+        const late_undefined = "ORG 800H\r\nDB 55H\r\nDB 1,2,3,4,5,6,7,MISSING\r\nDB 66H\r\nEND\r\n"
+        const late_undefined_rows = "0801 01 02 03 04 05 06 07  0003 DB 1,2,3,4,5,6,7,MISSING\r\n     00 \r\n"
+        const late_undefined_console = "Error line 3: Undefined symbol\r\n0801 01 02 03 04 05 06 07  0003 DB 1,2,3,4,5,6,7,MISSING\r\n     00 \r\n"
+        var late_undefined_bytes: [u8; 10] = [0x55,1,2,3,4,5,6,7,0,0x66]
+        var late_undefined_source_len: u16 = 0
+        var late_undefined_rows_len: u16 = 0
+        var late_undefined_console_len: u16 = 0
+        while std.ptr.read(late_undefined.as_ptr().offset(late_undefined_source_len as! isize)) != 0 { late_undefined_source_len = late_undefined_source_len + 1 }
+        while std.ptr.read(late_undefined_rows.as_ptr().offset(late_undefined_rows_len as! isize)) != 0 { late_undefined_rows_len = late_undefined_rows_len + 1 }
+        while std.ptr.read(late_undefined_console.as_ptr().offset(late_undefined_console_len as! isize)) != 0 { late_undefined_console_len = late_undefined_console_len + 1 }
+        check_late_y_error(late_undefined.as_ptr() as *mut u8, late_undefined_console.as_ptr() as *mut u8, late_undefined_console_len, late_undefined_rows.as_ptr() as *mut u8, late_undefined_rows_len, late_undefined_bytes.as_mut_ptr(), 10, 244)
+
+        const late_forward = "ORG 900H\r\nDB 66H\r\nDB 1,2,3,4,5,6,7,8,9,10,11,12,13,14,FWD\r\nDB 77H\r\nFWD EQU 257\r\nEND\r\n"
+        const late_forward_rows = "0901 01 02 03 04 05 06 07  0003 DB 1,2,3,4,5,6,7,8,9,10,11,12,13,14,FWD\r\n     08 09 0A 0B 0C 0D 0E \r\n     01 \r\n"
+        const late_forward_console = "Error line 3: Value out of range (forward)\r\n0901 01 02 03 04 05 06 07  0003 DB 1,2,3,4,5,6,7,8,9,10,11,12,13,14,FWD\r\n     08 09 0A 0B 0C 0D 0E \r\n     01 \r\n"
+        var late_forward_bytes: [u8; 17] = [0x66,1,2,3,4,5,6,7,8,9,10,11,12,13,14,1,0x77]
+        var late_forward_source_len: u16 = 0
+        var late_forward_rows_len: u16 = 0
+        var late_forward_console_len: u16 = 0
+        while std.ptr.read(late_forward.as_ptr().offset(late_forward_source_len as! isize)) != 0 { late_forward_source_len = late_forward_source_len + 1 }
+        while std.ptr.read(late_forward_rows.as_ptr().offset(late_forward_rows_len as! isize)) != 0 { late_forward_rows_len = late_forward_rows_len + 1 }
+        while std.ptr.read(late_forward_console.as_ptr().offset(late_forward_console_len as! isize)) != 0 { late_forward_console_len = late_forward_console_len + 1 }
+        check_late_y_error(late_forward.as_ptr() as *mut u8, late_forward_console.as_ptr() as *mut u8, late_forward_console_len, late_forward_rows.as_ptr() as *mut u8, late_forward_rows_len, late_forward_bytes.as_mut_ptr(), 17, 250)
+
+        const late_dw = "ORG 0A00H\r\nDWL: DW 1,2,3,4,5,6,7,MISSING\r\nJPE AFTER\r\nAFTER: DB 77H\r\nEND\r\n"
+        const late_dw_rows = "0A00 01 00 02 00 03 00 04  0002 DWL: DW 1,2,3,4,5,6,7,MISSING\r\n     00 05 00 06 00 07 00 \r\n     00 00 \r\n"
+        const late_dw_console = "Error line 2: Undefined symbol\r\n0A00 01 00 02 00 03 00 04  0002 DWL: DW 1,2,3,4,5,6,7,MISSING\r\n     00 05 00 06 00 07 00 \r\n     00 00 \r\n"
+        var late_dw_bytes: [u8; 19] = [1,0,2,0,3,0,4,0,5,0,6,0,7,0,0,0,0x7A,0,0x77]
+        var late_dw_source_len: u16 = 0
+        var late_dw_rows_len: u16 = 0
+        var late_dw_console_len: u16 = 0
+        while std.ptr.read(late_dw.as_ptr().offset(late_dw_source_len as! isize)) != 0 { late_dw_source_len = late_dw_source_len + 1 }
+        while std.ptr.read(late_dw_rows.as_ptr().offset(late_dw_rows_len as! isize)) != 0 { late_dw_rows_len = late_dw_rows_len + 1 }
+        while std.ptr.read(late_dw_console.as_ptr().offset(late_dw_console_len as! isize)) != 0 { late_dw_console_len = late_dw_console_len + 1 }
+        check_late_y_error(late_dw.as_ptr() as *mut u8, late_dw_console.as_ptr() as *mut u8, late_dw_console_len, late_dw_rows.as_ptr() as *mut u8, late_dw_rows_len, late_dw_bytes.as_mut_ptr(), 19, 240)
+
+        const late_dm = "ORG 0B00H\r\nDML: DM 1,2,3,4,5,6,7,8,9,10,11,12,13,14,FWD\r\nJPE AFTER\r\nAFTER: DB 77H\r\nFWD EQU 257\r\nEND\r\n"
+        const late_dm_rows = "0B00 01 02 03 04 05 06 07  0002 DML: DM 1,2,3,4,5,6,7,8,9,10,11,12,13,14,FWD\r\n     08 09 0A 0B 0C 0D 0E \r\n     81 \r\n"
+        const late_dm_console = "Error line 2: Value out of range (forward)\r\n0B00 01 02 03 04 05 06 07  0002 DML: DM 1,2,3,4,5,6,7,8,9,10,11,12,13,14,FWD\r\n     08 09 0A 0B 0C 0D 0E \r\n     81 \r\n"
+        var late_dm_bytes: [u8; 18] = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,0x81,0x7A,0,0x77]
+        var late_dm_source_len: u16 = 0
+        var late_dm_rows_len: u16 = 0
+        var late_dm_console_len: u16 = 0
+        while std.ptr.read(late_dm.as_ptr().offset(late_dm_source_len as! isize)) != 0 { late_dm_source_len = late_dm_source_len + 1 }
+        while std.ptr.read(late_dm_rows.as_ptr().offset(late_dm_rows_len as! isize)) != 0 { late_dm_rows_len = late_dm_rows_len + 1 }
+        while std.ptr.read(late_dm_console.as_ptr().offset(late_dm_console_len as! isize)) != 0 { late_dm_console_len = late_dm_console_len + 1 }
+        check_late_y_error(late_dm.as_ptr() as *mut u8, late_dm_console.as_ptr() as *mut u8, late_dm_console_len, late_dm_rows.as_ptr() as *mut u8, late_dm_rows_len, late_dm_bytes.as_mut_ptr(), 18, 220)
+
         ROUTE_CAPTURE_ACTIVE = 0
         LISTING_ACTIVE = 0
 
@@ -4783,6 +4902,8 @@ cat >"$work/routing.and" <<'EOF'
 static mut PRN_MODE: u8 = 1
 static mut SYM_CONSOLE: u8 = 0
 static mut LINE_ERROR: u8 = 0
+static mut LISTING_REPLAY: u8 = 0
+static mut Y_DATA_LINE: u8 = 0
 static mut LINE_NO: u16 = 7
 static mut LINE_START: u16 = 0
 static mut LINE_LEN: u16 = 0

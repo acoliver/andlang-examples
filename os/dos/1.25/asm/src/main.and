@@ -304,6 +304,8 @@ static mut OUT_ERROR: u8 = 0
 static mut LOAD_ERROR: u8 = 0
 static mut LINE_TOO_LONG: u8 = 0
 static mut LINE_ERROR: u8 = 0
+static mut LISTING_REPLAY: u8 = 0
+static mut Y_DATA_LINE: u8 = 0
 
 // Operand globals: kind 1=reg8 2=reg16 3=seg 4=expr 5=mem.
 static mut OP_KIND: u16 = 0
@@ -358,6 +360,10 @@ static mut MSG_WRITE: [u8; 24] = [69,114,114,111,114,32,119,114,105,116,105,110,
 @unchecked
 fn report_error(msg: *mut u8) {
     unsafe {
+        if LISTING_REPLAY != 0 {
+            LINE_ERROR = 1
+            return
+        }
         var i: u16 = 0
         while rd(MSG_ERRPFX.as_mut_ptr(), i as! isize) != 0 {
             con_out(rd(MSG_ERRPFX.as_mut_ptr(), i as! isize))
@@ -1553,7 +1559,7 @@ fn prn_putc(c: u8) {
             return
         }
         if PRN_MODE != 1 {
-            if SYM_CONSOLE != 0 { con_out(c) }
+            if SYM_CONSOLE != 0 && (PRN_MODE != 4 || LISTING_REPLAY != 0 || Y_DATA_LINE == 0) { con_out(c) }
             return
         }
         wr(OUTB.as_mut_ptr(), 0, c)
@@ -1686,6 +1692,15 @@ fn write_eof() {
 @unchecked
 fn emit_byte(b: u8) {
     unsafe {
+        if LISTING_REPLAY != 0 {
+            wr(LINE_BYTES.as_mut_ptr(), LINE_BYTES_LEN as! isize, b)
+            LINE_BYTES_LEN = LINE_BYTES_LEN + 1
+            LINE_BYTES_TOTAL = LINE_BYTES_TOTAL + 1
+            if LINE_BYTES_LEN == 7 {
+                write_prn_chunk()
+            }
+            return
+        }
         if PASS == 2 {
             wr(LINE_BYTES.as_mut_ptr(), LINE_BYTES_LEN as! isize, b)
             LINE_BYTES_LEN = LINE_BYTES_LEN + 1
@@ -3783,6 +3798,7 @@ fn strip_comment() {
 fn process_line() {
     unsafe {
         LINE_ERROR = 0
+        Y_DATA_LINE = 0
         EXPR_DIVZERO = 0
         UNDEF_REPORTED = 0
         LINE_START = LC
@@ -3849,6 +3865,7 @@ fn process_line() {
                 const n2 = read_ident()
                 if n2 > 0 {
                     const mid = mnemonic_id()
+                    if mid == 70 || mid == 71 || mid == 143 { Y_DATA_LINE = 1 }
                     if mid == 76 {
                         EXPR_FORWARD = 0
                         const value = parse_expr()
@@ -3875,6 +3892,7 @@ fn process_line() {
         }
         const op = mnemonic_id()
         if op != 0 {
+            if op == 70 || op == 71 || op == 143 { Y_DATA_LINE = 1 }
             dispatch(op)
             if PASS == 2 { write_prn_line() }
             return
@@ -3890,6 +3908,7 @@ fn process_line() {
             const n2 = read_ident()
             if n2 > 0 {
                 const mid = mnemonic_id()
+                if mid == 70 || mid == 71 || mid == 143 { Y_DATA_LINE = 1 }
                 if mid == 76 {
                     EXPR_FORWARD = 0
                     const value = parse_expr()
@@ -3920,7 +3939,7 @@ fn process_line() {
 fn write_prn_line() {
     unsafe {
         if PRN_MODE == 4 {
-            SYM_CONSOLE = LINE_ERROR
+            SYM_CONSOLE = if LISTING_REPLAY != 0 || Y_DATA_LINE == 0 { LINE_ERROR } else { 0 }
         }
         if LINE_BYTES_LEN > 0 {
             write_prn_chunk()
@@ -4140,6 +4159,21 @@ fn run_pass(pass: u16) {
         while next_line() {
             if DONE_FLAG != 0 { break }
             process_line()
+            if pass == 2 && PRN_MODE == 4 && LINE_ERROR != 0 && Y_DATA_LINE != 0 {
+                // Y output cannot know a DB line is erroneous until a late field resolves.
+                // Rebuild only its listing bytes; the first pass's object bytes remain single-emission.
+                const replay_lc = LC
+                LC = LINE_START
+                LISTING_REPLAY = 1
+                SYM_CONSOLE = 1
+                LINE_BYTES_LEN = 0
+                LINE_BYTES_TOTAL = 0
+                P = 0
+                process_line()
+                LC = replay_lc
+                LISTING_REPLAY = 0
+                SYM_CONSOLE = 0
+            }
             if DONE_FLAG != 0 { break }
         }
     }

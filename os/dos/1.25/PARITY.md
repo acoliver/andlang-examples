@@ -639,19 +639,18 @@ guest behavior; no production change was needed. Host extraction does not
 establish ASM.COM linking, runtime stack fit or guest execution.
 
 
-The PRN Y route now matches the pinned `EMARK` ordering for an error discovered
-while a long source line is still emitting bytes. `ASM.ASM:2438-2470` sets the
-console error bit before `STRTLIN`/`OUTLIN`; `REPERR` follows the listing at
-2810-2840. The guest previously waited until `write_prn_line` to enable
-`SYM_CONSOLE`. `emit_byte` can flush a seven-byte row before that call, so
-`DB FWD,1,2,3,4,5,6,7,8` with `FWD EQU 257` sent the diagnostic and continuation
-to Y but omitted the first row. `report_error` now enables that route during
-pass two, before the rest of the row is emitted. The extracted production
-functions are exercised by the two-pass CRLF driver. It byte-compares the
-complete `Error line 2: Value out of range (forward)` console sequence, the
-first listing row, the five-space continuation row, and a separate undefined
-symbol diagnostic/listing sequence. It also checks that normal PRN contains
-non-error ORG, EQU and END rows. The complete parent guest source fails at the
-forward-range case with only the 13-byte continuation captured; the changed
-source passes. This is host-source evidence, not ASM.COM execution. Linking,
-stack fit and the DOS file-I/O endpoint remain open.
+The PRN Y route now matches the pinned `EMARK`/`OUTLIN`/`REPERR` ordering
+(`ASM.ASM:2438-2470,2596-2616,2810-2840`). A late error can be discovered
+only after a seven-byte listing row has already flushed. The guest suppresses
+the first pass-two listing for an erroneous DB, DW or DM line, then replays
+only that data line through the listing formatter after its error is known.
+Replay does not call DOS or write object bytes. This preserves the entire first
+row and all continuation rows once, with `REPERR` after the source listing.
+The two-pass CRLF driver asserts DB errors after 7 and 14 emitted bytes, a
+labeled DW undefined-symbol error after 14 bytes, and a labeled DM forward
+range error after 14 bytes. Each capture includes the exact Y diagnostic and
+complete listing rows. The DW and DM fixtures include a following JPE and
+assert its emitted bytes and the next label data. Normal PRN and HEX captures
+remain checked; the complete parent guest fails with the first seven-byte
+row absent. This is extracted host-source evidence, not ASM.COM execution.
+Linking and runtime stack fit remain open.

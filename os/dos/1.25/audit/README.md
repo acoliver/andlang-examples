@@ -623,3 +623,17 @@ the exact HEX record `:01030200AA50`, plus all CRLF listing bytes, decimal line
 fields, spacing and original source text. The current guest already matches
 this behavior, so the change is test and audit coverage only. Extracted host
 source does not establish COM linking, runtime stack fit or guest execution.
+
+
+The late-error Y-route fixture now covers `EMARK`, `OUTLIN` and `REPERR`
+ordering at the pinned `ASM.ASM:2438-2470,2596-2616,2810-2840` paths. DB
+errors after 7 and 14 output bytes, labeled DW undefined-symbol errors, and
+labeled DM forward-range errors check that the complete error source row and
+every continuation row appear exactly once. DW and DM fixtures put a JPE after
+the error line and assert branch bytes plus following data. The replay is
+restricted to DB/DW/DM source lines and captures listing output without
+re-emitting object bytes or running lines with side effects. Normal PRN and
+HEX output remain checked. The full guest source from parent `216e721` fails
+the DB late-error check because the first seven-byte listing row is absent.
+These are two-pass CRLF host-extracted source checks, not ASM.COM execution;
+linking and runtime stack fit remain open.
