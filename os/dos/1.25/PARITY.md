@@ -677,6 +677,13 @@ printer bytes. This validates the formatter and output dispatch in the host
 harness; ASM.COM
 linking, runtime stack fit and execution remain open.
 
+The same harness now drives the production PRN byte writer with 127, 128 and
+129 bytes. It checks each emitted byte and confirms one successful FCB call
+per byte because the guest sets the FCB record size to one. Suppressed output
+produces no FCB, console or printer writes. The reference's separate 128-byte
+listing buffer flush is not modeled as a DOS device-level record in this host
+test; DOS sector and FCB behavior remain unverified.
+
 The parent source was extracted in full with `git show` to an external scratch
 file (4,404 lines, SHA-256
 `9aa4cfc2e536550df5371ee52648e08dd2a406143f08f3bb500e53336e8f9541`). It has

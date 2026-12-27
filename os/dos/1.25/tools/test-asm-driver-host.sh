@@ -5091,6 +5091,27 @@ fn main() {
         if CON_LEN != expected_summary_len || PRINTER_LEN != expected_summary_len || FILE_WRITES != 0 { std.process.exit(18) }
         i = 0
         while i < expected_summary_len { if CON_BYTES[i as usize] != std.ptr.read(expected_summary.offset(i as! isize)) || PRINTER_BYTES[i as usize] != std.ptr.read(expected_summary.offset(i as! isize)) { std.process.exit(19) }; i = i + 1 }
+        var boundary: u16 = 127
+        while boundary <= 129 {
+            PRN_MODE = 1
+            reset_capture()
+            i = 0
+            while i < boundary {
+                prn_putc((i & 0xFF) as! u8)
+                i = i + 1
+            }
+            if FILE_WRITES != boundary || FILE_LEN != boundary || CON_LEN != 0 || PRINTER_LEN != 0 { std.process.exit(20) }
+            i = 0
+            while i < boundary {
+                if FILE_BYTES[i as usize] != (i & 0xFF) as! u8 { std.process.exit(21) }
+                i = i + 1
+            }
+            boundary = boundary + 1
+        }
+        PRN_MODE = 0
+        reset_capture()
+        prn_putc(65)
+        if FILE_WRITES != 0 || FILE_LEN != 0 || CON_LEN != 0 || PRINTER_LEN != 0 { std.process.exit(22) }
     }
     std.process.exit(0)
 }

@@ -644,8 +644,18 @@ The 2026-12-27 source-line check adds mixed and repeated pass-two fixups on DB r
 
 The guest ASM final count is compared with pinned `FINI`/`PRTCNT` at
 `ASM.ASM:2646-2657`, `OUT10` at `2554-2585`, `LIST` at `2587-2618`, and
-`REPERR`/`ERRTAB` at `2810-2840` and `3898-3941`. The source-line host driver exercises real CRLF input in both passes. A
-separate output-boundary harness seeds the production count formatter with
-zero, one and two errors, then asserts exact five-column bytes and console,
-PRN-file and printer routes. This remains host evidence. It does not establish
-ASM.COM linking or runtime stack fit.
+`REPERR`/`ERRTAB` at `2810-2840` and `3898-3941`. The source-line
+host driver exercises real CRLF input in both passes, checks a 26-byte data
+record followed by a one-byte record, and compares the complete Intel HEX
+stream, including the ten-zero type-00 terminator, CRLF and Ctrl-Z.
+
+The separate output-boundary harness seeds the production count formatter
+with zero, one and two errors, then asserts exact summary bytes and console,
+PRN-file and printer routes. It also drives the production PRN byte writer
+for 127, 128 and 129 bytes, checking every byte and the one-byte FCB write
+count. Suppressed output is checked for zero writes. The pinned listing path
+buffers 128 bytes before `FLUSHBUF` (`ASM.ASM:31-32,2596-2630`), while the
+guest configures FCB record size 1 and calls sequential write for each output
+byte. These host checks validate the guest contract, not DOS's internal
+128-byte sector buffering. They do not establish ASM.COM linking, DOS record
+behavior or runtime stack fit.
