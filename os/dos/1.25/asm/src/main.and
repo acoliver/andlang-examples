@@ -370,6 +370,7 @@ fn report_error(msg: *mut u8) {
         print_crlf()
         ERR_COUNT = ERR_COUNT + 1
         LINE_ERROR = 1
+        if PASS == 2 && PRN_MODE == 4 { SYM_CONSOLE = 1 }
     }
 }
 

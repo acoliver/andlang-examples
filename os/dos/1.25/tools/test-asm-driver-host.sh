@@ -47,8 +47,18 @@ awk '
 echo 'static mut ORIG_LEN: u16 = 0' >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
 
+static mut CON_CAPTURE_ACTIVE: u8 = 0
+static mut CON_CAPTURE: [u8; 512] = [0; 512]
+static mut CON_CAPTURE_LEN: u16 = 0
 @unchecked
-fn con_out(_c: u8) {}
+fn con_out(c: u8) {
+    unsafe {
+        if CON_CAPTURE_ACTIVE != 0 {
+            std.ptr.write(CON_CAPTURE.as_mut_ptr().offset(CON_CAPTURE_LEN as! isize), c)
+            CON_CAPTURE_LEN = CON_CAPTURE_LEN + 1
+        }
+    }
+}
 @unchecked
 fn prn_put_hex2(v: u8) {
     prn_putc(hex_char((v >> 4) as! u16))
@@ -76,6 +86,10 @@ fn print_str(p: *mut u8) {
             DIAG_EVENT_COUNT = DIAG_EVENT_COUNT + 1
             var i: u16 = 0
             while std.ptr.read(p.offset(i as! isize)) != 0 && std.ptr.read(p.offset(i as! isize)) != 36 {
+                if CON_CAPTURE_ACTIVE != 0 {
+                    std.ptr.write(CON_CAPTURE.as_mut_ptr().offset(CON_CAPTURE_LEN as! isize), std.ptr.read(p.offset(i as! isize)))
+                    CON_CAPTURE_LEN = CON_CAPTURE_LEN + 1
+                }
                 std.ptr.write(DIAG_CAPTURE.as_mut_ptr().offset(DIAG_LEN as! isize), std.ptr.read(p.offset(i as! isize)))
                 DIAG_LEN = DIAG_LEN + 1
                 i = i + 1
@@ -87,6 +101,11 @@ fn print_str(p: *mut u8) {
 fn print_crlf() {
     unsafe {
         if DIAG_CAPTURE_ACTIVE != 0 {
+            if CON_CAPTURE_ACTIVE != 0 {
+                std.ptr.write(CON_CAPTURE.as_mut_ptr().offset(CON_CAPTURE_LEN as! isize), 13)
+                std.ptr.write(CON_CAPTURE.as_mut_ptr().offset((CON_CAPTURE_LEN + 1) as! isize), 10)
+                CON_CAPTURE_LEN = CON_CAPTURE_LEN + 2
+            }
             std.ptr.write(DIAG_CAPTURE.as_mut_ptr().offset(DIAG_LEN as! isize), 13)
             std.ptr.write(DIAG_CAPTURE.as_mut_ptr().offset((DIAG_LEN + 1) as! isize), 10)
             DIAG_LEN = DIAG_LEN + 2
@@ -99,6 +118,10 @@ fn prn_putc(c: u8) {
         if LISTING_ACTIVE != 0 && (ROUTE_CAPTURE_ACTIVE == 0 || PRN_MODE != 4 || SYM_CONSOLE != 0) {
             std.ptr.write(LISTING_CAPTURE.as_mut_ptr().offset(LISTING_LEN as! isize), c)
             LISTING_LEN = LISTING_LEN + 1
+            if ROUTE_CAPTURE_ACTIVE != 0 && PRN_MODE == 4 && SYM_CONSOLE != 0 && CON_CAPTURE_ACTIVE != 0 {
+                std.ptr.write(CON_CAPTURE.as_mut_ptr().offset(CON_CAPTURE_LEN as! isize), c)
+                CON_CAPTURE_LEN = CON_CAPTURE_LEN + 1
+            }
         }
     }
 }
@@ -4578,6 +4601,115 @@ fn main() {
         if HEX_CAPTURE[28] != 0x1A { fail(229) }
 
 
+        // Capture actual report_error and Y-listing output, not reconstructed messages.
+        const routed_errors = "ORG 800H\r\nDB MISSING\r\nDB 7\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(routed_errors.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(routed_errors.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        PRN_MODE = 4
+        ROUTE_CAPTURE_ACTIVE = 1
+        LISTING_ACTIVE = 1
+        LISTING_LEN = 0
+        CON_CAPTURE_LEN = 0
+        CON_CAPTURE_ACTIVE = 1
+        DIAG_CAPTURE_ACTIVE = 1
+        DIAG_LEN = 0
+        DIAG_EVENT_COUNT = 0
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 { fail(230) }
+        ERR_COUNT = 0
+        LISTING_LEN = 0
+        CON_CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        CON_CAPTURE_ACTIVE = 0
+        ROUTE_CAPTURE_ACTIVE = 0
+        LISTING_ACTIVE = 0
+        if ERR_COUNT != 1 || LISTING_LEN == 0 { fail(231) }
+        const actual_error = "Error line 2: Undefined symbol\r\n0800 00                    0002 DB MISSING\r\n"
+        var actual_error_len: u16 = 0
+        while std.ptr.read(actual_error.as_ptr().offset(actual_error_len as! isize)) != 0 { actual_error_len = actual_error_len + 1 }
+        if CON_CAPTURE_LEN != actual_error_len { fail(232) }
+        i = 0
+        while i < actual_error_len {
+            if CON_CAPTURE[i as usize] != std.ptr.read(actual_error.as_ptr().offset(i as! isize)) { fail(233) }
+            i = i + 1
+        }
+        const y_rows = "0800 00                    0002 DB MISSING\r\n"
+        var y_rows_len: u16 = 0
+        while std.ptr.read(y_rows.as_ptr().offset(y_rows_len as! isize)) != 0 { y_rows_len = y_rows_len + 1 }
+        if LISTING_LEN != y_rows_len { fail(234) }
+        i = 0
+        while i < y_rows_len {
+            if LISTING_CAPTURE[i as usize] != std.ptr.read(y_rows.as_ptr().offset(i as! isize)) { fail(235) }
+            i = i + 1
+        }
+
+        const forward_listing_source = "ORG 800H\r\nDB FWD,1,2,3,4,5,6,7,8\r\nFWD EQU 257\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(forward_listing_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(forward_listing_source.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        PRN_MODE = 4
+        ROUTE_CAPTURE_ACTIVE = 1
+        LISTING_ACTIVE = 1
+        LISTING_LEN = 0
+        CON_CAPTURE_LEN = 0
+        CON_CAPTURE_ACTIVE = 1
+        DIAG_CAPTURE_ACTIVE = 1
+        DIAG_LEN = 0
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 { fail(236) }
+        ERR_COUNT = 0
+        LISTING_LEN = 0
+        CON_CAPTURE_LEN = 0
+        DIAG_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 1 { fail(237) }
+        const forward_error_y = "Error line 2: Value out of range (forward)\r\n0800 01 01 02 03 04 05 06  0002 DB FWD,1,2,3,4,5,6,7,8\r\n     07 08 \r\n"
+        var forward_error_y_len: u16 = 0
+        while std.ptr.read(forward_error_y.as_ptr().offset(forward_error_y_len as! isize)) != 0 { forward_error_y_len = forward_error_y_len + 1 }
+        if CON_CAPTURE_LEN != forward_error_y_len { fail(238) }
+        i = 0
+        while i < forward_error_y_len {
+            if CON_CAPTURE[i as usize] != std.ptr.read(forward_error_y.as_ptr().offset(i as! isize)) { fail(239) }
+            i = i + 1
+        }
+        const forward_y_rows = "0800 01 01 02 03 04 05 06  0002 DB FWD,1,2,3,4,5,6,7,8\r\n     07 08 \r\n"
+        var forward_y_len: u16 = 0
+        while std.ptr.read(forward_y_rows.as_ptr().offset(forward_y_len as! isize)) != 0 { forward_y_len = forward_y_len + 1 }
+        if LISTING_LEN != forward_y_len { fail(240) }
+        i = 0
+        while i < forward_y_len {
+            if LISTING_CAPTURE[i as usize] != std.ptr.read(forward_y_rows.as_ptr().offset(i as! isize)) { fail(241) }
+            i = i + 1
+        }
+        PRN_MODE = 1
+        LISTING_LEN = 0
+        CON_CAPTURE_LEN = 0
+        DIAG_LEN = 0
+        ERR_COUNT = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 1 || LISTING_LEN <= forward_y_len { fail(242) }
+        if !listing_has("ORG 800H".as_ptr() as *mut u8) || !listing_has("FWD EQU 257".as_ptr() as *mut u8) || !listing_has("END".as_ptr() as *mut u8) { fail(243) }
+        CON_CAPTURE_ACTIVE = 0
+        DIAG_CAPTURE_ACTIVE = 0
+        ROUTE_CAPTURE_ACTIVE = 0
+        LISTING_ACTIVE = 0
+
         const physical_eof_source = "ORG 200H\r\nLAST: DB 22H"
         source_len = 0
         while std.ptr.read(physical_eof_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
@@ -4597,6 +4729,8 @@ fn main() {
         REC_LEN = 0
         CAPTURE_LEN = 0
         CAPTURE_ADDR_LEN = 0
+        LISTING_ACTIVE = 0
+
         DIAG_LEN = 0
         DIAG_CAPTURE_ACTIVE = 1
         LC = 0

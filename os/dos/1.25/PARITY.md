@@ -637,3 +637,21 @@ HEX address `0302H`, record `:01030200AA50`. The test also checks decimal
 line fields, spaces, source text and CRLF exactly. This confirms the existing
 guest behavior; no production change was needed. Host extraction does not
 establish ASM.COM linking, runtime stack fit or guest execution.
+
+
+The PRN Y route now matches the pinned `EMARK` ordering for an error discovered
+while a long source line is still emitting bytes. `ASM.ASM:2438-2470` sets the
+console error bit before `STRTLIN`/`OUTLIN`; `REPERR` follows the listing at
+2810-2840. The guest previously waited until `write_prn_line` to enable
+`SYM_CONSOLE`. `emit_byte` can flush a seven-byte row before that call, so
+`DB FWD,1,2,3,4,5,6,7,8` with `FWD EQU 257` sent the diagnostic and continuation
+to Y but omitted the first row. `report_error` now enables that route during
+pass two, before the rest of the row is emitted. The extracted production
+functions are exercised by the two-pass CRLF driver. It byte-compares the
+complete `Error line 2: Value out of range (forward)` console sequence, the
+first listing row, the five-space continuation row, and a separate undefined
+symbol diagnostic/listing sequence. It also checks that normal PRN contains
+non-error ORG, EQU and END rows. The complete parent guest source fails at the
+forward-range case with only the 13-byte continuation captured; the changed
+source passes. This is host-source evidence, not ASM.COM execution. Linking,
+stack fit and the DOS file-I/O endpoint remain open.
