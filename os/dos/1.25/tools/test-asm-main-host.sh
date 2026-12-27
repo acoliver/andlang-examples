@@ -60,6 +60,8 @@ static mut HEX_OUT: [u8; 512] = [0; 512]
 static mut HEX_LEN: u16 = 0
 static mut PRN_OUT: [u8; 4096] = [0; 4096]
 static mut PRN_LEN: u16 = 0
+static mut PRINTER_OUT: [u8; 4096] = [0; 4096]
+static mut PRINTER_LEN: u16 = 0
 static mut INPUT_BYTES: [u8; 256] = [0; 256]
 static mut INPUT_LEN: u16 = 0
 static mut INPUT_POS: u16 = 0
@@ -74,12 +76,20 @@ static mut CREATE_DRIVES: [u8; 2] = [0; 2]
 static mut CREATE_NAMES: [u8; 16] = [0; 16]
 static mut CREATE_EXTS: [u8; 6] = [0; 6]
 static mut FAIL_CLOSE: u8 = 0
-static mut CONSOLE: [u8; 128] = [0; 128]
+static mut CONSOLE: [u8; 4096] = [0; 4096]
 static mut CONSOLE_LEN: u16 = 0
 static mut SUMMARY: u8 = 0
 
 @unchecked
-fn interrupt21(_ax: u16, _bx: u16, _cx: u16, _dx: u16, _si: u16, _di: u16) -> u16 { 0 }
+fn interrupt21(ax: u16, _bx: u16, _cx: u16, dx: u16, _si: u16, _di: u16) -> u16 {
+    unsafe {
+        if ax == 0x0500 {
+            std.ptr.write(PRINTER_OUT.as_mut_ptr().offset(PRINTER_LEN as! isize), dx as! u8)
+            PRINTER_LEN = PRINTER_LEN + 1
+        }
+    }
+    0
+}
 @unchecked
 fn con_out(c: u8) {
     unsafe {
@@ -88,7 +98,16 @@ fn con_out(c: u8) {
     }
 }
 @unchecked
-fn print_str(p: *mut u8) { unsafe { if p == MSG_COMPLETE.as_mut_ptr() { SUMMARY = 1 } } }
+fn print_str(p: *mut u8) {
+    unsafe {
+        if p == MSG_COMPLETE.as_mut_ptr() { SUMMARY = 1 }
+        if p == ERR_UNDEF.as_mut_ptr() {
+            const message = "Undefined label"
+            var i: u16 = 0
+            while i < 15 { con_out(std.ptr.read(message.as_ptr().offset(i as! isize))); i = i + 1 }
+        }
+    }
+}
 @unchecked
 fn print_crlf() { con_out(13); con_out(10) }
 @unchecked
@@ -181,6 +200,7 @@ fn reset() {
     unsafe {
         HEX_LEN = 0
         PRN_LEN = 0
+        PRINTER_LEN = 0
         INPUT_POS = 0
         INPUT_FAIL = 0
         CREATE_COUNT = 0
@@ -248,6 +268,63 @@ fn main() {
         check(CREATE_DRIVES[0] == 0 && CREATE_DRIVES[1] == 0, 7)
         check(CREATE_NAMES[0] == 84 && CREATE_NAMES[1] == 69 && CREATE_NAMES[2] == 83 && CREATE_NAMES[3] == 84 && CREATE_NAMES[8] == 84 && CREATE_NAMES[9] == 69 && CREATE_NAMES[10] == 83 && CREATE_NAMES[11] == 84, 8)
         check(CREATE_EXTS[0] == 72 && CREATE_EXTS[1] == 69 && CREATE_EXTS[2] == 88 && CREATE_EXTS[3] == 80 && CREATE_EXTS[4] == 82 && CREATE_EXTS[5] == 78, 9)
+
+        reset()
+        var console_tail: [u8; 8] = [84,69,83,84,46,65,65,88]
+        set_tail(console_tail.as_mut_ptr(), 8)
+        guest_main()
+        check(PRN_MODE == 2 && CREATE_COUNT == 1 && CLOSE_COUNT == 2 && PRINTER_LEN == 0 && CONSOLE_LEN > 0, 16)
+        var x_len = CONSOLE_LEN
+        var x_bytes: [u8; 4096] = [0; 4096]
+        i = 0
+        while i < x_len { x_bytes[i as usize] = CONSOLE[i as usize]; i = i + 1 }
+
+        reset()
+        var printer_tail: [u8; 8] = [84,69,83,84,46,65,65,80]
+        set_tail(printer_tail.as_mut_ptr(), 8)
+        guest_main()
+        check(PRN_MODE == 3, 17)
+        check(CREATE_COUNT == 1 && CLOSE_COUNT == 2, 20)
+        check(CONSOLE_LEN == 28, 21)
+        const expected_console = "\r\n\r\n\r\nError Count = 0000\r\n\r\n"
+        i = 0
+        while i < CONSOLE_LEN { check(CONSOLE[i as usize] == std.ptr.read(expected_console.as_ptr().offset(i as! isize)), 24); i = i + 1 }
+        check(PRINTER_LEN + 4 == x_len, 22)
+        i = 0
+        while i < PRINTER_LEN { check(PRINTER_OUT[i as usize] == x_bytes[(i + 2) as usize], 18); i = i + 1 }
+
+        reset()
+        var errors_tail: [u8; 8] = [84,69,83,84,46,65,65,89]
+        set_tail(errors_tail.as_mut_ptr(), 8)
+        guest_main()
+        check(PRN_MODE == 4 && CREATE_COUNT == 1 && CLOSE_COUNT == 2 && PRN_LEN == 0 && PRINTER_LEN == 0, 27)
+        check(ERR_COUNT == 0 && CONSOLE_LEN == 28 && SUMMARY == 1, 28)
+
+        reset()
+        set_tail(errors_tail.as_mut_ptr(), 8)
+        const undefined_source = "ORG 100H\r\nDB MISSING\r\nEND\r\n"
+        INPUT_LEN = 0
+        while std.ptr.read(undefined_source.as_ptr().offset(INPUT_LEN as! isize)) != 0 {
+            std.ptr.write(INPUT_BYTES.as_mut_ptr().offset(INPUT_LEN as! isize), std.ptr.read(undefined_source.as_ptr().offset(INPUT_LEN as! isize)))
+            INPUT_LEN = INPUT_LEN + 1
+        }
+        guest_main()
+        check(PRN_MODE == 4 && CREATE_COUNT == 1 && CLOSE_COUNT == 2 && PRN_LEN == 0 && PRINTER_LEN == 0, 19)
+        check(ERR_COUNT == 1 && HEX_LEN > 0 && HEX_OUT[(HEX_LEN - 1) as usize] == 0x1A, 25)
+        const undefined_diagnostic = "***** ERROR:  Undefined label\r\n"
+        var diagnostic_found = false
+        var scan: u16 = 0
+        while scan + 31 <= CONSOLE_LEN {
+            var matched = true
+            var d: u16 = 0
+            while d < 31 {
+                if CONSOLE[(scan + d) as usize] != std.ptr.read(undefined_diagnostic.as_ptr().offset(d as! isize)) { matched = false }
+                d = d + 1
+            }
+            if matched { diagnostic_found = true }
+            scan = scan + 1
+        }
+        check(diagnostic_found, 26)
 
         reset()
         var routed: [u8; 8] = [84,69,83,84,46,66,68,69]

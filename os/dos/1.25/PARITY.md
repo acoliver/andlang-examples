@@ -1,18 +1,21 @@
 ### ASM production main host harness
 
 `tools/test-asm-main-host.sh` extracts the production ASM `main` body before
-compiling its harness. The PSP command-tail buffer is the only argument-memory
-substitute; DOS FCB open/create, DTA reads, console and output operations are
-stubbed. The production `parse29` call crosses a host boundary stub that
-populates the DOS FCB fields. The ordinary `TEST.ASM` case runs source loading,
-both assembler passes and finalization, then checks exact HEX and PRN output,
-completion status and close counts. `TEST.BDE` checks source drive B and the
-HEX/PRN drives D and E, including the exact `.ASM`, `.HEX` and `.PRN` FCB
-suffixes observed at open/create. `TEST.AZZ` checks suppressed HEX and PRN
-creation; invalid selector `TEST.AQA` and a failed source read both stop
-before output creation. The harness stubs DOS and x86-facing operations; it
-does not run ASM.COM, establish DOS FCB/record semantics, verify guest file
-I/O, or measure linked size or dynamic stack fit.
+compiling its harness. A PSP command-tail buffer feeds the production tail
+copy, DOS FCB open/create and DTA reads are stubbed, and `parse29` is the
+boundary stub that populates the input FCB. The ordinary `TEST.ASM` run checks
+exact HEX bytes and terminator, PRN summary and terminator, completion state,
+and close counts. `TEST.BDE` checks source drive B, output drives D and E, and
+exact FCB extensions; `TEST.AZZ` checks suppressed outputs. `TEST.AAX`,
+`TEST.AAY` and `TEST.AAP` pass X, Y and P through the production main and
+`select_io`: X console bytes and P printer bytes are compared across the
+listing and summary route, P console bytes are checked exactly, and the clean
+Y route creates no PRN file or printer output. The Y pass-two undefined-label
+case checks the exact `***** ERROR:  Undefined label\r\n` bytes, one error,
+retained HEX with Ctrl-Z, and no PRN FCB or printer writes. Invalid selector
+and source-read failure cases stop before output creation. These in-memory
+stubs do not model DOS FCB record behavior or device execution, run ASM.COM,
+or establish linked size or dynamic stack fit.
 
 ### ASM loader-to-driver host integration
 
@@ -815,4 +818,4 @@ real DOS file I/O.
 
 ### ASM production-main host harness
 
-`tools/test-asm-main-host.sh` extracts the production guest `main` body from `asm/src/main.and` before compiling the generated host harness. It stubs the DOS FCB and DTA boundary, feeds source through the production loader, and runs both production passes. The success case checks the exact Intel HEX bytes `:020100000102FA\r\n:0000000000\r\n` plus Ctrl-Z, the full PRN error-count summary (`\r\n\r\nError Count = 0000\r\n`) plus Ctrl-Z, the completion summary, two output creates and three closes. The injected source-read failure checks that output creation and writes do not begin, while the opened input is closed once. The host stubs do not execute ASM.COM, emulate DOS record buffering, prove real DOS file behavior, or measure linked size and dynamic stack fit. The `fcb_call` implementation and console capture are stubs; its output state is an assertion surface, not a DOS device model. Linking, stack fit and guest execution remain open.
+`tools/test-asm-main-host.sh` extracts the production guest `main` body from `asm/src/main.and` before compiling the generated host harness. It stubs the DOS FCB and DTA boundary, feeds source through the production loader, and runs both production passes. The success case checks the exact Intel HEX bytes `:020100000102FA\r\n:0000000000\r\n` plus Ctrl-Z, the full PRN error-count summary (`\r\n\r\nError Count = 0000\r\n`) plus Ctrl-Z, the completion summary, two output creates and three closes. The injected source-read failure checks that output creation and writes do not begin, while the opened input is closed once. The host stubs do not execute ASM.COM, emulate DOS record buffering, prove real DOS file behavior, or measure linked size and dynamic stack fit. The X/Y/P cases exercise production `select_io` from PSP tails `TEST.AAX`, `TEST.AAY` and `TEST.AAP`: X console bytes are compared with P printer bytes, P console summary is checked exactly, and clean plus pass-two-undefined Y cases check no PRN file/device writes. The `fcb_call` and device operations remain host stubs, not DOS models. Linking, stack fit and guest execution remain open.
