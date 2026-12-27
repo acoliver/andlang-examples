@@ -2744,6 +2744,51 @@ fn main() {
         }
         println("ASM_HEX_STREAM_END")
 
+        const boundary_gaps = "ORG 100H\r\nDB \"ABCDEFGHIJKLMNOPQRSTUVWXY\"\r\nDB \"Z!\"\r\nORG 200H\r\nDB 0AAH,0BBH\r\nDS 2\r\nDB 0CCH\r\nPUT 300H\r\nDB 0DDH\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(boundary_gaps.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len {
+            std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(boundary_gaps.as_ptr().offset(i as! isize)))
+            i = i + 1
+        }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0206 { fail(230) }
+        REC_LEN = 0
+        HEX_CAPTURE_LEN = 0
+        HEX_CAPTURE_ACTIVE = 1
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        flush_rec()
+        write_eof()
+        HEX_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x0206 || CAPTURE_LEN != 31 || CAPTURE_ADDR_LEN != 5 { fail(231) }
+        const boundary_addresses: [u16; 5] = [0x0100,0x0119,0x0200,0x0204,0x0205]
+        i = 0
+        while i < 5 {
+            if CAPTURE_ADDR[i as usize] != boundary_addresses[i as usize] { fail(232) }
+            i = i + 1
+        }
+        const boundary_hex = ":1A0100004142434445464748494A4B4C4D4E4F505152535455565758595A06\r\n:03011A0021AABB5C\r\n:01011F00CC13\r\n:01030000DD1F\r\n:0000000000\r\n"
+        var boundary_hex_len: u16 = 0
+        while std.ptr.read(boundary_hex.as_ptr().offset(boundary_hex_len as! isize)) != 0 { boundary_hex_len = boundary_hex_len + 1 }
+        if boundary_hex_len != HEX_CAPTURE_LEN - 1 { fail(233) }
+        i = 0
+        while i < boundary_hex_len {
+            if HEX_CAPTURE[i as usize] != std.ptr.read(boundary_hex.as_ptr().offset(i as! isize)) { fail(234) }
+            i = i + 1
+        }
+        if HEX_CAPTURE[(HEX_CAPTURE_LEN - 1) as usize] != 0x1A { fail(235) }
+
         const listing_source = "DB \"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ\""
         source_len = 0
         while std.ptr.read(listing_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }

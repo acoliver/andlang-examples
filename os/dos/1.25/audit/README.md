@@ -408,7 +408,26 @@ conversion without changing the consumer. The host test calls the guest
 formatter; it does not execute either COM program. The QEMU guest consumer
 check remains open.
 
+
+The additional two-pass CRLF fixture spans a full 26-byte record across two
+source lines, then checks the next byte as a partial record. It also traces
+`ORG`, `DS` and `PUT` independently: `ORG` changes the logical PC without
+moving the output address, `DS` advances both counters and splits the record,
+and `PUT` changes the next output address. The exact HEX stream is
+`:1A0100004142434445464748494A4B4C4D4E4F505152535455565758595A06`,
+`:03011A0021AABB5C`, `:01011F00CC13` and `:01030000DD1F`, followed by
+`:0000000000`, CRLF after each record and a final Ctrl-Z. Record data is capped
+at 26 bytes: `CODBYT` opens with HEXCNT=-5, the five count/address/type bytes
+bring HEXCNT to zero, and `HEXBYT` calls `ENHEXL` when 26 data bytes have been
+added (`ASM.ASM:32,2863-2921`). This asserts cross-line accumulation, the full
+flush, partial flushes on discontinuity and at end, output record addresses,
+checksums and EOF. The reference's `DORG` only writes PC (`ASM.ASM:2492-2505`);
+`DPUT` only writes HEXADD (`ASM.ASM:2506-2508`). Extracted guest source runs
+on the host; this does not execute ASM.COM or prove linking and runtime stack
+fit.
+
 The same driver checks a 36-byte source line across seven-byte listing rows.
+
 It compares all row addresses and bytes, requires the source text on the first
 row only, and checks a following source line with no emitted bytes. The
 expected listing is byte-for-byte, including CRLF. The 36-byte fixture also
