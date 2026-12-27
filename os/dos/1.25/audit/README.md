@@ -678,6 +678,27 @@ Ctrl-Z, PRN close. The complete parent guest source from `c37032cf` fails the
 retention assertion (exit 19); the changed source passes. Console and printer
 routes receive no file marker. See [PARITY.md](../PARITY.md).
 
+`test-asm-creation-host.sh` compiles the production `create_output` and
+`run_output_passes` functions extracted from `asm/src/main.and`, with DOS FCB
+calls stubbed. It injects independent AH=16h failures for HEX and PRN and
+checks the returned DOS failure status, exact `Cannot create output file`
+diagnostic, deletion only of the output whose create succeeded, and that no
+FCB writes, pass two or record reset occur. It also checks success, both-file
+suppression, X/Y/P non-file PRN routes, and pass-one rejection with exact
+`Assembly errors` output and no file calls. The full parent guest at
+`a568e878e579b90c53cdc543559a95c4e68886d7` already had the same creation
+failure control flow: after HEX creation failed, the parent still attempted
+PRN creation. The parent source was captured in the approved external scratch
+path with `git show`; running this test against that full source fails at
+assertion 3 because PRN should not be attempted after HEX creation fails. Pinned `ASM.ASM`
+`MAKFIL` (`195-208`) calls `PRERR` immediately when AH=16h reports failure;
+`PRERR` prints its message and invokes INT 32h to terminate. `MSDOS.ASM`
+CREATE (`1123-1175`) returns AL=FFh on failure and reaches `FREESPOT` only on
+success. The guest now stops after a failed HEX create and, if PRN creation
+fails after HEX succeeded, removes only the successfully created HEX file.
+These are host-stubbed checks, not live DOS I/O or ASM.COM execution. Linking
+and stack fit remain open.
+
 
 ## ASM source FCB reads
 

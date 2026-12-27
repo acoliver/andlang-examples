@@ -4369,6 +4369,45 @@ fn finalize_outputs() {
 }
 
 @unchecked
+fn run_output_passes() {
+    unsafe {
+        if ERR_COUNT > 0 {
+            const saved_prn_mode = PRN_MODE
+            PRN_MODE = 0
+            report_error_count()
+            PRN_MODE = saved_prn_mode
+            print_str(MSG_ERRORS.as_mut_ptr())
+            print_crlf()
+            return
+        }
+
+        prepare_output_fcbs(IN_FCB.as_mut_ptr())
+        var hex_created = false
+        var prn_created = false
+        if HEX_ENABLED != 0 {
+            hex_created = create_output(HEX_FCB.as_mut_ptr())
+            if !hex_created {
+                print_str(MSG_CREATE.as_mut_ptr())
+                print_crlf()
+                return
+            }
+        }
+        if PRN_MODE == 1 {
+            prn_created = create_output(PRN_FCB.as_mut_ptr())
+            if !prn_created {
+                print_str(MSG_CREATE.as_mut_ptr())
+                print_crlf()
+                if hex_created { const _ = fcb_call(0x13, HEX_FCB.as_mut_ptr()) }
+                return
+            }
+        }
+        REC_LEN = 0
+        run_pass(2)
+        finalize_outputs()
+    }
+}
+
+@unchecked
 fn main() {
     unsafe {
         print_str(MSG_BANNER.as_mut_ptr())
@@ -4419,41 +4458,6 @@ fn main() {
             return
         }
         run_pass(1)
-        if ERR_COUNT > 0 {
-            // No output files are created after a failed
-            // pass 1, so a bad source leaves no
-            // valid-looking .HEX/.PRN behind.
-            const saved_prn_mode = PRN_MODE
-            PRN_MODE = 0
-            report_error_count()
-            PRN_MODE = saved_prn_mode
-            print_str(MSG_ERRORS.as_mut_ptr())
-            print_crlf()
-            return
-        }
-        // Outputs: same stem as input, .HEX and .PRN.
-        prepare_output_fcbs(IN_FCB.as_mut_ptr())
-        var hex_created = false
-        var prn_created = false
-        var hex_ok = HEX_ENABLED == 0
-        var prn_ok = PRN_MODE != 1
-        if HEX_ENABLED != 0 {
-            hex_created = create_output(HEX_FCB.as_mut_ptr())
-            hex_ok = hex_created
-        }
-        if PRN_MODE == 1 {
-            prn_created = create_output(PRN_FCB.as_mut_ptr())
-            prn_ok = prn_created
-        }
-        if !hex_ok || !prn_ok {
-            print_str(MSG_CREATE.as_mut_ptr())
-            print_crlf()
-            if hex_created { const _ = fcb_call(0x13, HEX_FCB.as_mut_ptr()) }
-            if prn_created { const _ = fcb_call(0x13, PRN_FCB.as_mut_ptr()) }
-            return
-        }
-        REC_LEN = 0
-        run_pass(2)
-        finalize_outputs()
+        run_output_passes()
     }
 }

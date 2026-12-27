@@ -151,7 +151,7 @@
 [ASM asm/src/main.and]
 1 A01 main - Revision, lengths, symbol flags, operand classes and startup
 72 A01 main,load_source,create_output work Extension options, output selection, passes and source errors
-146 A01 run_pass,process_line,report_error work Lines, creation, disk errors and character refill
+146 A01 run_pass,process_line,report_error work,asm-creation-host Lines, creation, disk errors and character refill
 259 A02 parse_operand,do_mov,emit_mem_op - Register or memory direction, segment override, accumulator and errors
 383 A02 parse_operand,parse_two,base_reg_id - Operand flags, addressing and displacement
 525 A02 parse_expr,parse_term,parse_factor - Precedence, signs, products and undefined terms

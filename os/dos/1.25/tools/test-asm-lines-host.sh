@@ -11,7 +11,8 @@ fi
 
 scratch=${ASM_LINES_HOST_WORK:-${TMPDIR:-$root/.andlang-tmp}/dos125/asm-lines-host}
 mkdir -p "$scratch"
-work=$(mktemp -d "$scratch/run.XXXXXXXX")
+work="${ASM_LINES_HOST_RUN:-$scratch/run-20261227}"
+mkdir -p "$work"
 : >"$work/harness.and"
 export ANDLANG_CACHE_DIR="$work/cache"
 printf 'ASM line host harness: %s\n' "$work"
