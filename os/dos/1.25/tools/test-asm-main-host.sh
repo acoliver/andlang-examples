@@ -15,6 +15,7 @@ mkdir -p "$work"
 export ANDLANG_CACHE_DIR="$work/cache"
 printf 'Guest ASM main host evidence: %s\n' "$work"
 source="$script_dir/../asm/src/main.and"
+kernel_source="$script_dir/../src/main.and"
 
 awk '
     entry {
@@ -53,6 +54,31 @@ awk '
     }
     !skip { if (annotation != "") { print annotation; annotation="" }; print }
 ' "$source" | sed 's/const base = (0 as usize) as \*mut u8/const base = PSP.as_mut_ptr()/' >"$work/harness.and"
+
+extract_functions() {
+    source=$1
+    shift
+    awk -v wanted=" $* " '
+        /^fn [[:alnum:]_]+\(/ {
+            name = $2; sub(/\(.*/, "", name)
+            keep = index(wanted, " " name " ") != 0
+            line = $0
+            opens = gsub(/\{/, "{", line)
+            closes = gsub(/\}/, "}", line)
+            depth = opens - closes
+            if (keep) print
+            next
+        }
+        depth > 0 {
+            line = $0
+            opens = gsub(/\{/, "{", line)
+            closes = gsub(/\}/, "}", line)
+            depth += opens - closes
+            if (keep) print
+        }
+    ' "$source"
+}
+
 cat >>"$work/harness.and" <<'EOF'
 
 static mut PSP: [u8; 65536] = [0; 65536]
@@ -125,30 +151,6 @@ fn fcb_open(fcb: *mut u8) -> u8 {
     0
 }
 @unchecked
-fn parse29(input: *mut u8, fcb: *mut u8) -> Parse29Result {
-    unsafe {
-        var i: u16 = 0
-        var name_len: u8 = 0
-        var ext_len: u8 = 0
-        var in_ext = false
-        while i < 127 {
-            const c = std.ptr.read(input.offset(i as! isize))
-            if c == 0 || c == 13 || c == 32 || c == 9 { break }
-            if c == 46 { in_ext = true; i = i + 1; continue }
-            if in_ext {
-                if ext_len < 3 { std.ptr.write(fcb.offset((9 + ext_len) as! isize), c); ext_len = ext_len + 1 }
-            } else if name_len < 8 {
-                std.ptr.write(fcb.offset((1 + name_len) as! isize), c)
-                name_len = name_len + 1
-            }
-            i = i + 1
-        }
-        while name_len < 8 { std.ptr.write(fcb.offset((1 + name_len) as! isize), 32); name_len = name_len + 1 }
-        while ext_len < 3 { std.ptr.write(fcb.offset((9 + ext_len) as! isize), 32); ext_len = ext_len + 1 }
-        Parse29Result { code: 0, si: i }
-    }
-}
-@unchecked
 fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
     unsafe {
         if ah == 0x14 {
@@ -192,6 +194,62 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
         if ah == 0x13 { return 0 }
     }
     0
+}
+
+EOF
+
+# Reuse the kernel AH=29 parser and segmented-memory adapters.
+awk '/^static mut PARSE29_DS:/ { copy=1 } copy { print } /^static mut PARSE29_FCB:/ { exit }' "$kernel_source" >>"$work/harness.and"
+extract_functions "$kernel_source" parse29 parse29_field is_parse_skip_delim is_parse_delim is_parse_ctrl upper_parse \
+    | sed -e 's/^fn parse29(/fn kernel_parse29(/' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' >>"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
+
+static mut NUMDRV: u8 = 2
+@unchecked
+fn drive_count() -> u8 { unsafe { NUMDRV } }
+@unchecked
+fn far_copy_from_seg(_seg: u16, off: u16, dst: *mut u8, len: u16) {
+    var i: u16 = 0
+    while i < len {
+        unsafe { std.ptr.write(dst.offset(i as! isize), PSP[(off + i) as usize]) }
+        i = i + 1
+    }
+}
+@unchecked
+fn far_copy_to_seg(_seg: u16, off: u16, src: *mut u8, len: u16) {
+    var i: u16 = 0
+    while i < len {
+        unsafe { std.ptr.write(PSP.as_mut_ptr().offset((off + i) as! isize), std.ptr.read(src.offset(i as! isize))) }
+        i = i + 1
+    }
+}
+@unchecked
+fn parse29(input: *mut u8, fcb: *mut u8) -> Parse29Result {
+    unsafe {
+        var i: u16 = 0
+        while i < 128 {
+            std.ptr.write(PSP.as_mut_ptr().offset((0x1000 + i) as! isize), std.ptr.read(input.offset(i as! isize)))
+            i = i + 1
+        }
+        i = 0
+        while i < 16 {
+            std.ptr.write(PSP.as_mut_ptr().offset((0x2000 + i) as! isize), std.ptr.read(fcb.offset(i as! isize)))
+            i = i + 1
+        }
+        PARSE29_DS = 0
+        PARSE29_ES = 0
+        PARSE29_SI = 0x1000
+        PARSE29_DI = 0x2000
+        PARSE29_AL = 1
+        kernel_parse29()
+        far_copy_to_seg(0, PARSE29_DI, PARSE29_FCB.as_mut_ptr(), 16)
+        i = 0
+        while i < 16 {
+            std.ptr.write(fcb.offset(i as! isize), PARSE29_FCB[i as usize])
+            i = i + 1
+        }
+        Parse29Result { code: PARSE29_RESULT, si: PARSE29_POS - 0x1000 }
+    }
 }
 
 @unchecked
@@ -350,6 +408,17 @@ fn main() {
         INPUT_FAIL = 1
         guest_main()
         check(CREATE_COUNT == 0 && HEX_LEN == 0 && PRN_LEN == 0 && CLOSE_COUNT == 1, 15)
+
+        reset()
+        var mixed_drive_tail: [u8; 12] = [98,58,77,105,88,101,68,46,98,68,101,0]
+        set_tail(mixed_drive_tail.as_mut_ptr(), 11)
+        guest_main()
+        check(OPEN_COUNT == 1 && OPEN_DRIVE == 2 && OPEN_NAME[0] == 77 && OPEN_NAME[1] == 73 && OPEN_NAME[2] == 88 && OPEN_NAME[3] == 69 && OPEN_NAME[4] == 68 && OPEN_NAME[5] == 32 && OPEN_NAME[6] == 32 && OPEN_NAME[7] == 32, 29)
+        check(OPEN_EXT[0] == 65 && OPEN_EXT[1] == 83 && OPEN_EXT[2] == 77, 32)
+        check(CREATE_COUNT == 2 && CREATE_DRIVES[0] == 4 && CREATE_DRIVES[1] == 5 && CLOSE_COUNT == 3, 30)
+        check(CREATE_NAMES[0] == 77 && CREATE_NAMES[1] == 73 && CREATE_NAMES[2] == 88 && CREATE_NAMES[3] == 69 && CREATE_NAMES[4] == 68 && CREATE_NAMES[5] == 32 && CREATE_NAMES[6] == 32 && CREATE_NAMES[7] == 32, 31)
+        check(CREATE_NAMES[8] == 77 && CREATE_NAMES[9] == 73 && CREATE_NAMES[10] == 88 && CREATE_NAMES[11] == 69 && CREATE_NAMES[12] == 68 && CREATE_NAMES[13] == 32 && CREATE_NAMES[14] == 32 && CREATE_NAMES[15] == 32, 33)
+        check(CREATE_EXTS[0] == 72 && CREATE_EXTS[1] == 69 && CREATE_EXTS[2] == 88 && CREATE_EXTS[3] == 80 && CREATE_EXTS[4] == 82 && CREATE_EXTS[5] == 78, 34)
     }
     println("Guest ASM main host test passed")
 }

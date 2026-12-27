@@ -747,4 +747,27 @@ are at `MSDOS.ASM:1013-1101,1401-1450`. This harness stubs DOS calls and does
 not run the guest COM.
 
 
-`tools/test-asm-main-host.sh` extracts the production ASM `main` body before compiling its harness. The PSP command-tail buffer feeds the production tail copy, while DOS FCB open/create and DTA reads are stubbed; `parse29` is the boundary stub that fills input FCB fields. The ordinary `TEST.ASM` case joins source loading, both passes and finalization, then checks exact HEX bytes and Ctrl-Z, PRN summary and Ctrl-Z, completion state and close counts. `TEST.BDE` checks source drive B, output drives D and E, and exact FCB names/extensions. `TEST.AZZ` checks suppressed outputs; `TEST.AQA` and source-read failure stop before output creation. `TEST.AAX`, `TEST.AAY` and `TEST.AAP` send X, Y and P through production `main` and `select_io`. The pinned `BEGIN` selector reads the extension fields at `ASM.ASM:72-108`; `EMARK` selects errors at 2438-2470, `LIST` routes each output byte at 2587-2618, and `FINI` writes the summary and closes outputs at 2646-2717. The harness compares X console and P printer listing/summary bytes, checks exact P console bytes, confirms the clean Y path creates no PRN file or printer output, and sends a pass-two undefined label through Y. That failure checks exact `***** ERROR:  Undefined label\r\n` bytes, one error, retained HEX with Ctrl-Z, and no PRN FCB or printer writes. The in-memory DOS and device stubs do not model real FCB record or device semantics, execute ASM.COM, or establish linked size or dynamic stack fit. See [PARITY](../PARITY.md#asm-production-main-host-harness).
+`tools/test-asm-main-host.sh` extracts the production ASM `main` body before
+compiling its harness. Its input adapter extracts the guest kernel's AH=29h
+filename parser and parser state from `src/main.and`; segmented-memory adapters
+provide the PSP/FCB memory used by that parser. DOS FCB open/create and DTA
+reads remain in-memory shims. The ordinary `TEST.ASM` case joins source
+loading, both passes and finalization, then checks exact HEX bytes and Ctrl-Z,
+PRN summary and Ctrl-Z, completion state and close counts. `TEST.BDE` checks
+source drive B, output drives D and E, and exact FCB names/extensions.
+`TEST.AZZ` checks suppressed outputs; `TEST.AQA` and source-read failure stop
+before output creation. `TEST.AAX`, `TEST.AAY` and `TEST.AAP` send X, Y and P
+through production `main` and `select_io`. The pinned `BEGIN` selector reads
+the extension fields at `ASM.ASM:72-108`; `EMARK` selects errors at
+2438-2470, `LIST` routes each output byte at 2587-2618, and `FINI` writes the
+summary and closes outputs at 2646-2717. The harness compares X console and P
+printer listing/summary bytes, checks exact P console bytes, confirms the clean
+Y path creates no PRN file or printer output, and sends a pass-two undefined
+label through Y. That failure checks exact `***** ERROR:  Undefined label\\r\\n`
+bytes, one error, retained HEX with Ctrl-Z, and no PRN FCB or printer writes.
+The `b:MiXeD.bDe` case checks the parser's case-folded, space-padded `MIXED`
+FCB name, source drive B, the production ASM source extension, output drives D
+and E, and exact `HEX`/`PRN` output extensions and names. These in-memory DOS
+and device adapters do not model FCB record or device semantics, execute
+ASM.COM, or establish linked size or dynamic stack fit. See
+[PARITY](../PARITY.md#asm-production-main-host-harness).
