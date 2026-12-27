@@ -344,6 +344,8 @@ static mut ERR_UNDEF: [u8; 19] = [85,110,100,101,102,105,110,101,100,32,115,121,
 static mut ERR_OP: [u8; 18] = [73,110,118,97,108,105,100,32,111,112,101,114,97,110,100,115,36,0] // "Invalid operands$"
 static mut ERR_NUM: [u8; 13] = [66,97,100,32,110,117,109,98,101,114,36,0,0] // "Bad number$"
 static mut ERR_RANGE: [u8; 19] = [86,97,108,117,101,32,111,117,116,32,111,102,32,114,97,110,103,101,36] // "Value out of range$"
+static mut ERR_ZERO_STRING: [u8; 27] = [90,101,114,111,45,108,101,110,103,116,104,32,115,116,114,105,110,103,32,105,108,108,101,103,97,108,36] // "Zero-length string illegal$"
+static mut ERR_END_STRING: [u8; 27] = [69,110,100,32,111,102,32,115,116,114,105,110,103,32,110,111,116,32,102,111,117,110,100,36,0,0,0] // "End of string not found$"
 static mut ERR_RANGE_FORWARD: [u8; 29] = [86,97,108,117,101,32,111,117,116,32,111,102,32,114,97,110,103,101,32,40,102,111,114,119,97,114,100,41,36] // "Value out of range (forward)$"
 static mut ERR_DUP: [u8; 19] = [68,117,112,108,105,99,97,116,101,32,115,121,109,98,111,108,36,0,0] // "Duplicate symbol$"
 static mut ERR_SYNTAX: [u8; 15] = [83,121,110,116,97,120,32,101,114,114,111,114,36,0,0] // "Syntax error$"
@@ -3161,10 +3163,18 @@ fn emit_data_value(v: u16, width: u16) {
         return
     }
     if width == 1 {
+        if (v & 0xFF00) != 0 && (v & 0xFF00) != 0xFF00 {
+            report_error(ERR_RANGE.as_mut_ptr())
+            DM_FORWARD_ADDEND = 0
+            DM_FORWARD_SEEN = 0
+            return
+        }
+        DM_FORWARD_ADDEND = 0
+        DM_FORWARD_SEEN = 0
         emit_byte((v & 0xFF) as! u8)
     } else if width == 2 {
         if (v & 0xFF00) != 0 && (v & 0xFF00) != 0xFF00 {
-            report_error(ERR_NUM.as_mut_ptr())
+            report_error(ERR_RANGE.as_mut_ptr())
             DM_FORWARD_ADDEND = 0
             DM_FORWARD_SEEN = 0
             return
@@ -3222,23 +3232,23 @@ fn emit_quoted_data(width: u16) -> bool {
         const quote = peek_ch()
         P = P + 1
         var count: u16 = 0
-        var pending: u8 = 0
+        var pending: u16 = 0
         loop {
             if P >= LINE_LEN {
-                report_error(ERR_SYNTAX.as_mut_ptr())
+                report_error(ERR_END_STRING.as_mut_ptr())
                 return false
             }
             const c = rd(LINEBUF.as_mut_ptr(), P as! isize)
             if c == quote {
                 if P + 1 < LINE_LEN && rd(LINEBUF.as_mut_ptr(), (P + 1) as! isize) == quote {
-                    if count > 0 { emit_data_value(pending as! u16, width) }
-                    pending = c
+                    if count > 0 { emit_data_value(pending, width) }
+                    pending = c as! u16
                     count = count + 1
                     P = P + 2
                 } else {
                     P = P + 1
                     if count == 0 {
-                        report_error(ERR_SYNTAX.as_mut_ptr())
+                        report_error(ERR_ZERO_STRING.as_mut_ptr())
                         return false
                     }
                     skip_ws()
@@ -3246,8 +3256,8 @@ fn emit_quoted_data(width: u16) -> bool {
                         const op = peek_ch()
                         P = P + 1
                         const rhs = parse_term(false)
-                        if op == 43 { pending = (pending as! u16 + rhs) as! u8 }
-                        else { pending = (pending as! u16 - rhs) as! u8 }
+                        if op == 43 { pending = pending + rhs }
+                        else { pending = pending - rhs }
                         skip_ws()
                     }
                     if !at_eol() && peek_ch() != 44 {
@@ -3255,12 +3265,12 @@ fn emit_quoted_data(width: u16) -> bool {
                         return false
                     }
                     if width == 2 && at_eol() { pending = pending | 0x80 }
-                    emit_data_value(pending as! u16, width)
+                    emit_data_value(pending, width)
                     return true
                 }
             } else {
-                if count > 0 { emit_data_value(pending as! u16, width) }
-                pending = c
+                if count > 0 { emit_data_value(pending, width) }
+                pending = c as! u16
                 count = count + 1
                 P = P + 1
             }

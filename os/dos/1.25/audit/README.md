@@ -16,11 +16,15 @@ byte and location for the invalid form. Its string-factor path distinguishes
 single-character factors from data strings and rejects signed string factors
 (ASM.ASM:683-732). In data directives, a quoted DB, DW or DM item can adjust
 its final character: `DB "AB"+1` emits `41 43`, `DW` emits `41 00 43 00`, and
-`DM` emits `41 C3`. Doubled delimiters, commas and mixed quoted items remain
-covered. Unterminated literal factors, signed multicharacter factors and
-division by zero are rejected. The host fixture checks both passes, exact
-bytes, source-line locations and Intel HEX checksum; negative fixtures are
-independent lines. This does not execute ASM.COM.
+`DM` emits `41 C3`. Character adjustments retain their full 16-bit result
+until the selected data width is applied. DB and DM accept only values whose
+high byte is `00` or `FF`, so values from -256 through 255 fit; DW emits the
+full word low byte first. Empty and unterminated strings report `Zero-length string illegal` and
+`End of string not found`; doubled delimiters become literal quote bytes, and
+commas inside quotes remain data. The two-pass CRLF host fixture checks these
+rules and a raw oversized DB constant, with exact bytes, listing locations and
+diagnostics, alongside quoted separators and mixed items. It checks the Intel HEX checksum as well.
+This does not execute ASM.COM.
 
 The numeric-token check follows the pinned `ASM.ASM` GETSY/READID/DEC/HEX
 routes at lines 779-890. The original decimal, H-suffixed hexadecimal and

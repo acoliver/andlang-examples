@@ -2199,15 +2199,66 @@ fn main() {
         ERR_COUNT = 0
         DONE_FLAG = 0
         SYM_CNT = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
         LC = 0
         run_pass(1)
-        if ERR_COUNT != 2 || DONE_FLAG == 0 { fail(149) }
+        DIAG_CAPTURE_ACTIVE = 0
+        const malformed_string_diag = "Zero-length string illegal\r\nEnd of string not found\r\n"
+        if ERR_COUNT != 2 || DONE_FLAG == 0 || DIAG_LEN != 53 { fail(149) }
+        i = 0
+        while i < 53 { if DIAG_CAPTURE[i as usize] != std.ptr.read(malformed_string_diag.as_ptr().offset(i as! isize)) { fail(150) }; i = i + 1 }
         ERR_COUNT = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
         REC_LEN = 0
         CAPTURE_LEN = 0
         LC = 0
         run_pass(2)
-        if ERR_COUNT != 2 { fail(150) }
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 2 || DIAG_LEN != 53 { fail(173) }
+        i = 0
+        while i < 53 { if DIAG_CAPTURE[i as usize] != std.ptr.read(malformed_string_diag.as_ptr().offset(i as! isize)) { fail(174) }; i = i + 1 }
+
+        const quoted_limits = "ORG 0A00H\r\nDB \"\"\r\nDB \"A\"+256\r\nDB 1234H\r\nDB \"A\"-256\r\nDW \"A\"+256\r\nDM \"A\"+256\r\nDM \"A\"+190\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(quoted_limits.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(quoted_limits.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(1)
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 4 || DONE_FLAG == 0 || LC != 0x0A04 { fail(166) }
+        const quoted_limit_diag = "Zero-length string illegal\r\nValue out of range\r\nValue out of range\r\nValue out of range\r\n"
+        if DIAG_LEN != 88 { fail(167) }
+        i = 0
+        while i < 88 { if DIAG_CAPTURE[i as usize] != std.ptr.read(quoted_limit_diag.as_ptr().offset(i as! isize)) { fail(168) }; i = i + 1 }
+        ERR_COUNT = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 4 || LC != 0x0A04 || CAPTURE_LEN != 4 || CAPTURE_ADDR_LEN != 3 || DIAG_LEN != 88 { fail(169) }
+        const quoted_limit_bytes: [u8; 4] = [0x41,0x41,0x01,0xFF]
+        const quoted_limit_locations: [u16; 3] = [0x0A00,0x0A01,0x0A03]
+        i = 0
+        while i < 4 { if CAPTURE[i as usize] != quoted_limit_bytes[i as usize] { fail(170) }; i = i + 1 }
+        i = 0
+        while i < 3 { if CAPTURE_ADDR[i as usize] != quoted_limit_locations[i as usize] { fail(171) }; i = i + 1 }
+        i = 0
+        while i < 88 { if DIAG_CAPTURE[i as usize] != std.ptr.read(quoted_limit_diag.as_ptr().offset(i as! isize)) { fail(172) }; i = i + 1 }
 
         const long_numbers = "ORG 1200H\r\nDB 00000000000000000000000000000001\r\nDW 65537\r\nDB 00000000000000000000000000000001H\r\nDB 0x00000000000000000000000000010001\r\nDW 11111111111111111B\r\nEND\r\n"
         source_len = 0
