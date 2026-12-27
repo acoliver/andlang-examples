@@ -23,9 +23,13 @@ extract_lines() {
 extract_function() {
     local name="$1"
     awk -v name="$name" '
-        index($0, "fn " name "(") { copying=1 }
-        copying { print; opens += gsub(/\{/, "{"); closes += gsub(/\}/, "}") }
-        copying && opens > 0 && opens == closes { exit }
+        !copying && $0 ~ "^fn " name "\\(" { copying=1 }
+        copying {
+            print
+            depth += gsub(/\{/, "{")
+            depth -= gsub(/\}/, "}")
+            if (depth == 0) exit
+        }
     ' "$source" >>"$work/harness.and"
     printf '\n' >>"$work/harness.and"
 }

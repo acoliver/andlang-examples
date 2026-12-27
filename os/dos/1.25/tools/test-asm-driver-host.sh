@@ -65,10 +65,14 @@ static mut ROUTE_CAPTURE_ACTIVE: u8 = 0
 static mut DIAG_CAPTURE_ACTIVE: u8 = 0
 static mut DIAG_CAPTURE: [u8; 256] = [0; 256]
 static mut DIAG_LEN: u16 = 0
+static mut DIAG_LINE_CAPTURE: [u16; 64] = [0; 64]
+static mut DIAG_EVENT_COUNT: u16 = 0
 @unchecked
 fn print_str(p: *mut u8) {
     unsafe {
         if DIAG_CAPTURE_ACTIVE != 0 {
+            std.ptr.write(DIAG_LINE_CAPTURE.as_mut_ptr().offset(DIAG_EVENT_COUNT as! isize), LINE_NO)
+            DIAG_EVENT_COUNT = DIAG_EVENT_COUNT + 1
             var i: u16 = 0
             while std.ptr.read(p.offset(i as! isize)) != 0 && std.ptr.read(p.offset(i as! isize)) != 36 {
                 std.ptr.write(DIAG_CAPTURE.as_mut_ptr().offset(DIAG_LEN as! isize), std.ptr.read(p.offset(i as! isize)))
@@ -1401,6 +1405,143 @@ fn main() {
         i = 0
         while i < 6 { if CAPTURE_ADDR[i as usize] != esc_forward_locations[i as usize] { fail(133) }; i = i + 1 }
         if find_sym("FORWARD".as_ptr() as *mut u8, 7) != 0x020E || SYM_FOUND == 0 { fail(134) }
+
+        const esc_forward_labels = "ORG 400H\r\nESC FSEL,0\r\nESC 1,FIMM\r\nORG 8\r\nFSEL: DB 0\r\nORG 7\r\nFIMM: DB 0\r\nORG 406H\r\nNEXT: DB 0\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(esc_forward_labels.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(esc_forward_labels.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        DIAG_LEN = 0
+        DIAG_EVENT_COUNT = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(1)
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 2 || DONE_FLAG == 0 || LC != 0x0407 || DIAG_LEN != 36 || DIAG_EVENT_COUNT != 2 || DIAG_LINE_CAPTURE[0] != 2 || DIAG_LINE_CAPTURE[1] != 3 { fail(140) }
+        const esc_forward_diag = "Undefined symbol\r\nUndefined symbol\r\n"
+        i = 0
+        while i < 36 { if DIAG_CAPTURE[i as usize] != std.ptr.read(esc_forward_diag.as_ptr().offset(i as! isize)) { fail(141) }; i = i + 1 }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        DIAG_LEN = 0
+        DIAG_EVENT_COUNT = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 2 || LC != 0x0407 || DIAG_LEN != 36 || DIAG_EVENT_COUNT != 2 || DIAG_LINE_CAPTURE[0] != 2 || DIAG_LINE_CAPTURE[1] != 3 || CAPTURE_LEN != 3 || CAPTURE_ADDR_LEN != 3 { fail(141) }
+        i = 0
+        while i < 36 { if DIAG_CAPTURE[i as usize] != std.ptr.read(esc_forward_diag.as_ptr().offset(i as! isize)) { fail(142) }; i = i + 1 }
+        const esc_forward_label_bytes: [u8; 3] = [0,0,0]
+        const esc_forward_label_addresses: [u16; 3] = [8,7,0x0406]
+        i = 0
+        while i < 3 { if CAPTURE[i as usize] != esc_forward_label_bytes[i as usize] { fail(143) }; i = i + 1 }
+        i = 0
+        while i < 3 { if CAPTURE_ADDR[i as usize] != esc_forward_label_addresses[i as usize] { fail(144) }; i = i + 1 }
+        if find_sym("FSEL".as_ptr() as *mut u8, 4) != 8 || SYM_FOUND == 0 || find_sym("FIMM".as_ptr() as *mut u8, 4) != 7 || SYM_FOUND == 0 || find_sym("NEXT".as_ptr() as *mut u8, 4) != 0x0406 || SYM_FOUND == 0 { fail(144) }
+
+        const esc_prior_equ = "SEL EQU 8\r\nIMM EQU 7\r\nORG 410H\r\nESC SEL,IMM\r\nNEXT: DB 0\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(esc_prior_equ.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(esc_prior_equ.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0413 { fail(145) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x0413 || DIAG_LEN != 0 || CAPTURE_LEN != 3 || CAPTURE_ADDR_LEN != 2 { fail(146) }
+        if CAPTURE[0] != 0xD9 || CAPTURE[1] != 0xC7 || CAPTURE[2] != 0 || CAPTURE_ADDR[0] != 0x0410 || CAPTURE_ADDR[1] != 0x0412 { fail(147) }
+
+        const esc_missing_selector = "ORG 420H\r\nESC MISSING,0\r\nNEXT: DB 0\r\nEND\r\n"
+        const esc_undefined_diag = "Undefined symbol\r\n"
+        source_len = 0
+        while std.ptr.read(esc_missing_selector.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(esc_missing_selector.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(1)
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 1 || DONE_FLAG == 0 || LC != 0x0421 || DIAG_LEN != 18 { fail(148) }
+        i = 0
+        while i < 18 { if DIAG_CAPTURE[i as usize] != std.ptr.read(esc_undefined_diag.as_ptr().offset(i as! isize)) { fail(149) }; i = i + 1 }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        DIAG_LEN = 0
+        DIAG_EVENT_COUNT = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 1 || LC != 0x0421 || DIAG_LEN != 18 || DIAG_EVENT_COUNT != 1 || DIAG_LINE_CAPTURE[0] != 2 || CAPTURE_LEN != 1 || CAPTURE_ADDR_LEN != 1 { fail(149) }
+        if CAPTURE[0] != 0 || CAPTURE_ADDR[0] != 0x0420 { fail(150) }
+        i = 0
+        while i < 18 { if DIAG_CAPTURE[i as usize] != std.ptr.read(esc_undefined_diag.as_ptr().offset(i as! isize)) { fail(151) }; i = i + 1 }
+
+        const esc_missing_immediate = "ORG 430H\r\nESC 1,MISSING\r\nNEXT: DB 0\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(esc_missing_immediate.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(esc_missing_immediate.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(1)
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 1 || DONE_FLAG == 0 || LC != 0x0432 || DIAG_LEN != 18 { fail(152) }
+        i = 0
+        while i < 18 { if DIAG_CAPTURE[i as usize] != std.ptr.read(esc_undefined_diag.as_ptr().offset(i as! isize)) { fail(153) }; i = i + 1 }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        DIAG_LEN = 0
+        DIAG_EVENT_COUNT = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 1 || LC != 0x0432 || DIAG_LEN != 18 || DIAG_EVENT_COUNT != 1 || DIAG_LINE_CAPTURE[0] != 2 || CAPTURE_LEN != 2 || CAPTURE_ADDR_LEN != 2 { fail(153) }
+        if CAPTURE[0] != 0xD8 || CAPTURE[1] != 0 || CAPTURE_ADDR[0] != 0x0430 || CAPTURE_ADDR[1] != 0x0431 { fail(154) }
+        i = 0
+        while i < 18 { if DIAG_CAPTURE[i as usize] != std.ptr.read(esc_undefined_diag.as_ptr().offset(i as! isize)) { fail(155) }; i = i + 1 }
 
         const esc_bad = "ORG 300H\r\nESC 64,0\r\nESC -1,0\r\nESC 0,8\r\nESC 0,AX\r\nEND\r\n"
         source_len = 0

@@ -528,23 +528,26 @@ fixture against parent `299c53f` failed at the byte assertion (`00 D8` versus
 
 ### ESC selector and operand classes
 
-The pinned `ASM.ASM` GRP19 handler at lines 2178-2233 requires a resolved
-immediate first operand in 0..63. It emits `D8h | selector>>3` before parsing
-the second operand. That operand may be a resolved immediate in 0..7 or any
-supported memory form; a register operand is not accepted. Unresolved values
-use the `Undefined symbol` path, values outside the selector or register-field
-range use `Value out of range`, and non-immediate/non-memory forms use
-`Invalid operands`. The guest now preserves opcode-before-second-operand
-emission and distinguishes unresolved values from range failures.
+The pinned `ASM.ASM` GRP19 handler at lines 2178-2233 requires operand one to be
+an immediate with no unresolved label (`DLABEL` must be zero) and a value in
+0..63. It emits `D8h | selector>>3` before parsing operand two. Operand two may
+be a memory form or a resolved immediate in 0..7. A register operand is not
+accepted. Unresolved selector or second-immediate expressions use the undefined
+symbol diagnostic; out-of-range values use `Value out of range`; non-immediate,
+non-memory operand classes use `Invalid operands`. The guest emits the opcode
+before operand two and now avoids reporting the same unresolved expression twice.
 
 The two-pass CRLF driver checks selectors 0 and 63, immediate fields 0 and 7,
-register rejection, 64 and -1 bounds, indexed and BP-relative memory, a
-forward indexed displacement, exact output bytes and addresses, and exact
-range and operand diagnostics. Its valid fixture emits `D8 C0 DF FF D9 40 04
+valid earlier EQU symbols, forward and missing selectors, missing second
+immediates, register rejection, 64 and -1/8 bounds, indexed and BP-relative
+memory, a forward indexed displacement, retained bytes, next-label locations,
+and exact diagnostics. The original valid fixture emits `D8 C0 DF FF D9 40 04
 DA 4E 04 D8 88 0E 02 00`, with locations `0200H 0202H 0204H 0207H 020AH
-020EH` and final LC `020FH`. Undefined selector and immediate cases follow the
-reference undefined-symbol path but are not included in this fixture. Host
-extraction does not establish linking, runtime stack fit or ASM.COM execution.
+020EH` and final LC `020FH`. The new missing-selector and missing-immediate
+cases each report one undefined-symbol diagnostic in each pass; forward selector
+and immediate labels each report one diagnostic on their own source line in
+both passes. Host extraction does not establish linking, runtime stack fit or
+ASM.COM execution.
 
 ## EQU symbol resolution
 

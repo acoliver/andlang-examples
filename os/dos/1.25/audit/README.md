@@ -31,21 +31,24 @@ MOV byte-immediate handling follows the pinned `GRP1`/`PUTBYT` path (`ASM.ASM:15
 
 ## ESC source comparison
 
-The pinned `ASM.ASM` GRP19 block at lines 2178-2233 validates operand one
-as a resolved constant, reports undefined labels before checking its 0..63
-range, and emits the `D8h` opcode byte before reading operand two. The second
-operand accepts either a memory operand (including indexed displacement) or a
-resolved constant in 0..7. Its register encoding sets ModR/M mode 11; a
-register name is not a valid substitute for the immediate field. The guest
-ESC handler now follows the opcode emission order and uses the undefined,
-range and invalid-operand diagnostic classes separately. The two-pass CRLF
-host driver checks selector and immediate endpoints, -1/64 and 8 overflows,
-register rejection, indexed/BP memory, forward indexed displacement, output
-bytes, source addresses and range/operand diagnostics. Its negative control
-using the full parent guest source stops because the parent emits no opcode
-before rejecting the invalid second operand. Undefined-selector and
-undefined-immediate fixture assertions remain open. This is extracted guest
-source evidence only, not a linked ASM.COM test.
+The pinned `ASM.ASM` GRP19 block at lines 2178-2233 checks selector kind,
+`DLABEL` resolution and the 0..63 range before emitting `D8h | selector>>3`.
+It parses operand two only after that emission. A memory operand reaches
+`PUTADD`; an immediate requires `DLABEL` clear and a value below 8, then sets
+ModR/M mode 11. A register operand is rejected. The guest ESC handler uses the
+same operand classes and diagnostic categories, and avoids adding a second
+undefined-symbol diagnostic after expression parsing already reported one.
+
+The two-pass CRLF host driver checks selector and immediate endpoints, prior
+EQU values, forward and missing selectors, a missing second immediate, -1/64
+and 8 overflows, register rejection, indexed/BP memory, forward indexed
+displacement, retained bytes, next-label addresses and exact diagnostics. It
+asserts each missing selector/immediate emits one undefined-symbol diagnostic
+per pass and each forward selector/immediate label reports on its own source
+line. Running the expanded driver against the full parent guest source fails at
+the missing-selector count: the parent emits two diagnostics where GRP19 has
+one `ERROR` path. This is extracted guest-source evidence only, not a linked
+ASM.COM test.
 
 # DOS 1.25 source audit
 
