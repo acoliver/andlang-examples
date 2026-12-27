@@ -10,8 +10,8 @@ if [[ ! -x $ANDLANG ]]; then
 fi
 
 scratch=${TMPDIR:-$root/.andlang-tmp}/dos125
-mkdir -p "$scratch"
-work=$(mktemp -d "$scratch/asm-native.XXXXXXXX")
+work="${ASM_NATIVE_WORK:-$scratch/asm-native-expression-20261227}"
+mkdir -p "$work"
 export ANDLANG_CACHE_DIR="$work/cache"
 echo "Native ASM evidence: $work"
 "$ANDLANG" build "$script_dir/scp/asm.and" -o "$work/asm"

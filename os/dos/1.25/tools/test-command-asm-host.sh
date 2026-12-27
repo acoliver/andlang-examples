@@ -10,8 +10,8 @@ if [[ ! -x $ANDLANG ]]; then
 fi
 
 scratch="${TMPDIR:?}/dos125"
-mkdir -p "$scratch"
-work=$(mktemp -d "$scratch/command-asm-host.XXXXXXXX")
+work="${COMMAND_ASM_HOST_WORK:-$scratch/command-asm-host-expression-20261227}"
+mkdir -p "$work"
 export ANDLANG_CACHE_DIR="$work/cache"
 command_source="${COMMAND_SOURCE:-$script_dir/../command/src/main.and}"
 asm_source="${ASM_SOURCE:-$script_dir/../asm/src/main.and}"

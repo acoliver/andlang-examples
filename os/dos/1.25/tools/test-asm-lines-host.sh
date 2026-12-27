@@ -10,8 +10,8 @@ if [[ ! -x $ANDLANG ]]; then
 fi
 
 scratch=${TMPDIR:-$root/.andlang-tmp}/dos125
-mkdir -p "$scratch"
-work=$(mktemp -d "$scratch/asm-lines-host.XXXXXXXX")
+work="${ASM_LINES_HOST_WORK:-$scratch/asm-lines-host-expression-20261227}"
+mkdir -p "$work"
 export ANDLANG_CACHE_DIR="$work/cache"
 printf 'ASM line host harness: %s\n' "$work"
 source="$script_dir/../asm/src/main.and"
@@ -32,7 +32,7 @@ extract_function() {
 
 # Compile the guest's own state, tokenizer, operand parser, symbol table,
 # expression parser and branch encoders. Replace only console diagnostics.
-awk '/^\/\/ Buffers and FCBs\./ { copying=1 } copying && /^@unchecked$/ { exit } copying { print }' "$source" >>"$work/harness.and"
+awk '/^\/\/ Buffers and FCBs\./ { copying=1 } copying && /^(@unchecked|fn )/ { exit } copying { print }' "$source" >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
 static mut ERROR_COUNT: u16 = 0
 static mut NLEN: u16 = 0

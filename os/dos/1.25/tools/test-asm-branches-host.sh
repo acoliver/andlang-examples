@@ -10,8 +10,8 @@ if [[ ! -x $ANDLANG ]]; then
 fi
 
 scratch=${TMPDIR:-$root/.andlang-tmp}/dos125
-mkdir -p "$scratch"
-work=$(mktemp -d "$scratch/asm-branches.XXXXXXXX")
+work="${ASM_BRANCHES_HOST_WORK:-$scratch/asm-branches-host-expression-20261227}"
+mkdir -p "$work"
 export ANDLANG_CACHE_DIR="$work/cache"
 printf 'Guest ASM branch host evidence: %s\n' "$work"
 source="$script_dir/../asm/src/main.and"

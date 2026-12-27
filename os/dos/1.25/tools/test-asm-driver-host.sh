@@ -10,8 +10,8 @@ if [[ ! -x $ANDLANG ]]; then
 fi
 
 scratch="${TMPDIR:-/tmp}/dos125"
-mkdir -p "$scratch"
-work=$(mktemp -d "$scratch/asm-driver-host.XXXXXXXX")
+work="${ASM_HOST_WORK:-$scratch/asm-driver-host-expression-20261227}"
+mkdir -p "$work"
 export ANDLANG_CACHE_DIR="$work/cache"
 printf 'Guest ASM source-line host evidence: %s\n' "$work"
 source="${ASM_SOURCE:-$script_dir/../asm/src/main.and}"
@@ -3628,6 +3628,78 @@ fn main() {
         i = 0
         while i < 5 { if CAPTURE[i as usize] != arithmetic_expected[i as usize] { fail(248) }; i = i + 1 }
         if CAPTURE_ADDR[0] != 0x0400 { fail(249) }
+
+        const division_errors = "ORG 520H\r\nDB 8/0,8/2/2,-1,(0-3),1+1,-1/256,(-1)/256\r\nDB 9\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(division_errors.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(division_errors.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(1)
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 1 || DONE_FLAG == 0 || LC != 0x0528 || DIAG_LEN != 16 { fail(254) }
+        const divide_diag = "Divide by zero\r\n"
+        i = 0
+        while i < 16 { if DIAG_CAPTURE[i as usize] != std.ptr.read(divide_diag.as_ptr().offset(i as! isize)) { fail(255) }; i = i + 1 }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 1 || LC != 0x0528 || CAPTURE_LEN != 8 || CAPTURE_ADDR_LEN != 2 || DIAG_LEN != 16 { fail(180) }
+        const division_expected: [u8; 8] = [0,2,0xFF,0xFD,2,0xFF,0xFF,9]
+        i = 0
+        while i < 8 { if CAPTURE[i as usize] != division_expected[i as usize] { fail(181) }; i = i + 1 }
+        if CAPTURE_ADDR[0] != 0x0520 || CAPTURE_ADDR[1] != 0x0527 { fail(182) }
+        i = 0
+        while i < 16 { if DIAG_CAPTURE[i as usize] != std.ptr.read(divide_diag.as_ptr().offset(i as! isize)) { fail(183) }; i = i + 1 }
+
+        const unresolved_divisor = "ORG 530H\r\nDB 8/MISSING\r\nDB 7\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(unresolved_divisor.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(unresolved_divisor.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(1)
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 1 || DONE_FLAG == 0 || LC != 0x0532 || DIAG_LEN != 14 { fail(184) }
+        const unresolved_pass1_diag = "Syntax error\r\n"
+        i = 0
+        while i < 14 { if DIAG_CAPTURE[i as usize] != std.ptr.read(unresolved_pass1_diag.as_ptr().offset(i as! isize)) { fail(188) }; i = i + 1 }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 1 || LC != 0x0532 || CAPTURE_LEN != 2 || CAPTURE_ADDR_LEN != 2 || DIAG_LEN != 18 { fail(185) }
+        if CAPTURE[0] != 0 || CAPTURE[1] != 7 || CAPTURE_ADDR[0] != 0x0530 || CAPTURE_ADDR[1] != 0x0531 { fail(186) }
+        const unresolved_divisor_diag = "Undefined symbol\r\n"
+        i = 0
+        while i < 18 { if DIAG_CAPTURE[i as usize] != std.ptr.read(unresolved_divisor_diag.as_ptr().offset(i as! isize)) { fail(187) }; i = i + 1 }
 
         const signed_product = "ORG 500H\r\nDB 2*-3\r\nEND\r\n"
         source_len = 0

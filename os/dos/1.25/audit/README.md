@@ -12,7 +12,16 @@ operator or `*`/`/` (ASM.ASM:525-628). The guest now rejects `2*-3`, which its
 parent accepted, and retains the established numeric and `OFFSET` extensions.
 The two-pass CRLF fixture checks exact bytes for precedence, grouping, integer
 division and unary input, plus both exact `Syntax error` diagnostics, output
-byte and location for the invalid form. Its string-factor path distinguishes
+byte and location for the invalid form. The pinned `TERM` checks a zero divisor
+after rejecting non-constant factors, sets error 29H and transfers through
+`ERROR` (ASM.ASM:585-604). The reference error table has no text entry for 29H,
+so SCP prints the numeric code. The guest reports `Divide by zero`; the host
+fixture checks its zero recovery byte, source-line location and next-line
+recovery in both passes. `-1/256` and `(-1)/256` each emit `FF`, checking that
+leading and parenthesized minus feed the unsigned 16-bit divide path. An
+unresolved divisor remains an undefined-symbol diagnostic without an additional
+zero-divisor report. These are extracted
+guest-source checks, not ASM.COM execution. Its string-factor path distinguishes
 single-character factors from data strings and rejects signed string factors
 (ASM.ASM:683-732). In data directives, a quoted DB, DW or DM item can adjust
 its final character: `DB "AB"+1` emits `41 43`, `DW` emits `41 00 43 00`, and

@@ -189,11 +189,7 @@ fn hex_digit_val(c: u8) -> i16 {
 
 @unchecked
 fn div16(a: u16, b: u16) -> u16 {
-    if b == 0 {
-        report_error(ERR_SYNTAX.as_mut_ptr())
-        EXPR_OK = 0
-        return 0
-    }
+    if b == 0 { return 0 }
     var q: u16 = 0
     var r: u16 = a
     while r >= b {
@@ -349,6 +345,7 @@ static mut ERR_END_STRING: [u8; 27] = [69,110,100,32,111,102,32,115,116,114,105,
 static mut ERR_RANGE_FORWARD: [u8; 29] = [86,97,108,117,101,32,111,117,116,32,111,102,32,114,97,110,103,101,32,40,102,111,114,119,97,114,100,41,36] // "Value out of range (forward)$"
 static mut ERR_DUP: [u8; 19] = [68,117,112,108,105,99,97,116,101,32,115,121,109,98,111,108,36,0,0] // "Duplicate symbol$"
 static mut ERR_SYNTAX: [u8; 15] = [83,121,110,116,97,120,32,101,114,114,111,114,36,0,0] // "Syntax error$"
+static mut ERR_DIVZERO: [u8; 16] = [68,105,118,105,100,101,32,98,121,32,122,101,114,111,36,0] // "Divide by zero$"
 static mut ERR_SHIFT: [u8; 24] = [83,104,105,102,116,32,99,111,117,110,116,32,109,117,115,116,32,98,101,32,49,36,0,0] // "Shift count must be 1$"
 static mut ERR_UNSUP: [u8; 23] = [85,110,115,117,112,112,111,114,116,101,100,32,100,105,114,101,99,116,105,118,101,36,0] // "Unsupported directive$"
 static mut ERR_COND: [u8; 21] = [67,111,110,100,105,116,105,111,110,97,108,32,101,114,114,111,114,36,0,0,0] // "Conditional error$"
@@ -1217,9 +1214,17 @@ fn parse_term(allow_sign: bool) -> u16 {
             } else if c == 47 {
                 P = P + 1
                 ATOM_IDENT = 0
+                const prior_expr_ok = EXPR_OK
+                EXPR_OK = 1
                 const factor = parse_factor(false)
+                const factor_ok = EXPR_OK
+                EXPR_OK = prior_expr_ok & factor_ok
                 if EXPR_FORWARD_COUNT != forward_start {
                     report_error(ERR_SYNTAX.as_mut_ptr())
+                    EXPR_OK = 0
+                }
+                if factor == 0 && factor_ok != 0 && EXPR_UNDEFINED == 0 {
+                    report_error(ERR_DIVZERO.as_mut_ptr())
                     EXPR_OK = 0
                 }
                 v = div16(v, factor)

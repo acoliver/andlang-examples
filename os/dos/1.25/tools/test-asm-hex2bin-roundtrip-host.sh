@@ -8,7 +8,8 @@ if [[ ! -x $ANDLANG ]]; then
     echo "error: AndLang compiler not executable: $ANDLANG" >&2
     exit 1
 fi
-work=$(mktemp -d "${TMPDIR:-/tmp}/dos125/asm-hex2bin-roundtrip.XXXXXXXX")
+work="${ASM_HEX2BIN_WORK:-${TMPDIR:?}/dos125/asm-hex2bin-roundtrip-expression-20261227}"
+mkdir -p "$work"
 printf 'ASM to guest HEX2BIN host roundtrip evidence: %s\n' "$work"
 
 # Run the real ASM source-line formatter and collect its emitted bytes.

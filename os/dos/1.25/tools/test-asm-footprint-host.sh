@@ -3,7 +3,8 @@ set -eu
 project=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 : "${TMPDIR:?Set TMPDIR to an explicit external scratch directory}"
 case "$TMPDIR" in "$project"/*) echo "TMPDIR must be outside the project" >&2; exit 2 ;; esac
-scratch=$(mktemp -d "$TMPDIR/dos125/asm-footprint-regression.XXXXXX")
+scratch=${ASM_FOOTPRINT_WORK:-$TMPDIR/dos125/asm-footprint-regression-expression-20261227}
+mkdir -p "$scratch"
 if ! awk '
     /check-asm-footprint.sh --linked \.\.\/build\/asm\/ASM\.COM \.\.\/build\/asm\/ASM\.map/ { gate = NR }
     /size=\$\(wc -c/ { size = NR }
