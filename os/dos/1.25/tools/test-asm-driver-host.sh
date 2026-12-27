@@ -644,6 +644,73 @@ fn main() {
             i = i + 1
         }
 
+        const io_port_ranges = "ORG 2C0H\r\nINB 100H\r\nINW 101H\r\nINB -101H\r\nINB -100H\r\nINW 0FFH\r\nINB PORT+1\r\nINB MISSING+3\r\nNEXT: NOP\r\nPORT EQU 100H\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(io_port_ranges.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(io_port_ranges.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(1)
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 3 || DONE_FLAG == 0 || LC != 0x02CC || DIAG_LEN != 60 { fail(86) }
+        const io_known_range_diag = "Value out of range\r\nValue out of range\r\nValue out of range\r\n"
+        i = 0
+        while i < 60 { if DIAG_CAPTURE[i as usize] != std.ptr.read(io_known_range_diag.as_ptr().offset(i as! isize)) { fail(87) }; i = i + 1 }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 5 || LC != 0x02CC || CAPTURE_LEN != 12 || CAPTURE_ADDR_LEN != 8 || DIAG_LEN != 108 { fail(88) }
+        const io_range_bytes: [u8; 12] = [0xE4,0xE5,0xE4,0xE4,0x00,0xE5,0xFF,0xE4,0x01,0xE4,0x00,0x90]
+        i = 0
+        while i < 12 { if CAPTURE[i as usize] != io_range_bytes[i as usize] { fail(89 + i as! u8) }; i = i + 1 }
+        const io_range_addrs: [u16; 8] = [0x02C0,0x02C1,0x02C2,0x02C3,0x02C5,0x02C7,0x02C9,0x02CB]
+        i = 0
+        while i < 8 { if CAPTURE_ADDR[i as usize] != io_range_addrs[i as usize] { fail(100) }; i = i + 1 }
+        const io_pass2_diag = "Value out of range\r\nValue out of range\r\nValue out of range\r\nValue out of range (forward)\r\nUndefined symbol\r\n"
+        i = 0
+        while i < 108 { if DIAG_CAPTURE[i as usize] != std.ptr.read(io_pass2_diag.as_ptr().offset(i as! isize)) { fail(101) }; i = i + 1 }
+        if find_sym("NEXT".as_ptr() as *mut u8, 4) != 0x02CB || find_sym("PORT".as_ptr() as *mut u8, 4) != 0x0100 { fail(102) }
+
+        const io_invalid_operands = "ORG 2D0H\r\nINB BX\r\nINW AL\r\nOUTB [BX]\r\nOUTW CL\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(io_invalid_operands.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(io_invalid_operands.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        REC_LEN = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(1)
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 4 || DONE_FLAG == 0 || LC != 0x02D0 || REC_LEN != 0 { fail(103) }
+        ERR_COUNT = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 4 || LC != 0x02D0 || REC_LEN != 0 || DIAG_LEN != 72 { fail(104) }
+        const io_invalid_diag = "Invalid operands\r\nInvalid operands\r\nInvalid operands\r\nInvalid operands\r\n"
+        i = 0
+        while i < 72 { if DIAG_CAPTURE[i as usize] != std.ptr.read(io_invalid_diag.as_ptr().offset(i as! isize)) { fail(105) }; i = i + 1 }
+
         const io_near_misses = "ORG 2D0H\r\nINBX 80H\r\nINWX 80H\r\nOUTBX 80H\r\nOUTWX 80H\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(io_near_misses.as_ptr().offset(source_len as! isize)) != 0 {

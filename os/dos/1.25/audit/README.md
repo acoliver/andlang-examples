@@ -1,3 +1,16 @@
+The two-pass CRLF source-line driver compares guest `INB`, `INW`, `OUTB` and
+`OUTW` immediate and DX forms with the pinned `GRP4`/`PUTBYT` paths
+(`ASM.ASM:1779-1800,1617-1660`). Immediate ports accept -256 through 255.
+Known 256, 257 and -257 report `Value out of range` and retain only their
+E4/E5 opcode; a forward port resolving to 257 retains its low byte and reports
+`Value out of range (forward)` in pass two. An unresolved `MISSING+3` emits
+a zero immediate and reports `Undefined symbol`; pinned `FIXUP` clears the
+symbol and addend (`ASM.ASM:2391-2430`). The fixture also checks all four DX
+bytes (EC/ED/EE/EF), invalid register and memory operands, exact source
+locations, and the following `NEXT` label at 02CBH. This is extracted guest
+source on the host, not ASM.COM execution; link and runtime stack fit remain
+open.
+
 The two-pass CRLF source-line driver also compares DB and DM byte-range
 handling with pinned `GRP23`, `PUTBYT` and `ERROR` (`ASM.ASM:224-225,
 1617-1660,2263-2288`). `PUTBYT` distinguishes defined values from deferred

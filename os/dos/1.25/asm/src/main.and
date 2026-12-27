@@ -3148,12 +3148,12 @@ fn do_in_out(is_in: bool) {
         if !parse_two() { return }
         if OP1_KIND == 1 && OP1_REG == 0 && OP2_KIND == 4 {
             emit_byte(if is_in { 0xE4 } else { 0xE6 })
-            emit_byte((OP2_VAL & 0xFF) as! u8)
+            const _ = emit_mov_byte_immediate(OP2_VAL)
             return
         }
         if OP1_KIND == 2 && OP1_REG == 0 && OP2_KIND == 4 {
             emit_byte(if is_in { 0xE5 } else { 0xE7 })
-            emit_byte((OP2_VAL & 0xFF) as! u8)
+            const _ = emit_mov_byte_immediate(OP2_VAL)
             return
         }
         if OP1_KIND == 1 && OP1_REG == 0 && OP2_KIND == 2 && OP2_REG == 2 {
@@ -3175,7 +3175,7 @@ fn do_port_alias(id: u16) {
         const opcode = if id == 139 { 0xE4 } else if id == 140 { 0xE5 } else if id == 141 { 0xE6 } else { 0xE7 }
         if OP1_KIND == 4 {
             emit_byte(opcode)
-            emit_byte((OP1_VAL & 0xFF) as! u8)
+            const _ = emit_mov_byte_immediate(OP1_VAL)
             return
         }
         if OP1_KIND == 2 && OP1_REG == 2 {
