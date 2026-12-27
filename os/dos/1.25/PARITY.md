@@ -263,10 +263,17 @@ status 2 means the full record did not fit in the DTA segment, and `FFh` is a
 read failure in this kernel's FCB bridge. The guest accepts status 0 and the
 zero-padded status-3 record, stops at Ctrl-Z, and rejects other statuses
 instead of assembling an incomplete prefix. The 28,671-byte usable source
-limit remains unchanged. `tools/test-asm-source-load-host.sh` extracts the
-production `load_source` function and stubs only FCB/DTA calls; it checks EOF,
-read statuses 2 and `FFh`, Ctrl-Z, bytes at 128-byte boundaries, the exact
-capacity and one byte over. This test does not run ASM.COM or establish guest file-I/O behavior.
+limit remains unchanged. The guest closes an opened FCB exactly once on EOF,
+Ctrl-Z, capacity overflow and read failure; an open failure returns without a
+read or close. Unlike the pinned assembler, which does not close its source
+FCB and treats read status 1 as the EOF sentinel, the guest treats a nonzero
+close status as a source read error. This is a defensive guest policy: it
+prevents the main path from assembling or creating outputs after a failed
+close. `tools/test-asm-source-load-host.sh` extracts production `load_source`
+and stubs FCB/DTA calls; it checks the open-failure call counts, clean EOF,
+partial records, statuses 2 and `FFh`, Ctrl-Z, a late read error, capacity
+failure, and failed close. These host checks do not run ASM.COM or establish
+real guest file-I/O behavior.
 
 | Tool | Difference | How to address it |
 | --- | --- | --- |

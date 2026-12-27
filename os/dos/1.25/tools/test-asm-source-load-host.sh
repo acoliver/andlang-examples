@@ -29,17 +29,20 @@ static mut FAIL_AT: u16 = 0xFFFF
 static mut FAIL_STATUS: u8 = 0xFF
 static mut READS: u16 = 0
 static mut CLOSES: u16 = 0
+static mut OPENS: u16 = 0
+static mut OPEN_STATUS: u8 = 0
+static mut CLOSE_STATUS: u8 = 0
 
 @unchecked
 fn rd(p: *mut u8, index: isize) -> u8 { unsafe { std.ptr.read(p.offset(index)) } }
 @unchecked
 fn wr(p: *mut u8, index: isize, value: u8) { unsafe { std.ptr.write(p.offset(index), value) } }
 fn reset_source(_fcb: *mut u8, _reclen: u16) {}
-fn fcb_open(_fcb: *mut u8) -> u8 { 0 }
+fn fcb_open(_fcb: *mut u8) -> u8 { unsafe { OPENS = OPENS + 1; OPEN_STATUS } }
 fn set_dta(_p: *mut u8) {}
 fn fcb_call(ah: u16, _fcb: *mut u8) -> u8 {
     unsafe {
-        if ah == 0x10 { CLOSES = CLOSES + 1; return 0 }
+        if ah == 0x10 { CLOSES = CLOSES + 1; return CLOSE_STATUS }
         if ah != 0x14 { return 0xFF }
         if READS == FAIL_AT { READS = READS + 1; return FAIL_STATUS }
         READS = READS + 1
@@ -79,6 +82,9 @@ fn reset_input(len: u16, fail_at: u16) {
         FAIL_STATUS = 0xFF
         READS = 0
         CLOSES = 0
+        OPENS = 0
+        OPEN_STATUS = 0
+        CLOSE_STATUS = 0
         SRC_LEN = 0
         LOAD_ERROR = 0
         var i: u16 = 0
@@ -103,6 +109,9 @@ fn assert_ok(len: u16, code: u8) {
 
 fn main() {
     unsafe {
+        reset_input(100, 0xFFFF)
+        OPEN_STATUS = 1
+        if load_source() || OPENS != 1 || READS != 0 || CLOSES != 0 { std.process.exit(8) }
         assert_ok(28671, 1)
         reset_input(28672, 0xFFFF)
         if !load_source() || LOAD_ERROR != 1 || SRC_LEN != 28671 || CLOSES != 1 { std.process.exit(3) }
@@ -120,6 +129,9 @@ fn main() {
         reset_input(1500, 0)
         FAIL_STATUS = 2
         if !load_source() || LOAD_ERROR != 2 || SRC_LEN != 0 || CLOSES != 1 { std.process.exit(7) }
+        reset_input(1400, 0xFFFF)
+        CLOSE_STATUS = 1
+        if !load_source() || LOAD_ERROR != 2 || SRC_LEN != 1400 || CLOSES != 1 { std.process.exit(9) }
     }
     println("Guest ASM source loader host test passed")
 }

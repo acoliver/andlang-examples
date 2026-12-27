@@ -712,13 +712,19 @@ for a disk read failure. The ASM guest accepts 0 and 3, scans the padded
 partial record for Ctrl-Z, and now marks other statuses as a source read error
 rather than treating `FFh` as EOF. `load_source` retains its 28,671-byte
 usable capacity in the 28,672-byte buffer, including the terminating zero.
+The guest closes the FCB once after every successful open, including EOF,
+Ctrl-Z, capacity overflow and read failure. It does not read or close after an
+open failure. A nonzero close status sets `LOAD_ERROR` to the source-read-error
+state, and `main` checks that state before either pass or output creation. The
+pinned assembler does not close its source FCB; checking close failure is an
+intentional guest policy, not parity behavior.
 
 `tools/test-asm-source-load-host.sh` extracts the production guest
 `load_source` function before compiling its host harness and stubs FCB/DTA
-calls. It checks complete and partial physical EOF, statuses `02h` and `FFh`,
-Ctrl-Z, records containing CRLF at offsets 127/128 and 255/256, exactly 28,671
-bytes, and 28,672 bytes. The tests check that one-over sets the overflow flag
-rather than silently truncating. The full source-line driver extracts
+calls. It checks open failure call counts, complete and partial physical EOF,
+statuses `02h` and `FFh`, Ctrl-Z, records containing CRLF at offsets 127/128
+and 255/256, exactly 28,671 bytes, 28,672 bytes, late read failure and failed
+close. The tests check that one-over sets the overflow flag rather than silently truncating. The full source-line driver extracts
 production `load_source` and feeds its buffer directly into both production
 `run_pass` calls without reseeding `SRCBUF`. Its FCB/DTA shim places CR at byte
 127 and LF at 128. It checks `JP TARGET` resolves to 0103H, then verifies the

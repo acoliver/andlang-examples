@@ -4191,7 +4191,9 @@ fn load_source() -> bool {
             if i < takecnt || status == 3 { break }
             if takecnt < 1024 { break }
         }
-        const _ = fcb_call(0x10, IN_FCB.as_mut_ptr())
+        if fcb_call(0x10, IN_FCB.as_mut_ptr()) != 0 {
+            LOAD_ERROR = 2
+        }
         true
     }
 }
