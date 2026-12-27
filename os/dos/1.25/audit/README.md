@@ -188,14 +188,17 @@ symbol presence, bytes, source locations and range diagnostics. `find_sym`
 tracks lookup presence separately from its 16-bit value because `FFFFh` is a
 valid symbol value. These checks do not run ASM.COM.
 
-`test-asm-main-host.sh` also exercises the production kernel `find_file` and
-`fcb_open` routines, alongside the production AH=29h parser, ASM selectors and
-complete two-pass main. Only DOS boundary calls are adapted. A synthetic
-directory contains deleted, valid, wrong-extension and end-marker entries;
-opened metadata selects the source text. Wildcard first-match and exact
-second-match runs emit different HEX, and a missing name creates no output.
-This remains a host harness, not ASM.COM or real DOS file I/O; linked and
-dynamic stack fit remain open.
+`test-asm-main-host.sh` exercises the production kernel AH=29h parser,
+`find_file`, `fcb_open`, `fcb_read_seq_far` and `fcb_read_seq_piece` with ASM's
+production `load_source`, both passes and output formatting. Synthetic sector
+bytes back sequential DTA reads; directory metadata, FAT lookup, sector reads
+and DOS device/output boundaries are adapters. The fixture retains deleted,
+wildcard-first, exact-second, wrong-extension and end-marker entries, device
+routes and source/output failures. A second input splits CRLF at byte offsets
+127/128, ends with a partial record, verifies DTA zero padding and cursor
+advance, and places Ctrl-Z before ignored source. Exact HEX bytes are checked
+for both regular and boundary cases. This does not run ASM.COM or real DOS
+disk I/O, and does not establish fresh linking or runtime stack fit.
 
 
 `tools/test-fcb-sequential-host.sh` extracts production `fcb_open`,
@@ -773,25 +776,31 @@ compiling its harness. Its input adapter extracts the guest kernel's AH=29h
 filename parser and parser state from `src/main.and`; segmented-memory adapters
 provide the PSP/FCB memory used by that parser. DOS FCB open/create and DTA
 reads remain in-memory shims. The ordinary `TEST.ASM` case joins source
-loading, both passes and finalization, then checks exact HEX bytes and Ctrl-Z,
-PRN summary and Ctrl-Z, completion state and close counts. `TEST.BDE` checks
-source drive B, output drives D and E, and exact FCB names/extensions.
-`TEST.AZZ` checks suppressed outputs; `TEST.AQA` and source-read failure stop
-before output creation. `TEST.AAX`, `TEST.AAY` and `TEST.AAP` send X, Y and P
-through production `main` and `select_io`. The pinned `BEGIN` selector reads
-the extension fields at `ASM.ASM:72-108`; `EMARK` selects errors at
-2438-2470, `LIST` routes each output byte at 2587-2618, and `FINI` writes the
-summary and closes outputs at 2646-2717. The harness compares X console and P
-printer listing/summary bytes, checks exact P console bytes, confirms the clean
-Y path creates no PRN file or printer output, and sends a pass-two undefined
-label through Y. That failure checks exact `***** ERROR:  Undefined label\\r\\n`
-bytes, one error, retained HEX with Ctrl-Z, and no PRN FCB or printer writes.
-The `b:MiXeD.bDe` case checks the parser's case-folded, space-padded `MIXED`
-FCB name, source drive B, the production ASM source extension, output drives D
-and E, and exact `HEX`/`PRN` output extensions and names. These in-memory DOS
-and device adapters do not model FCB record or device semantics, execute
-ASM.COM, or establish linked size or dynamic stack fit. See
-[PARITY](../PARITY.md#asm-production-main-host-harness).
+and finalization. The kernel's production `find_file`, `fcb_open`,
+`fcb_read_seq_far` and `fcb_read_seq_piece` routines provide directory lookup,
+open and source-record reads. Directory metadata, FAT lookup, synthetic sector
+reads and output/device endpoints are adapters. Source bytes enter ASM through
+the production loader and DTA before both production passes. The ordinary
+`TEST.ASM` case checks exact HEX bytes and Ctrl-Z, PRN summary and Ctrl-Z,
+completion state and close counts. `TEST.BDE` checks source drive B, output
+drives D and E, and exact FCB names/extensions. `TEST.AZZ` checks suppressed
+outputs; `TEST.AQA` and source-read failure stop before output creation.
+`TEST.AAX`, `TEST.AAY` and `TEST.AAP` send X, Y and P through production
+`main` and `select_io`. A dedicated source fixture places CR at offset 127 and
+LF at 128, ends within a 128-byte FCB record, checks zero-padded DTA bytes and
+the sequential FCB cursor, then verifies Ctrl-Z suppresses trailing source
+with exact HEX bytes. The pinned `BEGIN` selector reads extension fields at
+`ASM.ASM:72-108`; `EMARK` selects errors at 2438-2470, `LIST` routes each
+output byte at 2587-2618, and `FINI` writes the summary and closes outputs at
+2646-2717. The X/Y/P fixture compares X console and P printer bytes, checks
+exact P console bytes, confirms clean Y creates no PRN file or printer output,
+and sends a pass-two undefined label through Y. That failure checks exact
+`***** ERROR:  Undefined label\\r\\n` bytes, one error, retained HEX with
+Ctrl-Z, and no PRN FCB or printer writes. The `b:MiXeD.bDe` case checks the
+parser's case-folded, space-padded name, source drive B, ASM source extension,
+output drives D and E, and exact HEX/PRN names. This is host-extracted source,
+not ASM.COM or real DOS file I/O, and does not establish fresh linking or
+runtime stack fit. See [PARITY](../PARITY.md#asm-production-main-host-harness).
 
 
 The same harness checks wildcard and missing-basename handling through the

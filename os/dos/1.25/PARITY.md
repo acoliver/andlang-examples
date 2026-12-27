@@ -1,19 +1,20 @@
 ### ASM production main host harness
 
-`tools/test-asm-main-host.sh` extracts the production ASM `main` body, the
-kernel's AH=29h parser, and its `find_file`/`fcb_open` directory path. The
-harness supplies segmented PSP/FCB memory and synthetic root-directory sector
-bytes; only sector reads, device dispatch, opening metadata, FAT loading, and
-FCB record/device operations are adapters. A successful FCB open selects its
-source bytes from the opened directory-entry index. The fixture has a deleted
-entry, an earlier valid wildcard match, a second valid exact match, a wrong
-extension, and an end marker. It runs both ASM passes and verifies distinct
-HEX records for wildcard-first `TEST*.ASM` and exact `TEST1234.ASM`, while
-checking that deleted and wrong-extension entries are skipped and a missing
-name creates no output. The earlier exact HEX/PRN, routing, error, suppressed
-output, and close-count scenarios remain. These in-memory adapters do not run
-ASM.COM, model actual DOS disk I/O, or establish linked size or dynamic stack
-fit.
+`tools/test-asm-main-host.sh` extracts ASM's production `main` body, the
+kernel AH=29h parser and `find_file`/`fcb_open`, plus
+`fcb_read_seq_far`/`fcb_read_seq_piece` and their fit/cursor helpers. The
+harness adapts synthetic directory lookup metadata, FAT lookup and sector I/O;
+source bytes travel through the production sequential-read path into ASM's DTA
+and `load_source`, then through both production passes. The fixture keeps the
+deleted, wildcard-first, exact-second, wrong-extension and end-marker cases,
+with the previous device, failure, output-suppression and close-count controls.
+It checks the exact original Intel HEX and PRN stream. A second source places
+CR at byte 127 and LF at byte 128, ends on a partial 128-byte FCB record, includes
+Ctrl-Z followed by ignored assembly, and checks zero padding, FCB cursor
+advance and exact HEX `:0101000001FD\r\n:0000000000\r\n` followed by Ctrl-Z.
+Only low-level directory, FAT and sector endpoints are host adapters. This is
+not ASM.COM or real DOS file I/O, and it does not establish fresh linking or
+runtime stack fit.
 
 
 ### ASM loader-to-driver host integration
@@ -831,7 +832,22 @@ real DOS file I/O.
 
 ### ASM production-main host harness
 
-`tools/test-asm-main-host.sh` extracts the production guest `main` body from `asm/src/main.and` before compiling the generated host harness. It stubs the DOS FCB and DTA boundary, feeds source through the production loader, and runs both production passes. The success case checks the exact Intel HEX bytes `:020100000102FA\r\n:0000000000\r\n` plus Ctrl-Z, the full PRN error-count summary (`\r\n\r\nError Count = 0000\r\n`) plus Ctrl-Z, the completion summary, two output creates and three closes. The injected source-read failure checks that output creation and writes do not begin, while the opened input is closed once. The host stubs do not execute ASM.COM, emulate DOS record buffering, prove real DOS file behavior, or measure linked size and dynamic stack fit. The X/Y/P cases exercise production `select_io` from PSP tails `TEST.AAX`, `TEST.AAY` and `TEST.AAP`: X console bytes are compared with P printer bytes, P console summary is checked exactly, and clean plus pass-two-undefined Y cases check no PRN file/device writes. The `fcb_call` and device operations remain host stubs, not DOS models. Linking, stack fit and guest execution remain open.
+`tools/test-asm-main-host.sh` extracts production ASM `main`, the kernel parser,
+`find_file`/`fcb_open`, and the sequential FCB read engine into its host
+harness. Only directory metadata, FAT lookup, sector I/O and output/device
+endpoints are adapted. The production loader reads synthetic sectors through
+the kernel read functions, then both ASM passes run on that DTA data. The
+success case checks exact HEX `:020100000102FA\r\n:0000000000\r\n` plus
+Ctrl-Z, exact PRN summary bytes, the completion summary, two output creates and
+three closes. The second input fixture splits CRLF between offsets 127 and
+128, uses a partial final 128-byte FCB record, checks zero-filled DTA bytes and
+sequential cursor state, and places Ctrl-Z before ignored source. It asserts
+exact HEX `:0101000001FD\r\n:0000000000\r\n` plus Ctrl-Z. The injected
+read failure still checks that output creation and writes do not begin and
+that the opened input is closed once. The X/Y/P/Z, wildcard, missing-file and
+wrong-extension checks remain. This host test does not execute ASM.COM, perform
+real DOS disk I/O, establish a fresh link, or measure runtime stack fit.
+
 
 
 The production-main harness also calls the extracted guest AH=29h parser for
