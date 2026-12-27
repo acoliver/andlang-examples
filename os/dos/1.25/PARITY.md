@@ -842,3 +842,8 @@ suppression checks. The complete parent ASM source fails the empty/drive-only
 expectation because it prints usage before issuing the open; this is extracted
 host evidence, not an ASM.COM run. DOS file matching, linking and runtime stack
 fit remain open.
+
+
+### FCB directory matching
+
+Pinned `MSDOS.ASM:580-606` compares all 11 FCB name/extension bytes, lets `?` in the requested FCB match one byte, skips deleted `E5h` entries, stops at the first zero end marker, and returns the first match. The guest `find_file` now follows those rules and bounds the final root sector by `maxent`. `tools/test-fcb-open-host.sh` extracts the production kernel AH=29h parser, `find_file`, and `fcb_open`, plus ASM's `set_ext`; only `get_dpb`, directory-sector reads, FCB open completion and FAT loading are stubs. Synthetic entries check exact and wildcard matches, first-match order, a deleted matching entry, an empty basename, a missing name, wrong extension, and a match placed after the zero marker. An ASM-style `TEST.BDE` selector FCB is converted to the source `ASM` FCB with the extracted `set_ext` before opening. The full parent kernel at `fca6a3db907ca549ad75fe8780c212621312a048` fails at the first wildcard open (exit 62); the changed source passes. This does not model physical disk reads, run the guest kernel, validate a linked build or measure stack use.

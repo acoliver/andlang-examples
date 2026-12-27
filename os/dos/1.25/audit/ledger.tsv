@@ -405,63 +405,63 @@ MSDOS.ASM	538	541	-	code	-	NEG,MOV,MOV,REPE	516	K03	device_id:3771	devices
 MSDOS.ASM	542	542	-	edge	-	JNZ     CRET	516	K03	device_id:3771	devices
 MSDOS.ASM	543	543	RET1	edge	-	RET	516	K03	device_id:3771	devices
 MSDOS.ASM	544	544	-	blank	-	-	516	K03	device_id:3771	devices
-MSDOS.ASM	545	545	GETFILE	label	-	-	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	546	546	-	note	-	-	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	547	547	-	edge	-	CALL    MOVNAME	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	548	548	-	edge	-	JC      RET1	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	549	550	-	code	-	PUSH,PUSH	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	551	551	-	edge	-	CALL    FINDNAME	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	552	553	-	code	-	POP,POP	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	554	554	RET2	edge	-	RET	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	555	556	-	blank	-	-	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	557	557	GETNAME	label	-	-	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	558	558	-	blank	-	-	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	559	576	-	note	-	-	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	577	577	-	blank	-	-	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	578	578	-	edge	-	CALL    MOVNAME	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	579	579	-	edge	-	JC      RET2	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	580	580	FINDNAME	label	-	-	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	581	582	-	code	-	MOV,MOV	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	583	583	-	edge	-	CALL    DEVNAME	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	584	584	-	edge	-	JNC     RET2	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	585	585	-	edge	-	CALL    STARTSRCH	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	586	586	CONTSRCH	label	-	-	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	587	587	-	edge	-	CALL    GETENTRY	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	588	588	-	edge	-	JC      RET2	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	589	589	SRCH	label	-	-	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	590	591	-	code	-	MOV,OR	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	592	592	-	edge	-	JZ      FREE	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	593	593	-	code	-	CMP	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	594	594	-	edge	-	JZ      FREE	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	595	597	-	code	-	MOV,MOV,MOV	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	598	598	WILDCRD	label	-	-	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	599	599	-	code	-	REPE	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	600	600	-	edge	-	JZ      FOUND	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	601	601	-	code	-	CMP	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	602	602	-	edge	-	JZ      WILDCRD	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	603	603	NEXTENT	label	-	-	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	604	604	-	edge	-	CALL    NEXTENTRY	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	605	605	-	edge	-	JNC     SRCH	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	606	606	RET3	edge	-	RET	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	607	607	-	blank	-	-	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	608	608	FREE	label	-	-	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	609	609	-	code	-	CMP	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	610	610	-	edge	-	JNZ     TSTALL	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	611	612	-	code	-	MOV,MOV	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	613	613	TSTALL	label	-	-	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	614	614	-	code	-	CMP	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	615	615	-	edge	-	JZ      NEXTENT	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	616	616	-	code	-	STC	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	617	617	-	edge	-	RET	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	618	618	-	blank	-	-	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	619	619	FOUND	label	-	-	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	620	620	-	note	-	-	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	621	625	-	code	-	MOV,NOT,AND,ADD,AND	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	626	626	-	edge	-	JZ      RET3	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	627	627	-	code	-	TEST	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	628	628	-	edge	-	JZ      NEXTENT	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	629	629	-	edge	-	RET	545	K06	find_file:2143,fcb_search:2201	xfcb
-MSDOS.ASM	630	631	-	blank	-	-	545	K06	find_file:2143,fcb_search:2201	xfcb
+MSDOS.ASM	545	545	GETFILE	label	-	-	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	546	546	-	note	-	-	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	547	547	-	edge	-	CALL    MOVNAME	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	548	548	-	edge	-	JC      RET1	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	549	550	-	code	-	PUSH,PUSH	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	551	551	-	edge	-	CALL    FINDNAME	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	552	553	-	code	-	POP,POP	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	554	554	RET2	edge	-	RET	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	555	556	-	blank	-	-	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	557	557	GETNAME	label	-	-	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	558	558	-	blank	-	-	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	559	576	-	note	-	-	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	577	577	-	blank	-	-	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	578	578	-	edge	-	CALL    MOVNAME	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	579	579	-	edge	-	JC      RET2	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	580	580	FINDNAME	label	-	-	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	581	582	-	code	-	MOV,MOV	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	583	583	-	edge	-	CALL    DEVNAME	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	584	584	-	edge	-	JNC     RET2	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	585	585	-	edge	-	CALL    STARTSRCH	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	586	586	CONTSRCH	label	-	-	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	587	587	-	edge	-	CALL    GETENTRY	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	588	588	-	edge	-	JC      RET2	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	589	589	SRCH	label	-	-	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	590	591	-	code	-	MOV,OR	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	592	592	-	edge	-	JZ      FREE	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	593	593	-	code	-	CMP	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	594	594	-	edge	-	JZ      FREE	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	595	597	-	code	-	MOV,MOV,MOV	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	598	598	WILDCRD	label	-	-	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	599	599	-	code	-	REPE	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	600	600	-	edge	-	JZ      FOUND	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	601	601	-	code	-	CMP	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	602	602	-	edge	-	JZ      WILDCRD	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	603	603	NEXTENT	label	-	-	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	604	604	-	edge	-	CALL    NEXTENTRY	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	605	605	-	edge	-	JNC     SRCH	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	606	606	RET3	edge	-	RET	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	607	607	-	blank	-	-	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	608	608	FREE	label	-	-	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	609	609	-	code	-	CMP	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	610	610	-	edge	-	JNZ     TSTALL	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	611	612	-	code	-	MOV,MOV	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	613	613	TSTALL	label	-	-	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	614	614	-	code	-	CMP	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	615	615	-	edge	-	JZ      NEXTENT	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	616	616	-	code	-	STC	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	617	617	-	edge	-	RET	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	618	618	-	blank	-	-	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	619	619	FOUND	label	-	-	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	620	620	-	note	-	-	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	621	625	-	code	-	MOV,NOT,AND,ADD,AND	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	626	626	-	edge	-	JZ      RET3	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	627	627	-	code	-	TEST	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	628	628	-	edge	-	JZ      NEXTENT	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	629	629	-	edge	-	RET	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
+MSDOS.ASM	630	631	-	blank	-	-	545	K06	find_file:2143,fcb_search:2201	fcb-open-host,xfcb
 MSDOS.ASM	632	632	GETENTRY	label	-	-	632	K06	read_dir_sector:2134,fcb_search:2201	dir
 MSDOS.ASM	633	633	-	blank	-	-	632	K06	read_dir_sector:2134,fcb_search:2201	dir
 MSDOS.ASM	634	644	-	note	-	-	632	K06	read_dir_sector:2134,fcb_search:2201	dir

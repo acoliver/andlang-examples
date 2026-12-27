@@ -2163,19 +2163,19 @@ fn find_file(drv: u8, name: *mut u8) -> u16 {
             // Scan entries in this sector.
             const base = DIRSECT.as_mut_ptr()
             var ent = 0 as! u16
-            while ent < ents_per_sec {
+            while ent < ents_per_sec && sec * ents_per_sec + ent < entcount {
                 const entoff = (ent * 32) as! isize
                 const first_byte = std.ptr.read(base.offset(entoff)) as! u8
-                // Skip empty (0xE5) and deleted entries.
-                if first_byte != 0xE5 && first_byte != 0 {
-                    // Compare 11 bytes of name.
+                if first_byte == 0 { return 0xFFFF }
+                // DOS stops at the first unused slot and treats '?' in the
+                // FCB as a one-byte wildcard; deleted entries remain searchable.
+                if first_byte != 0xE5 {
                     var name_match = true
                     var i = 0 as! usize
                     while i < 11 {
                         const a = std.ptr.read(base.offset(entoff + i as! isize)) as! u8
                         const b = std.ptr.read(name.offset(i as! isize)) as! u8
-                        // Compare uppercase, ignoring trailing spaces.
-                        if a != b && !(a == 0x20 && b == 0x20) {
+                        if b != 0x3F && a != b {
                             name_match = false
                             break
                         }
