@@ -306,6 +306,7 @@ static mut LINE_TOO_LONG: u8 = 0
 static mut LINE_ERROR: u8 = 0
 static mut LISTING_REPLAY: u8 = 0
 static mut Y_DATA_LINE: u8 = 0
+static mut DATA_ERR_KIND: u8 = 0
 
 // Operand globals: kind 1=reg8 2=reg16 3=seg 4=expr 5=mem.
 static mut OP_KIND: u16 = 0
@@ -364,6 +365,23 @@ fn report_error(msg: *mut u8) {
             LINE_ERROR = 1
             return
         }
+        if PASS == 2 && Y_DATA_LINE != 0 {
+            if msg == ERR_UNDEF.as_mut_ptr() {
+                DATA_ERR_KIND = 1
+                LINE_ERROR = 1
+                return
+            }
+            if msg == ERR_RANGE.as_mut_ptr() {
+                DATA_ERR_KIND = 2
+                LINE_ERROR = 1
+                return
+            }
+            if msg == ERR_RANGE_FORWARD.as_mut_ptr() {
+                DATA_ERR_KIND = 3
+                LINE_ERROR = 1
+                return
+            }
+        }
         var i: u16 = 0
         while rd(MSG_ERRPFX.as_mut_ptr(), i as! isize) != 0 {
             con_out(rd(MSG_ERRPFX.as_mut_ptr(), i as! isize))
@@ -377,6 +395,22 @@ fn report_error(msg: *mut u8) {
         ERR_COUNT = ERR_COUNT + 1
         LINE_ERROR = 1
         if PASS == 2 && PRN_MODE == 4 { SYM_CONSOLE = 1 }
+    }
+}
+
+@unchecked
+fn report_data_error() {
+    unsafe {
+        if DATA_ERR_KIND != 0 {
+            const kind = DATA_ERR_KIND
+            DATA_ERR_KIND = 0
+            Y_DATA_LINE = 0
+            if kind == 1 { report_error(ERR_UNDEF.as_mut_ptr()) }
+            else if kind == 2 { report_error(ERR_RANGE.as_mut_ptr()) }
+            else if kind == 3 { report_error(ERR_RANGE_FORWARD.as_mut_ptr()) }
+            else { report_error(ERR_OP.as_mut_ptr()) }
+            Y_DATA_LINE = 1
+        }
     }
 }
 
@@ -3799,6 +3833,7 @@ fn process_line() {
     unsafe {
         LINE_ERROR = 0
         Y_DATA_LINE = 0
+        DATA_ERR_KIND = 0
         EXPR_DIVZERO = 0
         UNDEF_REPORTED = 0
         LINE_START = LC
@@ -3879,6 +3914,7 @@ fn process_line() {
                     } else if mid != 0 {
                         define_label_at(LC)
                         dispatch(mid)
+                        report_data_error()
                     } else {
                         define_label_at(LC)
                         report_error(ERR_BAD.as_mut_ptr())
@@ -3894,6 +3930,7 @@ fn process_line() {
         if op != 0 {
             if op == 70 || op == 71 || op == 143 { Y_DATA_LINE = 1 }
             dispatch(op)
+            report_data_error()
             if PASS == 2 { write_prn_line() }
             return
         }
@@ -3925,6 +3962,7 @@ fn process_line() {
                 if mid != 0 {
                     define_label_at(LC)
                     dispatch(mid)
+                    report_data_error()
                     if PASS == 2 { write_prn_line() }
                     return
                 }

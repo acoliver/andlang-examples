@@ -637,3 +637,5 @@ HEX output remain checked. The full guest source from parent `216e721` fails
 the DB late-error check because the first seven-byte listing row is absent.
 These are two-pass CRLF host-extracted source checks, not ASM.COM execution;
 linking and runtime stack fit remain open.
+
+The 2026-12-27 source-line check adds mixed and repeated pass-two fixups on DB rows. The guest keeps one final pending fixup class per data line, so `DB MISSING,FWD` with `FWD EQU 257` reports the forward range error once, while `DB FWD,MISSING` reports the undefined symbol once. Repeated unresolved and out-of-range fields are counted once in pass two; the valid following DB bytes remain present. This follows pinned `ASM.ASM` `FIXLINE`/`FIXUP`/`RNGERR` (2370-2430) and `REPERR` (2810 onward). Pass-one diagnostics remain a distinct pass result. The check is host execution of extracted guest code, not ASM.COM execution.

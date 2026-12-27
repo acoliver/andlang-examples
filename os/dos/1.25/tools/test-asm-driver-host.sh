@@ -349,6 +349,26 @@ fn check_equ_case(source: *mut u8, source_len: u16, name: *mut u8, name_len: u16
     }
 }
 
+fn test_data_fixup_errors() {
+    const undefined = "Undefined symbol\r\n"
+    const range = "Value out of range (forward)\r\n"
+    const forward_last = "ORG 500H\r\nDB MISSING,FWD\r\nDB 11H\r\nFWD EQU 257\r\nEND\r\n"
+    check_equ_case(forward_last.as_ptr() as *mut u8, 52, "FWD".as_ptr() as *mut u8, 3, 257, true, 0, 1, "".as_ptr() as *mut u8, 0, range.as_ptr() as *mut u8, 30, 3, 0, 180)
+    if CAPTURE[0] != 0 || CAPTURE[1] != 1 || CAPTURE[2] != 0x11 { fail(181) }
+    const undefined_last = "ORG 500H\r\nDB FWD,MISSING\r\nDB 11H\r\nFWD EQU 257\r\nEND\r\n"
+    check_equ_case(undefined_last.as_ptr() as *mut u8, 52, "FWD".as_ptr() as *mut u8, 3, 257, true, 0, 1, "".as_ptr() as *mut u8, 0, undefined.as_ptr() as *mut u8, 18, 3, 1, 184)
+    if CAPTURE[0] != 1 || CAPTURE[1] != 0 || CAPTURE[2] != 0x11 { fail(185) }
+    const repeated = "ORG 500H\r\nDB MISSING,MISSING,FWD,FWD\r\nDB 11H\r\nFWD EQU 257\r\nEND\r\n"
+    check_equ_case(repeated.as_ptr() as *mut u8, 64, "FWD".as_ptr() as *mut u8, 3, 257, true, 0, 1, "".as_ptr() as *mut u8, 0, range.as_ptr() as *mut u8, 30, 5, 0, 188)
+    if CAPTURE[0] != 0 || CAPTURE[1] != 0 || CAPTURE[2] != 1 || CAPTURE[3] != 1 || CAPTURE[4] != 0x11 { fail(189) }
+    const words = "ORG 500H\r\nDW MISSING,OTHER\r\nDW 1234H\r\nFWD EQU 257\r\nEND\r\n"
+    check_equ_case(words.as_ptr() as *mut u8, 56, "FWD".as_ptr() as *mut u8, 3, 257, true, 0, 1, "".as_ptr() as *mut u8, 0, undefined.as_ptr() as *mut u8, 18, 6, 0, 192)
+    if CAPTURE[0] != 0 || CAPTURE[1] != 0 || CAPTURE[2] != 0 || CAPTURE[3] != 0 || CAPTURE[4] != 0x34 || CAPTURE[5] != 0x12 { fail(193) }
+    const dm = "ORG 500H\r\nDM MISSING,FWD\r\nDB 11H\r\nFWD EQU 257\r\nEND\r\n"
+    check_equ_case(dm.as_ptr() as *mut u8, 52, "FWD".as_ptr() as *mut u8, 3, 257, true, 0, 1, "".as_ptr() as *mut u8, 0, range.as_ptr() as *mut u8, 30, 3, 0, 196)
+    if CAPTURE[0] != 0 || CAPTURE[1] != 0x81 || CAPTURE[2] != 0x11 { fail(197) }
+}
+
 fn test_equ_forms() {
     const none = ""
     const undefined = "Undefined symbol\r\n"
@@ -4886,6 +4906,7 @@ fn main() {
         run_pass(2)
         if ERR_COUNT != 0 || LC != 0x0301 || CAPTURE_LEN != 1 || CAPTURE[0] != 0x33 || CAPTURE_ADDR_LEN != 1 || CAPTURE_ADDR[0] != 0x0300 { fail(233) }
 
+        test_data_fixup_errors()
         test_equ_forms()
         test_forward_arithmetic()
     }
