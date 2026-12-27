@@ -503,3 +503,15 @@ are rejected in pass 1; pass 2 does not backfill an EQU value. Duplicate names
 retain the first definition. `tools/test-asm-driver-host.sh` checks both CRLF
 passes, exact symbol values, emitted bytes and diagnostics, including those cases.
 This is host-extracted source evidence, not a guest COM run.
+
+
+### Forward arithmetic in ASM expressions
+
+The guest follows the pinned `EXPRESSION`/`TERM`/`FACTOR` restriction for
+unresolved names: `1-FWD`, `FWD*2`, `FWD/2` and `FWD+ALT` produce the exact
+`Syntax error` diagnostic rather than combining unresolved terms. `FWD-1`
+and `FWD+2*3` remain supported, as do already-resolved names and separate
+forward expressions in comma operands. The CRLF source-line host driver runs
+these cases through both passes and checks emitted bytes, diagnostics and
+source addresses. Reference: `ASM.ASM:525-627,673-680`. This does not run
+ASM.COM; linking and runtime stack fit remain open.

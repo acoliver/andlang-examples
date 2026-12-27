@@ -309,6 +309,118 @@ fn test_equ_forms() {
     }
 }
 
+fn test_forward_arithmetic() {
+    unsafe {
+        const rejected: [*mut u8; 4] = [
+            "ORG 500H\r\nDW 1-FWD\r\nFWD: DB 0\r\nEND\r\n".as_ptr() as *mut u8,
+            "ORG 500H\r\nDW FWD*2\r\nFWD: DB 0\r\nEND\r\n".as_ptr() as *mut u8,
+            "ORG 500H\r\nDW FWD/2\r\nFWD: DB 0\r\nEND\r\n".as_ptr() as *mut u8,
+            "ORG 500H\r\nDW FWD+ALT\r\nFWD: DB 0\r\nALT: DB 0\r\nEND\r\n".as_ptr() as *mut u8
+        ]
+        var case: u16 = 0
+        while case < 4 {
+            var len: u16 = 0
+            while std.ptr.read(rejected[case as usize].offset(len as! isize)) != 0 { len = len + 1 }
+            var i: u16 = 0
+            while i < len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(rejected[case as usize].offset(i as! isize))); i = i + 1 }
+            SRC_LEN = len
+            ERR_COUNT = 0
+            DONE_FLAG = 0
+            SYM_CNT = 0
+            EXPR_PAREN_DEPTH = 0
+            EXPR_FORWARD_COUNT = 0
+            DIAG_LEN = 0
+            DIAG_CAPTURE_ACTIVE = 1
+            CAPTURE_LEN = 0
+            CAPTURE_ADDR_LEN = 0
+            REC_LEN = 0
+            LC = 0
+            run_pass(1)
+            if ERR_COUNT != 1 || DONE_FLAG == 0 || DIAG_LEN != 14 { fail(80 + case as! u8) }
+            const syntax_diag = "Syntax error\r\n"
+            i = 0
+            while i < 14 { if DIAG_CAPTURE[i as usize] != std.ptr.read(syntax_diag.as_ptr().offset(i as! isize)) { fail(88 + case as! u8) }; i = i + 1 }
+            ERR_COUNT = 0
+            DIAG_LEN = 0
+            CAPTURE_LEN = 0
+            CAPTURE_ADDR_LEN = 0
+            REC_LEN = 0
+            CAPTURE_LOCATIONS = 1
+            LC = 0
+            run_pass(2)
+            const expected_lc: [u16; 4] = [0x0503,0x0503,0x0503,0x0504]
+            const expected_capture: [u16; 4] = [3,3,3,4]
+            const expected_addresses: [u16; 4] = [2,2,2,3]
+            if ERR_COUNT != 1 || DIAG_LEN != 14 || LC != expected_lc[case as usize] || CAPTURE_LEN != expected_capture[case as usize] || CAPTURE_ADDR_LEN != expected_addresses[case as usize] { fail(100 + case as! u8) }
+            i = 0
+            while i < 14 { if DIAG_CAPTURE[i as usize] != std.ptr.read(syntax_diag.as_ptr().offset(i as! isize)) { fail(104 + case as! u8) }; i = i + 1 }
+            const expected: [[u8; 2]; 4] = [[0xFF,0xFA],[0x04,0x0A],[0x81,0x02],[0x05,0x0A]]
+            if CAPTURE[0] != expected[case as usize][0] || CAPTURE[1] != expected[case as usize][1] { fail(108 + case as! u8) }
+            if CAPTURE_ADDR[0] != 0x0500 || CAPTURE_ADDR[1] != 0x0502 { fail(112 + case as! u8) }
+            if case == 3 && (CAPTURE[2] != 0 || CAPTURE[3] != 0 || CAPTURE_ADDR[2] != 0x0503) { fail(116) }
+            CAPTURE_LOCATIONS = 0
+            DIAG_CAPTURE_ACTIVE = 0
+            case = case + 1
+        }
+
+        const accepted = "ORG 500H\r\nDW FWD-1,FWD+2*3,ALT-1,ALT+2*3\r\nFWD: DB 0\r\nALT: DB 0\r\nEND\r\n"
+        var len: u16 = 0
+        while std.ptr.read(accepted.as_ptr().offset(len as! isize)) != 0 { len = len + 1 }
+        var i: u16 = 0
+        while i < len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(accepted.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        EXPR_PAREN_DEPTH = 0
+        EXPR_FORWARD_COUNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x050A { fail(84) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 0 || LC != 0x050A || CAPTURE_LEN != 10 { fail(85) }
+        const expected: [u8; 10] = [0x07,0x05,0x0E,0x05,0x08,0x05,0x0F,0x05,0,0]
+        i = 0
+        while i < 10 { if CAPTURE[i as usize] != expected[i as usize] { fail(86) }; i = i + 1 }
+        const resolved = "ORG 600H\r\nBASE: DB 0\r\nDW BASE-1,BASE+2*3\r\nEND\r\n"
+        len = 0
+        while std.ptr.read(resolved.as_ptr().offset(len as! isize)) != 0 { len = len + 1 }
+        i = 0
+        while i < len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(resolved.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        DIAG_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        REC_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0605 { fail(117) }
+        ERR_COUNT = 0
+        DIAG_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        REC_LEN = 0
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || DIAG_LEN != 0 || LC != 0x0605 || CAPTURE_LEN != 5 || CAPTURE_ADDR_LEN != 2 { fail(118) }
+        const resolved_bytes: [u8; 5] = [0,0xFF,0x05,0x06,0x06]
+        i = 0
+        while i < 5 { if CAPTURE[i as usize] != resolved_bytes[i as usize] { fail(119) }; i = i + 1 }
+        if CAPTURE_ADDR[0] != 0x0600 || CAPTURE_ADDR[1] != 0x0601 { fail(120) }
+    }
+}
+
 fn main() {
     unsafe {
         var default_fcb: [u8; 37] = [0; 37]
@@ -3489,6 +3601,7 @@ fn main() {
         i = 0
         while i < 14 { if DIAG_CAPTURE[i as usize] != std.ptr.read(syntax_diag.as_ptr().offset(i as! isize)) { fail(253) }; i = i + 1 }
         test_equ_forms()
+        test_forward_arithmetic()
     }
     std.process.exit(0)
 }

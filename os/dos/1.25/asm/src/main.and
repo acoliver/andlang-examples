@@ -290,6 +290,8 @@ static mut DATA_FINAL_SUPPRESS: u8 = 0
 static mut EXPR_OK: u8 = 1
 static mut EXPR_UNDEFINED: u8 = 0
 static mut EXPR_FORWARD: u8 = 0
+static mut EXPR_FORWARD_COUNT: u8 = 0
+static mut EXPR_PAREN_DEPTH: u8 = 0
 static mut UNDEF_REPORTED: u8 = 0
 static mut ATOM_IDENT: u8 = 0
 static mut DM_FORWARD_ADDEND: u16 = 0
@@ -1108,7 +1110,9 @@ fn parse_factor(allow_sign: bool) -> u16 {
         }
         if c == 40 {
             P = P + 1
+            EXPR_PAREN_DEPTH = EXPR_PAREN_DEPTH + 1
             const v = parse_expr()
+            EXPR_PAREN_DEPTH = EXPR_PAREN_DEPTH - 1
             skip_ws()
             if peek_ch() == 41 { P = P + 1 } else { report_error(ERR_SYNTAX.as_mut_ptr()); EXPR_OK = 0 }
             return v
@@ -1154,6 +1158,13 @@ fn parse_factor(allow_sign: bool) -> u16 {
             if SYM_FOUND == 0 {
                 EXPR_HAS_IDENT = 1
                 EXPR_UNDEFINED = 1
+                if PASS == 1 {
+                    EXPR_FORWARD_COUNT = EXPR_FORWARD_COUNT + 1
+                    if EXPR_FORWARD_COUNT > 1 {
+                        report_error(ERR_SYNTAX.as_mut_ptr())
+                        EXPR_OK = 0
+                    }
+                }
                 if PASS == 2 {
                     if UNDEF_REPORTED == 0 {
                         report_error(ERR_UNDEF.as_mut_ptr())
@@ -1166,6 +1177,11 @@ fn parse_factor(allow_sign: bool) -> u16 {
             if symbol_is_forward(TOKBUF.as_mut_ptr(), TLEN) {
                 EXPR_HAS_IDENT = 1
                 EXPR_FORWARD = 1
+                EXPR_FORWARD_COUNT = EXPR_FORWARD_COUNT + 1
+                if EXPR_FORWARD_COUNT > 1 {
+                    report_error(ERR_SYNTAX.as_mut_ptr())
+                    EXPR_OK = 0
+                }
                 if DM_TRACK_FORWARD != 0 {
                     DM_FORWARD_ADDEND = DM_FORWARD_ADDEND + found
                     DM_FORWARD_SEEN = 1
@@ -1182,6 +1198,7 @@ fn parse_factor(allow_sign: bool) -> u16 {
 @unchecked
 fn parse_term(allow_sign: bool) -> u16 {
     unsafe {
+        const forward_start = EXPR_FORWARD_COUNT
         var v = parse_factor(allow_sign)
         loop {
             skip_ws()
@@ -1189,11 +1206,21 @@ fn parse_term(allow_sign: bool) -> u16 {
             if c == 42 {
                 P = P + 1
                 ATOM_IDENT = 0
-                v = mul16(v, parse_factor(false))
+                const factor = parse_factor(false)
+                if EXPR_FORWARD_COUNT != forward_start {
+                    report_error(ERR_SYNTAX.as_mut_ptr())
+                    EXPR_OK = 0
+                }
+                v = mul16(v, factor)
             } else if c == 47 {
                 P = P + 1
                 ATOM_IDENT = 0
-                v = div16(v, parse_factor(false))
+                const factor = parse_factor(false)
+                if EXPR_FORWARD_COUNT != forward_start {
+                    report_error(ERR_SYNTAX.as_mut_ptr())
+                    EXPR_OK = 0
+                }
+                v = div16(v, factor)
             } else {
                 break
             }
@@ -1205,6 +1232,7 @@ fn parse_term(allow_sign: bool) -> u16 {
 @unchecked
 fn parse_expr() -> u16 {
     unsafe {
+        if EXPR_PAREN_DEPTH == 0 { EXPR_FORWARD_COUNT = 0 }
         EXPR_UNDEFINED = 0
         var v = parse_term(true)
         loop {
@@ -1217,7 +1245,13 @@ fn parse_expr() -> u16 {
             } else if c == 45 {
                 P = P + 1
                 ATOM_IDENT = 0
-                v = v - parse_term(false)
+                const forward_start = EXPR_FORWARD_COUNT
+                const term = parse_term(false)
+                if EXPR_FORWARD_COUNT != forward_start {
+                    report_error(ERR_SYNTAX.as_mut_ptr())
+                    EXPR_OK = 0
+                }
+                v = v - term
             } else {
                 break
             }

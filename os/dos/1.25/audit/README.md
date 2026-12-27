@@ -455,3 +455,14 @@ byte, output location 0100H, and exact HEX records `:0101000011ED` and
 0100H, and preserve the exact `:020100001122CA` HEX record and checksum.
 This is extracted guest source on the host; ASM.COM execution and linking
 remain open.
+
+
+The guest ASM parser now enforces the pinned unresolved-expression limits:
+`NOCON` rejects subtraction of unresolved terms, `GETFACT` rejects unresolved
+multiplication or division on either side, and `UVAL` allows no more than one
+unresolved name in an expression (`ASM.ASM:525-627,673-680`). The full CRLF
+source-line host driver checks accepted `FWD-1` and `FWD+2*3`, resolved names,
+and independent comma operands. Rejected `1-FWD`, `FWD*2`, `FWD/2` and
+`FWD+ALT` are checked in both passes for exact `Syntax error` bytes, emitted
+data and source addresses. This is extracted guest code on the host, not an
+ASM.COM execution result.
