@@ -609,3 +609,17 @@ guest from `git show 835aa61480e252e07a10df8eeb3df4bb398c3781:os/dos/1.25/asm/sr
 fails the updated exact PRN assertion. These checks execute extracted guest
 source on the host; they do not establish a linked guest executable or runtime
 stack fit.
+
+
+The two-pass CRLF source-line driver includes a full-row PRN regression for
+`EQU`, `ORG`, `PUT`, `DS` and label-only lines. Pinned `ASM.ASM` pass two calls
+`STRTLIN` before `OUTLIN`, then dispatches `DORG`, `DDS` or `DPUT`
+(`EMARK`/`SPCFUN`/`DORG`/`DDS`/`DPUT`, lines 2443-2508). The listing address
+is the logical PC at the start of each line. Thus an `ORG` row contains the
+old PC, and the following row contains the new PC; `PUT` and `DS` rows show
+the current PC, while a label-only row shows the label value. `DS` advances
+both logical and HEX locations. After `PUT 300H` and `DS 2`, the fixture checks
+the exact HEX record `:01030200AA50`, plus all CRLF listing bytes, decimal line
+fields, spacing and original source text. The current guest already matches
+this behavior, so the change is test and audit coverage only. Extracted host
+source does not establish COM linking, runtime stack fit or guest execution.

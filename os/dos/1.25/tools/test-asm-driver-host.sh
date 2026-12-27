@@ -2968,6 +2968,50 @@ fn main() {
         while i < listing_boundary_len { if LISTING_CAPTURE[i as usize] != std.ptr.read(listing_boundary_expected.as_ptr().offset(i as! isize)) { fail(255) }; i = i + 1 }
 
         var listing_source_pos: u16 = 0
+        const directive_listing_source = "BASE EQU 1234H\r\nRES EQU 2\r\nORG 120H\r\nORIGIN:\r\nPUT 300H\r\nDS RES\r\nVALUE: DB 0AAH\r\nORG 140H\r\nTAIL:\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(directive_listing_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(directive_listing_source.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0140 { fail(241) }
+        if find_sym("ORIGIN".as_ptr() as *mut u8, 6) != 0x0120 || find_sym("VALUE".as_ptr() as *mut u8, 5) != 0x0122 || find_sym("TAIL".as_ptr() as *mut u8, 4) != 0x0140 { fail(242) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LISTING_LEN = 0
+        LISTING_ACTIVE = 1
+        PRN_MODE = 1
+        HEX_CAPTURE_LEN = 0
+        HEX_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        flush_rec()
+        HEX_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        LISTING_ACTIVE = 0
+        if ERR_COUNT != 0 || LC != 0x0140 || OUT_LC != 0x0303 || CAPTURE_LEN != 1 || CAPTURE_ADDR_LEN != 1 { fail(243) }
+        if CAPTURE[0] != 0xAA || CAPTURE_ADDR[0] != 0x0122 { fail(244) }
+        const directive_listing_expected = "0000                       0001 BASE EQU 1234H\r\n0000                       0002 RES EQU 2\r\n0000                       0003 ORG 120H\r\n0120                       0004 ORIGIN:\r\n0120                       0005 PUT 300H\r\n0120                       0006 DS RES\r\n0122 AA                    0007 VALUE: DB 0AAH\r\n0123                       0008 ORG 140H\r\n0140                       0009 TAIL:\r\n0140                       0010 END\r\n"
+        var directive_listing_len: u16 = 0
+        while std.ptr.read(directive_listing_expected.as_ptr().offset(directive_listing_len as! isize)) != 0 { directive_listing_len = directive_listing_len + 1 }
+        if LISTING_LEN != directive_listing_len { fail(245) }
+        i = 0
+        while i < directive_listing_len { if LISTING_CAPTURE[i as usize] != std.ptr.read(directive_listing_expected.as_ptr().offset(i as! isize)) { fail(246) }; i = i + 1 }
+        const directive_hex_expected = ":01030200AA50\r\n"
+        var directive_hex_len: u16 = 0
+        while std.ptr.read(directive_hex_expected.as_ptr().offset(directive_hex_len as! isize)) != 0 { directive_hex_len = directive_hex_len + 1 }
+        if HEX_CAPTURE_LEN != directive_hex_len { fail(247) }
+        i = 0
+        while i < directive_hex_len { if HEX_CAPTURE[i as usize] != std.ptr.read(directive_hex_expected.as_ptr().offset(i as! isize)) { fail(248) }; i = i + 1 }
+
         listing_source_pos = append_fixture_line(listing_source_pos, "ORG 100H\r\n".as_ptr() as *mut u8)
         listing_source_pos = append_fixture_line(listing_source_pos, "\r\n".as_ptr() as *mut u8)
         listing_source_pos = append_fixture_line(listing_source_pos, "\t; TAB COMMENT\r\n".as_ptr() as *mut u8)

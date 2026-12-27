@@ -623,3 +623,17 @@ silently emitting nothing. The two-pass CRLF driver checks ES/CS/SS/DS bytes
 invalid general-register, constant and memory operands, exact diagnostics,
 retained output, and a following label. This is host execution of extracted
 guest source; it does not establish linking, stack fit or ASM.COM execution.
+
+
+The two-pass CRLF source-line driver now asserts the full PRN rows and HEX
+record for `EQU`, `ORG`, `PUT`, `DS` and label-only source lines. In the pinned
+`ASM.ASM`, pass two calls `STRTLIN` before `OUTLIN` and before dispatching
+`DORG`, `DDS` or `DPUT` (`EMARK`/`SPCFUN`/`DORG`/`DDS`/`DPUT`, lines
+2443-2508). The address column is therefore the logical PC at line start for
+all five cases: `ORG` prints its old PC and changes the next line, `PUT` and
+`DS` print the current PC, and a label-only line prints its label value. `DS`
+advances both PCs; the fixture checks a byte after `PUT 300H` and `DS 2` at
+HEX address `0302H`, record `:01030200AA50`. The test also checks decimal
+line fields, spaces, source text and CRLF exactly. This confirms the existing
+guest behavior; no production change was needed. Host extraction does not
+establish ASM.COM linking, runtime stack fit or guest execution.
