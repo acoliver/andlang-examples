@@ -10,9 +10,9 @@ if [[ ! -x $ANDLANG ]]; then
 fi
 
 scratch=${TMPDIR:-$root/.andlang-tmp}/dos125
-work_base=${ASM_LINES_HOST_WORK:-$scratch}
-mkdir -p "$work_base"
-work=$(mktemp -d "$work_base/asm-lines-host.XXXXXX")
+work="${ASM_LINES_HOST_WORK:-$scratch/asm-lines-host-expression-20261227}"
+mkdir -p "$work"
+: >"$work/harness.and"
 export ANDLANG_CACHE_DIR="$work/cache"
 printf 'ASM line host harness: %s\n' "$work"
 source="$script_dir/../asm/src/main.and"

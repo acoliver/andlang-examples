@@ -709,3 +709,12 @@ record; the failure leaves the pass and HEX output path untouched. The
 formatter-to-guest-HEX2BIN roundtrip remains covered by
 `tools/test-asm-hex2bin-roundtrip-host.sh`. These are source-extracted host
 checks, not guest ASM.COM execution or real DOS file I/O.
+
+For ASM output finalization, the guest checks sequential-write statuses and
+both FCB close statuses. The production host harness injects write failures
+for HEX and PRN and close failures for HEX and PRN, checks event order and the
+`Error writing output` result, then confirms successful close and that ordinary
+assembly errors retain output. SCP's corresponding output sequence is at
+`ASM.ASM:2669-2685,2704-2714,2924-2955`; the DOS FCB close/write status paths
+are at `MSDOS.ASM:1013-1101,1401-1450`. This harness stubs DOS calls and does
+not run the guest COM.
