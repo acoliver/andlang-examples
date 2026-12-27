@@ -106,7 +106,17 @@ static mut CONSOLE: [u8; 4096] = [0; 4096]
 static mut CONSOLE_LEN: u16 = 0
 static mut SUMMARY: u8 = 0
 static mut NOFILE_SEEN: u8 = 0
+static mut DIRSECT: [u8; 512] = [0; 512]
+static mut OPEN_ENTRY: u16 = 0xFFFF
+static mut SOURCE_OVERRIDE: u8 = 0
+static mut LASTENT: u16 = 0
+struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
+static mut TEST_DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 16, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 0 }
 
+@unchecked
+fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut TEST_DPB) } } else { unsafe { 0 as *mut Dpb } } }
+@unchecked
+fn read_dir_sector(_drv: u8, sec: u16) -> u8 { if sec == 4 { 0 } else { 1 } }
 @unchecked
 fn interrupt21(ax: u16, _bx: u16, _cx: u16, dx: u16, _si: u16, _di: u16) -> u16 {
     unsafe {
@@ -137,26 +147,47 @@ fn print_str(p: *mut u8) {
     }
 }
 @unchecked
-fn print_crlf() { con_out(13); con_out(10) }
+fn device_id(_name: *mut u8) -> u8 { 0 }
 @unchecked
-fn set_dta(_p: *mut u8) {}
+fn open_device(_fcb: *mut u8, _id: u8) {}
+@unchecked
+fn open_ent(_drv: u8, fcb: *mut u8, ent: u16) -> u8 {
+    unsafe {
+        OPEN_ENTRY = ent
+        OPEN_DRIVE = std.ptr.read(fcb)
+        var i: u8 = 0
+        while i < 8 { std.ptr.write(OPEN_NAME.as_mut_ptr().offset(i as! isize), std.ptr.read(fcb.offset((1 + i) as! isize))); i = i + 1 }
+        i = 0
+        while i < 3 { std.ptr.write(OPEN_EXT.as_mut_ptr().offset(i as! isize), std.ptr.read(fcb.offset((9 + i) as! isize))); i = i + 1 }
+        if SOURCE_OVERRIDE == 0 {
+            var source = "ORG 100H\r\nSTART: DB 01H,02H\r\nEND\r\n".as_ptr()
+            if ent == 2 { source = "ORG 100H\r\nSTART: DB 0A5H,05AH\r\nEND\r\n".as_ptr() }
+            var len: u16 = 0
+            while std.ptr.read(source.offset(len as! isize)) != 0 { std.ptr.write(INPUT_BYTES.as_mut_ptr().offset(len as! isize), std.ptr.read(source.offset(len as! isize))); len = len + 1 }
+            INPUT_LEN = len
+            INPUT_POS = 0
+        }
+    }
+    0
+}
+@unchecked
+fn load_fat(_drv: u8) -> u8 { 0 }
 @unchecked
 fn fcb_open(fcb: *mut u8) -> u8 {
     unsafe {
         OPEN_COUNT = OPEN_COUNT + 1
         OPEN_DRIVE = std.ptr.read(fcb)
         var i: u8 = 0
-        while i < 8 { std.ptr.write(OPEN_NAME.as_mut_ptr().offset(i as! isize), std.ptr.read(fcb.offset((1 + i) as! isize))); i = i + 1 }
+        while i < 8 { std.ptr.write(OPEN_NAME.as_mut_ptr().offset(i as! isize), std.ptr.read(fcb.offset((i + 1) as! isize))); i = i + 1 }
         i = 0
-        while i < 3 { std.ptr.write(OPEN_EXT.as_mut_ptr().offset(i as! isize), std.ptr.read(fcb.offset((9 + i) as! isize))); i = i + 1 }
-        i = 0
-        while i < 8 {
-            if std.ptr.read(fcb.offset((1 + i) as! isize)) != 32 { return 0 }
-            i = i + 1
-        }
-        return 0xFF
+        while i < 3 { std.ptr.write(OPEN_EXT.as_mut_ptr().offset(i as! isize), std.ptr.read(fcb.offset((i + 9) as! isize))); i = i + 1 }
     }
+    kernel_fcb_open(0, fcb)
 }
+@unchecked
+fn print_crlf() { con_out(13); con_out(10) }
+@unchecked
+fn set_dta(_p: *mut u8) {}
 @unchecked
 fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
     unsafe {
@@ -260,9 +291,28 @@ fn parse29(input: *mut u8, fcb: *mut u8) -> Parse29Result {
 }
 
 @unchecked
+fn set_entry(slot: u16, first: u8, name: [u8; 11]) {
+    unsafe {
+        const base = slot * 32
+        std.ptr.write(DIRSECT.as_mut_ptr().offset(base as! isize), first)
+        var i: u16 = 1
+        while i < 11 { std.ptr.write(DIRSECT.as_mut_ptr().offset((base + i) as! isize), name[i as usize]); i = i + 1 }
+    }
+}
+
 fn check(value: bool, code: u8) { if !value { print("FAIL {code}"); std.process.exit(code as! i32) } }
 fn reset() {
     unsafe {
+        var z: u16 = 0
+        while z < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(z as! isize), 0); z = z + 1 }
+        set_entry(0, 0xE5, [84,69,83,84,32,32,32,32,65,83,77])
+        set_entry(1, 0x54, [84,69,83,84,32,32,32,32,65,83,77])
+        set_entry(2, 0x54, [84,69,83,84,49,50,51,52,65,83,77])
+        set_entry(3, 0x54, [84,69,83,84,32,32,32,32,84,88,84])
+        set_entry(4, 0x4D, [77,73,88,69,68,32,32,32,65,83,77])
+        set_entry(5, 0x4F, [79,84,72,69,82,32,32,32,84,88,84])
+        OPEN_ENTRY = 0xFFFF
+        SOURCE_OVERRIDE = 0
         HEX_LEN = 0
         PRN_LEN = 0
         PRINTER_LEN = 0
@@ -333,6 +383,7 @@ fn main() {
         check(OPEN_DRIVE == 0 && OPEN_NAME[0] == 84 && OPEN_NAME[1] == 69 && OPEN_NAME[2] == 83 && OPEN_NAME[3] == 84 && OPEN_EXT[0] == 65 && OPEN_EXT[1] == 83 && OPEN_EXT[2] == 77, 6)
         check(CREATE_DRIVES[0] == 0 && CREATE_DRIVES[1] == 0, 7)
         check(CREATE_NAMES[0] == 84 && CREATE_NAMES[1] == 69 && CREATE_NAMES[2] == 83 && CREATE_NAMES[3] == 84 && CREATE_NAMES[8] == 84 && CREATE_NAMES[9] == 69 && CREATE_NAMES[10] == 83 && CREATE_NAMES[11] == 84, 8)
+
         check(CREATE_EXTS[0] == 72 && CREATE_EXTS[1] == 69 && CREATE_EXTS[2] == 88 && CREATE_EXTS[3] == 80 && CREATE_EXTS[4] == 82 && CREATE_EXTS[5] == 78, 9)
 
         reset()
@@ -374,6 +425,7 @@ fn main() {
             std.ptr.write(INPUT_BYTES.as_mut_ptr().offset(INPUT_LEN as! isize), std.ptr.read(undefined_source.as_ptr().offset(INPUT_LEN as! isize)))
             INPUT_LEN = INPUT_LEN + 1
         }
+        SOURCE_OVERRIDE = 1
         guest_main()
         check(PRN_MODE == 4 && CREATE_COUNT == 1 && CLOSE_COUNT == 2 && PRN_LEN == 0 && PRINTER_LEN == 0, 19)
         check(ERR_COUNT == 1 && HEX_LEN > 0 && HEX_OUT[(HEX_LEN - 1) as usize] == 0x1A, 25)
@@ -460,10 +512,41 @@ fn main() {
         guest_main()
         check(OPEN_COUNT == 1 && OPEN_DRIVE == 2 && OPEN_NAME[0] == 32 && OPEN_EXT[0] == 65, 42)
         check(NOFILE_SEEN == 1 && CREATE_COUNT == 0 && CLOSE_COUNT == 0 && HEX_LEN == 0 && PRN_LEN == 0, 43)
+
+        reset()
+        var wildcard_file: [u8; 10] = [84,69,83,84,42,46,65,83,77,0]
+        set_tail(wildcard_file.as_mut_ptr(), 9)
+        guest_main()
+        check(OPEN_COUNT == 1 && OPEN_ENTRY == 1 && HEX_OUT[9] == 48 && HEX_OUT[10] == 49 && HEX_OUT[11] == 48 && HEX_OUT[12] == 50, 44)
+        var wildcard_len = HEX_LEN
+        var wildcard_bytes: [u8; 64] = [0; 64]
+        i = 0
+        while i < wildcard_len { wildcard_bytes[i as usize] = HEX_OUT[i as usize]; i = i + 1 }
+
+        reset()
+        var exact_file: [u8; 13] = [84,69,83,84,49,50,51,52,46,65,83,77,0]
+        set_tail(exact_file.as_mut_ptr(), 12)
+        guest_main()
+        check(OPEN_COUNT == 1 && OPEN_ENTRY == 2 && HEX_OUT[9] == 65 && HEX_OUT[10] == 53 && HEX_OUT[11] == 53 && HEX_OUT[12] == 65, 45)
+        check(HEX_LEN == wildcard_len && HEX_OUT[9] == 65 && wildcard_bytes[9] == 48 && HEX_OUT[9] != wildcard_bytes[9], 46)
+
+        reset()
+        var wrong_ext_file: [u8; 10] = [79,84,72,69,82,46,65,83,77,0]
+        set_tail(wrong_ext_file.as_mut_ptr(), 9)
+        guest_main()
+        check(OPEN_COUNT == 1 && OPEN_ENTRY == 0xFFFF && NOFILE_SEEN == 1 && CREATE_COUNT == 0 && CLOSE_COUNT == 0 && HEX_LEN == 0 && PRN_LEN == 0, 48)
+
+        reset()
+        var missing_file: [u8; 12] = [78,79,78,69,45,84,72,69,82,69,0,0]
+        set_tail(missing_file.as_mut_ptr(), 10)
+        guest_main()
+        check(OPEN_COUNT == 1 && OPEN_ENTRY == 0xFFFF && NOFILE_SEEN == 1 && CREATE_COUNT == 0 && CLOSE_COUNT == 0 && HEX_LEN == 0 && PRN_LEN == 0, 49)
     }
     println("Guest ASM main host test passed")
 }
 EOF
+
+extract_functions "$kernel_source" find_file fcb_open | sed 's/^fn fcb_open(/fn kernel_fcb_open(/' >>"$work/harness.and"
 
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"

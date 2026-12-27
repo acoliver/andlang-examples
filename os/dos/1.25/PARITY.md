@@ -1,25 +1,19 @@
 ### ASM production main host harness
 
-`tools/test-asm-main-host.sh` extracts the production ASM `main` body before
-compiling its harness. Its input adapter extracts the guest kernel's AH=29h
-filename parser and parser state from `src/main.and`; segmented-memory adapters
-provide the PSP/FCB memory used by that parser. DOS FCB open/create and DTA
-reads remain in-memory shims. The ordinary `TEST.ASM` run checks exact HEX
-bytes and terminator, PRN summary and terminator, completion state, and close
-counts. `TEST.BDE` checks source drive B, output drives D and E, and exact FCB
-extensions; `TEST.AZZ` checks suppressed outputs. `TEST.AAX`, `TEST.AAY` and
-`TEST.AAP` pass X, Y and P through the production main and `select_io`: X
-console bytes and P printer bytes are compared across the listing and summary
-route, P console bytes are checked exactly, and the clean Y route creates no
-PRN file or printer output. The Y pass-two undefined-label case checks the
-exact `***** ERROR:  Undefined label\\r\\n` bytes, one error, retained HEX
-with Ctrl-Z, and no PRN FCB or printer writes. Invalid selector and source-read
-failure cases stop before output creation. The `b:MiXeD.bDe` case checks the
-parser's case-folded, space-padded `MIXED` FCB name, source drive B, the
-production ASM source extension, output drives D and E, and exact `HEX`/`PRN`
-output extensions and names. These in-memory DOS/device adapters do not model
-FCB record behavior or device execution, run ASM.COM, or establish linked size
-or dynamic stack fit.
+`tools/test-asm-main-host.sh` extracts the production ASM `main` body, the
+kernel's AH=29h parser, and its `find_file`/`fcb_open` directory path. The
+harness supplies segmented PSP/FCB memory and synthetic root-directory sector
+bytes; only sector reads, device dispatch, opening metadata, FAT loading, and
+FCB record/device operations are adapters. A successful FCB open selects its
+source bytes from the opened directory-entry index. The fixture has a deleted
+entry, an earlier valid wildcard match, a second valid exact match, a wrong
+extension, and an end marker. It runs both ASM passes and verifies distinct
+HEX records for wildcard-first `TEST*.ASM` and exact `TEST1234.ASM`, while
+checking that deleted and wrong-extension entries are skipped and a missing
+name creates no output. The earlier exact HEX/PRN, routing, error, suppressed
+output, and close-count scenarios remain. These in-memory adapters do not run
+ASM.COM, model actual DOS disk I/O, or establish linked size or dynamic stack
+fit.
 
 
 ### ASM loader-to-driver host integration
