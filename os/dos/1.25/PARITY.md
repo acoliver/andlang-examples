@@ -241,6 +241,18 @@ counts and destination bytes on disposable copies of the generated image.
 The source programs named here are SCP tools. Each guest version covers a
 subset of its original.
 
+For ASM source loading, pinned `ASM.ASM` sets `BUFSIZ` to 1024 and `NEXTCHR`
+(`ASM.ASM:224-253`) refills the source buffer with FCB sequential reads. DOS
+read status 1 is EOF without a record, status 3 is the partial final record,
+status 2 means the full record did not fit in the DTA segment, and `FFh` is a
+read failure in this kernel's FCB bridge. The guest accepts status 0 and the
+zero-padded status-3 record, stops at Ctrl-Z, and rejects other statuses
+instead of assembling an incomplete prefix. The 28,671-byte usable source
+limit remains unchanged. `tools/test-asm-source-load-host.sh` extracts the
+production `load_source` function and stubs only FCB/DTA calls; it checks EOF,
+read statuses 2 and `FFh`, Ctrl-Z, bytes at 128-byte boundaries, the exact
+capacity and one byte over. This test does not run ASM.COM or establish guest file-I/O behavior.
+
 | Tool | Difference | How to address it |
 | --- | --- | --- |
 | `TRANS` | Buffers at most 8,191 input and 16,383 output bytes. The instruction set has not been compared family by family. | Stream input and output. Compare each `OPTAB` family, including warnings and final padding. |

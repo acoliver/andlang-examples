@@ -389,6 +389,7 @@ static mut ERR_UNSUP: [u8; 23] = [85,110,115,117,112,112,111,114,116,101,100,32,
 static mut ERR_COND: [u8; 21] = [67,111,110,100,105,116,105,111,110,97,108,32,101,114,114,111,114,36,0,0,0] // "Conditional error$"
 static mut ERR_LONG: [u8; 17] = [76,105,110,101,32,116,111,111,32,108,111,110,103,36,0,0,0] // "Line too long$"
 static mut ERR_TOOBIG: [u8; 19] = [83,111,117,114,99,101,32,116,111,111,32,108,97,114,103,101,36,0,0] // "Source too large$"
+static mut ERR_READ: [u8; 18] = [83,111,117,114,99,101,32,114,101,97,100,32,101,114,114,111,114,36] // "Source read error$"
 static mut MSG_WRITE: [u8; 24] = [69,114,114,111,114,32,119,114,105,116,105,110,103,32,111,117,116,112,117,116,36,0,0,0] // "Error writing output$"
 
 @unchecked
@@ -4143,6 +4144,7 @@ fn set_ext(fcb: *mut u8, a: u8, b: u8, c: u8) {
 @unchecked
 fn load_source() -> bool {
     unsafe {
+        LOAD_ERROR = 0
         reset_source(IN_FCB.as_mut_ptr(), 1024)
         if fcb_open(IN_FCB.as_mut_ptr()) != 0 {
             return false
@@ -4152,7 +4154,11 @@ fn load_source() -> bool {
         loop {
             set_dta(DTA.as_mut_ptr())
             const status = fcb_call(0x14, IN_FCB.as_mut_ptr())
-            if status == 1 || status == 0xFF { break }
+            if status == 1 { break }
+            if status != 0 && status != 3 {
+                LOAD_ERROR = 2
+                break
+            }
             var takecnt: u16 = 1024
             if status == 3 {
                 var i: u16 = 0
@@ -4379,7 +4385,11 @@ fn main() {
         }
         if LOAD_ERROR != 0 {
             print_str(MSG_ERRPFX.as_mut_ptr())
-            print_str(ERR_TOOBIG.as_mut_ptr())
+            if LOAD_ERROR == 1 {
+                print_str(ERR_TOOBIG.as_mut_ptr())
+            } else {
+                print_str(ERR_READ.as_mut_ptr())
+            }
             print_crlf()
             return
         }

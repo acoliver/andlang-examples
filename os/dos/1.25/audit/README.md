@@ -677,3 +677,27 @@ file I/O. Guest finalization follows the pinned `FINI` ordering
 Ctrl-Z, PRN close. The complete parent guest source from `c37032cf` fails the
 retention assertion (exit 19); the changed source passes. Console and printer
 routes receive no file marker. See [PARITY.md](../PARITY.md).
+
+
+## ASM source FCB reads
+
+Pinned `ASM.ASM` declares `BUFSIZ=1024` at line 31. `NEXTCHR` sets the DMA
+address to `SRCBUF`, calls FCB sequential read at lines 224-253, and substitutes
+Ctrl-Z only when DOS returns status 1 (no record read). The kernel's
+`fcb_read_seq_far` at `../src/main.and:2973-3022` returns 0 for a complete
+record, 1 when already at EOF, 3 for a partially read final record (zero-fills
+the rest of the DTA), 2 when the record cannot fit the DTA segment, and `FFh`
+for a disk read failure. The ASM guest accepts 0 and 3, scans the padded
+partial record for Ctrl-Z, and now marks other statuses as a source read error
+rather than treating `FFh` as EOF. `load_source` retains its 28,671-byte
+usable capacity in the 28,672-byte buffer, including the terminating zero.
+
+`tools/test-asm-source-load-host.sh` extracts the production guest
+`load_source` function before compiling its host harness and stubs FCB/DTA
+calls. It checks complete and partial physical EOF, statuses `02h` and `FFh`, Ctrl-Z,
+records containing CRLF at offsets 127/128 and 255/256, exactly 28,671 bytes,
+and 28,672 bytes. The tests check that one-over sets the overflow flag rather
+than silently truncating. This is source-extracted host evidence, not guest
+ASM.COM execution or real DOS file I/O. A valid CRLF source is covered by the
+separate source-line driver; combining that parser run with the loader in one
+harness remains open.
