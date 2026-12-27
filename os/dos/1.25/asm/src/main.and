@@ -1769,6 +1769,27 @@ fn op_as_mem(kind: u16, direct: u8) -> bool {
 }
 
 @unchecked
+fn emit_mov_byte_immediate(value: u16) -> bool {
+    unsafe {
+        if EXPR_UNDEFINED != 0 {
+            emit_byte(0)
+            return true
+        }
+        if value > 0xFF && value < 0xFF00 {
+            if EXPR_FORWARD != 0 {
+                report_error(ERR_RANGE_FORWARD.as_mut_ptr())
+                emit_byte((value & 0xFF) as! u8)
+                return true
+            }
+            report_error(ERR_RANGE.as_mut_ptr())
+            return false
+        }
+        emit_byte((value & 0xFF) as! u8)
+        true
+    }
+}
+
+@unchecked
 fn do_mov() {
     unsafe {
         var forced_width: u16 = 0
@@ -1808,7 +1829,7 @@ fn do_mov() {
         }
         if OP1_KIND == 1 && OP2_KIND == 4 {
             emit_byte((0xB0 + OP1_REG) as! u8)
-            emit_byte((OP2_VAL & 0xFF) as! u8)
+            if !emit_mov_byte_immediate(OP2_VAL) { return }
             return
         }
         if OP1_KIND == 2 && OP2_KIND == 4 {
@@ -1860,7 +1881,11 @@ fn do_mov() {
             const width = if forced_width == 1 { 1 } else { 2 }
             emit_byte(if width == 1 { 0xC6 } else { 0xC7 })
             emit_mem_op(0, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
-            if width == 1 { emit_byte((OP2_VAL & 0xFF) as! u8) } else { emit_word(OP2_VAL) }
+            if width == 1 {
+                if !emit_mov_byte_immediate(OP2_VAL) { return }
+            } else {
+                emit_word(if EXPR_UNDEFINED != 0 { 0 } else { OP2_VAL })
+            }
             return
         }
         if OP1_KIND == 3 && OP2_KIND == 2 {

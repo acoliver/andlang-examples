@@ -13,6 +13,8 @@ behavior. The CRLF fixtures check valid -256, -1, 0 and 255 boundaries, known
 both-pass diagnostics, locations and following labels. Existing unresolved
 operand cases still verify zeroed fields. These are host-extracted
 guest-source checks, not ASM.COM execution.
+MOV byte-immediate handling follows the pinned `GRP1`/`PUTBYT` path (`ASM.ASM:1505-1525,1617-1660`): known values outside -256..255 branch to `ERROR` before the immediate byte is written, leaving the opcode and, for memory forms, the ModR/M and displacement, then ending the source line. `FIXUP` clears an unresolved value and its addend at `ASM.ASM:2391-2406`; `DEFBYT` checks resolved byte fixups against the same -256..255 range at 2407-2430. A deferred forward value stores its low byte and reports `Value out of range (forward)` in pass two; unresolved values clear the fixup byte, including a literal addend. The guest uses that behavior for byte-register and byte-memory MOV immediates. Its CRLF two-pass fixture checks exact bytes, locations and following labels for -256, 255, known 256 and -257, forward 257, unresolved `MISSING+3`, and word-immediate controls. The complete parent guest source failed this regression in pass one with zero range errors; the fixed guest reports three. This is extracted host-source evidence, not ASM.COM execution.
+
 
 # DOS 1.25 source audit
 

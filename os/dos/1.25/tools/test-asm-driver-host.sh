@@ -3162,6 +3162,61 @@ fn main() {
         i = 0
         while i < 54 { if DIAG_CAPTURE[i as usize] != std.ptr.read(mov_immediate_diagnostics.as_ptr().offset(i as! isize)) { fail(249) }; i = i + 1 }
         ERR_COUNT = 0
+        const mov_byte_range = "ORG 0E20H\r\nMOV AL,-256\r\nMOV AL,255\r\nMOV AH,256\r\nBAD1: DB 0\r\nMOV CL,-257\r\nBAD2: DB 0\r\nMOV B [BX+4],256\r\nBAD3: DB 0\r\nMOV DL,LATE\r\nMOV DH,MISSING+3\r\nMOV AX,256\r\nMOV W [BX],257\r\nLATE EQU 257\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(mov_byte_range.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(mov_byte_range.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(1)
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 3 || DONE_FLAG == 0 || LC != 0x0E37 || DIAG_LEN != 60 { fail(230) }
+        const mov_byte_range_diag = "Value out of range\r\nValue out of range\r\nValue out of range\r\n"
+        i = 0
+        while i < 60 { if DIAG_CAPTURE[i as usize] != std.ptr.read(mov_byte_range_diag.as_ptr().offset(i as! isize)) { fail(231) }; i = i + 1 }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 5 || LC != 0x0E37 || CAPTURE_LEN != 23 || CAPTURE_ADDR_LEN != 12 || DIAG_LEN != 108 { fail(232) }
+        const mov_byte_range_bytes: [u8; 23] = [0xB0,0,0xB0,0xFF,0xB4,0,0xB1,0,0xC6,0x47,0x04,0,0xB2,1,0xB6,0,0xB8,0,1,0xC7,0x07,1,1]
+        i = 0
+        while i < 23 { if CAPTURE[i as usize] != mov_byte_range_bytes[i as usize] { fail(233 + i as! u8) }; i = i + 1 }
+        const mov_byte_range_addrs: [u16; 12] = [0x0E20,0x0E22,0x0E24,0x0E25,0x0E26,0x0E27,0x0E28,0x0E2B,0x0E2C,0x0E2E,0x0E30,0x0E33]
+        i = 0
+        while i < 12 { if CAPTURE_ADDR[i as usize] != mov_byte_range_addrs[i as usize] { fail(255) }; i = i + 1 }
+
+        const mov_byte_range_pass2_diag = "Value out of range\r\nValue out of range\r\nValue out of range\r\nValue out of range (forward)\r\nUndefined symbol\r\n"
+        i = 0
+        while i < 108 { if DIAG_CAPTURE[i as usize] != std.ptr.read(mov_byte_range_pass2_diag.as_ptr().offset(i as! isize)) { fail(252) }; i = i + 1 }
+        if find_sym("BAD1".as_ptr() as *mut u8, 4) != 0x0E25 || find_sym("BAD2".as_ptr() as *mut u8, 4) != 0x0E27 || find_sym("BAD3".as_ptr() as *mut u8, 4) != 0x0E2B { fail(253) }
+        source_len = 0
+        while std.ptr.read(mov_immediate_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(mov_immediate_source.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(1)
+        DIAG_CAPTURE_ACTIVE = 0
+        ERR_COUNT = 0
         REC_LEN = 0
         CAPTURE_LEN = 0
         CAPTURE_ADDR_LEN = 0
