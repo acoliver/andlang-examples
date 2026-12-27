@@ -3071,6 +3071,45 @@ fn main() {
         i = 0
         while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(test_diagnostics.as_ptr().offset(i as! isize)) { fail(221) }; i = i + 1 }
 
+
+        const immediate_ranges = "ORG 0D00H\r\nADD AL,256\r\nA1: DB 0\r\nADD BL,-257\r\nA2: DB 0\r\nADD B [BX+4],256\r\nA3: DB 0\r\nADD AL,FWD\r\nTEST AL,256\r\nT1: DB 0\r\nTEST B [BX+4],-257\r\nT2: DB 0\r\nTEST B [BX],FWD\r\nTEST AL,MISSING+3\r\nADD AX,256\r\nADD B [BX],255\r\nTEST AX,256\r\nTEST W [BX],256\r\nADD AL,-256\r\nTEST AL,255\r\nFWD EQU 257\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(immediate_ranges.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(immediate_ranges.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 5 || DONE_FLAG == 0 || LC != 0x0D27 { fail(223) }
+        if find_sym("A1".as_ptr() as *mut u8, 2) != 0x0D01 || SYM_FOUND == 0 ||
+            find_sym("A2".as_ptr() as *mut u8, 2) != 0x0D04 || SYM_FOUND == 0 ||
+            find_sym("A3".as_ptr() as *mut u8, 2) != 0x0D08 || SYM_FOUND == 0 ||
+            find_sym("T1".as_ptr() as *mut u8, 2) != 0x0D0C || SYM_FOUND == 0 ||
+            find_sym("T2".as_ptr() as *mut u8, 2) != 0x0D10 || SYM_FOUND == 0 { fail(224) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 8 || LC != 0x0D27 || CAPTURE_LEN != 39 || CAPTURE_ADDR_LEN != 19 || DIAG_LEN != 178 { fail(225) }
+        const immediate_expected: [u8; 39] = [0x04,0, 0x80,0xC3,0, 0x80,0x47,0x04,0, 0x04,0x01, 0xA8,0, 0xF6,0x47,0x04,0, 0xF6,0x07,0x01, 0xA8,0, 0x05,0,0x01, 0x80,0x07,0xFF, 0xA9,0,0x01, 0xF7,0x07,0,0x01, 0x04,0, 0xA8,0xFF]
+        const immediate_locations: [u16; 19] = [0x0D00,0x0D01,0x0D02,0x0D04,0x0D05,0x0D08,0x0D09,0x0D0B,0x0D0C,0x0D0D,0x0D10,0x0D11,0x0D14,0x0D16,0x0D19,0x0D1C,0x0D1F,0x0D23,0x0D25]
+        i = 0
+        while i < 39 { if CAPTURE[i as usize] != immediate_expected[i as usize] { fail(226) }; i = i + 1 }
+        i = 0
+        while i < 19 { if CAPTURE_ADDR[i as usize] != immediate_locations[i as usize] { fail(227) }; i = i + 1 }
+        const immediate_diag = "Value out of range\r\nValue out of range\r\nValue out of range\r\nValue out of range (forward)\r\nValue out of range\r\nValue out of range\r\nValue out of range (forward)\r\nUndefined symbol\r\n"
+        i = 0
+        while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(immediate_diag.as_ptr().offset(i as! isize)) { fail(228) }; i = i + 1 }
         const unresolved_addends = "ORG 0E00H\r\nMOV AX,MISSING+3\r\nMOV AL,1+MISSING\r\nMOV AX,[MISSING+4]\r\nMOV AX,[BX+MISSING+4]\r\nMOV W [MISSING+4],7\r\nMOV W [KNOWN+4],MISSING+7\r\nADD AX,MISSING+3\r\nTEST AX,1+MISSING\r\nMOV AX,KNOWN+3\r\nMOV AX,[BX+KNOWN+4]\r\nKNOWN EQU 1234H\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(unresolved_addends.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }

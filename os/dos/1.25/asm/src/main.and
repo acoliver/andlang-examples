@@ -2466,7 +2466,7 @@ fn do_alu(id: u16) {
                     else { emit_byte(0x80) }
                     emit_modrm(3, base, OP1_REG)
                 }
-                emit_byte((OP2_VAL & 0xFF) as! u8)
+                if OP1_KIND == 1 && !emit_mov_byte_immediate(OP2_VAL) { return }
             } else if OP1_REG == 0 {
                 emit_byte((0x05 + (base << 3)) as! u8)
                 emit_word(OP2_VAL)
@@ -2491,7 +2491,7 @@ fn do_alu(id: u16) {
                 if EXPR_FORWARD == 0 && EXPR_UNDEFINED == 0 && (OP2_VAL >= 0xFF80 || OP2_VAL <= 0x7F) { emit_byte(0x82) }
                 else { emit_byte(0x80) }
                 emit_mem_op(base, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
-                emit_byte((OP2_VAL & 0xFF) as! u8)
+                if !emit_mov_byte_immediate(OP2_VAL) { return }
             } else if id >= 2 && id <= 6 && EXPR_FORWARD == 0 && EXPR_UNDEFINED == 0 && (OP2_VAL >= 0xFF80 || OP2_VAL <= 0x7F) {
                 emit_byte(0x83)
                 emit_mem_op(base, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
@@ -2533,7 +2533,13 @@ fn do_test() {
         } else {
             P = operand_start
         }
-        if !parse_two() { return }
+        if !parse_operand() { return }
+        copy_op1()
+        if !expect_comma() { report_error(ERR_SYNTAX.as_mut_ptr()); return }
+        EXPR_FORWARD = 0
+        EXPR_UNDEFINED = 0
+        if !parse_operand() { return }
+        copy_op2()
         if (OP1_KIND == 1 || OP1_KIND == 2) && (OP2_KIND == 1 || OP2_KIND == 2) {
             if OP1_KIND != OP2_KIND || (forced_width != 0 && forced_width != OP1_KIND) {
                 report_error(ERR_OP.as_mut_ptr())
@@ -2573,7 +2579,7 @@ fn do_test() {
                     emit_byte(0xF6)
                     emit_modrm(3, 0, OP1_REG)
                 }
-                emit_byte((OP2_VAL & 0xFF) as! u8)
+                if OP1_KIND == 1 && !emit_mov_byte_immediate(OP2_VAL) { return }
             } else {
                 if OP1_REG == 0 {
                     emit_byte(0xA9)
@@ -2589,7 +2595,7 @@ fn do_test() {
             emit_byte(if forced_width == 1 { 0xF6 } else { 0xF7 })
             emit_mem_op(0, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT)
             if forced_width == 1 {
-                emit_byte((OP2_VAL & 0xFF) as! u8)
+                if !emit_mov_byte_immediate(OP2_VAL) { return }
             } else {
                 emit_word(OP2_VAL)
             }

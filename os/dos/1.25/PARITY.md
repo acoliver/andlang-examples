@@ -472,6 +472,24 @@ linking, stack fit and guest COM execution remain open.
 
 The pinned mnemonic table routes `ADD`, `ADC`, `CMP`, `SUB`, `SBB` and the `SBC` alias through `GRP7`; `AND`, `OR` and `XOR` use `GRP13`. Their group fields are 0, 2, 7, 5, 3, 3, 4, 1 and 6 respectively (`ASM.ASM:1527-1560,1866-1883,1977-1997,2985-2992,3013-3014,3426-3433,3507-3508`). In GRP7, a resolved literal from -128 through 127 uses opcode 83H and one signed immediate byte for non-accumulator word registers and word memory; AL/AX keep their accumulator opcodes. Forward symbols and literals outside that range retain 81H and a word. GRP13 does not use 83H. The host driver checks accumulator AL/AX encodings for all nine operations, signed word-register and memory boundaries, byte-width forms, small forward-symbol word immediates, and GRP13 controls. It rejects immediate destinations and memory immediates without an explicit B/W width. Tests run both passes over CRLF input and compare emitted bytes and final locations. These assertions run extracted guest code on the host; linking, stack fit and ASM.COM execution remain open.
 
+Byte ALU and TEST immediates use the reference `PUTBYT` path as well. GRP7
+and GRP13 reach `FINIMM`/`PUTBJ`, while GRP20 reaches `AIMM`; both route byte
+values through `PUTBYT` (`ASM.ASM:1538-1551,1617-1660,1866-1883,1977-1997,
+2227-2234`). Known values outside -256..255 jump to `ERROR` before the
+immediate is appended, preserving opcode and ModR/M/displacement bytes and
+ending that line. A forward value outside the range keeps its low byte and
+reports `Value out of range (forward)`; `FIXUP` clears an unresolved field
+and literal addend (`2391-2430`). The guest now applies this behavior to byte
+register, accumulator and indexed-memory ALU/TEST immediates. The two-pass
+CRLF fixture checks -256, 255, 256, -257, two forward 257 references,
+unresolved `MISSING+3`, labels after known-range errors, exact source
+locations and diagnostics. Word ALU and TEST immediates remain two-byte
+controls. The fixture's complete output is `04 00 80 C3 00 80 47 04 00 04
+01 A8 00 F6 47 04 00 F6 07 01 A8 00 05 00 01 80 07 FF A9 00 01 F7 07 00
+01 04 00 A8 FF`; its 19 listing addresses run from `0D00H` through `0D25H`,
+and final LC is `0D27H`. These are host-extracted source checks; linking, stack fit and
+ASM.COM execution remain open.
+
 The non-immediate ALU comparison follows `MROPS`/`RR` at pinned
 `ASM.ASM:259-375`. The first operand is the destination: for register pairs,
 the reference puts it in ModR/M `reg`, the second operand in `r/m`, and uses
