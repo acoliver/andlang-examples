@@ -3,6 +3,8 @@ set -eu
 
 script_dir=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$script_dir/../../../../.." && pwd)
+scratch_root=${TMPDIR:?TMPDIR must point to the approved external staging area}/dos125
+mkdir -p "$scratch_root"
 if [[ -z ${ANDLANG:-} ]]; then
     ANDLANG="$root/andlang/target/debug/andlang"
 fi
@@ -11,8 +13,8 @@ if [[ ! -x $ANDLANG ]]; then
     exit 1
 fi
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+work=$(mktemp -d "$scratch_root/hex2bin-native.XXXXXXXX")
+printf 'Native HEX2BIN evidence: %s\n' "$work"
 "$ANDLANG" build "$script_dir/scp/hex2bin.and" -o "$work/hex2bin"
 
 # DOS HEX2BIN's default adjustment is -0100h, so 0100h loads at
