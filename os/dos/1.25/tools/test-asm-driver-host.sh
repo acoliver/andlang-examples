@@ -3629,7 +3629,7 @@ fn main() {
         while i < 5 { if CAPTURE[i as usize] != arithmetic_expected[i as usize] { fail(248) }; i = i + 1 }
         if CAPTURE_ADDR[0] != 0x0400 { fail(249) }
 
-        const division_errors = "ORG 520H\r\nDB 8/0,8/2/2,-1,(0-3),1+1,-1/256,(-1)/256\r\nDB 9\r\nEND\r\n"
+        const division_errors = "ORG 520H\r\nDB 8/0,8/2/2,-1,(0-3),1+1,-1/256,(-1)/256\r\nAFTER: DB 9\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(division_errors.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
         i = 0
@@ -3643,7 +3643,7 @@ fn main() {
         LC = 0
         run_pass(1)
         DIAG_CAPTURE_ACTIVE = 0
-        if ERR_COUNT != 1 || DONE_FLAG == 0 || LC != 0x0528 || DIAG_LEN != 16 { fail(254) }
+        if ERR_COUNT != 1 || DONE_FLAG == 0 || LC != 0x0521 || DIAG_LEN != 16 || find_sym("AFTER".as_ptr() as *mut u8, 5) != 0x0520 || SYM_FOUND == 0 { fail(254) }
         const divide_diag = "Divide by zero\r\n"
         i = 0
         while i < 16 { if DIAG_CAPTURE[i as usize] != std.ptr.read(divide_diag.as_ptr().offset(i as! isize)) { fail(255) }; i = i + 1 }
@@ -3658,15 +3658,12 @@ fn main() {
         run_pass(2)
         DIAG_CAPTURE_ACTIVE = 0
         CAPTURE_LOCATIONS = 0
-        if ERR_COUNT != 1 || LC != 0x0528 || CAPTURE_LEN != 8 || CAPTURE_ADDR_LEN != 2 || DIAG_LEN != 16 { fail(180) }
-        const division_expected: [u8; 8] = [0,2,0xFF,0xFD,2,0,0xFF,9]
-        i = 0
-        while i < 8 { if CAPTURE[i as usize] != division_expected[i as usize] { fail(181) }; i = i + 1 }
-        if CAPTURE_ADDR[0] != 0x0520 || CAPTURE_ADDR[1] != 0x0527 { fail(182) }
+        if ERR_COUNT != 1 || LC != 0x0521 || CAPTURE_LEN != 1 || CAPTURE_ADDR_LEN != 1 || DIAG_LEN != 16 { fail(180) }
+        if CAPTURE[0] != 9 || CAPTURE_ADDR[0] != 0x0520 { fail(181) }
         i = 0
         while i < 16 { if DIAG_CAPTURE[i as usize] != std.ptr.read(divide_diag.as_ptr().offset(i as! isize)) { fail(183) }; i = i + 1 }
 
-        const division_words = "ORG 540H\r\nDW -1/256\r\nDW (-1)/256\r\nDW -7/2\r\nDW (-7)/2\r\nDW 8/2/2\r\nDW 8/MISSING\r\nDW 8/0\r\nDB 9\r\nEND\r\n"
+        const division_words = "ORG 540H\r\nDW -1/256\r\nDW (-1)/256\r\nDW -7/2\r\nDW (-7)/2\r\nDW 8/2/2\r\nDW 8/MISSING\r\nDW 8/0\r\nAFTER: DB 9\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(division_words.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
         i = 0
@@ -3680,7 +3677,7 @@ fn main() {
         LC = 0
         run_pass(1)
         DIAG_CAPTURE_ACTIVE = 0
-        if ERR_COUNT != 2 || DONE_FLAG == 0 || LC != 0x054F { fail(32) }
+        if ERR_COUNT != 2 || DONE_FLAG == 0 || LC != 0x054D || find_sym("AFTER".as_ptr() as *mut u8, 5) != 0x054C || SYM_FOUND == 0 { fail(32) }
         const division_words_pass1_diags = "Syntax error\r\nDivide by zero\r\n"
         if DIAG_LEN != 30 { fail(33) }
         i = 0
@@ -3696,13 +3693,13 @@ fn main() {
         run_pass(2)
         DIAG_CAPTURE_ACTIVE = 0
         CAPTURE_LOCATIONS = 0
-        if ERR_COUNT != 2 || LC != 0x054F || CAPTURE_LEN != 15 || CAPTURE_ADDR_LEN != 8 || DIAG_LEN != 34 { fail(35) }
-        const division_words_expected: [u8; 15] = [0,0,0xFF,0,0xFD,0xFF,0xFC,0x7F,2,0,0,0,0,0,9]
+        if ERR_COUNT != 2 || LC != 0x054D || CAPTURE_LEN != 13 || CAPTURE_ADDR_LEN != 7 || DIAG_LEN != 34 { fail(35) }
+        const division_words_expected: [u8; 13] = [0,0,0xFF,0,0xFD,0xFF,0xFC,0x7F,2,0,0,0,9]
         i = 0
-        while i < 15 { if CAPTURE[i as usize] != division_words_expected[i as usize] { fail(36) }; i = i + 1 }
-        const division_words_addresses: [u16; 8] = [0x0540,0x0542,0x0544,0x0546,0x0548,0x054A,0x054C,0x054E]
+        while i < 13 { if CAPTURE[i as usize] != division_words_expected[i as usize] { fail(36) }; i = i + 1 }
+        const division_words_addresses: [u16; 7] = [0x0540,0x0542,0x0544,0x0546,0x0548,0x054A,0x054C]
         i = 0
-        while i < 8 { if CAPTURE_ADDR[i as usize] != division_words_addresses[i as usize] { fail(37) }; i = i + 1 }
+        while i < 7 { if CAPTURE_ADDR[i as usize] != division_words_addresses[i as usize] { fail(37) }; i = i + 1 }
         const division_words_pass2_diags = "Undefined symbol\r\nDivide by zero\r\n"
         i = 0
         while i < 34 { if DIAG_CAPTURE[i as usize] != std.ptr.read(division_words_pass2_diags.as_ptr().offset(i as! isize)) { fail(38) }; i = i + 1 }

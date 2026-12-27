@@ -18,12 +18,18 @@ the sign to the completed first term: `-1/256` is 0, while `(-1)/256` is 255
 under unsigned 16-bit division. Exact DW bytes and source-line locations also
 cover `-7/2` (FFFDH), `(-7)/2` (7FFCH) and left-associative `8/2/2` (2).
 The pinned `TERM` checks a zero divisor after rejecting non-constant factors,
-sets error 29H and transfers through `ERROR` (ASM.ASM:585-604). The reference
-error table has no text entry for 29H, so SCP prints the numeric code. The guest
-reports `Divide by zero`; the host fixture checks its zero recovery field,
-source-line location and following line. Separate unresolved and actual
-zero-divisor DW cases check their exact pass-two diagnostics, bytes and
-locations. These are extracted guest-source checks, not ASM.COM execution. Its
+sets error 29H and jumps through `ERR2` to `ERROR` and `ENDLIN`
+(ASM.ASM:585-604, 647; `ERROR` at 224). `GRP23` calls `VAL1` for each field
+and saves completed comma-separated fields before parsing the next
+(ASM.ASM:2263-2280). A zero divisor abandons the rest of the source line:
+previously emitted bytes remain, the failing field and later fields on that
+line are skipped, and the next line uses the retained location counter. The
+guest reports `Divide by zero` and follows that recovery behavior. An
+unresolved divisor remains an undefined-symbol case and does not add a
+divide-by-zero diagnostic. The two-pass CRLF fixture checks first-field DB
+and later-field DW failures, prior output, following labels, valid next-line
+bytes, exact diagnostics and locations. These are extracted guest-source
+checks, not ASM.COM execution. Its
 string-factor path distinguishes single-character factors from data strings
 and rejects signed string factors (ASM.ASM:683-732). In data directives, a quoted DB, DW or DM item can adjust
 its final character: `DB "AB"+1` emits `41 43`, `DW` emits `41 00 43 00`, and

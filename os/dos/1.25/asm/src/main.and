@@ -285,6 +285,7 @@ static mut LINE_START: u16 = 0
 static mut DATA_FINAL_SUPPRESS: u8 = 0
 static mut EXPR_OK: u8 = 1
 static mut EXPR_UNDEFINED: u8 = 0
+static mut EXPR_DIVZERO: u8 = 0
 static mut EXPR_FORWARD: u8 = 0
 static mut EXPR_FORWARD_COUNT: u8 = 0
 static mut EXPR_PAREN_DEPTH: u8 = 0
@@ -1224,8 +1225,10 @@ fn parse_term(allow_sign: bool) -> u16 {
                     EXPR_OK = 0
                 }
                 if factor == 0 && factor_ok != 0 && EXPR_UNDEFINED == 0 {
+                    EXPR_DIVZERO = 1
                     report_error(ERR_DIVZERO.as_mut_ptr())
                     EXPR_OK = 0
+                    return v
                 }
                 v = div16(v, factor)
             } else {
@@ -1250,6 +1253,7 @@ fn parse_expr() -> u16 {
             P = P + 1
         }
         var v = parse_term(false)
+        if EXPR_DIVZERO != 0 { return v }
         if negate { v = (0 - v) as! u16 }
         loop {
             skip_ws()
@@ -1257,12 +1261,15 @@ fn parse_expr() -> u16 {
             if c == 43 {
                 P = P + 1
                 ATOM_IDENT = 0
-                v = v + parse_term(false)
+                const term = parse_term(false)
+                if EXPR_DIVZERO != 0 { return v }
+                v = v + term
             } else if c == 45 {
                 P = P + 1
                 ATOM_IDENT = 0
                 const forward_start = EXPR_FORWARD_COUNT
                 const term = parse_term(false)
+                if EXPR_DIVZERO != 0 { return v }
                 if EXPR_FORWARD_COUNT != forward_start {
                     report_error(ERR_SYNTAX.as_mut_ptr())
                     EXPR_OK = 0
@@ -3347,6 +3354,7 @@ fn do_data(width: u16) {
                 } else {
                     P = save
                     const v = parse_expr()
+                    if EXPR_DIVZERO != 0 { DM_TRACK_FORWARD = 0; return }
                     // Count-first form: n DUP(value).
                     skip_ws()
                     if is_alpha(peek_ch()) {
@@ -3379,6 +3387,7 @@ fn do_data(width: u16) {
                 }
             } else {
                 const v = parse_expr()
+                if EXPR_DIVZERO != 0 { DM_TRACK_FORWARD = 0; return }
                 skip_ws()
                 if is_alpha(peek_ch()) {
                     const save2 = P
@@ -3658,6 +3667,7 @@ fn strip_comment() {
 fn process_line() {
     unsafe {
         LINE_ERROR = 0
+        EXPR_DIVZERO = 0
         UNDEF_REPORTED = 0
         LINE_START = LC
         LINE_BYTES_LEN = 0
