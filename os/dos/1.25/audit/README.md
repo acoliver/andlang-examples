@@ -551,3 +551,14 @@ and independent comma operands. Rejected `1-FWD`, `FWD*2`, `FWD/2` and
 `FWD+ALT` are checked in both passes for exact `Syntax error` bytes, emitted
 data and source addresses. This is extracted guest code on the host, not an
 ASM.COM execution result.
+
+
+SEG now follows the pinned GRP21 operand contract at `ASM.ASM:2235-2247`:
+GETOP's SREG class is required and the segment number is packed with the
+26H base. ASMLIN allows B/W flags (`MAXFLG=1`, lines 1226-1238), so the guest
+uses its size-aware operand parser for those forms. Empty SEG operands now
+produce the operand diagnostic instead of no output and no error. The
+source-line host regression checks all four segment prefixes, flag placement,
+extra operands, invalid register/constant/memory forms, exact diagnostics,
+retained bytes and the next label in both CRLF passes. It does not run
+ASM.COM.

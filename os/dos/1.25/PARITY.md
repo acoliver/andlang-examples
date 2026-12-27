@@ -585,3 +585,18 @@ low byte and continue; and DM's marker is applied before forward addition.
 They assert exact bytes, diagnostics, locations and following labels.
 Unresolved fields remain zero. This is host-extracted guest-source evidence,
 not ASM.COM execution.
+
+
+### SEG segment-prefix operands
+
+The pinned `ASM.ASM` GRP21 path calls `GETOP`, requires operand class
+`SREG`, and packs the register number onto `26H` (`ASM.ASM:2235-2247`).
+`GETOP` accepts the ordinary B/W flags before an operand because ASMLIN sets
+`MAXFLG=1` (`ASM.ASM:391-478,1226-1238`). The guest now uses its size-aware
+single-operand parser for SEG, so `SEG B CS` and `SEG W,SS` emit the same
+prefixes as unqualified forms. It also reports a missing operand rather than
+silently emitting nothing. The two-pass CRLF driver checks ES/CS/SS/DS bytes
+`26 2E 36 3E`, both flag spellings, an extra operand's retained first prefix,
+invalid general-register, constant and memory operands, exact diagnostics,
+retained output, and a following label. This is host execution of extracted
+guest source; it does not establish linking, stack fit or ASM.COM execution.

@@ -2286,7 +2286,12 @@ fn do_x87_integer(id: u16) {
 @unchecked
 fn do_seg() {
     unsafe {
-        if !parse_one() { return }
+        skip_ws()
+        if at_eol() {
+            report_error(ERR_OP.as_mut_ptr())
+            return
+        }
+        if !parse_one_size() { return }
         if OP1_KIND != 3 {
             report_error(ERR_OP.as_mut_ptr())
             return

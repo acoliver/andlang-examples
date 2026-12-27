@@ -1376,6 +1376,66 @@ fn main() {
             i = i + 1
         }
 
+        const seg_forms = "ORG 180H\r\nSEG ES\r\nSEG B CS\r\nSEG W,SS\r\nSEG DS\r\nSEG ES,DS\r\nNEXT: DB 0\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(seg_forms.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(seg_forms.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        CAPTURE_LOCATIONS = 1
+        CAPTURE_ADDR_LEN = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0186 { fail(124) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x0186 || REC_LEN != 6 || CAPTURE_LEN != 6 || CAPTURE_ADDR_LEN != 6 { fail(125) }
+        const seg_expected: [u8; 6] = [0x26,0x2E,0x36,0x3E,0x26,0]
+        const seg_locations: [u16; 6] = [0x0180,0x0181,0x0182,0x0183,0x0184,0x0185]
+        i = 0
+        while i < 6 { if CAPTURE[i as usize] != seg_expected[i as usize] { fail(126) }; i = i + 1 }
+        i = 0
+        while i < 6 { if CAPTURE_ADDR[i as usize] != seg_locations[i as usize] { fail(127) }; i = i + 1 }
+        if find_sym("NEXT".as_ptr() as *mut u8, 4) != 0x0185 || SYM_FOUND == 0 { fail(128) }
+
+        const seg_invalid = "ORG 190H\r\nSEG AX\r\nSEG 1234H\r\nSEG [BX]\r\nSEG\r\nNEXT: DB 7\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(seg_invalid.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(seg_invalid.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 4 || DONE_FLAG == 0 || LC != 0x0191 { fail(129) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 4 || LC != 0x0191 || REC_LEN != 1 || CAPTURE_LEN != 1 || CAPTURE_ADDR_LEN != 1 { fail(130) }
+        if CAPTURE[0] != 7 || CAPTURE_ADDR[0] != 0x0190 || find_sym("NEXT".as_ptr() as *mut u8, 4) != 0x0190 || SYM_FOUND == 0 { fail(131) }
+        const seg_diag = "Invalid operands\r\nInvalid operands\r\nInvalid operands\r\nInvalid operands\r\n"
+        if DIAG_LEN != 72 { fail(132) }
+        i = 0
+        while i < 72 { if DIAG_CAPTURE[i as usize] != std.ptr.read(seg_diag.as_ptr().offset(i as! isize)) { fail(133) }; i = i + 1 }
+
         const esc_forward = "ORG 200H\r\nESC 0,0\r\nESC 63,7\r\nESC 8,[BX+SI+4]\r\nESC 17,[BP+4]\r\nESC 1,[BX+SI+FORWARD]\r\nFORWARD: DB 0\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(esc_forward.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
