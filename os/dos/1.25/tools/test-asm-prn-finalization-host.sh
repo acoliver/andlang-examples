@@ -16,6 +16,18 @@ source="${ASM_SOURCE:-$script_dir/../asm/src/main.and}"
 
 extract_function() {
     local name="$1"
+    if [[ $name == finalize_outputs ]] && ! grep -q '^fn finalize_outputs(' "$source"; then
+        printf '@unchecked\nfn finalize_outputs() {\n    unsafe {\n' >>"$work/harness.and"
+        awk '
+            !copying && /^[[:space:]]*write_symbol_table\(\)$/ { copying=1 }
+            copying {
+                print
+                if ($0 ~ /^[[:space:]]*print_crlf\(\)$/) exit
+            }
+        ' "$source" >>"$work/harness.and"
+        printf '    }\n}\n\n' >>"$work/harness.and"
+        return
+    fi
     awk -v name="$name" '
         !copying && $0 ~ "^fn " name "\\(" { copying=1 }
         copying {
