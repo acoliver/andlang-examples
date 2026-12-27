@@ -2300,16 +2300,25 @@ fn main() {
         run_pass(1)
         if ERR_COUNT != 3 || DONE_FLAG == 0 || LC != 0x1303 { fail(170) }
         ERR_COUNT = 0
+        DIAG_LEN = 0
         REC_LEN = 0
         CAPTURE_LEN = 0
         CAPTURE_ADDR_LEN = 0
         CAPTURE_LOCATIONS = 1
+        DIAG_CAPTURE_ACTIVE = 1
         LC = 0
         run_pass(2)
         CAPTURE_LOCATIONS = 0
-        if ERR_COUNT != 3 || LC != 0x1303 || REC_LEN != 3 || CAPTURE_LEN != 3 || CAPTURE_ADDR_LEN != 3 { fail(171) }
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 3 || LC != 0x1303 || REC_LEN != 3 || CAPTURE_LEN != 3 || CAPTURE_ADDR_LEN != 3 || DIAG_LEN != 36 { fail(171) }
         if CAPTURE[0] != 0 || CAPTURE[1] != 0 || CAPTURE[2] != 0 { fail(172) }
         if CAPTURE_ADDR[0] != 0x1300 || CAPTURE_ADDR[1] != 0x1301 || CAPTURE_ADDR[2] != 0x1302 { fail(173) }
+        const bad_number_diag = "Bad number\r\nBad number\r\nBad number\r\n"
+        i = 0
+        while i < 36 {
+            if DIAG_CAPTURE[i as usize] != std.ptr.read(bad_number_diag.as_ptr().offset(i as! isize)) { fail(174) }
+            i = i + 1
+        }
 
         const record_source = "ORG 100H\r\nDB \"ABCDEFGHIJKLMNOPQRSTUVWXYZ\"\r\nDB \"Z\"\r\nEND\r\n"
         source_len = 0
