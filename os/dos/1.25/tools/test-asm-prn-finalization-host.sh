@@ -13,7 +13,7 @@ scratch="${TMPDIR:?}/dos125"
 work="${ASM_PRN_FINALIZATION_WORK:-$scratch/asm-prn-finalization-20261227}"
 mkdir -p "$work"
 export ANDLANG_CACHE_DIR="$work/cache"
-source="$script_dir/../asm/src/main.and"
+source="${ASM_SOURCE:-$script_dir/../asm/src/main.and}"
 printf 'ASM PRN finalization host evidence: %s\n' "$work"
 
 extract_function() {
@@ -44,6 +44,8 @@ static mut MSG_COMPLETE: [u8; 1] = [0; 1]
 static mut PRN_LEN: u16 = 0
 static mut PRN_CLOSED: u8 = 0
 static mut HEX_EOF_POS: u16 = 0
+static mut PRN_EOF_POS: u16 = 0
+static mut PRN_EOF_COUNT: u8 = 0
 static mut EVENT: u16 = 0
 static mut SUMMARY_POS: u16 = 0
 static mut HEX_CLOSE_POS: u16 = 0
@@ -57,6 +59,7 @@ fn prn_putc(c: u8) {
         if PRN_CLOSED != 0 { return }
         EVENT = EVENT + 1
         if SUMMARY_POS == 0 && c == 69 { SUMMARY_POS = EVENT }
+        if c == 26 { PRN_EOF_POS = EVENT; PRN_EOF_COUNT = PRN_EOF_COUNT + 1 }
         std.ptr.write(PRN_BYTES.as_mut_ptr().offset(PRN_LEN as isize), c)
         PRN_LEN = PRN_LEN + 1
     }
@@ -143,16 +146,57 @@ fn main() {
         check(PRN_BYTES[0] == 13 && PRN_BYTES[1] == 10, 3)
         check(PRN_BYTES[2] == 13 && PRN_BYTES[3] == 10, 4)
         check(PRN_BYTES[4] == 69 && PRN_BYTES[5] == 114, 5)
-        check(PRN_BYTES[(PRN_LEN - 2) as usize] == 13 && PRN_BYTES[(PRN_LEN - 1) as usize] == 10, 6)
+        check(PRN_BYTES[(PRN_LEN - 3) as usize] == 13 && PRN_BYTES[(PRN_LEN - 2) as usize] == 10, 6)
         check(HEX_EOF_POS > 0, 7)
         check(SUMMARY_POS > 0, 8)
-        check(HEX_EOF_POS < SUMMARY_POS, 11)
-        check(SUMMARY_POS < HEX_CLOSE_POS, 12)
-        check(HEX_CLOSE_POS < PRN_CLOSE_POS, 13)
-        check(PRN_BYTES[(PRN_LEN - 1) as usize] != 26, 9)
+        check(SUMMARY_POS < HEX_EOF_POS, 11)
+        check(HEX_EOF_POS < HEX_CLOSE_POS, 12)
+        check(HEX_CLOSE_POS < PRN_EOF_POS && PRN_EOF_POS < PRN_CLOSE_POS, 13)
+        check(PRN_EOF_COUNT == 1 && PRN_BYTES[(PRN_LEN - 1) as usize] == 26, 9)
         const len_after_close = PRN_LEN
         prn_putc(65)
         check(PRN_LEN == len_after_close, 10)
+
+        EVENT = 0
+        PRN_MODE = 2
+        PRN_LEN = 0
+        PRN_CLOSED = 0
+        PRN_EOF_POS = 0
+        PRN_EOF_COUNT = 0
+        HEX_EOF_POS = 0
+        HEX_CLOSE_POS = 0
+        PRN_CLOSE_POS = 0
+        SUMMARY_POS = 0
+        finish_outputs()
+        check(PRN_EOF_COUNT == 0 && PRN_CLOSE_POS == 0 && PRN_LEN == 0, 14)
+
+        EVENT = 0
+        PRN_MODE = 3
+        PRN_LEN = 0
+        PRN_CLOSED = 0
+        PRN_EOF_POS = 0
+        PRN_EOF_COUNT = 0
+        HEX_EOF_POS = 0
+        HEX_CLOSE_POS = 0
+        PRN_CLOSE_POS = 0
+        SUMMARY_POS = 0
+        finish_outputs()
+        check(PRN_EOF_COUNT == 0 && PRN_CLOSE_POS == 0, 15)
+
+        EVENT = 0
+        PRN_MODE = 0
+        HEX_ENABLED = 0
+        PRN_LEN = 0
+        PRN_CLOSED = 0
+        PRN_EOF_POS = 0
+        PRN_EOF_COUNT = 0
+        HEX_EOF_POS = 0
+        HEX_CLOSE_POS = 0
+        PRN_CLOSE_POS = 0
+        SUMMARY_POS = 0
+        finish_outputs()
+        check(PRN_EOF_COUNT == 0 && PRN_CLOSE_POS == 0 && HEX_CLOSE_POS == 0, 16)
+        check(PRN_LEN == 0, 17)
     }
     std.process.exit(0)
 }
@@ -160,4 +204,4 @@ EOF
 
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"
-printf 'PASS: production PRN summary precedes close; HEX Ctrl-Z is not a PRN terminator; no post-close PRN writes\n'
+printf 'PASS: summary -> HEX Ctrl-Z -> HEX close -> file-only PRN Ctrl-Z -> PRN close; suppressed/device routes have no file terminator or close\n'

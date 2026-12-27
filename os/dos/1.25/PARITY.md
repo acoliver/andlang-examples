@@ -713,3 +713,18 @@ HEX termination but before the HEX close, and does not append a PRN Ctrl-Z.
 The focused test records these as differences rather than inventing padding or
 assuming a PRN terminator is present. DOS FCB record padding and linked
 ASM.COM execution remain unverified.
+
+
+### ASM output finalization
+
+Guest ASM finalization follows the pinned SCP ASM 2.44 `FINI` sequence
+(`ASM.ASM:2646-2717`): print the error-count summary, write the ten-zero HEX
+record and its Ctrl-Z, close HEX, append one Ctrl-Z to an opened PRN file, then
+close PRN. Console and printer routes receive no file marker, and suppressed
+HEX/PRN outputs are neither written nor closed. Pass-one errors return before
+output files are created. `tools/test-asm-prn-finalization-host.sh` extracts
+the guest finalization statements and asserts that ordering, exactly one PRN
+marker, file-only termination, non-file/suppressed routes and the pass-one
+no-output path. The full parent source failed the ordering assertion. This is
+host-extracted source evidence, not ASM.COM execution; linking and runtime
+stack fit remain open.

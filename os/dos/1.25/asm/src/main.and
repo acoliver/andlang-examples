@@ -4421,9 +4421,10 @@ fn main() {
         run_pass(2)
         write_symbol_table()
         flush_rec()
-        write_eof()
         report_error_count()
+        write_eof()
         if HEX_ENABLED != 0 { const _ = fcb_call(0x10, HEX_FCB.as_mut_ptr()) }
+        if PRN_MODE == 1 { prn_putc(0x1A) }
         if PRN_MODE == 1 { const _ = fcb_call(0x10, PRN_FCB.as_mut_ptr()) }
         if ERR_COUNT > 0 || OUT_ERROR != 0 {
             if HEX_ENABLED != 0 { const _ = fcb_call(0x13, HEX_FCB.as_mut_ptr()) }
