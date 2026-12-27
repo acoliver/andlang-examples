@@ -170,6 +170,20 @@ starts with `CX=0` remains a separate case: a write with `CX=0` sets the
 file length. [boundary.asm](tools/tests/boundary.asm) is the fixture for
 these rules.
 
+### Sequential FCB reads on synthetic disk sectors
+
+`tools/test-fcb-sequential-host.sh` extracts production `fcb_open`,
+`fcb_read_seq_far` and `fcb_read_seq_piece` before compiling the host harness.
+Its in-memory disk-sector adapter supplies a 16,517-byte file across a
+sequential cluster chain. The test verifies 129 complete 128-byte records,
+partial-record zero padding, physical EOF, record-number advancement, and
+extent rollover from record 127 to record 128. The production open wrapper
+and read paths run; directory lookup, `open_ent`, FAT lookup and sector reads
+are adapters. This does not execute the guest kernel or establish disk-driver,
+linked-size or runtime stack behavior. The kernel read path was compared with
+pinned `MSDOS.ASM` `SETUP`/`PARTSEG` and `LOAD` (`1471-1590,1865-1930`);
+no production discrepancy was found.
+
 ### Open keeps the caller's record position
 
 `open_ent` follows the `MSVER` `DOOPEN` path. It keeps the low byte of the
