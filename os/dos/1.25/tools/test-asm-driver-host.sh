@@ -4906,6 +4906,39 @@ fn main() {
         run_pass(2)
         if ERR_COUNT != 0 || LC != 0x0301 || CAPTURE_LEN != 1 || CAPTURE[0] != 0x33 || CAPTURE_ADDR_LEN != 1 || CAPTURE_ADDR[0] != 0x0300 { fail(233) }
 
+        const zero_error_source = "NOP\r\n"
+        source_len = 0
+        while std.ptr.read(zero_error_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(zero_error_source.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len; ERR_COUNT = 0; LC = 0; REC_LEN = 0; CAPTURE_LEN = 0
+        run_pass(1)
+        if ERR_COUNT != 0 { fail(234) }
+        run_pass(2)
+        if ERR_COUNT != 0 { fail(235) }
+
+        const one_error_source = "JP MISSING\r\n"
+        source_len = 0
+        while std.ptr.read(one_error_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(one_error_source.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len; ERR_COUNT = 0; LC = 0; REC_LEN = 0; CAPTURE_LEN = 0; SYM_CNT = 0
+        run_pass(1)
+        if ERR_COUNT != 0 { fail(236) }
+        run_pass(2)
+        if ERR_COUNT != 1 { fail(237) }
+
+        const multiple_error_source = "JP MISSING\r\nJPE LOST\r\n"
+        source_len = 0
+        while std.ptr.read(multiple_error_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(multiple_error_source.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len; ERR_COUNT = 0; LC = 0; REC_LEN = 0; CAPTURE_LEN = 0; SYM_CNT = 0
+        run_pass(1)
+        if ERR_COUNT != 0 { fail(238) }
+        run_pass(2)
+        if ERR_COUNT != 2 { fail(239) }
+
         test_data_fixup_errors()
         test_equ_forms()
         test_forward_arithmetic()
@@ -4921,6 +4954,7 @@ EOF
 # Exercise the production PRN routing and line writer with only DOS endpoints replaced.
 cat >"$work/routing.and" <<'EOF'
 static mut PRN_MODE: u8 = 1
+static mut ERR_COUNT: u16 = 0
 static mut SYM_CONSOLE: u8 = 0
 static mut LINE_ERROR: u8 = 0
 static mut LISTING_REPLAY: u8 = 0
@@ -4965,7 +4999,7 @@ awk '
     /^@unchecked$/ { annotation = $0; next }
     /^fn [[:alnum:]_]+\(/ {
         name = $2; sub(/\(.*/, "", name)
-        keep = name == "prn_putc" || name == "prn_put_hex2" || name == "prn_put_hex4" || name == "prn_put_dec5" || name == "write_prn_chunk" || name == "write_prn_line" || name == "hex_char"
+        keep = name == "prn_putc" || name == "prn_put_hex2" || name == "prn_put_hex4" || name == "prn_put_dec5" || name == "write_prn_chunk" || name == "write_prn_line" || name == "hex_char" || name == "final_count_char" || name == "report_error_count"
         if (keep) print annotation; annotation = ""
         if (keep) print
         next
@@ -5029,6 +5063,34 @@ fn main() {
         if CON_LEN != 5 || CON_BYTES[0] != 49 || CON_BYTES[1] != 48 || CON_BYTES[2] != 48 || CON_BYTES[3] != 48 || CON_BYTES[4] != 48 { std.process.exit(12) }
         reset_capture(); prn_put_dec5(65535)
         if CON_LEN != 5 || CON_BYTES[0] != 54 || CON_BYTES[1] != 53 || CON_BYTES[2] != 53 || CON_BYTES[3] != 51 || CON_BYTES[4] != 53 { std.process.exit(13) }
+        const summary_zero = "\r\n\r\nError Count = 0000\r\n"
+        const summary_one = "\r\n\r\nError Count = 0001\r\n"
+        const summary_many = "\r\n\r\nError Count = 0002\r\n"
+        var expected_summary = summary_zero.as_ptr()
+        var expected_summary_len: u16 = 0
+        while std.ptr.read(expected_summary.offset(expected_summary_len as! isize)) != 0 { expected_summary_len = expected_summary_len + 1 }
+        PRN_MODE = 1; ERR_COUNT = 0; reset_capture(); report_error_count()
+        if CON_LEN != expected_summary_len || FILE_LEN != expected_summary_len || PRINTER_LEN != 0 { std.process.exit(14) }
+        i = 0
+        while i < expected_summary_len {
+            const expected_byte = std.ptr.read(expected_summary.offset(i as! isize))
+            if CON_BYTES[i as usize] != expected_byte || FILE_BYTES[i as usize] != expected_byte { std.process.exit(15) }
+            i = i + 1
+        }
+        expected_summary = summary_one.as_ptr()
+        expected_summary_len = 0
+        while std.ptr.read(expected_summary.offset(expected_summary_len as! isize)) != 0 { expected_summary_len = expected_summary_len + 1 }
+        PRN_MODE = 2; ERR_COUNT = 1; reset_capture(); report_error_count()
+        if CON_LEN != expected_summary_len || FILE_WRITES != 0 || PRINTER_LEN != 0 { std.process.exit(16) }
+        i = 0
+        while i < expected_summary_len { if CON_BYTES[i as usize] != std.ptr.read(expected_summary.offset(i as! isize)) { std.process.exit(17) }; i = i + 1 }
+        expected_summary = summary_many.as_ptr()
+        expected_summary_len = 0
+        while std.ptr.read(expected_summary.offset(expected_summary_len as! isize)) != 0 { expected_summary_len = expected_summary_len + 1 }
+        PRN_MODE = 3; ERR_COUNT = 2; reset_capture(); report_error_count()
+        if CON_LEN != expected_summary_len || PRINTER_LEN != expected_summary_len || FILE_WRITES != 0 { std.process.exit(18) }
+        i = 0
+        while i < expected_summary_len { if CON_BYTES[i as usize] != std.ptr.read(expected_summary.offset(i as! isize)) || PRINTER_BYTES[i as usize] != std.ptr.read(expected_summary.offset(i as! isize)) { std.process.exit(19) }; i = i + 1 }
     }
     std.process.exit(0)
 }

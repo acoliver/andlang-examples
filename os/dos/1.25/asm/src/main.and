@@ -234,6 +234,38 @@ fn print_dec(n: u16) {
 }
 
 @unchecked
+fn final_count_char(c: u8) {
+    con_out(c)
+    if PRN_MODE == 1 || PRN_MODE == 3 {
+        prn_putc(c)
+    }
+}
+
+@unchecked
+fn report_error_count() {
+    final_count_char(13)
+    final_count_char(10)
+    final_count_char(13)
+    final_count_char(10)
+    const label = "Error Count ="
+    var i: u16 = 0
+    while i < 13 {
+        unsafe { final_count_char(std.ptr.read(label.as_ptr().offset(i as! isize))) }
+        i = i + 1
+    }
+    var remaining = ERR_COUNT
+    var divisor: u16 = 10000
+    while divisor > 0 {
+        const digit = remaining / divisor
+        final_count_char(if divisor == 10000 && digit == 0 { 32 } else { (48 + digit) as! u8 })
+        remaining = remaining - digit * divisor
+        divisor = divisor / 10
+    }
+    final_count_char(13)
+    final_count_char(10)
+}
+
+@unchecked
 fn hex_char(n: u16) -> u8 {
     if n < 10 { (48 + n) as! u8 } else { (55 + n) as! u8 }
 }
@@ -4356,6 +4388,10 @@ fn main() {
             // No output files are created after a failed
             // pass 1, so a bad source leaves no
             // valid-looking .HEX/.PRN behind.
+            const saved_prn_mode = PRN_MODE
+            PRN_MODE = 0
+            report_error_count()
+            PRN_MODE = saved_prn_mode
             print_str(MSG_ERRORS.as_mut_ptr())
             print_crlf()
             return
@@ -4386,6 +4422,7 @@ fn main() {
         write_symbol_table()
         flush_rec()
         write_eof()
+        report_error_count()
         if HEX_ENABLED != 0 { const _ = fcb_call(0x10, HEX_FCB.as_mut_ptr()) }
         if PRN_MODE == 1 { const _ = fcb_call(0x10, PRN_FCB.as_mut_ptr()) }
         if ERR_COUNT > 0 || OUT_ERROR != 0 {

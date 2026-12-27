@@ -639,3 +639,13 @@ These are two-pass CRLF host-extracted source checks, not ASM.COM execution;
 linking and runtime stack fit remain open.
 
 The 2026-12-27 source-line check adds mixed and repeated pass-two fixups on DB rows. The guest keeps one final pending fixup class per data line, so `DB MISSING,FWD` with `FWD EQU 257` reports the forward range error once, while `DB FWD,MISSING` reports the undefined symbol once. Repeated unresolved and out-of-range fields are counted once in pass two; the valid following DB bytes remain present. This follows pinned `ASM.ASM` `FIXLINE`/`FIXUP`/`RNGERR` (2370-2430) and `REPERR` (2810 onward). Pass-one diagnostics remain a distinct pass result. The check is host execution of extracted guest code, not ASM.COM execution.
+
+### ASM finalization check
+
+The guest ASM final count is compared with pinned `FINI`/`PRTCNT` at
+`ASM.ASM:2646-2657`, `OUT10` at `2554-2585`, `LIST` at `2587-2618`, and
+`REPERR`/`ERRTAB` at `2810-2840` and `3898-3941`. The source-line host driver exercises real CRLF input in both passes. A
+separate output-boundary harness seeds the production count formatter with
+zero, one and two errors, then asserts exact five-column bytes and console,
+PRN-file and printer routes. This remains host evidence. It does not establish
+ASM.COM linking or runtime stack fit.

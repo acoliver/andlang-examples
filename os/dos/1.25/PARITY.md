@@ -657,3 +657,31 @@ assert its emitted bytes and the next label data. Normal PRN and HEX captures
 remain checked; the complete parent guest fails with the first seven-byte
 row absent. This is extracted host-source evidence, not ASM.COM execution.
 Linking and runtime stack fit remain open.
+
+### ASM final error count and output routes
+
+Pinned SCP `FINI` at `ASM.ASM:2646-2657` enables console output, calls
+`PRTCNT`, and reports `ERRCNT` with the `ERCNTM` label. `OUT10` at
+`ASM.ASM:2554-2585` prints five columns: the ten-thousands column is a space
+below 10,000 and the remaining four are zero-filled. `LIST` at
+`ASM.ASM:2587-2618` independently routes each byte to console, printer and
+listing file according to `LSTDEV`; `REPERR` at `ASM.ASM:2810-2840` writes
+`***** ERROR:  ` and the selected error-table message before CRLF. The guest
+now emits the final count as `\r\n\r\nError Count = ` plus the five-column
+count and CRLF on both pass-one error exits and completed pass two. Console
+is always selected for the summary, with the normal PRN-file and printer
+routes retained. The source-line host driver exercises CRLF input in both
+passes. Its separate output-boundary harness seeds the production formatter
+with zero, one and two errors and captures the exact console, PRN-file and
+printer bytes. This validates the formatter and output dispatch in the host
+harness; ASM.COM
+linking, runtime stack fit and execution remain open.
+
+The parent source was extracted in full with `git show` to an external scratch
+file (4,404 lines, SHA-256
+`9aa4cfc2e536550df5371ee52648e08dd2a406143f08f3bb500e53336e8f9541`). It has
+no final-count routine; its pass-one and pass-two exits print only
+`Assembly errors` or `Assembly complete`. Running the updated host test with
+that exact source failed to compile at the summary assertions because
+`report_error_count` was undefined. This confirms the prior missing summary
+path, not a captured DOS executable output comparison.
