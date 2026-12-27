@@ -50,7 +50,13 @@ static mut EVENT: u16 = 0
 static mut SUMMARY_POS: u16 = 0
 static mut HEX_CLOSE_POS: u16 = 0
 static mut PRN_CLOSE_POS: u16 = 0
+static mut DELETE_CALLS: u16 = 0
+static mut FILE_CALLS_AFTER_CLOSE: u16 = 0
+static mut PASS2_FIXTURE: u8 = 0
+static mut MESSAGE_KIND: u8 = 0
 
+@unchecked
+fn run_pass(pass: u16) { unsafe { if pass == 2 { PASS2_FIXTURE = 1; ERR_COUNT = 7 } } }
 @unchecked
 fn con_out(_c: u8) {}
 @unchecked
@@ -82,6 +88,8 @@ fn flush_rec() {}
 @unchecked
 fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
     unsafe {
+        if PRN_CLOSED != 0 { FILE_CALLS_AFTER_CLOSE = FILE_CALLS_AFTER_CLOSE + 1 }
+        if ah == 0x13 { DELETE_CALLS = DELETE_CALLS + 1 }
         if ah == 0x10 {
             EVENT = EVENT + 1
             if fcb == HEX_FCB.as_mut_ptr() { HEX_CLOSE_POS = EVENT }
@@ -91,16 +99,23 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
     0
 }
 @unchecked
-fn print_str(_p: *mut u8) {}
+fn print_str(p: *mut u8) {
+    unsafe {
+        if p == MSG_WRITE.as_mut_ptr() { MESSAGE_KIND = 1 }
+        if p == MSG_ERRORS.as_mut_ptr() { MESSAGE_KIND = 2 }
+        if p == MSG_COMPLETE.as_mut_ptr() { MESSAGE_KIND = 3 }
+    }
+}
 @unchecked
 fn print_crlf() {}
 
 EOF
 
 if ! awk '
-    /run_pass\(1\)/ { pass1=1 }
+    /^fn main\(/ { in_main=1 }
+    in_main && /run_pass\(1\)/ { pass1=1 }
     pass1 && /\/\/ Outputs:/ { outputs=1; exit }
-    pass1 && /fcb_call\(0x10|fcb_call\(0x13/ { bad=1 }
+    pass1 && /fcb_call\(0x10|fcb_call\(0x13|create_output\(/ { bad=1 }
     END { exit !(pass1 && outputs && !bad) }
 ' "$source"; then
     echo 'error: pass-one error path assumes an output FCB was opened' >&2
@@ -115,14 +130,14 @@ extract_function write_eof
 # test. Only DOS file creation, output bytes and messages are stubbed.
 awk '
     /^fn main\(/ { in_main=1 }
-    in_main && /        write_symbol_table\(\)/ { copy=1 }
+    in_main && /        run_pass\(2\)/ { copy=1 }
     copy {
         if ($0 == "    }") { exit }
         sub(/^        /, "")
         print
     }
 ' "$source" >"$work/finalization.body"
-if ! grep -q '^write_symbol_table()' "$work/finalization.body" || ! grep -q '^report_error_count()' "$work/finalization.body"; then
+if ! grep -q '^run_pass(2)' "$work/finalization.body" || ! grep -q '^write_symbol_table()' "$work/finalization.body" || ! grep -q '^report_error_count()' "$work/finalization.body"; then
     echo 'error: failed to extract production finalization statements' >&2
     exit 1
 fi
@@ -137,11 +152,13 @@ cat >>"$work/harness.and" <<'EOF'
 fn check(value: bool, code: u8) { if !value { std.process.exit(code as! i32) } }
 fn main() {
     unsafe {
-        ERR_COUNT = 7
+        ERR_COUNT = 0
         PRN_MODE = 1
         HEX_ENABLED = 1
         finish_outputs()
+        check(PASS2_FIXTURE == 1 && ERR_COUNT == 7 && MESSAGE_KIND == 2, 18)
         check(PRN_CLOSED == 1, 1)
+        check(DELETE_CALLS == 0 && FILE_CALLS_AFTER_CLOSE == 0, 19)
         check(PRN_LEN > 20, 2)
         check(PRN_BYTES[0] == 13 && PRN_BYTES[1] == 10, 3)
         check(PRN_BYTES[2] == 13 && PRN_BYTES[3] == 10, 4)
@@ -197,6 +214,17 @@ fn main() {
         finish_outputs()
         check(PRN_EOF_COUNT == 0 && PRN_CLOSE_POS == 0 && HEX_CLOSE_POS == 0, 16)
         check(PRN_LEN == 0, 17)
+
+        EVENT = 0
+        PRN_MODE = 1
+        HEX_ENABLED = 1
+        OUT_ERROR = 1
+        PRN_CLOSED = 0
+        DELETE_CALLS = 0
+        FILE_CALLS_AFTER_CLOSE = 0
+        MESSAGE_KIND = 0
+        finish_outputs()
+        check(MESSAGE_KIND == 1 && DELETE_CALLS == 2, 20)
     }
     std.process.exit(0)
 }

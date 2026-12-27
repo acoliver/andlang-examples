@@ -663,17 +663,17 @@ behavior or runtime stack fit.
 
 `test-asm-prn-finalization-host.sh` compiles the production `main` output
 finalization statements, the guest `report_error_count` and the guest HEX EOF
-writer after extracting them from `asm/src/main.and`. It checks the PRN byte
-stream, HEX Ctrl-Z, summary/close event order and that a post-close PRN write
-cannot reach the file sink. A source-order assertion confirms pass-one failure precedes output creation
-and contains no close calls, so no opened-file assumption is made on that path.
-This is host-extracted guest logic; it does not check DOS record padding,
-linked ASM.COM stack fit or guest file I/O. Guest finalization now follows the
-pinned `FINI` ordering (`ASM.ASM:2646-2717`): summary, HEX terminator, HEX
-close, file-only PRN Ctrl-Z, PRN close. `test-asm-prn-finalization-host.sh`
-extracts the production finalization block and checks the exact event order,
-one marker, non-file and suppressed modes, and the pass-one no-output path.
-The complete parent guest source from `598568bb` fails the ordering assertion;
-the changed source passes. Console and printer routes receive no marker. This
-is host-extracted source evidence only. ASM.COM execution, linking, runtime
-stack fit and DOS file I/O remain open. See [PARITY.md](../PARITY.md).
+writer after extracting them from `asm/src/main.and`. A pass-two fixture
+produces a nonzero error count. The harness checks the PRN byte stream, HEX
+Ctrl-Z, summary/close event order, retained HEX and PRN outputs on ordinary
+assembly errors, and that there are no FCB calls after close. Its I/O-failure
+case checks the distinct write-error message and cleanup of opened outputs.
+A source-order assertion confirms the pass-one error return precedes output
+creation, so that path opens no files. The source-line driver separately
+checks explicit pass-two diagnostic fixtures. This is host-extracted guest
+logic; it does not check DOS record padding, linked ASM.COM stack fit or guest
+file I/O. Guest finalization follows the pinned `FINI` ordering
+(`ASM.ASM:2646-2717`): summary, HEX terminator, HEX close, file-only PRN
+Ctrl-Z, PRN close. The complete parent guest source from `c37032cf` fails the
+retention assertion (exit 19); the changed source passes. Console and printer
+routes receive no file marker. See [PARITY.md](../PARITY.md).

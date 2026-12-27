@@ -708,11 +708,18 @@ was opened.
 The pinned reference `ASM.ASM:2646-2717` writes the error, symbol-size and
 free-space summary through `LIST` before finishing HEX output; it writes Ctrl-Z
 to HEX, closes HEX, emits any symbol table, then writes Ctrl-Z to the PRN file,
-flushes and closes it. The current guest writes its error-count summary after
-HEX termination but before the HEX close, and does not append a PRN Ctrl-Z.
-The focused test records these as differences rather than inventing padding or
-assuming a PRN terminator is present. DOS FCB record padding and linked
-ASM.COM execution remain unverified.
+flushes and closes it. The guest writes its error-count summary before HEX termination, then emits
+HEX Ctrl-Z and closes HEX before appending PRN Ctrl-Z and closing PRN. On
+ordinary pass-two assembly errors, both completed output files remain in place
+and the guest reports `Assembly errors`. A detected output-write failure keeps
+the separate `File write error` status and deletes the outputs that were
+opened. Suppressed and device routes are not closed or deleted. The host
+finalization harness checks an injected nonzero pass-two error count, event
+ordering, retained ordinary-error outputs, no FCB calls after close, the
+write-failure cleanup/status branch, and the pass-one no-create path. The
+source-line driver separately checks explicit pass-two diagnostics and HEX
+bytes. DOS FCB record padding, linking, runtime stack fit and ASM.COM execution
+remain unverified.
 
 
 ### ASM output finalization
@@ -724,7 +731,10 @@ close PRN. Console and printer routes receive no file marker, and suppressed
 HEX/PRN outputs are neither written nor closed. Pass-one errors return before
 output files are created. `tools/test-asm-prn-finalization-host.sh` extracts
 the guest finalization statements and asserts that ordering, exactly one PRN
-marker, file-only termination, non-file/suppressed routes and the pass-one
-no-output path. The full parent source failed the ordering assertion. This is
-host-extracted source evidence, not ASM.COM execution; linking and runtime
-stack fit remain open.
+marker, file-only termination, non-file/suppressed routes, output retention
+for a nonzero pass-two count, the separate I/O-error cleanup/message branch,
+no file operations after ordinary close and the pass-one no-create path. The
+complete parent guest source from `c37032cf` fails this retention assertion
+(exit 19). The source-line host driver separately checks explicit pass-two
+error fixtures. This is host-extracted source evidence, not ASM.COM execution;
+linking and runtime stack fit remain open.
