@@ -1585,17 +1585,46 @@ fn prn_put_hex4(v: u16) {
 }
 
 @unchecked
+fn prn_put_dec5(value: u16) {
+    var remaining = value
+    var divisor: u16 = 10000
+    while divisor > 0 {
+        const digit = remaining / divisor
+        prn_putc((48 + digit) as! u8)
+        remaining = remaining - digit * divisor
+        divisor = divisor / 10
+    }
+}
+
+@unchecked
 fn write_prn_chunk() {
     unsafe {
-        prn_put_hex4(LINE_START + LINE_BYTES_TOTAL - LINE_BYTES_LEN)
-        prn_putc(32)
+        const first_chunk = LINE_BYTES_TOTAL == LINE_BYTES_LEN
+        if first_chunk {
+            prn_put_hex4(LINE_START)
+            prn_putc(32)
+        } else {
+            var spaces: u16 = 0
+            while spaces < 5 {
+                prn_putc(32)
+                spaces = spaces + 1
+            }
+        }
         var i: u16 = 0
         while i < LINE_BYTES_LEN {
             prn_put_hex2(rd(LINE_BYTES.as_mut_ptr(), i as! isize))
             prn_putc(32)
             i = i + 1
         }
-        if LINE_BYTES_TOTAL == LINE_BYTES_LEN {
+        if first_chunk {
+            while i < 7 {
+                prn_putc(32)
+                prn_putc(32)
+                prn_putc(32)
+                i = i + 1
+            }
+            prn_put_dec5(LINE_NO)
+            prn_putc(32)
             var j: u16 = 0
             while j < LINE_LEN && j < 255 {
                 prn_putc(rd(ORIGBUF.as_mut_ptr(), j as! isize))
@@ -3888,6 +3917,13 @@ fn write_prn_line() {
             write_prn_chunk()
         } else if LINE_BYTES_TOTAL == 0 {
             prn_put_hex4(LINE_START)
+            prn_putc(32)
+            var spaces: u16 = 0
+            while spaces < 21 {
+                prn_putc(32)
+                spaces = spaces + 1
+            }
+            prn_put_dec5(LINE_NO)
             prn_putc(32)
             var j: u16 = 0
             while j < LINE_LEN && j < 255 {

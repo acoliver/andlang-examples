@@ -261,6 +261,23 @@ subset of its original.
 | `ASM` | `INT 3` uses the one-byte `CC` form only for the literal constant 3; symbolic operands use `CD ib`, and values are emitted as an 8-bit vector. `INTO` and `IRET` are fixed `CE` and `CF`. `RET` accepts an optional 16-bit stack adjustment; reference far return uses the `L` flag form, while the guest also accepts `RETF`. | The two-pass CRLF host driver checks exact locations, bytes and lengths for `INT 3`, `INT 4`, `INT 256`, INTO, IRET, omitted and explicit zero/nonzero near/far return adjustments, including reference `RET L` syntax. A forward symbol resolving to 3 remains `CD 03`; undefined INT and RET operands emit zero fields and exact `Undefined symbol` diagnostics. Missing operands, register operands and extra return operands are rejected without bytes with exact `Invalid operands` diagnostics. Reference routes are GRP18/GRP16 at `ASM.ASM:2068-2170`, with `INT`/`INTO`/`IRET` table entries at `3138-3154`. This is host evidence; ASM.COM linking and guest execution remain open. |
 | `HEX2BIN` | The second word names the output and the third is the adjustment. The reference's second word is the adjustment, and output is always `NAME.COM`. Output positions stop at 32,766. | Restore the reference syntax and use the available segment as the limit. |
 
+The source-line driver also checks the PRN listing against the pinned SCP
+`OUTLIN`, `OUT10`, `STRTLIN` and `LIST` routines (`ASM.ASM:2511-2537,
+2554-2585,2587-2618`). `STRTLIN` emits the four-digit PC; `OUTLIN` emits the
+five-character decimal source line number and copies source text only on the
+first object row. Continuation rows retain the source listing columns and omit
+the repeated source text. The 16-byte DB and 10-byte DW fixture verifies
+seven-byte line breaks, continuation spacing, all row addresses and byte
+continuity, the next label at `013DH`, long source text, and exact CRLF output.
+The expected rows include `0123 01 02 03 04 05 06 07 00002 BYTES: DB ...`,
+`     08 09 0A 0B 0C 0D 0E `, `     0F 10 `, `0133 34 12 78 56 BC 9A F0
+00003 WORDS: DW ...`, `     DE 57 13 ` and `013D AA                   00004
+NEXT: DB 0AAH`. It also checks no-byte source rows and an errors-only listing
+with the `JP`, `JPE` and `LOOP` missing-target diagnostics while preserving
+HEX output. The updated host fixture fails against the full parent ASM source
+at its exact unresolved-near listing assertion; host source extraction does
+not establish ASM.COM execution, link fit or guest stack fit.
+
 The additional HEX boundary fixture feeds CRLF source through both guest passes. A 26-byte record crosses from `DB "ABCDEFGHIJKLMNOPQRSTUVWXY"` into the following `DB "Z!"`; it is followed by a partial record, then discontinuities from `DS` and `PUT`. Exact records and checksums are `:1A0100004142434445464748494A4B4C4D4E4F505152535455565758595A06`, `:03011A0021AABB5C`, `:01011F00CC13` and `:01030000DD1F`. The fixture confirms that `ORG` moves the logical PC while output continues at the prior HEX address, `DS` advances both, and `PUT` relocates output only. It checks CRLF after every data and type-00 record and the trailing Ctrl-Z. In pinned `ASM.ASM:2863-2921`, the HEX buffer count begins at -5, reaches zero after count/address/type, and flushes at 26 data bytes; `DORG`, `DDS` and `DPUT` are at 2492-2508. The test executes extracted guest source on the host, not ASM.COM. Linking and runtime stack remain open.
 
 #### ASM 8087 evidence and limits

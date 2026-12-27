@@ -594,3 +594,15 @@ Running this expanded driver against the full parent guest at
 END parser reports `Bad number` for the operand. These are extracted guest
 source checks on the host; the loader's FCB I/O and guest ASM.COM execution
 remain unverified.
+
+The ASM host source-line fixture now compares the PRN line layout with pinned
+`OUTLIN`, `OUT10`, `STRTLIN` and `LIST` in `ASM.ASM:2511-2537,2554-2585,
+2587-2618`. A CRLF two-pass fixture checks the address and seven-byte byte
+columns for long DB and DW lines, continuation rows, line numbers and source
+text only on the initial row, exact row bytes and the following `NEXT` label.
+It covers a no-byte line and the errors-only route for unresolved JP, JPE and
+LOOP targets, including exact listing bytes and unchanged Intel HEX output.
+The full parent ASM source from `git show HEAD:os/dos/1.25/asm/src/main.and`
+fails the updated unresolved-near listing assertion. These are extracted
+host-source checks; they do not establish a linked guest executable or runtime
+stack fit.
