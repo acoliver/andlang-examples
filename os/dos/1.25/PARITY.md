@@ -515,3 +515,15 @@ forward expressions in comma operands. The CRLF source-line host driver runs
 these cases through both passes and checks emitted bytes, diagnostics and
 source addresses. Reference: `ASM.ASM:525-627,673-680`. This does not run
 ASM.COM; linking and runtime stack fit remain open.
+
+
+### DB and DM byte-range recovery
+
+The pinned ASM 2.44 `PUTBYT` path reports values outside -256..255 and still
+emits their low byte. `GRP23` sets the DM marker on the final value before
+calling the range path. The guest data emitter now follows this order for DB
+and DM. Its two-pass CRLF fixture checks -256, -257, -1, 256, 255 and 0,
+exact bytes, error counts in both passes, listing locations, and the next
+label and byte. Existing fixtures cover resolved forward INT values and
+missing data operands. This is host-extracted guest-source evidence, not an
+ASM.COM run.

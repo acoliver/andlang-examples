@@ -1539,13 +1539,13 @@ fn main() {
         SYM_CNT = 0
         LC = 0
         run_pass(1)
-        if ERR_COUNT != 1 || DONE_FLAG == 0 || LC != 0x0104 { fail(102) }
+        if ERR_COUNT != 1 || DONE_FLAG == 0 || LC != 0x0105 { fail(102) }
         ERR_COUNT = 0
         REC_LEN = 0
         CAPTURE_LEN = 0
         LC = 0
         run_pass(2)
-        if ERR_COUNT != 1 || LC != 0x0104 || CAPTURE_LEN != 3 || CAPTURE[0] != 0xAA || CAPTURE[1] != 0x58 || CAPTURE[2] != 0x59 { fail(103) }
+        if ERR_COUNT != 1 || LC != 0x0105 || CAPTURE_LEN != 4 || CAPTURE[0] != 0xAA || CAPTURE[1] != 0x58 || CAPTURE[2] != 0x59 || CAPTURE[3] != 0xB4 { fail(103) }
 
         const dm_limits = "ORG 500H\r\nDM -256,-1,0,255,2 DUP(34H)\r\nEND\r\n"
         source_len = 0
@@ -1580,13 +1580,13 @@ fn main() {
         SYM_CNT = 0
         LC = 0
         run_pass(1)
-        if ERR_COUNT != 2 || DONE_FLAG == 0 || LC != 0 { fail(98) }
+        if ERR_COUNT != 2 || DONE_FLAG == 0 || LC != 2 { fail(98) }
         ERR_COUNT = 0
         REC_LEN = 0
         CAPTURE_LEN = 0
         LC = 0
         run_pass(2)
-        if ERR_COUNT != 2 || LC != 0 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(99) }
+        if ERR_COUNT != 2 || LC != 2 || CAPTURE_LEN != 2 || CAPTURE[0] != 0x34 || CAPTURE[1] != 0xFF { fail(99) }
 
         const empty_dm_lists = "DB\r\nDM\r\nDB 1,\r\nDM 2,\r\nEND\r\n"
         source_len = 0
@@ -2234,7 +2234,7 @@ fn main() {
         LC = 0
         run_pass(1)
         DIAG_CAPTURE_ACTIVE = 0
-        if ERR_COUNT != 4 || DONE_FLAG == 0 || LC != 0x0A04 { fail(166) }
+        if ERR_COUNT != 4 || DONE_FLAG == 0 || LC != 0x0A07 { fail(166) }
         const quoted_limit_diag = "Zero-length string illegal\r\nValue out of range\r\nValue out of range\r\nValue out of range\r\n"
         if DIAG_LEN != 88 { fail(167) }
         i = 0
@@ -2250,13 +2250,13 @@ fn main() {
         run_pass(2)
         DIAG_CAPTURE_ACTIVE = 0
         CAPTURE_LOCATIONS = 0
-        if ERR_COUNT != 4 || LC != 0x0A04 || CAPTURE_LEN != 4 || CAPTURE_ADDR_LEN != 3 || DIAG_LEN != 88 { fail(169) }
-        const quoted_limit_bytes: [u8; 4] = [0x41,0x41,0x01,0xFF]
-        const quoted_limit_locations: [u16; 3] = [0x0A00,0x0A01,0x0A03]
+        if ERR_COUNT != 4 || LC != 0x0A07 || CAPTURE_LEN != 7 || CAPTURE_ADDR_LEN != 6 || DIAG_LEN != 88 { fail(169) }
+        const quoted_limit_bytes: [u8; 7] = [0x41,0x34,0x41,0x41,0x01,0xC1,0xFF]
+        const quoted_limit_locations: [u16; 6] = [0x0A00,0x0A01,0x0A02,0x0A03,0x0A05,0x0A06]
         i = 0
-        while i < 4 { if CAPTURE[i as usize] != quoted_limit_bytes[i as usize] { fail(170) }; i = i + 1 }
+        while i < 7 { if CAPTURE[i as usize] != quoted_limit_bytes[i as usize] { fail(170) }; i = i + 1 }
         i = 0
-        while i < 3 { if CAPTURE_ADDR[i as usize] != quoted_limit_locations[i as usize] { fail(171) }; i = i + 1 }
+        while i < 6 { if CAPTURE_ADDR[i as usize] != quoted_limit_locations[i as usize] { fail(171) }; i = i + 1 }
         i = 0
         while i < 88 { if DIAG_CAPTURE[i as usize] != std.ptr.read(quoted_limit_diag.as_ptr().offset(i as! isize)) { fail(172) }; i = i + 1 }
 
@@ -3807,6 +3807,40 @@ fn main() {
         if ERR_COUNT != 1 || LC != 0x0501 || DIAG_LEN != 14 || CAPTURE_LEN != 1 || CAPTURE[0] != 253 || CAPTURE_ADDR_LEN != 1 || CAPTURE_ADDR[0] != 0x0500 { fail(252) }
         i = 0
         while i < 14 { if DIAG_CAPTURE[i as usize] != std.ptr.read(syntax_diag.as_ptr().offset(i as! isize)) { fail(253) }; i = i + 1 }
+        const data_byte_ranges = "ORG 700H\r\nDB -256,-257,-1,256,255,0\r\nDM -256,-257,-1,256,255,0\r\nNEXT: DB 7\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(data_byte_ranges.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(data_byte_ranges.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 4 || DONE_FLAG == 0 || LC != 0x070D || find_sym("NEXT".as_ptr() as *mut u8, 4) != 0x070C { fail(39) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 4 || LC != 0x070D || CAPTURE_LEN != 13 || CAPTURE_ADDR_LEN != 3 { fail(40) }
+        const data_byte_expected: [u8; 13] = [0x00,0xFF,0xFF,0x00,0xFF,0x00, 0x00,0xFF,0xFF,0x00,0xFF,0x80, 0x07]
+        const data_byte_locations: [u16; 3] = [0x0700,0x0706,0x070C]
+        i = 0
+        while i < 13 { if CAPTURE[i as usize] != data_byte_expected[i as usize] { fail(41) }; i = i + 1 }
+        i = 0
+        while i < 3 { if CAPTURE_ADDR[i as usize] != data_byte_locations[i as usize] { fail(42) }; i = i + 1 }
+        const data_range_diag = "Value out of range\r\nValue out of range\r\nValue out of range\r\nValue out of range\r\n"
+        i = 0
+        while i < 80 { if DIAG_CAPTURE[i as usize] != std.ptr.read(data_range_diag.as_ptr().offset(i as! isize)) { fail(43) }; i = i + 1 }
+
         test_equ_forms()
         test_forward_arithmetic()
     }

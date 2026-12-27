@@ -3193,20 +3193,11 @@ fn emit_data_value(v: u16, width: u16) {
     if width == 1 {
         if (v & 0xFF00) != 0 && (v & 0xFF00) != 0xFF00 {
             report_error(ERR_RANGE.as_mut_ptr())
-            DM_FORWARD_ADDEND = 0
-            DM_FORWARD_SEEN = 0
-            return
         }
         DM_FORWARD_ADDEND = 0
         DM_FORWARD_SEEN = 0
         emit_byte((v & 0xFF) as! u8)
     } else if width == 2 {
-        if (v & 0xFF00) != 0 && (v & 0xFF00) != 0xFF00 {
-            report_error(ERR_RANGE.as_mut_ptr())
-            DM_FORWARD_ADDEND = 0
-            DM_FORWARD_SEEN = 0
-            return
-        }
         var value = (v & 0xFF) as! u8
         skip_ws()
         if at_eol() && DATA_FINAL_SUPPRESS == 0 {
@@ -3215,6 +3206,9 @@ fn emit_data_value(v: u16, width: u16) {
             } else {
                 value = value | 0x80
             }
+        }
+        if (v & 0xFF00) != 0 && (v & 0xFF00) != 0xFF00 {
+            report_error(ERR_RANGE.as_mut_ptr())
         }
         DM_FORWARD_ADDEND = 0
         DM_FORWARD_SEEN = 0
