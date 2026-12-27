@@ -745,3 +745,6 @@ assembly errors retain output. SCP's corresponding output sequence is at
 `ASM.ASM:2669-2685,2704-2714,2924-2955`; the DOS FCB close/write status paths
 are at `MSDOS.ASM:1013-1101,1401-1450`. This harness stubs DOS calls and does
 not run the guest COM.
+
+
+`tools/test-asm-main-host.sh` extracts the production ASM `main` body before compiling its harness. The guest's `load_source` and both `run_pass` calls remain production code; only DOS FCB/DTA, console and output operations are stubbed. Its success case asserts exact HEX data and record terminator, PRN CRLF/Ctrl-Z ending, the completion summary, output creation and close counts. Its input-read failure case requires no HEX or PRN creation or writes and exactly one source close. This joins source loading, both passes and finalization in one host-extracted path. It does not run ASM.COM, model DOS file/record semantics, prove guest execution, or establish linked size or dynamic stack fit. See [PARITY](../PARITY.md#asm-production-main-host-harness).

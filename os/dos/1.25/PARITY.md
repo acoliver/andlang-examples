@@ -795,3 +795,8 @@ HEX and PRN close failures independently, and checks both close calls precede
 any delete, the output-error diagnostic, successful completion, and retained
 output for ordinary assembly errors. It does not execute ASM.COM or perform
 real DOS file I/O.
+
+
+### ASM production-main host harness
+
+`tools/test-asm-main-host.sh` extracts the production guest `main` body from `asm/src/main.and` before compiling the generated host harness. It stubs the DOS FCB and DTA boundary, feeds source through the production loader, and runs both production passes. The success case checks the exact Intel HEX bytes `:020100000102FA\r\n:0000000000\r\n` plus Ctrl-Z, the full PRN error-count summary (`\r\n\r\nError Count = 0000\r\n`) plus Ctrl-Z, the completion summary, two output creates and three closes. The injected source-read failure checks that output creation and writes do not begin, while the opened input is closed once. The host stubs do not execute ASM.COM, emulate DOS record buffering, prove real DOS file behavior, or measure linked size and dynamic stack fit. The `fcb_call` implementation and console capture are stubs; its output state is an assertion surface, not a DOS device model. Linking, stack fit and guest execution remain open.
