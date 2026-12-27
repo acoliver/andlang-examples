@@ -12,18 +12,20 @@ operator or `*`/`/` (ASM.ASM:525-628). The guest now rejects `2*-3`, which its
 parent accepted, and retains the established numeric and `OFFSET` extensions.
 The two-pass CRLF fixture checks exact bytes for precedence, grouping, integer
 division and unary input, plus both exact `Syntax error` diagnostics, output
-byte and location for the invalid form. The pinned `TERM` checks a zero divisor
-after rejecting non-constant factors, sets error 29H and transfers through
-`ERROR` (ASM.ASM:585-604). The reference error table has no text entry for 29H,
-so SCP prints the numeric code. The guest reports `Divide by zero`; the host
-fixture checks its zero recovery byte, source-line location and next-line
-recovery in both passes. `-1/256` and `(-1)/256` each emit `FF`, checking that
-leading and parenthesized minus feed the unsigned 16-bit divide path. An
-unresolved divisor remains an undefined-symbol diagnostic without an additional
-zero-divisor report. These are extracted
-guest-source checks, not ASM.COM execution. Its string-factor path distinguishes
-single-character factors from data strings and rejects signed string factors
-(ASM.ASM:683-732). In data directives, a quoted DB, DW or DM item can adjust
+byte and location for the invalid form. `PLSMNS` stores a leading sign in CL;
+`OPERATE` calls `TERM` before negating BX (ASM.ASM:525-627). The guest applies
+the sign to the completed first term: `-1/256` is 0, while `(-1)/256` is 255
+under unsigned 16-bit division. Exact DW bytes and source-line locations also
+cover `-7/2` (FFFDH), `(-7)/2` (7FFCH) and left-associative `8/2/2` (2).
+The pinned `TERM` checks a zero divisor after rejecting non-constant factors,
+sets error 29H and transfers through `ERROR` (ASM.ASM:585-604). The reference
+error table has no text entry for 29H, so SCP prints the numeric code. The guest
+reports `Divide by zero`; the host fixture checks its zero recovery field,
+source-line location and following line. Separate unresolved and actual
+zero-divisor DW cases check their exact pass-two diagnostics, bytes and
+locations. These are extracted guest-source checks, not ASM.COM execution. Its
+string-factor path distinguishes single-character factors from data strings
+and rejects signed string factors (ASM.ASM:683-732). In data directives, a quoted DB, DW or DM item can adjust
 its final character: `DB "AB"+1` emits `41 43`, `DW` emits `41 00 43 00`, and
 `DM` emits `41 C3`. Character adjustments retain their full 16-bit result
 until the selected data width is applied. DB and DM accept only values whose
