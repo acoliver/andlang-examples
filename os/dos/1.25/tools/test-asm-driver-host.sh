@@ -350,19 +350,19 @@ fn check_equ_case(source: *mut u8, source_len: u16, name: *mut u8, name_len: u16
 }
 
 fn test_data_fixup_errors() {
-    const undefined = "Undefined symbol\r\n"
+    const undefined = "Undefined label\r\n"
     const range = "Value out of range (forward)\r\n"
     const forward_last = "ORG 500H\r\nDB MISSING,FWD\r\nDB 11H\r\nFWD EQU 257\r\nEND\r\n"
     check_equ_case(forward_last.as_ptr() as *mut u8, 52, "FWD".as_ptr() as *mut u8, 3, 257, true, 0, 1, "".as_ptr() as *mut u8, 0, range.as_ptr() as *mut u8, 30, 3, 0, 180)
     if CAPTURE[0] != 0 || CAPTURE[1] != 1 || CAPTURE[2] != 0x11 { fail(181) }
     const undefined_last = "ORG 500H\r\nDB FWD,MISSING\r\nDB 11H\r\nFWD EQU 257\r\nEND\r\n"
-    check_equ_case(undefined_last.as_ptr() as *mut u8, 52, "FWD".as_ptr() as *mut u8, 3, 257, true, 0, 1, "".as_ptr() as *mut u8, 0, undefined.as_ptr() as *mut u8, 18, 3, 1, 184)
+    check_equ_case(undefined_last.as_ptr() as *mut u8, 52, "FWD".as_ptr() as *mut u8, 3, 257, true, 0, 1, "".as_ptr() as *mut u8, 0, undefined.as_ptr() as *mut u8, 17, 3, 1, 184)
     if CAPTURE[0] != 1 || CAPTURE[1] != 0 || CAPTURE[2] != 0x11 { fail(185) }
     const repeated = "ORG 500H\r\nDB MISSING,MISSING,FWD,FWD\r\nDB 11H\r\nFWD EQU 257\r\nEND\r\n"
     check_equ_case(repeated.as_ptr() as *mut u8, 64, "FWD".as_ptr() as *mut u8, 3, 257, true, 0, 1, "".as_ptr() as *mut u8, 0, range.as_ptr() as *mut u8, 30, 5, 0, 188)
     if CAPTURE[0] != 0 || CAPTURE[1] != 0 || CAPTURE[2] != 1 || CAPTURE[3] != 1 || CAPTURE[4] != 0x11 { fail(189) }
     const words = "ORG 500H\r\nDW MISSING,OTHER\r\nDW 1234H\r\nFWD EQU 257\r\nEND\r\n"
-    check_equ_case(words.as_ptr() as *mut u8, 56, "FWD".as_ptr() as *mut u8, 3, 257, true, 0, 1, "".as_ptr() as *mut u8, 0, undefined.as_ptr() as *mut u8, 18, 6, 0, 192)
+    check_equ_case(words.as_ptr() as *mut u8, 56, "FWD".as_ptr() as *mut u8, 3, 257, true, 0, 1, "".as_ptr() as *mut u8, 0, undefined.as_ptr() as *mut u8, 17, 6, 0, 192)
     if CAPTURE[0] != 0 || CAPTURE[1] != 0 || CAPTURE[2] != 0 || CAPTURE[3] != 0 || CAPTURE[4] != 0x34 || CAPTURE[5] != 0x12 { fail(193) }
     const dm = "ORG 500H\r\nDM MISSING,FWD\r\nDB 11H\r\nFWD EQU 257\r\nEND\r\n"
     check_equ_case(dm.as_ptr() as *mut u8, 52, "FWD".as_ptr() as *mut u8, 3, 257, true, 0, 1, "".as_ptr() as *mut u8, 0, range.as_ptr() as *mut u8, 30, 3, 0, 196)
@@ -371,7 +371,7 @@ fn test_data_fixup_errors() {
 
 fn test_equ_forms() {
     const none = ""
-    const undefined = "Undefined symbol\r\n"
+    const undefined = "Undefined label\r\n"
     const duplicate = "Duplicate symbol\r\n"
     const bare = "BASE EQU 1234H\r\nEND\r\n"
     check_equ_case(bare.as_ptr() as *mut u8, 21, "BASE".as_ptr() as *mut u8, 4, 0x1234, true, 0, 0, none.as_ptr() as *mut u8, 0, none.as_ptr() as *mut u8, 0, 0, 0, 210)
@@ -380,9 +380,9 @@ fn test_equ_forms() {
     const prior = "BASE EQU 1234H\r\nALIAS EQU BASE+1\r\nEND\r\n"
     check_equ_case(prior.as_ptr() as *mut u8, 39, "ALIAS".as_ptr() as *mut u8, 5, 0x1235, true, 0, 0, none.as_ptr() as *mut u8, 0, none.as_ptr() as *mut u8, 0, 0, 0, 230)
     const forward = "ALIAS EQU LATER\r\nLATER: DB 0\r\nEND\r\n"
-    check_equ_case(forward.as_ptr() as *mut u8, 35, "ALIAS".as_ptr() as *mut u8, 5, 0, false, 1, 0, undefined.as_ptr() as *mut u8, 18, none.as_ptr() as *mut u8, 0, 1, 0, 240)
+    check_equ_case(forward.as_ptr() as *mut u8, 35, "ALIAS".as_ptr() as *mut u8, 5, 0, false, 1, 0, undefined.as_ptr() as *mut u8, 17, none.as_ptr() as *mut u8, 0, 1, 0, 240)
     const missing = "ALIAS EQU MISSING\r\nEND\r\n"
-    check_equ_case(missing.as_ptr() as *mut u8, 24, "ALIAS".as_ptr() as *mut u8, 5, 0, false, 1, 1, undefined.as_ptr() as *mut u8, 18, undefined.as_ptr() as *mut u8, 18, 0, 0, 250)
+    check_equ_case(missing.as_ptr() as *mut u8, 24, "ALIAS".as_ptr() as *mut u8, 5, 0, false, 1, 1, undefined.as_ptr() as *mut u8, 17, undefined.as_ptr() as *mut u8, 17, 0, 0, 250)
     const duplicate_equ = "SAME EQU 1\r\nSAME EQU 2\r\nEND\r\n"
     check_equ_case(duplicate_equ.as_ptr() as *mut u8, 29, "SAME".as_ptr() as *mut u8, 4, 1, true, 1, 0, duplicate.as_ptr() as *mut u8, 18, none.as_ptr() as *mut u8, 0, 0, 0, 250)
     unsafe {
@@ -841,16 +841,16 @@ fn main() {
         run_pass(2)
         DIAG_CAPTURE_ACTIVE = 0
         CAPTURE_LOCATIONS = 0
-        if ERR_COUNT != 5 || LC != 0x02CC || CAPTURE_LEN != 12 || CAPTURE_ADDR_LEN != 8 || DIAG_LEN != 108 { fail(88) }
+        if ERR_COUNT != 5 || LC != 0x02CC || CAPTURE_LEN != 12 || CAPTURE_ADDR_LEN != 8 || DIAG_LEN != 107 { fail(88) }
         const io_range_bytes: [u8; 12] = [0xE4,0xE5,0xE4,0xE4,0x00,0xE5,0xFF,0xE4,0x01,0xE4,0x00,0x90]
         i = 0
         while i < 12 { if CAPTURE[i as usize] != io_range_bytes[i as usize] { fail(89 + i as! u8) }; i = i + 1 }
         const io_range_addrs: [u16; 8] = [0x02C0,0x02C1,0x02C2,0x02C3,0x02C5,0x02C7,0x02C9,0x02CB]
         i = 0
         while i < 8 { if CAPTURE_ADDR[i as usize] != io_range_addrs[i as usize] { fail(100) }; i = i + 1 }
-        const io_pass2_diag = "Value out of range\r\nValue out of range\r\nValue out of range\r\nValue out of range (forward)\r\nUndefined symbol\r\n"
+        const io_pass2_diag = "Value out of range\r\nValue out of range\r\nValue out of range\r\nValue out of range (forward)\r\nUndefined label\r\n"
         i = 0
-        while i < 108 { if DIAG_CAPTURE[i as usize] != std.ptr.read(io_pass2_diag.as_ptr().offset(i as! isize)) { fail(101) }; i = i + 1 }
+        while i < 107 { if DIAG_CAPTURE[i as usize] != std.ptr.read(io_pass2_diag.as_ptr().offset(i as! isize)) { fail(101) }; i = i + 1 }
         if find_sym("NEXT".as_ptr() as *mut u8, 4) != 0x02CB || find_sym("PORT".as_ptr() as *mut u8, 4) != 0x0100 { fail(102) }
 
         const io_invalid_operands = "ORG 2D0H\r\nINB BX\r\nINW AL\r\nOUTB [BX]\r\nOUTW CL\r\nEND\r\n"
@@ -1645,10 +1645,10 @@ fn main() {
         LC = 0
         run_pass(1)
         DIAG_CAPTURE_ACTIVE = 0
-        if ERR_COUNT != 2 || DONE_FLAG == 0 || LC != 0x0407 || DIAG_LEN != 36 || DIAG_EVENT_COUNT != 2 || DIAG_LINE_CAPTURE[0] != 2 || DIAG_LINE_CAPTURE[1] != 3 { fail(140) }
-        const esc_forward_diag = "Undefined symbol\r\nUndefined symbol\r\n"
+        if ERR_COUNT != 2 || DONE_FLAG == 0 || LC != 0x0407 || DIAG_LEN != 34 || DIAG_EVENT_COUNT != 2 || DIAG_LINE_CAPTURE[0] != 2 || DIAG_LINE_CAPTURE[1] != 3 { fail(140) }
+        const esc_forward_diag = "Undefined label\r\nUndefined label\r\n"
         i = 0
-        while i < 36 { if DIAG_CAPTURE[i as usize] != std.ptr.read(esc_forward_diag.as_ptr().offset(i as! isize)) { fail(141) }; i = i + 1 }
+        while i < 34 { if DIAG_CAPTURE[i as usize] != std.ptr.read(esc_forward_diag.as_ptr().offset(i as! isize)) { fail(141) }; i = i + 1 }
         ERR_COUNT = 0
         REC_LEN = 0
         CAPTURE_LEN = 0
@@ -1661,9 +1661,9 @@ fn main() {
         run_pass(2)
         DIAG_CAPTURE_ACTIVE = 0
         CAPTURE_LOCATIONS = 0
-        if ERR_COUNT != 2 || LC != 0x0407 || DIAG_LEN != 36 || DIAG_EVENT_COUNT != 2 || DIAG_LINE_CAPTURE[0] != 2 || DIAG_LINE_CAPTURE[1] != 3 || CAPTURE_LEN != 3 || CAPTURE_ADDR_LEN != 3 { fail(141) }
+        if ERR_COUNT != 2 || LC != 0x0407 || DIAG_LEN != 34 || DIAG_EVENT_COUNT != 2 || DIAG_LINE_CAPTURE[0] != 2 || DIAG_LINE_CAPTURE[1] != 3 || CAPTURE_LEN != 3 || CAPTURE_ADDR_LEN != 3 { fail(141) }
         i = 0
-        while i < 36 { if DIAG_CAPTURE[i as usize] != std.ptr.read(esc_forward_diag.as_ptr().offset(i as! isize)) { fail(142) }; i = i + 1 }
+        while i < 34 { if DIAG_CAPTURE[i as usize] != std.ptr.read(esc_forward_diag.as_ptr().offset(i as! isize)) { fail(142) }; i = i + 1 }
         const esc_forward_label_bytes: [u8; 3] = [0,0,0]
         const esc_forward_label_addresses: [u16; 3] = [8,7,0x0406]
         i = 0
@@ -1699,7 +1699,7 @@ fn main() {
         if CAPTURE[0] != 0xD9 || CAPTURE[1] != 0xC7 || CAPTURE[2] != 0 || CAPTURE_ADDR[0] != 0x0410 || CAPTURE_ADDR[1] != 0x0412 { fail(147) }
 
         const esc_missing_selector = "ORG 420H\r\nESC MISSING,0\r\nNEXT: DB 0\r\nEND\r\n"
-        const esc_undefined_diag = "Undefined symbol\r\n"
+        const esc_undefined_diag = "Undefined label\r\n"
         source_len = 0
         while std.ptr.read(esc_missing_selector.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
         i = 0
@@ -1713,9 +1713,9 @@ fn main() {
         LC = 0
         run_pass(1)
         DIAG_CAPTURE_ACTIVE = 0
-        if ERR_COUNT != 1 || DONE_FLAG == 0 || LC != 0x0421 || DIAG_LEN != 18 { fail(148) }
+        if ERR_COUNT != 1 || DONE_FLAG == 0 || LC != 0x0421 || DIAG_LEN != 17 { fail(148) }
         i = 0
-        while i < 18 { if DIAG_CAPTURE[i as usize] != std.ptr.read(esc_undefined_diag.as_ptr().offset(i as! isize)) { fail(149) }; i = i + 1 }
+        while i < 17 { if DIAG_CAPTURE[i as usize] != std.ptr.read(esc_undefined_diag.as_ptr().offset(i as! isize)) { fail(149) }; i = i + 1 }
         ERR_COUNT = 0
         REC_LEN = 0
         CAPTURE_LEN = 0
@@ -1728,10 +1728,10 @@ fn main() {
         run_pass(2)
         DIAG_CAPTURE_ACTIVE = 0
         CAPTURE_LOCATIONS = 0
-        if ERR_COUNT != 1 || LC != 0x0421 || DIAG_LEN != 18 || DIAG_EVENT_COUNT != 1 || DIAG_LINE_CAPTURE[0] != 2 || CAPTURE_LEN != 1 || CAPTURE_ADDR_LEN != 1 { fail(149) }
+        if ERR_COUNT != 1 || LC != 0x0421 || DIAG_LEN != 17 || DIAG_EVENT_COUNT != 1 || DIAG_LINE_CAPTURE[0] != 2 || CAPTURE_LEN != 1 || CAPTURE_ADDR_LEN != 1 { fail(149) }
         if CAPTURE[0] != 0 || CAPTURE_ADDR[0] != 0x0420 { fail(150) }
         i = 0
-        while i < 18 { if DIAG_CAPTURE[i as usize] != std.ptr.read(esc_undefined_diag.as_ptr().offset(i as! isize)) { fail(151) }; i = i + 1 }
+        while i < 17 { if DIAG_CAPTURE[i as usize] != std.ptr.read(esc_undefined_diag.as_ptr().offset(i as! isize)) { fail(151) }; i = i + 1 }
 
         const esc_missing_immediate = "ORG 430H\r\nESC 1,MISSING\r\nNEXT: DB 0\r\nEND\r\n"
         source_len = 0
@@ -1747,9 +1747,9 @@ fn main() {
         LC = 0
         run_pass(1)
         DIAG_CAPTURE_ACTIVE = 0
-        if ERR_COUNT != 1 || DONE_FLAG == 0 || LC != 0x0432 || DIAG_LEN != 18 { fail(152) }
+        if ERR_COUNT != 1 || DONE_FLAG == 0 || LC != 0x0432 || DIAG_LEN != 17 { fail(152) }
         i = 0
-        while i < 18 { if DIAG_CAPTURE[i as usize] != std.ptr.read(esc_undefined_diag.as_ptr().offset(i as! isize)) { fail(153) }; i = i + 1 }
+        while i < 17 { if DIAG_CAPTURE[i as usize] != std.ptr.read(esc_undefined_diag.as_ptr().offset(i as! isize)) { fail(153) }; i = i + 1 }
         ERR_COUNT = 0
         REC_LEN = 0
         CAPTURE_LEN = 0
@@ -1762,10 +1762,10 @@ fn main() {
         run_pass(2)
         DIAG_CAPTURE_ACTIVE = 0
         CAPTURE_LOCATIONS = 0
-        if ERR_COUNT != 1 || LC != 0x0432 || DIAG_LEN != 18 || DIAG_EVENT_COUNT != 1 || DIAG_LINE_CAPTURE[0] != 2 || CAPTURE_LEN != 2 || CAPTURE_ADDR_LEN != 2 { fail(153) }
+        if ERR_COUNT != 1 || LC != 0x0432 || DIAG_LEN != 17 || DIAG_EVENT_COUNT != 1 || DIAG_LINE_CAPTURE[0] != 2 || CAPTURE_LEN != 2 || CAPTURE_ADDR_LEN != 2 { fail(153) }
         if CAPTURE[0] != 0xD8 || CAPTURE[1] != 0 || CAPTURE_ADDR[0] != 0x0430 || CAPTURE_ADDR[1] != 0x0431 { fail(154) }
         i = 0
-        while i < 18 { if DIAG_CAPTURE[i as usize] != std.ptr.read(esc_undefined_diag.as_ptr().offset(i as! isize)) { fail(155) }; i = i + 1 }
+        while i < 17 { if DIAG_CAPTURE[i as usize] != std.ptr.read(esc_undefined_diag.as_ptr().offset(i as! isize)) { fail(155) }; i = i + 1 }
 
         const esc_bad = "ORG 300H\r\nESC 64,0\r\nESC -1,0\r\nESC 0,8\r\nESC 0,AX\r\nEND\r\n"
         source_len = 0
@@ -1964,7 +1964,7 @@ fn main() {
         LISTING_ACTIVE = 0
         ROUTE_CAPTURE_ACTIVE = 0
         if ERR_COUNT != 4 || LC != 0x013C || CAPTURE_LEN != 12 { fail(121) }
-        if DIAG_LEN != 72 { fail(130) }
+        if DIAG_LEN != 68 { fail(130) }
         const unresolved_near_listing = "0130 E9 00 00              0002 JMP MISSING\r\n0133 E8 00 00              0003 CALL MISSING\r\n0136 E9 00 00              0004 JMP MISSING+3\r\n0139 E8 00 00              0005 CALL 3+MISSING\r\n"
         var unresolved_listing_len: u16 = 0
         while std.ptr.read(unresolved_near_listing.as_ptr().offset(unresolved_listing_len as! isize)) != 0 { unresolved_listing_len = unresolved_listing_len + 1 }
@@ -1972,7 +1972,7 @@ fn main() {
         const unresolved_near_expected: [u8; 12] = [0xE9,0,0, 0xE8,0,0, 0xE9,0,0, 0xE8,0,0]
         i = 0
         while i < 12 { if CAPTURE[i as usize] != unresolved_near_expected[i as usize] { fail(122) }; i = i + 1 }
-        const unresolved_near_diag = "Undefined symbol\r\nUndefined symbol\r\nUndefined symbol\r\nUndefined symbol\r\n"
+        const unresolved_near_diag = "Undefined label\r\nUndefined label\r\nUndefined label\r\nUndefined label\r\n"
         i = 0
         while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(unresolved_near_diag.as_ptr().offset(i as! isize)) { fail(123) }; i = i + 1 }
         i = 0
@@ -2503,10 +2503,10 @@ fn main() {
         CAPTURE_LOCATIONS = 0
         if ERR_COUNT != 3 || LC != 0x0101 || OUT_LC != 0x0102 || CAPTURE_LEN != 2 || CAPTURE_ADDR_LEN != 2 { fail(147) }
         if CAPTURE[0] != 0x11 || CAPTURE[1] != 0x22 || CAPTURE_ADDR[0] != 0x0100 || CAPTURE_ADDR[1] != 0x0100 { fail(148) }
-        const location_diag = "Invalid operands\r\nUndefined symbol\r\nInvalid operands\r\n"
-        if DIAG_LEN != 54 || HEX_CAPTURE_LEN != 17 { fail(149) }
+        const location_diag = "Invalid operands\r\nUndefined label\r\nInvalid operands\r\n"
+        if DIAG_LEN != 53 || HEX_CAPTURE_LEN != 17 { fail(149) }
         i = 0
-        while i < 54 { if DIAG_CAPTURE[i as usize] != std.ptr.read(location_diag.as_ptr().offset(i as! isize)) { fail(150) }; i = i + 1 }
+        while i < 53 { if DIAG_CAPTURE[i as usize] != std.ptr.read(location_diag.as_ptr().offset(i as! isize)) { fail(150) }; i = i + 1 }
         const location_hex = ":020100001122CA\r\n"
         i = 0
         while i < 17 { if HEX_CAPTURE[i as usize] != std.ptr.read(location_hex.as_ptr().offset(i as! isize)) { fail(151) }; i = i + 1 }
@@ -3189,8 +3189,8 @@ fn main() {
         DIAG_CAPTURE_ACTIVE = 0
         ROUTE_CAPTURE_ACTIVE = 0
         LISTING_ACTIVE = 0
-        if ERR_COUNT != 3 || DIAG_LEN != 54 { fail(194) }
-        const expected_diag = "Undefined symbol\r\nUndefined symbol\r\nUndefined symbol\r\n"
+        if ERR_COUNT != 3 || DIAG_LEN != 51 { fail(194) }
+        const expected_diag = "Undefined label\r\nUndefined label\r\nUndefined label\r\n"
         i = 0
         while i < DIAG_LEN {
             if DIAG_CAPTURE[i as usize] != std.ptr.read(expected_diag.as_ptr().offset(i as! isize)) { fail(195) }
@@ -3749,9 +3749,9 @@ fn main() {
         LC = 0
         run_pass(2)
         DIAG_CAPTURE_ACTIVE = 0
-        if ERR_COUNT != 5 || LC != 0x0C43 || CAPTURE_LEN != 3 || DIAG_LEN != 90 { fail(220) }
+        if ERR_COUNT != 5 || LC != 0x0C43 || CAPTURE_LEN != 3 || DIAG_LEN != 89 { fail(220) }
         if CAPTURE[0] != 0xA9 || CAPTURE[1] != 0 || CAPTURE[2] != 0 { fail(222) }
-        const test_diagnostics = "Invalid operands\r\nInvalid operands\r\nInvalid operands\r\nInvalid operands\r\nUndefined symbol\r\n"
+        const test_diagnostics = "Invalid operands\r\nInvalid operands\r\nInvalid operands\r\nInvalid operands\r\nUndefined label\r\n"
         i = 0
         while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(test_diagnostics.as_ptr().offset(i as! isize)) { fail(221) }; i = i + 1 }
 
@@ -3784,14 +3784,14 @@ fn main() {
         run_pass(2)
         DIAG_CAPTURE_ACTIVE = 0
         CAPTURE_LOCATIONS = 0
-        if ERR_COUNT != 8 || LC != 0x0D27 || CAPTURE_LEN != 39 || CAPTURE_ADDR_LEN != 19 || DIAG_LEN != 178 { fail(225) }
+        if ERR_COUNT != 8 || LC != 0x0D27 || CAPTURE_LEN != 39 || CAPTURE_ADDR_LEN != 19 || DIAG_LEN != 177 { fail(225) }
         const immediate_expected: [u8; 39] = [0x04,0, 0x80,0xC3,0, 0x80,0x47,0x04,0, 0x04,0x01, 0xA8,0, 0xF6,0x47,0x04,0, 0xF6,0x07,0x01, 0xA8,0, 0x05,0,0x01, 0x80,0x07,0xFF, 0xA9,0,0x01, 0xF7,0x07,0,0x01, 0x04,0, 0xA8,0xFF]
         const immediate_locations: [u16; 19] = [0x0D00,0x0D01,0x0D02,0x0D04,0x0D05,0x0D08,0x0D09,0x0D0B,0x0D0C,0x0D0D,0x0D10,0x0D11,0x0D14,0x0D16,0x0D19,0x0D1C,0x0D1F,0x0D23,0x0D25]
         i = 0
         while i < 39 { if CAPTURE[i as usize] != immediate_expected[i as usize] { fail(226) }; i = i + 1 }
         i = 0
         while i < 19 { if CAPTURE_ADDR[i as usize] != immediate_locations[i as usize] { fail(227) }; i = i + 1 }
-        const immediate_diag = "Value out of range\r\nValue out of range\r\nValue out of range\r\nValue out of range (forward)\r\nValue out of range\r\nValue out of range\r\nValue out of range (forward)\r\nUndefined symbol\r\n"
+        const immediate_diag = "Value out of range\r\nValue out of range\r\nValue out of range\r\nValue out of range (forward)\r\nValue out of range\r\nValue out of range\r\nValue out of range (forward)\r\nUndefined label\r\n"
         i = 0
         while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(immediate_diag.as_ptr().offset(i as! isize)) { fail(228) }; i = i + 1 }
         const unresolved_addends = "ORG 0E00H\r\nMOV AX,MISSING+3\r\nMOV AL,1+MISSING\r\nMOV AX,[MISSING+4]\r\nMOV AX,[BX+MISSING+4]\r\nMOV W [MISSING+4],7\r\nMOV W [KNOWN+4],MISSING+7\r\nADD AX,MISSING+3\r\nTEST AX,1+MISSING\r\nMOV AX,KNOWN+3\r\nMOV AX,[BX+KNOWN+4]\r\nKNOWN EQU 1234H\r\nEND\r\n"
@@ -3817,14 +3817,14 @@ fn main() {
         run_pass(2)
         DIAG_CAPTURE_ACTIVE = 0
         CAPTURE_LOCATIONS = 0
-        if ERR_COUNT != 8 || LC != 0x0E25 || CAPTURE_LEN != 37 || CAPTURE_ADDR_LEN != 10 || DIAG_LEN != 144 { fail(224) }
+        if ERR_COUNT != 8 || LC != 0x0E25 || CAPTURE_LEN != 37 || CAPTURE_ADDR_LEN != 10 || DIAG_LEN != 136 { fail(224) }
         const unresolved_addend_bytes: [u8; 37] = [0xB8,0,0, 0xB0,0, 0xA1,0,0, 0x8B,0x87,0,0, 0xC7,0x06,0,0,7,0, 0xC7,0x06,0x38,0x12,0,0, 0x05,0,0, 0xA9,0,0, 0xB8,0x37,0x12, 0x8B,0x87,0x38,0x12]
         const unresolved_addend_locations: [u16; 10] = [0x0E00,0x0E03,0x0E05,0x0E08,0x0E0C,0x0E12,0x0E18,0x0E1B,0x0E1E,0x0E21]
         i = 0
         while i < 37 { if CAPTURE[i as usize] != unresolved_addend_bytes[i as usize] { fail(225) }; i = i + 1 }
         i = 0
         while i < 10 { if CAPTURE_ADDR[i as usize] != unresolved_addend_locations[i as usize] { fail(226) }; i = i + 1 }
-        const unresolved_addend_diags = "Undefined symbol\r\nUndefined symbol\r\nUndefined symbol\r\nUndefined symbol\r\nUndefined symbol\r\nUndefined symbol\r\nUndefined symbol\r\nUndefined symbol\r\n"
+        const unresolved_addend_diags = "Undefined label\r\nUndefined label\r\nUndefined label\r\nUndefined label\r\nUndefined label\r\nUndefined label\r\nUndefined label\r\nUndefined label\r\n"
         i = 0
         while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(unresolved_addend_diags.as_ptr().offset(i as! isize)) { fail(227) }; i = i + 1 }
 
@@ -3914,7 +3914,7 @@ fn main() {
         run_pass(2)
         DIAG_CAPTURE_ACTIVE = 0
         CAPTURE_LOCATIONS = 0
-        if ERR_COUNT != 5 || LC != 0x0E37 || CAPTURE_LEN != 23 || CAPTURE_ADDR_LEN != 12 || DIAG_LEN != 108 { fail(232) }
+        if ERR_COUNT != 5 || LC != 0x0E37 || CAPTURE_LEN != 23 || CAPTURE_ADDR_LEN != 12 || DIAG_LEN != 107 { fail(232) }
         const mov_byte_range_bytes: [u8; 23] = [0xB0,0,0xB0,0xFF,0xB4,0,0xB1,0,0xC6,0x47,0x04,0,0xB2,1,0xB6,0,0xB8,0,1,0xC7,0x07,1,1]
         i = 0
         while i < 23 { if CAPTURE[i as usize] != mov_byte_range_bytes[i as usize] { fail(233 + i as! u8) }; i = i + 1 }
@@ -3922,9 +3922,9 @@ fn main() {
         i = 0
         while i < 12 { if CAPTURE_ADDR[i as usize] != mov_byte_range_addrs[i as usize] { fail(255) }; i = i + 1 }
 
-        const mov_byte_range_pass2_diag = "Value out of range\r\nValue out of range\r\nValue out of range\r\nValue out of range (forward)\r\nUndefined symbol\r\n"
+        const mov_byte_range_pass2_diag = "Value out of range\r\nValue out of range\r\nValue out of range\r\nValue out of range (forward)\r\nUndefined label\r\n"
         i = 0
-        while i < 108 { if DIAG_CAPTURE[i as usize] != std.ptr.read(mov_byte_range_pass2_diag.as_ptr().offset(i as! isize)) { fail(252) }; i = i + 1 }
+        while i < 107 { if DIAG_CAPTURE[i as usize] != std.ptr.read(mov_byte_range_pass2_diag.as_ptr().offset(i as! isize)) { fail(252) }; i = i + 1 }
         if find_sym("BAD1".as_ptr() as *mut u8, 4) != 0x0E25 || find_sym("BAD2".as_ptr() as *mut u8, 4) != 0x0E27 || find_sym("BAD3".as_ptr() as *mut u8, 4) != 0x0E2B { fail(253) }
         source_len = 0
         while std.ptr.read(mov_immediate_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
@@ -4069,7 +4069,7 @@ fn main() {
         while control_i < 13 { if CAPTURE[control_i as usize] != int_byte_expected[control_i as usize] { fail(240 + control_i as! u8) }; control_i = control_i + 1 }
         control_i = 0
         while control_i < 8 { if CAPTURE_ADDR[control_i as usize] != int_byte_locations[control_i as usize] { fail(223) }; control_i = control_i + 1 }
-        const int_byte_diagnostics = "Value out of range\r\nValue out of range\r\nUndefined symbol\r\n"
+        const int_byte_diagnostics = "Value out of range\r\nValue out of range\r\nUndefined label\r\n"
         var int_diag_len: u16 = 0
         while std.ptr.read(int_byte_diagnostics.as_ptr().offset(int_diag_len as! isize)) != 0 { int_diag_len = int_diag_len + 1 }
         if DIAG_LEN != int_diag_len { fail(243) }
@@ -4160,10 +4160,10 @@ fn main() {
         const fixup_bytes: [u8; 8] = [0xCD,0x03,0x00,0xCD,0x00,0xC2,0x00,0x00]
         control_i = 0
         while control_i < 8 { if CAPTURE[control_i as usize] != fixup_bytes[control_i as usize] { fail(243) }; control_i = control_i + 1 }
-        const undefined_text = "Undefined symbol\r\n"
-        if DIAG_LEN != 36 { fail(244) }
+        const undefined_text = "Undefined label\r\n"
+        if DIAG_LEN != 34 { fail(244) }
         control_i = 0
-        while control_i < DIAG_LEN { if DIAG_CAPTURE[control_i as usize] != std.ptr.read(undefined_text.as_ptr().offset((control_i % 18) as! isize)) { fail(245) }; control_i = control_i + 1 }
+        while control_i < DIAG_LEN { if DIAG_CAPTURE[control_i as usize] != std.ptr.read(undefined_text.as_ptr().offset((control_i % 17) as! isize)) { fail(245) }; control_i = control_i + 1 }
         const far_direct = "ORG 600H\r\nBACK: DB 0\r\nCALL BACK, FUTURE\r\nJMP FUTURE, BACK\r\nFUTURE: DB 0\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(far_direct.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
@@ -4216,8 +4216,8 @@ fn main() {
         const far_unresolved_expected: [u8; 10] = [0x9A,0,0,0x34,0x12,0xEA,0x78,0x56,0,0]
         control_i = 0
         while control_i < 10 { if CAPTURE[control_i as usize] != far_unresolved_expected[control_i as usize] { fail(151) }; control_i = control_i + 1 }
-        const far_unresolved_diag = "Undefined symbol\r\nUndefined symbol\r\n"
-        if DIAG_LEN != 36 { fail(152) }
+        const far_unresolved_diag = "Undefined label\r\nUndefined label\r\n"
+        if DIAG_LEN != 34 { fail(152) }
         control_i = 0
         while control_i < DIAG_LEN { if DIAG_CAPTURE[control_i as usize] != std.ptr.read(far_unresolved_diag.as_ptr().offset(control_i as! isize)) { fail(153) }; control_i = control_i + 1 }
         const far_invalid_second = "ORG 630H\r\nJMP 1234H,AX\r\nEND\r\n"
@@ -4508,16 +4508,16 @@ fn main() {
         run_pass(2)
         DIAG_CAPTURE_ACTIVE = 0
         CAPTURE_LOCATIONS = 0
-        if ERR_COUNT != 2 || LC != 0x054D || CAPTURE_LEN != 13 || CAPTURE_ADDR_LEN != 7 || DIAG_LEN != 34 { fail(35) }
+        if ERR_COUNT != 2 || LC != 0x054D || CAPTURE_LEN != 13 || CAPTURE_ADDR_LEN != 7 || DIAG_LEN != 33 { fail(35) }
         const division_words_expected: [u8; 13] = [0,0,0xFF,0,0xFD,0xFF,0xFC,0x7F,2,0,0,0,9]
         i = 0
         while i < 13 { if CAPTURE[i as usize] != division_words_expected[i as usize] { fail(36) }; i = i + 1 }
         const division_words_addresses: [u16; 7] = [0x0540,0x0542,0x0544,0x0546,0x0548,0x054A,0x054C]
         i = 0
         while i < 7 { if CAPTURE_ADDR[i as usize] != division_words_addresses[i as usize] { fail(37) }; i = i + 1 }
-        const division_words_pass2_diags = "Undefined symbol\r\nDivide by zero\r\n"
+        const division_words_pass2_diags = "Undefined label\r\nDivide by zero\r\n"
         i = 0
-        while i < 34 { if DIAG_CAPTURE[i as usize] != std.ptr.read(division_words_pass2_diags.as_ptr().offset(i as! isize)) { fail(38) }; i = i + 1 }
+        while i < 33 { if DIAG_CAPTURE[i as usize] != std.ptr.read(division_words_pass2_diags.as_ptr().offset(i as! isize)) { fail(38) }; i = i + 1 }
 
         const unresolved_divisor = "ORG 530H\r\nDB 8/MISSING\r\nDB 7\r\nEND\r\n"
         source_len = 0
@@ -4548,11 +4548,11 @@ fn main() {
         run_pass(2)
         DIAG_CAPTURE_ACTIVE = 0
         CAPTURE_LOCATIONS = 0
-        if ERR_COUNT != 1 || LC != 0x0532 || CAPTURE_LEN != 2 || CAPTURE_ADDR_LEN != 2 || DIAG_LEN != 18 { fail(185) }
+        if ERR_COUNT != 1 || LC != 0x0532 || CAPTURE_LEN != 2 || CAPTURE_ADDR_LEN != 2 || DIAG_LEN != 17 { fail(185) }
         if CAPTURE[0] != 0 || CAPTURE[1] != 7 || CAPTURE_ADDR[0] != 0x0530 || CAPTURE_ADDR[1] != 0x0531 { fail(186) }
-        const unresolved_divisor_diag = "Undefined symbol\r\n"
+        const unresolved_divisor_diag = "Undefined label\r\n"
         i = 0
-        while i < 18 { if DIAG_CAPTURE[i as usize] != std.ptr.read(unresolved_divisor_diag.as_ptr().offset(i as! isize)) { fail(187) }; i = i + 1 }
+        while i < 17 { if DIAG_CAPTURE[i as usize] != std.ptr.read(unresolved_divisor_diag.as_ptr().offset(i as! isize)) { fail(187) }; i = i + 1 }
 
         const signed_product = "ORG 500H\r\nDB 2*-3\r\nEND\r\n"
         source_len = 0
@@ -4723,7 +4723,7 @@ fn main() {
         ROUTE_CAPTURE_ACTIVE = 0
         LISTING_ACTIVE = 0
         if ERR_COUNT != 1 || LISTING_LEN == 0 { fail(231) }
-        const actual_error = "Error line 2: Undefined symbol\r\n0800 00                    0002 DB MISSING\r\n"
+        const actual_error = "***** ERROR:  Undefined label\r\n0800 00                    0002 DB MISSING\r\n"
         var actual_error_len: u16 = 0
         while std.ptr.read(actual_error.as_ptr().offset(actual_error_len as! isize)) != 0 { actual_error_len = actual_error_len + 1 }
         if CON_CAPTURE_LEN != actual_error_len { fail(232) }
@@ -4769,7 +4769,7 @@ fn main() {
         LC = 0
         run_pass(2)
         if ERR_COUNT != 1 { fail(237) }
-        const forward_error_y = "Error line 2: Value out of range (forward)\r\n0800 01 01 02 03 04 05 06  0002 DB FWD,1,2,3,4,5,6,7,8\r\n     07 08 \r\n"
+        const forward_error_y = "***** ERROR:  Value out of range (forward)\r\n0800 01 01 02 03 04 05 06  0002 DB FWD,1,2,3,4,5,6,7,8\r\n     07 08 \r\n"
         var forward_error_y_len: u16 = 0
         while std.ptr.read(forward_error_y.as_ptr().offset(forward_error_y_len as! isize)) != 0 { forward_error_y_len = forward_error_y_len + 1 }
         if CON_CAPTURE_LEN != forward_error_y_len { fail(238) }
@@ -4800,7 +4800,7 @@ fn main() {
         DIAG_CAPTURE_ACTIVE = 0
         const late_undefined = "ORG 800H\r\nDB 55H\r\nDB 1,2,3,4,5,6,7,MISSING\r\nDB 66H\r\nEND\r\n"
         const late_undefined_rows = "0801 01 02 03 04 05 06 07  0003 DB 1,2,3,4,5,6,7,MISSING\r\n     00 \r\n"
-        const late_undefined_console = "Error line 3: Undefined symbol\r\n0801 01 02 03 04 05 06 07  0003 DB 1,2,3,4,5,6,7,MISSING\r\n     00 \r\n"
+        const late_undefined_console = "***** ERROR:  Undefined label\r\n0801 01 02 03 04 05 06 07  0003 DB 1,2,3,4,5,6,7,MISSING\r\n     00 \r\n"
         var late_undefined_bytes: [u8; 10] = [0x55,1,2,3,4,5,6,7,0,0x66]
         var late_undefined_source_len: u16 = 0
         var late_undefined_rows_len: u16 = 0
@@ -4812,7 +4812,7 @@ fn main() {
 
         const late_forward = "ORG 900H\r\nDB 66H\r\nDB 1,2,3,4,5,6,7,8,9,10,11,12,13,14,FWD\r\nDB 77H\r\nFWD EQU 257\r\nEND\r\n"
         const late_forward_rows = "0901 01 02 03 04 05 06 07  0003 DB 1,2,3,4,5,6,7,8,9,10,11,12,13,14,FWD\r\n     08 09 0A 0B 0C 0D 0E \r\n     01 \r\n"
-        const late_forward_console = "Error line 3: Value out of range (forward)\r\n0901 01 02 03 04 05 06 07  0003 DB 1,2,3,4,5,6,7,8,9,10,11,12,13,14,FWD\r\n     08 09 0A 0B 0C 0D 0E \r\n     01 \r\n"
+        const late_forward_console = "***** ERROR:  Value out of range (forward)\r\n0901 01 02 03 04 05 06 07  0003 DB 1,2,3,4,5,6,7,8,9,10,11,12,13,14,FWD\r\n     08 09 0A 0B 0C 0D 0E \r\n     01 \r\n"
         var late_forward_bytes: [u8; 17] = [0x66,1,2,3,4,5,6,7,8,9,10,11,12,13,14,1,0x77]
         var late_forward_source_len: u16 = 0
         var late_forward_rows_len: u16 = 0
@@ -4824,7 +4824,7 @@ fn main() {
 
         const late_dw = "ORG 0A00H\r\nDWL: DW 1,2,3,4,5,6,7,MISSING\r\nJPE AFTER\r\nAFTER: DB 77H\r\nEND\r\n"
         const late_dw_rows = "0A00 01 00 02 00 03 00 04  0002 DWL: DW 1,2,3,4,5,6,7,MISSING\r\n     00 05 00 06 00 07 00 \r\n     00 00 \r\n"
-        const late_dw_console = "Error line 2: Undefined symbol\r\n0A00 01 00 02 00 03 00 04  0002 DWL: DW 1,2,3,4,5,6,7,MISSING\r\n     00 05 00 06 00 07 00 \r\n     00 00 \r\n"
+        const late_dw_console = "***** ERROR:  Undefined label\r\n0A00 01 00 02 00 03 00 04  0002 DWL: DW 1,2,3,4,5,6,7,MISSING\r\n     00 05 00 06 00 07 00 \r\n     00 00 \r\n"
         var late_dw_bytes: [u8; 19] = [1,0,2,0,3,0,4,0,5,0,6,0,7,0,0,0,0x7A,0,0x77]
         var late_dw_source_len: u16 = 0
         var late_dw_rows_len: u16 = 0
@@ -4836,7 +4836,7 @@ fn main() {
 
         const late_dm = "ORG 0B00H\r\nDML: DM 1,2,3,4,5,6,7,8,9,10,11,12,13,14,FWD\r\nJPE AFTER\r\nAFTER: DB 77H\r\nFWD EQU 257\r\nEND\r\n"
         const late_dm_rows = "0B00 01 02 03 04 05 06 07  0002 DML: DM 1,2,3,4,5,6,7,8,9,10,11,12,13,14,FWD\r\n     08 09 0A 0B 0C 0D 0E \r\n     81 \r\n"
-        const late_dm_console = "Error line 2: Value out of range (forward)\r\n0B00 01 02 03 04 05 06 07  0002 DML: DM 1,2,3,4,5,6,7,8,9,10,11,12,13,14,FWD\r\n     08 09 0A 0B 0C 0D 0E \r\n     81 \r\n"
+        const late_dm_console = "***** ERROR:  Value out of range (forward)\r\n0B00 01 02 03 04 05 06 07  0002 DML: DM 1,2,3,4,5,6,7,8,9,10,11,12,13,14,FWD\r\n     08 09 0A 0B 0C 0D 0E \r\n     81 \r\n"
         var late_dm_bytes: [u8; 18] = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,0x81,0x7A,0,0x77]
         var late_dm_source_len: u16 = 0
         var late_dm_rows_len: u16 = 0
