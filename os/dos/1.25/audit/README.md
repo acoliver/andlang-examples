@@ -1,16 +1,18 @@
 The two-pass CRLF source-line driver also compares DB and DM byte-range
 handling with pinned `GRP23`, `PUTBYT` and `ERROR` (`ASM.ASM:224-225,
-1617-1660,2263-2288`). `PUTBYT` flags values outside -256..255, then still
-passes the low byte to `OBJBT`; `GRP23` marks only the last DM byte before
-calling that same range path. The guest previously dropped out-of-range byte
-fields and applied DM's marker after range validation. It now retains each
-low byte, reports one range error per invalid field, retains earlier and later
-fields, and marks the final DM byte before validating it. The CRLF fixture
-checks -256, -257, -1, 256, 255 and 0 in DB and DM, both-pass error counts,
-exact bytes, output locations and the following label. Existing forward-EQU
-INT cases check resolved in-range and out-of-range values; the data-driver
-fixtures check forward-resolved and missing operands separately. These are
-host-extracted guest-source checks, not ASM.COM execution.
+1617-1660,2263-2288`). `PUTBYT` distinguishes defined values from deferred
+fixups. When `DLABEL` is zero, a byte value outside -256..255 jumps through
+`ERROR` to `ENDLIN` before `PUTBW` and `OBJBT`, so no byte is written and the
+rest of that source line is skipped. With a forward `DLABEL`, the fixup path
+stores the low byte and continues; pass two reports `Value out of range
+(forward)`. `GRP23` marks only the final DM byte before that path. The guest
+now stops a known invalid DB or DM field without emitting it, while retaining
+forward low-byte fixups, following fields and DM's marker-before-addition
+behavior. The CRLF fixtures check valid -256, -1, 0 and 255 boundaries, known
+`DB 17,256,34` stopping after `11`, forward DB and DM values, exact bytes,
+both-pass diagnostics, locations and following labels. Existing unresolved
+operand cases still verify zeroed fields. These are host-extracted
+guest-source checks, not ASM.COM execution.
 
 # DOS 1.25 source audit
 

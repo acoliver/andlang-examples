@@ -3192,7 +3192,15 @@ fn emit_data_value(v: u16, width: u16) {
     }
     if width == 1 {
         if (v & 0xFF00) != 0 && (v & 0xFF00) != 0xFF00 {
-            report_error(ERR_RANGE.as_mut_ptr())
+            if EXPR_FORWARD != 0 {
+                report_error(ERR_RANGE_FORWARD.as_mut_ptr())
+            } else {
+                report_error(ERR_RANGE.as_mut_ptr())
+                NUM_ERROR = 1
+                DM_FORWARD_ADDEND = 0
+                DM_FORWARD_SEEN = 0
+                return
+            }
         }
         DM_FORWARD_ADDEND = 0
         DM_FORWARD_SEEN = 0
@@ -3208,7 +3216,15 @@ fn emit_data_value(v: u16, width: u16) {
             }
         }
         if (v & 0xFF00) != 0 && (v & 0xFF00) != 0xFF00 {
-            report_error(ERR_RANGE.as_mut_ptr())
+            if EXPR_FORWARD != 0 {
+                report_error(ERR_RANGE_FORWARD.as_mut_ptr())
+            } else {
+                report_error(ERR_RANGE.as_mut_ptr())
+                NUM_ERROR = 1
+                DM_FORWARD_ADDEND = 0
+                DM_FORWARD_SEEN = 0
+                return
+            }
         }
         DM_FORWARD_ADDEND = 0
         DM_FORWARD_SEEN = 0
