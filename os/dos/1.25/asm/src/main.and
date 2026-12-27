@@ -3694,10 +3694,6 @@ fn dispatch(id: u16) {
         }
         else if id == 77 {
             DONE_FLAG = 1
-            skip_ws()
-            if !at_eol() {
-                const _ = parse_expr()
-            }
         }
         else if id == 78 {
             if (LC & 1) != 0 {

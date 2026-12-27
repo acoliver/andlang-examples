@@ -562,3 +562,16 @@ source-line host regression checks all four segment prefixes, flag placement,
 extra operands, invalid register/constant/memory forms, exact diagnostics,
 retained bytes and the next label in both CRLF passes. It does not run
 ASM.COM.
+
+The guest END dispatch now matches the pinned `ASM.ASM` path: the mnemonic
+entry points directly to `END` (`ASM.ASM:3103,2343-2352`), so operands are
+not parsed and subsequent source is not assembled. A two-pass CRLF fixture
+checks `END MISSING + BAD`, zero diagnostics, prior bytes and exact HEX
+record/checksum/terminator bytes: `:0101000011ED` (checksum `ED`), `:0000000000`, CRLF after each record, then byte `1A`,
+plus an ignored trailing label. Separate fixtures exercise a final physical
+line without CRLF and the Ctrl-Z truncation performed by `load_source`.
+Running this expanded driver against the full parent guest at
+`a4c811c2b664f4453c48385a0f3a9e3ece810537` fails in pass 1 because the old
+END parser reports `Bad number` for the operand. These are extracted guest
+source checks on the host; the loader's FCB I/O and guest ASM.COM execution
+remain unverified.

@@ -4296,6 +4296,101 @@ fn main() {
         i = 0
         while i < 80 { if DIAG_CAPTURE[i as usize] != std.ptr.read(known_forward_diags.as_ptr().offset(i as! isize)) { fail(254) }; i = i + 1 }
 
+        const end_operand_source = "ORG 100H\r\nDB 11H\r\nEND MISSING + BAD\r\nTAIL: DB 22H\r\n"
+        source_len = 0
+        while std.ptr.read(end_operand_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(end_operand_source.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        DIAG_LEN = 0
+        CAPTURE_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(1)
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0101 || DIAG_LEN != 0 { fail(226) }
+        if SYM_CNT != 0 { fail(227) }
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        HEX_CAPTURE_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        HEX_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        flush_rec()
+        write_eof()
+        DIAG_CAPTURE_ACTIVE = 0
+        HEX_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0101 || CAPTURE_LEN != 1 || CAPTURE[0] != 0x11 || DIAG_LEN != 0 || HEX_CAPTURE_LEN != 29 { fail(227) }
+        const end_hex = ":0101000011ED\r\n:0000000000\r\n"
+        i = 0
+        while i < 28 { if HEX_CAPTURE[i as usize] != std.ptr.read(end_hex.as_ptr().offset(i as! isize)) { fail(228) }; i = i + 1 }
+        if HEX_CAPTURE[28] != 0x1A { fail(229) }
+
+
+        const physical_eof_source = "ORG 200H\r\nLAST: DB 22H"
+        source_len = 0
+        while std.ptr.read(physical_eof_source.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(physical_eof_source.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(1)
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 0 || DONE_FLAG != 0 || LC != 0x0201 || find_sym("LAST".as_ptr() as *mut u8, 4) != 0x0200 { fail(230) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 0 || LC != 0x0201 || CAPTURE_LEN != 1 || CAPTURE[0] != 0x22 || DIAG_LEN != 0 { fail(231) }
+
+        // load_source removes Ctrl-Z and everything after it before these passes.
+        const ctrl_z_prefix = "ORG 300H\r\nBEFORE: DB 33H\r\n"
+        source_len = 0
+        while std.ptr.read(ctrl_z_prefix.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(ctrl_z_prefix.as_ptr().offset(i as! isize))); i = i + 1 }
+        std.ptr.write(SRCBUF.as_mut_ptr().offset(source_len as! isize), 26)
+        std.ptr.write(SRCBUF.as_mut_ptr().offset((source_len + 1) as! isize), 13)
+        std.ptr.write(SRCBUF.as_mut_ptr().offset((source_len + 2) as! isize), 10)
+        const ctrl_z_tail = "AFTER: DB 44H\r\n"
+        var tail_len: u16 = 0
+        while std.ptr.read(ctrl_z_tail.as_ptr().offset(tail_len as! isize)) != 0 { tail_len = tail_len + 1 }
+        i = 0
+        while i < tail_len { std.ptr.write(SRCBUF.as_mut_ptr().offset((source_len + 3 + i) as! isize), std.ptr.read(ctrl_z_tail.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG != 0 || LC != 0x0301 || SYM_CNT != 1 || find_sym("BEFORE".as_ptr() as *mut u8, 6) != 0x0300 || SYM_FOUND == 0 { fail(232) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 0 || LC != 0x0301 || CAPTURE_LEN != 1 || CAPTURE[0] != 0x33 || CAPTURE_ADDR_LEN != 1 || CAPTURE_ADDR[0] != 0x0300 { fail(233) }
+
         test_equ_forms()
         test_forward_arithmetic()
     }
