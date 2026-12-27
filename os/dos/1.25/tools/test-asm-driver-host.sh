@@ -1372,6 +1372,66 @@ fn main() {
             i = i + 1
         }
 
+        const esc_forward = "ORG 200H\r\nESC 0,0\r\nESC 63,7\r\nESC 8,[BX+SI+4]\r\nESC 17,[BP+4]\r\nESC 1,[BX+SI+FORWARD]\r\nFORWARD: DB 0\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(esc_forward.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(esc_forward.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        CAPTURE_LOCATIONS = 1
+        CAPTURE_ADDR_LEN = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x020F { fail(130) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 0 || LC != 0x020F || REC_LEN != 15 || CAPTURE_LEN != 15 || CAPTURE_ADDR_LEN != 6 { fail(131) }
+        const esc_forward_expected: [u8; 15] = [0xD8,0xC0,0xDF,0xFF,0xD9,0x40,0x04,0xDA,0x4E,0x04,0xD8,0x88,0x0E,0x02,0x00]
+        const esc_forward_locations: [u16; 6] = [0x0200,0x0202,0x0204,0x0207,0x020A,0x020E]
+        i = 0
+        while i < 15 { if CAPTURE[i as usize] != esc_forward_expected[i as usize] { fail(132) }; i = i + 1 }
+        i = 0
+        while i < 6 { if CAPTURE_ADDR[i as usize] != esc_forward_locations[i as usize] { fail(133) }; i = i + 1 }
+        if find_sym("FORWARD".as_ptr() as *mut u8, 7) != 0x020E || SYM_FOUND == 0 { fail(134) }
+
+        const esc_bad = "ORG 300H\r\nESC 64,0\r\nESC -1,0\r\nESC 0,8\r\nESC 0,AX\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(esc_bad.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(esc_bad.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 4 || DONE_FLAG == 0 || LC != 0x0302 { fail(135) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(2)
+        DIAG_CAPTURE_ACTIVE = 0
+        CAPTURE_LOCATIONS = 0
+        if ERR_COUNT != 4 || LC != 0x0302 || REC_LEN != 2 || CAPTURE_LEN != 2 || CAPTURE_ADDR_LEN != 2 { fail(136) }
+        if CAPTURE[0] != 0xD8 || CAPTURE[1] != 0xD8 || CAPTURE_ADDR[0] != 0x0300 || CAPTURE_ADDR[1] != 0x0301 { fail(137) }
+        const esc_bad_diag = "Value out of range\r\nValue out of range\r\nValue out of range\r\nInvalid operands\r\n"
+        if DIAG_LEN != 78 { fail(138) }
+        i = 0
+        while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(esc_bad_diag.as_ptr().offset(i as! isize)) { fail(139) }; i = i + 1 }
+
         const bad_8086: [*mut u8; 3] = ["SBC AL, AX".as_ptr() as *mut u8, "SEG AX".as_ptr() as *mut u8, "ESC 64, AX".as_ptr() as *mut u8]
         const bad_end: [u8; 7] = [13, 10, 69, 78, 68, 13, 10]
 

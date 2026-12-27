@@ -526,6 +526,26 @@ and five exact `Invalid operands` CRLF diagnostics. Running the new positive
 fixture against parent `299c53f` failed at the byte assertion (`00 D8` versus
 `02 C3` for `ADD AL,BL`), while the corrected guest passes.
 
+### ESC selector and operand classes
+
+The pinned `ASM.ASM` GRP19 handler at lines 2178-2233 requires a resolved
+immediate first operand in 0..63. It emits `D8h | selector>>3` before parsing
+the second operand. That operand may be a resolved immediate in 0..7 or any
+supported memory form; a register operand is not accepted. Unresolved values
+use the `Undefined symbol` path, values outside the selector or register-field
+range use `Value out of range`, and non-immediate/non-memory forms use
+`Invalid operands`. The guest now preserves opcode-before-second-operand
+emission and distinguishes unresolved values from range failures.
+
+The two-pass CRLF driver checks selectors 0 and 63, immediate fields 0 and 7,
+register rejection, 64 and -1 bounds, indexed and BP-relative memory, a
+forward indexed displacement, exact output bytes and addresses, and exact
+range and operand diagnostics. Its valid fixture emits `D8 C0 DF FF D9 40 04
+DA 4E 04 D8 88 0E 02 00`, with locations `0200H 0202H 0204H 0207H 020AH
+020EH` and final LC `020FH`. Undefined selector and immediate cases follow the
+reference undefined-symbol path but are not included in this fixture. Host
+extraction does not establish linking, runtime stack fit or ASM.COM execution.
+
 ## EQU symbol resolution
 
 The guest assembler accepts bare and colon-prefixed `EQU` forms only when every

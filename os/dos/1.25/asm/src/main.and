@@ -1926,20 +1926,37 @@ fn do_mov() {
 @unchecked
 fn do_esc() {
     unsafe {
-        if !parse_two() { return }
-        if OP1_KIND != 4 || OP1_VAL >= 64 {
+        if !parse_operand() { return }
+        copy_op1()
+        const selector_undefined = EXPR_UNDEFINED
+        const selector_forward = EXPR_FORWARD
+        if OP1_KIND != 4 {
             report_error(ERR_OP.as_mut_ptr())
             return
         }
+        if selector_undefined != 0 || selector_forward != 0 {
+            report_error(ERR_UNDEF.as_mut_ptr())
+            return
+        }
+        if OP1_VAL >= 64 {
+            report_error(ERR_RANGE.as_mut_ptr())
+            return
+        }
         const reg = OP1_VAL & 7
+        emit_byte((0xD8 | (OP1_VAL >> 3)) as! u8)
+        if !expect_comma() { return }
+        if !parse_operand() { return }
+        copy_op2()
         if OP2_KIND == 5 {
-            emit_byte((0xD8 | (OP1_VAL >> 3)) as! u8)
             emit_mem_op(reg, OP2_RM, OP2_HAS_DISP, OP2_DISP, OP2_DIRECT)
-        } else if OP2_KIND == 4 && OP2_VAL < 8 {
-            emit_byte((0xD8 | (OP1_VAL >> 3)) as! u8)
-            emit_modrm(3, reg, OP2_VAL)
-        } else {
+        } else if OP2_KIND != 4 {
             report_error(ERR_OP.as_mut_ptr())
+        } else if EXPR_UNDEFINED != 0 || EXPR_FORWARD != 0 {
+            report_error(ERR_UNDEF.as_mut_ptr())
+        } else if OP2_VAL >= 8 {
+            report_error(ERR_RANGE.as_mut_ptr())
+        } else {
+            emit_modrm(3, reg, OP2_VAL)
         }
     }
 }

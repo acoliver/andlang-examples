@@ -169,6 +169,7 @@
 1860 A03 do_alu,do_neg_not,do_inc_dec,do_shift,do_mul_div,do_test asm-driver-host Arithmetic, unary, shifts, implied operands and widths
 2001 A03 do_jmp,do_call,do_return,do_cond_jmp,emit_rel8 asm-driver-host Direct, indirect and return encodings, immediate fixups, short range and invalid operands
 2158 A03 do_int,do_return,dispatch asm-driver-host INT vector selection/fixups, INTO/IRET and near/far return immediates
+2178 A03 do_esc asm-driver-host ESC selector bounds, immediate/register classes and indexed memory forms
 2263 A02 do_data - Initialisers and list errors
 2288 A02 do_if,do_endif - IF expression, nested skip and ENDIF
 2343 A01 run_pass,write_prn_line - End, fixup stream, phase, range and error marks
