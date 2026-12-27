@@ -694,15 +694,18 @@ usable capacity in the 28,672-byte buffer, including the terminating zero.
 
 `tools/test-asm-source-load-host.sh` extracts the production guest
 `load_source` function before compiling its host harness and stubs FCB/DTA
-calls. It checks complete and partial physical EOF, statuses `02h` and `FFh`, Ctrl-Z,
-records containing CRLF at offsets 127/128 and 255/256, exactly 28,671 bytes,
-and 28,672 bytes. The tests check that one-over sets the overflow flag rather
-than silently truncating. The full source-line driver also extracts production
-`load_source` and feeds its CRLF buffer directly into both production
-`run_pass` calls without reseeding `SRCBUF`. Its stubbed FCB/DTA read places CR
-at byte 127 and LF at 128, then checks `JP TARGET` resolves to 0103H and emits
-`EB 01 90 90` at 0100H, 0102H and 0103H. No exact HEX record is asserted for
-this loaded fixture; the same driver separately asserts exact HEX output, and
-the formatter-to-guest-HEX2BIN roundtrip is covered by
+calls. It checks complete and partial physical EOF, statuses `02h` and `FFh`,
+Ctrl-Z, records containing CRLF at offsets 127/128 and 255/256, exactly 28,671
+bytes, and 28,672 bytes. The tests check that one-over sets the overflow flag
+rather than silently truncating. The full source-line driver extracts
+production `load_source` and feeds its buffer directly into both production
+`run_pass` calls without reseeding `SRCBUF`. Its FCB/DTA shim places CR at byte
+127 and LF at 128. It checks `JP TARGET` resolves to 0103H, then verifies the
+same pass-two bytes `EB 01 90 90` through the production HEX record formatter
+and EOF writer. The exact stream is `:04010000EB019090EF` and
+`:0000000000`, each CRLF-terminated, followed by Ctrl-Z. Additional fixtures
+check ignored source after Ctrl-Z and an FCB failure after a complete first
+record; the failure leaves the pass and HEX output path untouched. The
+formatter-to-guest-HEX2BIN roundtrip remains covered by
 `tools/test-asm-hex2bin-roundtrip-host.sh`. These are source-extracted host
 checks, not guest ASM.COM execution or real DOS file I/O.

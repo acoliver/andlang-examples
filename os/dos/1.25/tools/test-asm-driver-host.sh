@@ -49,11 +49,12 @@ echo 'static mut LISTING_REPLAY: u8 = 0' >>"$work/harness.and"
 echo 'static mut Y_DATA_LINE: u8 = 0' >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
 
-static mut INPUT: [u8; 512] = [0; 512]
+static mut INPUT: [u8; 2048] = [0; 2048]
 static mut INPUT_LEN: u16 = 0
 static mut INPUT_POS: u16 = 0
 static mut READS: u16 = 0
 static mut CLOSES: u16 = 0
+static mut FAIL_AT: u16 = 0xFFFF
 @unchecked
 fn reset_source(_fcb: *mut u8, _reclen: u16) {}
 @unchecked
@@ -65,6 +66,10 @@ fn fcb_call(ah: u16, _fcb: *mut u8) -> u8 {
     unsafe {
         if ah == 0x10 { CLOSES = CLOSES + 1; return 0 }
         if ah != 0x14 { return 0xFF }
+        if READS == FAIL_AT {
+            READS = READS + 1
+            return 0xFF
+        }
         READS = READS + 1
         if INPUT_POS >= INPUT_LEN { return 1 }
         var count: u16 = 0
@@ -5034,6 +5039,90 @@ fn main() {
         if CAPTURE[0] != 0xEB || CAPTURE[1] != 1 || CAPTURE[2] != 0x90 || CAPTURE[3] != 0x90 { fail(246) }
         if CAPTURE_ADDR[0] != 0x0100 || CAPTURE_ADDR[1] != 0x0102 || CAPTURE_ADDR[2] != 0x0103 { fail(247) }
         if find_sym("TARGET".as_ptr() as *mut u8, 6) != 0x0103 || SYM_FOUND == 0 { fail(248) }
+        HEX_CAPTURE_LEN = 0
+        HEX_CAPTURE_ACTIVE = 1
+        flush_rec()
+        write_eof()
+        HEX_CAPTURE_ACTIVE = 0
+        const expected_hex = ":04010000EB019090EF\r\n:0000000000\r\n"
+        var expected_hex_len: u16 = 0
+        while std.ptr.read(expected_hex.as_ptr().offset(expected_hex_len as! isize)) != 0 { expected_hex_len = expected_hex_len + 1 }
+        if HEX_CAPTURE_LEN != expected_hex_len + 1 || HEX_CAPTURE[(HEX_CAPTURE_LEN - 1) as usize] != 0x1A { fail(249) }
+        input_i = 0
+        while input_i < expected_hex_len {
+            if HEX_CAPTURE[input_i as usize] != std.ptr.read(expected_hex.as_ptr().offset(input_i as! isize)) { fail(250) }
+            input_i = input_i + 1
+        }
+
+        const ctrl_z_source = "ORG 300H\r\nBEFORE: DB 33H\r\nEND\r\n"
+        var ctrl_z_len: u16 = 0
+        while std.ptr.read(ctrl_z_source.as_ptr().offset(ctrl_z_len as! isize)) != 0 { ctrl_z_len = ctrl_z_len + 1 }
+        input_i = 0
+        while input_i < ctrl_z_len {
+            std.ptr.write(INPUT.as_mut_ptr().offset(input_i as! isize), std.ptr.read(ctrl_z_source.as_ptr().offset(input_i as! isize)))
+            input_i = input_i + 1
+        }
+        std.ptr.write(INPUT.as_mut_ptr().offset(ctrl_z_len as! isize), 26)
+        const ignored_tail = "AFTER: DB 44H\r\n"
+        var ignored_tail_len: u16 = 0
+        while std.ptr.read(ignored_tail.as_ptr().offset(ignored_tail_len as! isize)) != 0 { ignored_tail_len = ignored_tail_len + 1 }
+        input_i = 0
+        while input_i < ignored_tail_len {
+            std.ptr.write(INPUT.as_mut_ptr().offset((ctrl_z_len + 1 + input_i) as! isize), std.ptr.read(ignored_tail.as_ptr().offset(input_i as! isize)))
+            input_i = input_i + 1
+        }
+        INPUT_LEN = ctrl_z_len + 1 + ignored_tail_len
+        INPUT_POS = 0
+        READS = 0
+        CLOSES = 0
+        FAIL_AT = 0xFFFF
+        if !load_source() || LOAD_ERROR != 0 || SRC_LEN != ctrl_z_len || CLOSES != 1 { fail(251) }
+        ERR_COUNT = 0
+        SYM_CNT = 0
+        DONE_FLAG = 0
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0301 || SYM_CNT != 1 || find_sym("BEFORE".as_ptr() as *mut u8, 6) != 0x0300 || SYM_FOUND == 0 { fail(252) }
+        ERR_COUNT = 0
+        REC_LEN = 0
+        CAPTURE_LEN = 0
+        LC = 0
+        run_pass(2)
+        if ERR_COUNT != 0 || LC != 0x0301 || CAPTURE_LEN != 1 || CAPTURE[0] != 0x33 { fail(253) }
+        HEX_CAPTURE_LEN = 0
+        HEX_CAPTURE_ACTIVE = 1
+        flush_rec()
+        write_eof()
+        HEX_CAPTURE_ACTIVE = 0
+        const ctrl_z_hex = ":0101000033CB\r\n:0000000000\r\n"
+        var ctrl_z_hex_len: u16 = 0
+        while std.ptr.read(ctrl_z_hex.as_ptr().offset(ctrl_z_hex_len as! isize)) != 0 { ctrl_z_hex_len = ctrl_z_hex_len + 1 }
+        if HEX_CAPTURE_LEN != ctrl_z_hex_len + 1 || HEX_CAPTURE[(HEX_CAPTURE_LEN - 1) as usize] != 0x1A { fail(254) }
+        input_i = 0
+        while input_i < ctrl_z_hex_len {
+            if HEX_CAPTURE[input_i as usize] != std.ptr.read(ctrl_z_hex.as_ptr().offset(input_i as! isize)) { fail(255) }
+            input_i = input_i + 1
+        }
+
+        // A late FCB failure is rejected before production pass and output work.
+        input_i = 0
+        while input_i < 1024 {
+            if input_i < ctrl_z_len {
+                std.ptr.write(INPUT.as_mut_ptr().offset(input_i as! isize), std.ptr.read(ctrl_z_source.as_ptr().offset(input_i as! isize)))
+            } else {
+                std.ptr.write(INPUT.as_mut_ptr().offset(input_i as! isize), 88)
+            }
+            input_i = input_i + 1
+        }
+        INPUT_LEN = 1500
+        INPUT_POS = 0
+        READS = 0
+        CLOSES = 0
+        FAIL_AT = 1
+        HEX_CAPTURE_LEN = 0
+        PASS = 0
+        if !load_source() || LOAD_ERROR != 2 || SRC_LEN != 1024 || READS != 2 || CLOSES != 1 { fail(240) }
+        if HEX_CAPTURE_LEN != 0 || PASS != 0 { fail(241) }
     }
     std.process.exit(0)
 }

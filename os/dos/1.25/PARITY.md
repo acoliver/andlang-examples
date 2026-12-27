@@ -1,15 +1,17 @@
 ### ASM loader-to-driver host integration
 
-`tools/test-asm-driver-host.sh` now extracts production `load_source` and feeds
-its FCB/DTA-stubbed result directly into both production `run_pass` calls. It
-does not reseed `SRCBUF` between loading and assembly. The fixture places CR
-at byte 127 and LF at byte 128, then checks the pass-one `TARGET=0103H`
-symbol and the pass-two bytes `EB 01 90 90` at 0100H, 0102H and 0103H. The
-loaded fixture does not assert its exact Intel HEX stream; the driver has
-separate exact HEX cases, and the ASM formatter-to-guest-HEX2BIN roundtrip is
-covered by `tools/test-asm-hex2bin-roundtrip-host.sh`. This is host-extracted
-guest source, not ASM.COM execution or real DOS file I/O. Linking and runtime
-stack fit remain open.
+`tools/test-asm-driver-host.sh` extracts production `load_source` and feeds
+its FCB/DTA-stubbed result directly into both production `run_pass` calls,
+without reseeding `SRCBUF`. CR and LF fall on opposite sides of the fixture's
+127/128 byte boundary. Pass one resolves `TARGET=0103H`; pass two emits
+`EB 01 90 90` at 0100H, 0102H and 0103H. The same loaded data then goes through
+the production record flush and EOF writer. Its exact output is
+`:04010000EB019090EF\r\n:0000000000\r\n`, followed by Ctrl-Z. The fixture also
+loads a Ctrl-Z followed by ignored source bytes and checks its emitted record,
+and forces an FCB read failure after a complete first record to confirm the
+loader reports an error before pass or HEX output work. Only FCB/DTA output
+endpoints are stubbed. This is host-extracted guest source, not ASM.COM
+execution or real DOS file I/O. Linking and runtime stack fit remain open.
 
 # DOS 1.25 source comparison
 
