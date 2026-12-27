@@ -659,3 +659,17 @@ guest configures FCB record size 1 and calls sequential write for each output
 byte. These host checks validate the guest contract, not DOS's internal
 128-byte sector buffering. They do not establish ASM.COM linking, DOS record
 behavior or runtime stack fit.
+
+
+`test-asm-prn-finalization-host.sh` compiles the production `main` output
+finalization statements, the guest `report_error_count` and the guest HEX EOF
+writer after extracting them from `asm/src/main.and`. It checks the PRN byte
+stream, HEX Ctrl-Z, summary/close event order and that a post-close PRN write
+cannot reach the file sink. A source-order assertion confirms pass-one failure precedes output creation
+and contains no close calls, so no opened-file assumption is made on that path.
+This is host-extracted guest logic; it does not check DOS record padding,
+linked ASM.COM stack fit or guest file I/O. The pinned source writes its
+summary before the HEX terminator and its own Ctrl-Z to PRN after closing HEX
+(`ASM.ASM:2646-2717`); the guest writes its summary after the HEX terminator
+but before HEX close, and has no PRN terminator. These remain
+recorded parity differences in [PARITY.md](../PARITY.md).

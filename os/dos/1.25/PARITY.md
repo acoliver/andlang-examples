@@ -692,3 +692,24 @@ no final-count routine; its pass-one and pass-two exits print only
 that exact source failed to compile at the summary assertions because
 `report_error_count` was undefined. This confirms the prior missing summary
 path, not a captured DOS executable output comparison.
+
+
+### ASM output finalization
+
+`tools/test-asm-prn-finalization-host.sh` extracts `final_count_char`,
+`report_error_count`, `write_eof` and the output-finalization statements from
+the production guest before compiling the harness. DOS calls and output sinks
+are the only stubs. With PRN set to a file, the captured summary follows the
+HEX Ctrl-Z and precedes PRN close. The test confirms the final PRN bytes are
+CR/LF, not Ctrl-Z, and rejects writes after close. The pass-one error path
+returns before output FCB creation, so it does not assume that either output
+was opened.
+
+The pinned reference `ASM.ASM:2646-2717` writes the error, symbol-size and
+free-space summary through `LIST` before finishing HEX output; it writes Ctrl-Z
+to HEX, closes HEX, emits any symbol table, then writes Ctrl-Z to the PRN file,
+flushes and closes it. The current guest writes its error-count summary after
+HEX termination but before the HEX close, and does not append a PRN Ctrl-Z.
+The focused test records these as differences rather than inventing padding or
+assuming a PRN terminator is present. DOS FCB record padding and linked
+ASM.COM execution remain unverified.

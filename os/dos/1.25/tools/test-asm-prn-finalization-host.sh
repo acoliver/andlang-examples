@@ -1,0 +1,163 @@
+#!/bin/bash
+set -eu
+
+script_dir=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$script_dir/../../../../.." && pwd)
+if [[ -z ${ANDLANG:-} ]]; then ANDLANG="$root/andlang/target/debug/andlang"; fi
+if [[ ! -x $ANDLANG ]]; then
+    echo "error: AndLang compiler not executable: $ANDLANG" >&2
+    exit 1
+fi
+
+scratch="${TMPDIR:?}/dos125"
+work="${ASM_PRN_FINALIZATION_WORK:-$scratch/asm-prn-finalization-20261227}"
+mkdir -p "$work"
+export ANDLANG_CACHE_DIR="$work/cache"
+source="$script_dir/../asm/src/main.and"
+printf 'ASM PRN finalization host evidence: %s\n' "$work"
+
+extract_function() {
+    local name="$1"
+    awk -v name="$name" '
+        !copying && $0 ~ "^fn " name "\\(" { copying=1 }
+        copying {
+            print
+            depth += gsub(/\{/, "{")
+            depth -= gsub(/\}/, "}")
+            if (depth == 0) exit
+        }
+    ' "$source" >>"$work/harness.and"
+    printf '\n' >>"$work/harness.and"
+}
+
+cat >"$work/harness.and" <<'EOF'
+static mut ERR_COUNT: u16 = 0
+static mut PRN_MODE: u8 = 1
+static mut HEX_ENABLED: u8 = 1
+static mut OUT_ERROR: u8 = 0
+static mut PRN_BYTES: [u8; 64] = [0; 64]
+static mut PRN_FCB: [u8; 37] = [0; 37]
+static mut HEX_FCB: [u8; 37] = [0; 37]
+static mut MSG_WRITE: [u8; 1] = [0; 1]
+static mut MSG_ERRORS: [u8; 1] = [0; 1]
+static mut MSG_COMPLETE: [u8; 1] = [0; 1]
+static mut PRN_LEN: u16 = 0
+static mut PRN_CLOSED: u8 = 0
+static mut HEX_EOF_POS: u16 = 0
+static mut EVENT: u16 = 0
+static mut SUMMARY_POS: u16 = 0
+static mut HEX_CLOSE_POS: u16 = 0
+static mut PRN_CLOSE_POS: u16 = 0
+
+@unchecked
+fn con_out(_c: u8) {}
+@unchecked
+fn prn_putc(c: u8) {
+    unsafe {
+        if PRN_CLOSED != 0 { return }
+        EVENT = EVENT + 1
+        if SUMMARY_POS == 0 && c == 69 { SUMMARY_POS = EVENT }
+        std.ptr.write(PRN_BYTES.as_mut_ptr().offset(PRN_LEN as isize), c)
+        PRN_LEN = PRN_LEN + 1
+    }
+}
+@unchecked
+fn hex_putc(c: u8) {
+    unsafe {
+        EVENT = EVENT + 1
+        if c == 26 { HEX_EOF_POS = EVENT }
+    }
+}
+@unchecked
+fn hex_put_hex2(_v: u8) {}
+@unchecked
+fn hex_put_hex4(_v: u16) {}
+@unchecked
+fn write_symbol_table() {}
+@unchecked
+fn flush_rec() {}
+@unchecked
+fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
+    unsafe {
+        if ah == 0x10 {
+            EVENT = EVENT + 1
+            if fcb == HEX_FCB.as_mut_ptr() { HEX_CLOSE_POS = EVENT }
+            if fcb == PRN_FCB.as_mut_ptr() { PRN_CLOSED = 1; PRN_CLOSE_POS = EVENT }
+        }
+    }
+    0
+}
+@unchecked
+fn print_str(_p: *mut u8) {}
+@unchecked
+fn print_crlf() {}
+
+EOF
+
+if ! awk '
+    /run_pass\(1\)/ { pass1=1 }
+    pass1 && /\/\/ Outputs:/ { outputs=1; exit }
+    pass1 && /fcb_call\(0x10|fcb_call\(0x13/ { bad=1 }
+    END { exit !(pass1 && outputs && !bad) }
+' "$source"; then
+    echo 'error: pass-one error path assumes an output FCB was opened' >&2
+    exit 1
+fi
+
+extract_function final_count_char
+extract_function report_error_count
+extract_function write_eof
+
+# Keep the output-finalization statements in main synchronized with this host
+# test. Only DOS file creation, output bytes and messages are stubbed.
+awk '
+    /^fn main\(/ { in_main=1 }
+    in_main && /        write_symbol_table\(\)/ { copy=1 }
+    copy {
+        if ($0 == "    }") { exit }
+        sub(/^        /, "")
+        print
+    }
+' "$source" >"$work/finalization.body"
+if ! grep -q '^write_symbol_table()' "$work/finalization.body" || ! grep -q '^report_error_count()' "$work/finalization.body"; then
+    echo 'error: failed to extract production finalization statements' >&2
+    exit 1
+fi
+{
+    echo '@unchecked'
+    echo 'fn finish_outputs() {'
+    cat "$work/finalization.body"
+    echo '}'
+} >>"$work/harness.and"
+
+cat >>"$work/harness.and" <<'EOF'
+fn check(value: bool, code: u8) { if !value { std.process.exit(code as! i32) } }
+fn main() {
+    unsafe {
+        ERR_COUNT = 7
+        PRN_MODE = 1
+        HEX_ENABLED = 1
+        finish_outputs()
+        check(PRN_CLOSED == 1, 1)
+        check(PRN_LEN > 20, 2)
+        check(PRN_BYTES[0] == 13 && PRN_BYTES[1] == 10, 3)
+        check(PRN_BYTES[2] == 13 && PRN_BYTES[3] == 10, 4)
+        check(PRN_BYTES[4] == 69 && PRN_BYTES[5] == 114, 5)
+        check(PRN_BYTES[(PRN_LEN - 2) as usize] == 13 && PRN_BYTES[(PRN_LEN - 1) as usize] == 10, 6)
+        check(HEX_EOF_POS > 0, 7)
+        check(SUMMARY_POS > 0, 8)
+        check(HEX_EOF_POS < SUMMARY_POS, 11)
+        check(SUMMARY_POS < HEX_CLOSE_POS, 12)
+        check(HEX_CLOSE_POS < PRN_CLOSE_POS, 13)
+        check(PRN_BYTES[(PRN_LEN - 1) as usize] != 26, 9)
+        const len_after_close = PRN_LEN
+        prn_putc(65)
+        check(PRN_LEN == len_after_close, 10)
+    }
+    std.process.exit(0)
+}
+EOF
+
+"$ANDLANG" build "$work/harness.and" -o "$work/check"
+"$work/check"
+printf 'PASS: production PRN summary precedes close; HEX Ctrl-Z is not a PRN terminator; no post-close PRN writes\n'
