@@ -1,3 +1,19 @@
+### ASM production main host harness
+
+`tools/test-asm-main-host.sh` extracts the production ASM `main` body before
+compiling its harness. The PSP command-tail buffer is the only argument-memory
+substitute; DOS FCB open/create, DTA reads, console and output operations are
+stubbed. The production `parse29` call crosses a host boundary stub that
+populates the DOS FCB fields. The ordinary `TEST.ASM` case runs source loading,
+both assembler passes and finalization, then checks exact HEX and PRN output,
+completion status and close counts. `TEST.BDE` checks source drive B and the
+HEX/PRN drives D and E, including the exact `.ASM`, `.HEX` and `.PRN` FCB
+suffixes observed at open/create. `TEST.AZZ` checks suppressed HEX and PRN
+creation; invalid selector `TEST.AQA` and a failed source read both stop
+before output creation. The harness stubs DOS and x86-facing operations; it
+does not run ASM.COM, establish DOS FCB/record semantics, verify guest file
+I/O, or measure linked size or dynamic stack fit.
+
 ### ASM loader-to-driver host integration
 
 `tools/test-asm-driver-host.sh` extracts production `load_source` and feeds
@@ -5,9 +21,9 @@ its FCB/DTA-stubbed result directly into both production `run_pass` calls,
 without reseeding `SRCBUF`. CR and LF fall on opposite sides of the fixture's
 127/128 byte boundary. Pass one resolves `TARGET=0103H`; pass two emits
 `EB 01 90 90` at 0100H, 0102H and 0103H. The same loaded data then goes through
-the production record flush and EOF writer. Its exact output is
-`:04010000EB019090EF\r\n:0000000000\r\n`, followed by Ctrl-Z. The fixture also
-loads a Ctrl-Z followed by ignored source bytes and checks its emitted record,
+the production record flush and EOF writer. The exact HEX text is the record
+`:04010000EB019090EF`, then the ten-zero terminator, each CRLF-terminated,
+followed by Ctrl-Z. The fixture also loads a Ctrl-Z followed by ignored source bytes and checks its emitted record,
 and forces an FCB read failure after a complete first record to confirm the
 loader reports an error before pass or HEX output work. Only FCB/DTA output
 endpoints are stubbed. This is host-extracted guest source, not ASM.COM

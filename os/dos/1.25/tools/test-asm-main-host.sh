@@ -10,27 +10,18 @@ if [[ ! -x $ANDLANG ]]; then
 fi
 
 scratch="${TMPDIR:?}/dos125"
-mkdir -p "$scratch"
-work=$(mktemp -d "$scratch/asm-main-host.XXXXXXXX")
+work="$scratch/asm-main-host-20261227"
+mkdir -p "$work"
 export ANDLANG_CACHE_DIR="$work/cache"
 printf 'Guest ASM main host evidence: %s\n' "$work"
 source="$script_dir/../asm/src/main.and"
 
 awk '
     entry {
-        if (!entry_copy && /^[[:space:]]*set_ext\(IN_FCB\.as_mut_ptr\(\), 65, 83, 77\)/) {
-            print "@unchecked"
-            print "fn guest_main() {"
-            print "    unsafe {"
-            entry_copy=1
-            entry_depth=2
-        }
-        if (entry_copy) {
-            print
-            entry_depth += gsub(/\{/, "{")
-            entry_depth -= gsub(/\}/, "}")
-            if (entry_depth == 0) entry=0
-        }
+        print
+        entry_depth += gsub(/\{/, "{")
+        entry_depth -= gsub(/\}/, "}")
+        if (entry_depth == 0) entry=0
         next
     }
     skip {
@@ -40,7 +31,13 @@ awk '
         next
     }
     /^@unchecked$/ { annotation=$0; next }
-    /^fn main\(/ { entry=1; next }
+    /^fn main\(/ {
+        print "@unchecked"
+        print "fn guest_main() {"
+        entry=1
+        entry_depth=1
+        next
+    }
     /^fn / {
         excluded = $0 ~ /^fn (interrupt21|con_out|print_str|print_crlf|set_dta|fcb_call|fcb_open|parse29)\(/
         if (excluded) {
@@ -55,9 +52,10 @@ awk '
         next
     }
     !skip { if (annotation != "") { print annotation; annotation="" }; print }
-' "$source" >"$work/harness.and"
+' "$source" | sed 's/const base = (0 as usize) as \*mut u8/const base = PSP.as_mut_ptr()/' >"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
 
+static mut PSP: [u8; 65536] = [0; 65536]
 static mut HEX_OUT: [u8; 512] = [0; 512]
 static mut HEX_LEN: u16 = 0
 static mut PRN_OUT: [u8; 4096] = [0; 4096]
@@ -68,6 +66,13 @@ static mut INPUT_POS: u16 = 0
 static mut INPUT_FAIL: u8 = 0
 static mut CREATE_COUNT: u16 = 0
 static mut CLOSE_COUNT: u16 = 0
+static mut OPEN_COUNT: u16 = 0
+static mut OPEN_DRIVE: u8 = 0
+static mut OPEN_NAME: [u8; 8] = [0; 8]
+static mut OPEN_EXT: [u8; 3] = [0; 3]
+static mut CREATE_DRIVES: [u8; 2] = [0; 2]
+static mut CREATE_NAMES: [u8; 16] = [0; 16]
+static mut CREATE_EXTS: [u8; 6] = [0; 6]
 static mut FAIL_CLOSE: u8 = 0
 static mut CONSOLE: [u8; 128] = [0; 128]
 static mut CONSOLE_LEN: u16 = 0
@@ -89,9 +94,41 @@ fn print_crlf() { con_out(13); con_out(10) }
 @unchecked
 fn set_dta(_p: *mut u8) {}
 @unchecked
-fn fcb_open(_fcb: *mut u8) -> u8 { 0 }
+fn fcb_open(fcb: *mut u8) -> u8 {
+    unsafe {
+        OPEN_COUNT = OPEN_COUNT + 1
+        OPEN_DRIVE = std.ptr.read(fcb)
+        var i: u8 = 0
+        while i < 8 { std.ptr.write(OPEN_NAME.as_mut_ptr().offset(i as! isize), std.ptr.read(fcb.offset((1 + i) as! isize))); i = i + 1 }
+        i = 0
+        while i < 3 { std.ptr.write(OPEN_EXT.as_mut_ptr().offset(i as! isize), std.ptr.read(fcb.offset((9 + i) as! isize))); i = i + 1 }
+    }
+    0
+}
 @unchecked
-fn parse29(_input: *mut u8, _fcb: *mut u8) -> Parse29Result { Parse29Result { code: 0, si: 0 } }
+fn parse29(input: *mut u8, fcb: *mut u8) -> Parse29Result {
+    unsafe {
+        var i: u16 = 0
+        var name_len: u8 = 0
+        var ext_len: u8 = 0
+        var in_ext = false
+        while i < 127 {
+            const c = std.ptr.read(input.offset(i as! isize))
+            if c == 0 || c == 13 || c == 32 || c == 9 { break }
+            if c == 46 { in_ext = true; i = i + 1; continue }
+            if in_ext {
+                if ext_len < 3 { std.ptr.write(fcb.offset((9 + ext_len) as! isize), c); ext_len = ext_len + 1 }
+            } else if name_len < 8 {
+                std.ptr.write(fcb.offset((1 + name_len) as! isize), c)
+                name_len = name_len + 1
+            }
+            i = i + 1
+        }
+        while name_len < 8 { std.ptr.write(fcb.offset((1 + name_len) as! isize), 32); name_len = name_len + 1 }
+        while ext_len < 3 { std.ptr.write(fcb.offset((9 + ext_len) as! isize), 32); ext_len = ext_len + 1 }
+        Parse29Result { code: 0, si: i }
+    }
+}
 @unchecked
 fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
     unsafe {
@@ -112,7 +149,16 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
             if remaining < 1024 { return 3 }
             return 0
         }
-        if ah == 0x16 { CREATE_COUNT = CREATE_COUNT + 1; return 0 }
+        if ah == 0x16 {
+            const slot = CREATE_COUNT
+            std.ptr.write(CREATE_DRIVES.as_mut_ptr().offset(slot as! isize), std.ptr.read(fcb))
+            var i: u8 = 0
+            while i < 8 { std.ptr.write(CREATE_NAMES.as_mut_ptr().offset((slot * 8 + i as u16) as! isize), std.ptr.read(fcb.offset((1 + i) as! isize))); i = i + 1 }
+            i = 0
+            while i < 3 { std.ptr.write(CREATE_EXTS.as_mut_ptr().offset((slot * 3 + i as u16) as! isize), std.ptr.read(fcb.offset((9 + i) as! isize))); i = i + 1 }
+            CREATE_COUNT = CREATE_COUNT + 1
+            return 0
+        }
         if ah == 0x15 {
             if fcb == HEX_FCB.as_mut_ptr() {
                 std.ptr.write(HEX_OUT.as_mut_ptr().offset(HEX_LEN as! isize), OUTB[0])
@@ -139,9 +185,17 @@ fn reset() {
         INPUT_FAIL = 0
         CREATE_COUNT = 0
         CLOSE_COUNT = 0
+        OPEN_COUNT = 0
+        OPEN_DRIVE = 0
         FAIL_CLOSE = 0
         CONSOLE_LEN = 0
         SUMMARY = 0
+        var p: u16 = 0
+        while p < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x80 + p) as! isize), 0); p = p + 1 }
+        const tail = "TEST.ASM"
+        std.ptr.write(PSP.as_mut_ptr().offset(0x80), 8)
+        p = 0
+        while p < 8 { std.ptr.write(PSP.as_mut_ptr().offset((0x81 + p) as! isize), std.ptr.read(tail.as_ptr().offset(p as! isize))); p = p + 1 }
         INPUT_LEN = 36
         const text = "ORG 100H\r\nSTART: DB 01H,02H\r\nEND\r\n"
         var i: u16 = 0
@@ -153,6 +207,18 @@ fn reset() {
         PRN_MODE = 1
         SYM_REQUEST = 0
         ERR_COUNT = 0
+    }
+}
+fn set_tail(text: *mut u8, len: u8) {
+    unsafe {
+        var i: u16 = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x80 + i) as! isize), 0); i = i + 1 }
+        std.ptr.write(PSP.as_mut_ptr().offset(0x80), len)
+        i = 0
+        while i < len as! u16 {
+            std.ptr.write(PSP.as_mut_ptr().offset((0x81 + i) as! isize), std.ptr.read(text.offset(i as! isize)))
+            i = i + 1
+        }
     }
 }
 fn main() {
@@ -177,12 +243,36 @@ fn main() {
             check(PRN_OUT[(PRN_LEN - prn_len - 1 + i) as usize] == std.ptr.read(expected_prn.as_ptr().offset(i as! isize)), 4)
             i = i + 1
         }
-        check(CREATE_COUNT == 2 && CLOSE_COUNT == 3 && ERR_COUNT == 0 && SUMMARY == 1, 5)
+        check(CREATE_COUNT == 2 && CLOSE_COUNT == 3 && OPEN_COUNT == 1 && ERR_COUNT == 0 && SUMMARY == 1, 5)
+        check(OPEN_DRIVE == 0 && OPEN_NAME[0] == 84 && OPEN_NAME[1] == 69 && OPEN_NAME[2] == 83 && OPEN_NAME[3] == 84 && OPEN_EXT[0] == 65 && OPEN_EXT[1] == 83 && OPEN_EXT[2] == 77, 6)
+        check(CREATE_DRIVES[0] == 0 && CREATE_DRIVES[1] == 0, 7)
+        check(CREATE_NAMES[0] == 84 && CREATE_NAMES[1] == 69 && CREATE_NAMES[2] == 83 && CREATE_NAMES[3] == 84 && CREATE_NAMES[8] == 84 && CREATE_NAMES[9] == 69 && CREATE_NAMES[10] == 83 && CREATE_NAMES[11] == 84, 8)
+        check(CREATE_EXTS[0] == 72 && CREATE_EXTS[1] == 69 && CREATE_EXTS[2] == 88 && CREATE_EXTS[3] == 80 && CREATE_EXTS[4] == 82 && CREATE_EXTS[5] == 78, 9)
+
+        reset()
+        var routed: [u8; 8] = [84,69,83,84,46,66,68,69]
+        set_tail(routed.as_mut_ptr(), 8)
+        guest_main()
+        check(OPEN_COUNT == 1 && OPEN_DRIVE == 2 && OPEN_EXT[0] == 65 && OPEN_EXT[1] == 83 && OPEN_EXT[2] == 77, 10)
+        check(CREATE_COUNT == 2 && CREATE_DRIVES[0] == 4 && CREATE_DRIVES[1] == 5 && CLOSE_COUNT == 3, 11)
+        check(CREATE_EXTS[0] == 72 && CREATE_EXTS[1] == 69 && CREATE_EXTS[2] == 88 && CREATE_EXTS[3] == 80 && CREATE_EXTS[4] == 82 && CREATE_EXTS[5] == 78, 12)
+
+        reset()
+        var suppressed: [u8; 8] = [84,69,83,84,46,65,90,90]
+        set_tail(suppressed.as_mut_ptr(), 8)
+        guest_main()
+        check(OPEN_COUNT == 1 && OPEN_DRIVE == 1 && CREATE_COUNT == 0 && CLOSE_COUNT == 1, 13)
+
+        reset()
+        var invalid: [u8; 8] = [84,69,83,84,46,65,81,65]
+        set_tail(invalid.as_mut_ptr(), 8)
+        guest_main()
+        check(OPEN_COUNT == 0 && CREATE_COUNT == 0 && CLOSE_COUNT == 0, 14)
 
         reset()
         INPUT_FAIL = 1
         guest_main()
-        check(CREATE_COUNT == 0 && HEX_LEN == 0 && PRN_LEN == 0 && CLOSE_COUNT == 1, 5)
+        check(CREATE_COUNT == 0 && HEX_LEN == 0 && PRN_LEN == 0 && CLOSE_COUNT == 1, 15)
     }
     println("Guest ASM main host test passed")
 }

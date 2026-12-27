@@ -100,7 +100,8 @@ export ANDLANG_STD_DIR=${ANDLANG_STD_DIR:-$root/andlang/stage0/std}
 export ANDLANG_RUNTIME_DIR=${ANDLANG_RUNTIME_DIR:-$root/andlang/stage0/runtime}
 export ANDLANG_CACHE_DIR=${ANDLANG_CACHE_DIR:-$TMPDIR/dos125/cache}
 
-scratch=$(mktemp -d "$TMPDIR/dos125/asm-footprint.XXXXXX")
+scratch="$TMPDIR/dos125/asm-footprint-20261227"
+mkdir -p "$scratch"
 "$ANDLANG" emit-c --kernel "$project/asm/src/main.and" -o "$scratch/asm.c"
 
 storage=$(awk '
