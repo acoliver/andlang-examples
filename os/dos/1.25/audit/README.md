@@ -771,3 +771,21 @@ and E, and exact `HEX`/`PRN` output extensions and names. These in-memory DOS
 and device adapters do not model FCB record or device semantics, execute
 ASM.COM, or establish linked size or dynamic stack fit. See
 [PARITY](../PARITY.md#asm-production-main-host-harness).
+
+
+The same harness checks wildcard and missing-basename handling through the
+production guest parser and ASM `main`. AH=29h expands `*` to question marks
+and returns the ambiguous status for `*`, `?` and `NAME.*`; `TEST*.ASM` reaches
+the source-open shim with `TEST????` and `ASM`. The shim deliberately accepts
+wildcard FCBs because matching belongs to DOS, not ASM. Empty input and `B:`
+reach the open boundary with a blank basename. The guest reports `No file` and
+creates no outputs. This matches the pinned `BEGIN` flow, which calls `OPEN`
+without first rejecting a blank basename (`ASM.ASM:72-108`); `MAKEFCB` keeps
+the name blank when no name token is present (`MSDOS.ASM:3220-3262`). The
+reference directory search treats `?` as a one-character wildcard
+(`MSDOS.ASM:560-606`). The test does not emulate directory matching or prove a
+matching wildcard succeeds on DOS. Existing selector checks verify source and
+output drives plus invalid selector rejection before file operations. With
+the full parent ASM source supplied through `ASM_SOURCE`, the new missing-name
+expectation fails because the parent emits usage before `OPEN`. These tests
+execute extracted guest source with in-memory DOS shims, not ASM.COM.

@@ -824,3 +824,21 @@ real DOS file I/O.
 ### ASM production-main host harness
 
 `tools/test-asm-main-host.sh` extracts the production guest `main` body from `asm/src/main.and` before compiling the generated host harness. It stubs the DOS FCB and DTA boundary, feeds source through the production loader, and runs both production passes. The success case checks the exact Intel HEX bytes `:020100000102FA\r\n:0000000000\r\n` plus Ctrl-Z, the full PRN error-count summary (`\r\n\r\nError Count = 0000\r\n`) plus Ctrl-Z, the completion summary, two output creates and three closes. The injected source-read failure checks that output creation and writes do not begin, while the opened input is closed once. The host stubs do not execute ASM.COM, emulate DOS record buffering, prove real DOS file behavior, or measure linked size and dynamic stack fit. The X/Y/P cases exercise production `select_io` from PSP tails `TEST.AAX`, `TEST.AAY` and `TEST.AAP`: X console bytes are compared with P printer bytes, P console summary is checked exactly, and clean plus pass-two-undefined Y cases check no PRN file/device writes. The `fcb_call` and device operations remain host stubs, not DOS models. Linking, stack fit and guest execution remain open.
+
+
+The production-main harness also calls the extracted guest AH=29h parser for
+`*`, `?` and `NAME.*`. It checks the expanded question marks and ambiguity
+return code, then passes `TEST*.ASM` through `main` and checks the opened FCB
+name, extension and output creation. Empty input and `B:` now follow SCP
+`BEGIN`: they reach the DOS open boundary with a blank basename and produce
+`No file`, without creating HEX or PRN output. The pinned `ASM.ASM:72-108`
+reads the source drive from the parsed FCB and then calls `OPEN` without a
+basename precheck; `MSDOS.ASM:3220-3262` accepts no drive token as no basename,
+and `MSDOS.ASM:560-606` describes wildcard matching in directory search. The
+host open shim accepts wildcard FCBs and rejects blank basenames, so it checks
+guest policy and FCB bytes, not DOS's directory search or whether a wildcard
+matches an actual file. Selector cases retain the existing drive and
+suppression checks. The complete parent ASM source fails the empty/drive-only
+expectation because it prints usage before issuing the open; this is extracted
+host evidence, not an ASM.COM run. DOS file matching, linking and runtime stack
+fit remain open.

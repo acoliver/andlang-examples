@@ -4425,14 +4425,9 @@ fn main() {
             i = i + 1
         }
         std.ptr.write(TAIL.as_mut_ptr().offset((2 + len) as! isize), 13)
-        if len == 0 {
-            print_str(MSG_USAGE.as_mut_ptr())
-            print_crlf()
-            return
-        }
         seed_fcb(IN_FCB.as_mut_ptr())
         const first = parse29(TAIL.as_mut_ptr().offset(2), IN_FCB.as_mut_ptr())
-        if first.code == 0xFF || std.ptr.read(IN_FCB.as_mut_ptr().offset(1)) == 32 {
+        if first.code == 0xFF {
             print_str(MSG_USAGE.as_mut_ptr())
             print_crlf()
             return

@@ -14,7 +14,7 @@ work="$scratch/asm-main-host-20261227"
 mkdir -p "$work"
 export ANDLANG_CACHE_DIR="$work/cache"
 printf 'Guest ASM main host evidence: %s\n' "$work"
-source="$script_dir/../asm/src/main.and"
+source="${ASM_SOURCE:-$script_dir/../asm/src/main.and}"
 kernel_source="$script_dir/../src/main.and"
 
 awk '
@@ -105,6 +105,7 @@ static mut FAIL_CLOSE: u8 = 0
 static mut CONSOLE: [u8; 4096] = [0; 4096]
 static mut CONSOLE_LEN: u16 = 0
 static mut SUMMARY: u8 = 0
+static mut NOFILE_SEEN: u8 = 0
 
 @unchecked
 fn interrupt21(ax: u16, _bx: u16, _cx: u16, dx: u16, _si: u16, _di: u16) -> u16 {
@@ -127,6 +128,7 @@ fn con_out(c: u8) {
 fn print_str(p: *mut u8) {
     unsafe {
         if p == MSG_COMPLETE.as_mut_ptr() { SUMMARY = 1 }
+        if p == MSG_NOFILE.as_mut_ptr() { NOFILE_SEEN = 1 }
         if p == ERR_UNDEF.as_mut_ptr() {
             const message = "Undefined label"
             var i: u16 = 0
@@ -147,8 +149,13 @@ fn fcb_open(fcb: *mut u8) -> u8 {
         while i < 8 { std.ptr.write(OPEN_NAME.as_mut_ptr().offset(i as! isize), std.ptr.read(fcb.offset((1 + i) as! isize))); i = i + 1 }
         i = 0
         while i < 3 { std.ptr.write(OPEN_EXT.as_mut_ptr().offset(i as! isize), std.ptr.read(fcb.offset((9 + i) as! isize))); i = i + 1 }
+        i = 0
+        while i < 8 {
+            if std.ptr.read(fcb.offset((1 + i) as! isize)) != 32 { return 0 }
+            i = i + 1
+        }
+        return 0xFF
     }
-    0
 }
 @unchecked
 fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
@@ -268,6 +275,7 @@ fn reset() {
         FAIL_CLOSE = 0
         CONSOLE_LEN = 0
         SUMMARY = 0
+        NOFILE_SEEN = 0
         var p: u16 = 0
         while p < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x80 + p) as! isize), 0); p = p + 1 }
         const tail = "TEST.ASM"
@@ -402,7 +410,7 @@ fn main() {
         var invalid: [u8; 8] = [84,69,83,84,46,65,81,65]
         set_tail(invalid.as_mut_ptr(), 8)
         guest_main()
-        check(OPEN_COUNT == 0 && CREATE_COUNT == 0 && CLOSE_COUNT == 0, 14)
+        check(OPEN_COUNT == 0 && CREATE_COUNT == 0 && CLOSE_COUNT == 0 && HEX_LEN == 0 && PRN_LEN == 0, 14)
 
         reset()
         INPUT_FAIL = 1
@@ -419,6 +427,39 @@ fn main() {
         check(CREATE_NAMES[0] == 77 && CREATE_NAMES[1] == 73 && CREATE_NAMES[2] == 88 && CREATE_NAMES[3] == 69 && CREATE_NAMES[4] == 68 && CREATE_NAMES[5] == 32 && CREATE_NAMES[6] == 32 && CREATE_NAMES[7] == 32, 31)
         check(CREATE_NAMES[8] == 77 && CREATE_NAMES[9] == 73 && CREATE_NAMES[10] == 88 && CREATE_NAMES[11] == 69 && CREATE_NAMES[12] == 68 && CREATE_NAMES[13] == 32 && CREATE_NAMES[14] == 32 && CREATE_NAMES[15] == 32, 33)
         check(CREATE_EXTS[0] == 72 && CREATE_EXTS[1] == 69 && CREATE_EXTS[2] == 88 && CREATE_EXTS[3] == 80 && CREATE_EXTS[4] == 82 && CREATE_EXTS[5] == 78, 34)
+
+        var star_input: [u8; 3] = [42,0,0]
+        var wildcard_fcb: [u8; 16] = [0; 16]
+        var parsed = parse29(star_input.as_mut_ptr(), wildcard_fcb.as_mut_ptr())
+        check(parsed.code == 1 && wildcard_fcb[1] == 63 && wildcard_fcb[8] == 63 && wildcard_fcb[9] == 32, 35)
+        var question_input: [u8; 4] = [65,63,0,0]
+        wildcard_fcb = [0; 16]
+        parsed = parse29(question_input.as_mut_ptr(), wildcard_fcb.as_mut_ptr())
+        check(parsed.code == 1 && wildcard_fcb[1] == 65 && wildcard_fcb[2] == 63 && wildcard_fcb[3] == 32, 36)
+        var star_ext_input: [u8; 8] = [78,65,77,69,46,42,0,0]
+        wildcard_fcb = [0; 16]
+        parsed = parse29(star_ext_input.as_mut_ptr(), wildcard_fcb.as_mut_ptr())
+        check(parsed.code == 1 && wildcard_fcb[1] == 78 && wildcard_fcb[9] == 63 && wildcard_fcb[11] == 63, 37)
+
+        reset()
+        var wildcard_tail: [u8; 9] = [84,69,83,84,42,46,65,83,77]
+        set_tail(wildcard_tail.as_mut_ptr(), 9)
+        guest_main()
+        check(OPEN_COUNT == 1 && OPEN_NAME[0] == 84 && OPEN_NAME[3] == 84 && OPEN_NAME[4] == 63 && OPEN_NAME[7] == 63, 38)
+        check(OPEN_EXT[0] == 65 && OPEN_EXT[1] == 83 && OPEN_EXT[2] == 77 && CREATE_COUNT == 2, 39)
+
+        reset()
+        set_tail(wildcard_tail.as_mut_ptr(), 0)
+        guest_main()
+        check(OPEN_COUNT == 1 && OPEN_DRIVE == 0 && OPEN_NAME[0] == 32 && OPEN_EXT[0] == 65, 40)
+        check(NOFILE_SEEN == 1 && CREATE_COUNT == 0 && CLOSE_COUNT == 0 && HEX_LEN == 0 && PRN_LEN == 0, 41)
+
+        reset()
+        var drive_only_tail: [u8; 2] = [66,58]
+        set_tail(drive_only_tail.as_mut_ptr(), 2)
+        guest_main()
+        check(OPEN_COUNT == 1 && OPEN_DRIVE == 2 && OPEN_NAME[0] == 32 && OPEN_EXT[0] == 65, 42)
+        check(NOFILE_SEEN == 1 && CREATE_COUNT == 0 && CLOSE_COUNT == 0 && HEX_LEN == 0 && PRN_LEN == 0, 43)
     }
     println("Guest ASM main host test passed")
 }
@@ -426,4 +467,4 @@ EOF
 
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"
-printf 'PASS: production ASM source loading, two passes, output creation, summary, and close path; early source-read failure creates no output\n'
+printf 'PASS: production ASM routing, AH=29 wildcard status, empty and drive-only rejection, source loading, two passes, and no-output failure paths\n'
