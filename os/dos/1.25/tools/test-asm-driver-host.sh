@@ -2298,7 +2298,7 @@ fn main() {
         SYM_CNT = 0
         LC = 0
         run_pass(1)
-        if ERR_COUNT != 3 || DONE_FLAG == 0 || LC != 0x1303 { fail(170) }
+        if ERR_COUNT != 3 || DONE_FLAG == 0 || LC != 0x1300 { fail(170) }
         ERR_COUNT = 0
         DIAG_LEN = 0
         REC_LEN = 0
@@ -2310,13 +2310,50 @@ fn main() {
         run_pass(2)
         CAPTURE_LOCATIONS = 0
         DIAG_CAPTURE_ACTIVE = 0
-        if ERR_COUNT != 3 || LC != 0x1303 || REC_LEN != 3 || CAPTURE_LEN != 3 || CAPTURE_ADDR_LEN != 3 || DIAG_LEN != 36 { fail(171) }
-        if CAPTURE[0] != 0 || CAPTURE[1] != 0 || CAPTURE[2] != 0 { fail(172) }
-        if CAPTURE_ADDR[0] != 0x1300 || CAPTURE_ADDR[1] != 0x1301 || CAPTURE_ADDR[2] != 0x1302 { fail(173) }
+        if ERR_COUNT != 3 || LC != 0x1300 || REC_LEN != 0 || CAPTURE_LEN != 0 || CAPTURE_ADDR_LEN != 0 || DIAG_LEN != 36 { fail(171) }
         const bad_number_diag = "Bad number\r\nBad number\r\nBad number\r\n"
         i = 0
         while i < 36 {
             if DIAG_CAPTURE[i as usize] != std.ptr.read(bad_number_diag.as_ptr().offset(i as! isize)) { fail(174) }
+
+        const malformed_data = "ORG 1300H\r\nDB 12QH,7\r\nFIRST: DB 1,102B,2\r\nSECOND: DW 3,0xG,4\r\nAFTER: DB 65535,65536,10000B,0x10001\r\nEND\r\n"
+        source_len = 0
+        while std.ptr.read(malformed_data.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
+        i = 0
+        while i < source_len { std.ptr.write(SRCBUF.as_mut_ptr().offset(i as! isize), std.ptr.read(malformed_data.as_ptr().offset(i as! isize))); i = i + 1 }
+        SRC_LEN = source_len
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        DIAG_LEN = 0
+        DIAG_CAPTURE_ACTIVE = 1
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        CAPTURE_LOCATIONS = 1
+        LC = 0
+        run_pass(1)
+        if ERR_COUNT != 3 || DONE_FLAG == 0 || LC != 0x1307 { fail(175) }
+        if find_sym("FIRST".as_ptr() as *mut u8, 5) != 0x1300 || SYM_FOUND == 0 { fail(176) }
+        if find_sym("SECOND".as_ptr() as *mut u8, 6) != 0x1301 || SYM_FOUND == 0 { fail(177) }
+        if find_sym("AFTER".as_ptr() as *mut u8, 5) != 0x1303 || SYM_FOUND == 0 { fail(178) }
+        ERR_COUNT = 0
+        DIAG_LEN = 0
+        CAPTURE_LEN = 0
+        CAPTURE_ADDR_LEN = 0
+        REC_LEN = 0
+        LC = 0
+        run_pass(2)
+        CAPTURE_LOCATIONS = 0
+        DIAG_CAPTURE_ACTIVE = 0
+        if ERR_COUNT != 3 || LC != 0x1307 || CAPTURE_LEN != 7 || CAPTURE_ADDR_LEN != 3 || DIAG_LEN != 36 { fail(179) }
+        const malformed_bytes: [u8; 7] = [1,3,0,0xFF,0,16,1]
+        const malformed_addresses: [u16; 3] = [0x1300,0x1301,0x1303]
+        i = 0
+        while i < 7 { if CAPTURE[i as usize] != malformed_bytes[i as usize] { fail(180) }; i = i + 1 }
+        i = 0
+        while i < 3 { if CAPTURE_ADDR[i as usize] != malformed_addresses[i as usize] { fail(181) }; i = i + 1 }
+        i = 0
+        while i < 36 { if DIAG_CAPTURE[i as usize] != std.ptr.read(bad_number_diag.as_ptr().offset(i as! isize)) { fail(182) }; i = i + 1 }
             i = i + 1
         }
 

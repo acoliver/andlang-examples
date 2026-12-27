@@ -51,10 +51,20 @@ consumes and validates the complete alphanumeric token. Bare `0x` and invalid
 characters beyond the former 15-character capture are rejected. The full
 source-line host driver covers long leading-zero and nonzero literals, both
 hexadecimal spellings, binary, exact bytes and source-line locations in both
-passes. Its malformed-token fixture asserts three pass-2 `Bad number` messages
-byte-for-byte, three zero recovery bytes at 1300H-1302H and the final location
-1303H. The check runs on extracted guest code on the host and does not execute
-ASM.COM.
+passes. In the pinned source, GETSY selects DEC or HEX after READID
+(ASM.ASM:779-890); invalid decimal digits jump to ERROR from DEC, and invalid
+hex digits reach ERR4 then ERROR. ERROR transfers to ENDLIN (ASM.ASM:224).
+GRP23 invokes VAL1, saves each completed comma-separated field with SAVDAT,
+and repeats only when the delimiter was a comma (ASM.ASM:2263-2288). This
+means earlier fields survive, the failing field and later fields on the line
+are skipped, and the next line continues from the retained location counter.
+The source does not print the port's literal `Bad number` wording; it routes
+the error through the assembler's line-error path. The guest host fixture
+checks exact `Bad number` pass diagnostics for malformed decimal, binary and
+hex operands in first and later DB/DW fields, emitted bytes, locations and
+following labels. Decimal, binary and hexadecimal wrapping controls are also
+checked. The check runs on extracted guest code on the host and does not
+execute ASM.COM.
 
 
 The full port remains open. This is a static comparison of the seven published assembly files with [the examples tree at cbfddfd](https://github.com/acoliver/andlang-examples/tree/cbfddfd3f76dfdd29b56c0e39a4b55e03fb7f8c2/os/dos/1.25). Start with the [gap analysis](gaps.md) for differences that can change data or execution. The [implementation and validation plan](plan.md) lists prerequisites and acceptance checks for each ID.
