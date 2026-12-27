@@ -267,6 +267,7 @@ static mut ERR_COUNT: u16 = 0
 static mut SRC_LEN: u16 = 0
 static mut LINE_POS: u16 = 0
 static mut LINE_LEN: u16 = 0
+static mut ORIG_LEN: u16 = 0
 static mut P: u16 = 0
 static mut TLEN: u16 = 0
 static mut SYM_CNT: u16 = 0
@@ -1587,7 +1588,14 @@ fn prn_put_hex4(v: u16) {
 @unchecked
 fn prn_put_dec5(value: u16) {
     var remaining = value
-    var divisor: u16 = 10000
+    if remaining < 10000 {
+        prn_putc(32)
+    } else {
+        const digit = remaining / 10000
+        prn_putc((48 + digit) as! u8)
+        remaining = remaining - digit * 10000
+    }
+    var divisor: u16 = 1000
     while divisor > 0 {
         const digit = remaining / divisor
         prn_putc((48 + digit) as! u8)
@@ -1626,7 +1634,7 @@ fn write_prn_chunk() {
             prn_put_dec5(LINE_NO)
             prn_putc(32)
             var j: u16 = 0
-            while j < LINE_LEN && j < 255 {
+            while j < ORIG_LEN && j < 255 {
                 prn_putc(rd(ORIGBUF.as_mut_ptr(), j as! isize))
                 j = j + 1
             }
@@ -3926,7 +3934,7 @@ fn write_prn_line() {
             prn_put_dec5(LINE_NO)
             prn_putc(32)
             var j: u16 = 0
-            while j < LINE_LEN && j < 255 {
+            while j < ORIG_LEN && j < 255 {
                 prn_putc(rd(ORIGBUF.as_mut_ptr(), j as! isize))
                 j = j + 1
             }
@@ -4016,6 +4024,7 @@ fn next_line() -> bool {
         // partial line.
         LINE_TOO_LONG = if src < j { 1 } else { 0 }
         LINE_LEN = k
+        ORIG_LEN = k
         P = 0
         LINE_POS = j
         if LINE_POS < SRC_LEN { LINE_POS = LINE_POS + 1 }

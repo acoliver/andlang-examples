@@ -17,7 +17,7 @@ printf 'Guest ASM source-line host evidence: %s\n' "$work"
 source="${ASM_SOURCE:-$script_dir/../asm/src/main.and}"
 
 awk '
-    /^static mut / { if (!in_fn) print; next }
+    /^static mut / { if (!in_fn && $3 != "ORIG_LEN:") print; next }
     /^@unchecked$/ { if (!in_fn) annotation = $0; next }
     /^fn [[:alnum:]_]+\(/ {
         name = $2
@@ -44,6 +44,7 @@ awk '
     }
     /^\/\// { next }
 ' "$source" >"$work/harness.and"
+echo 'static mut ORIG_LEN: u16 = 0' >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
 
 @unchecked
@@ -140,7 +141,7 @@ fn write_prn_chunk() {
             prn_put_dec5(LINE_NO)
             prn_putc(32)
             var j: u16 = 0
-            while j < LINE_LEN && j < 255 {
+            while j < ORIG_LEN && j < 255 {
                 prn_putc(ORIGBUF[j as usize])
                 j = j + 1
             }
@@ -174,7 +175,7 @@ fn write_prn_line() {
             prn_put_dec5(LINE_NO)
             prn_putc(32)
             var j: u16 = 0
-            while j < LINE_LEN && j < 255 {
+            while j < ORIG_LEN && j < 255 {
                 prn_putc(ORIGBUF[j as usize])
                 j = j + 1
             }
@@ -445,6 +446,32 @@ fn test_forward_arithmetic() {
         i = 0
         while i < 5 { if CAPTURE[i as usize] != resolved_bytes[i as usize] { fail(119) }; i = i + 1 }
         if CAPTURE_ADDR[0] != 0x0600 || CAPTURE_ADDR[1] != 0x0601 { fail(120) }
+    }
+}
+
+fn append_fixture_line(start: u16, text: *mut u8) -> u16 {
+    unsafe {
+        var len: u16 = 0
+        while std.ptr.read(text.offset(len as! isize)) != 0 {
+            std.ptr.write(SRCBUF.as_mut_ptr().offset((start + len) as! isize), std.ptr.read(text.offset(len as! isize)))
+            len = len + 1
+        }
+        start + len
+    }
+}
+
+fn listing_has(text: *mut u8) -> bool {
+    unsafe {
+        var len: u16 = 0
+        while std.ptr.read(text.offset(len as! isize)) != 0 { len = len + 1 }
+        var start: u16 = 0
+        while start + len <= LISTING_LEN {
+            var i: u16 = 0
+            while i < len && LISTING_CAPTURE[(start + i) as usize] == std.ptr.read(text.offset(i as! isize)) { i = i + 1 }
+            if i == len { return true }
+            start = start + 1
+        }
+        false
     }
 }
 
@@ -1824,7 +1851,7 @@ fn main() {
         ROUTE_CAPTURE_ACTIVE = 0
         if ERR_COUNT != 4 || LC != 0x013C || CAPTURE_LEN != 12 { fail(121) }
         if DIAG_LEN != 72 { fail(130) }
-        const unresolved_near_listing = "0130 E9 00 00             00002 JMP MISSING\r\n0133 E8 00 00             00003 CALL MISSING\r\n0136 E9 00 00             00004 JMP MISSING+3\r\n0139 E8 00 00             00005 CALL 3+MISSING\r\n"
+        const unresolved_near_listing = "0130 E9 00 00              0002 JMP MISSING\r\n0133 E8 00 00              0003 CALL MISSING\r\n0136 E9 00 00              0004 JMP MISSING+3\r\n0139 E8 00 00              0005 CALL 3+MISSING\r\n"
         var unresolved_listing_len: u16 = 0
         while std.ptr.read(unresolved_near_listing.as_ptr().offset(unresolved_listing_len as! isize)) != 0 { unresolved_listing_len = unresolved_listing_len + 1 }
         if LISTING_LEN != unresolved_listing_len { fail(131) }
@@ -2824,6 +2851,7 @@ fn main() {
             i = i + 1
         }
         LINE_LEN = source_len
+        ORIG_LEN = source_len
         LINE_TOO_LONG = 0
         P = 0
         COND_ACTIVE = 1
@@ -2841,7 +2869,7 @@ fn main() {
         write_eof()
         HEX_CAPTURE_ACTIVE = 0
         if LC != 0x0147 || OUT_LC != 0x0524 { fail(186) }
-        const expected_listing = "0123 30 31 32 33 34 35 36 00000 DB \"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ\"\r\n     37 38 39 41 42 43 44 \r\n     45 46 47 48 49 4A 4B \r\n     4C 4D 4E 4F 50 51 52 \r\n     53 54 55 56 57 58 59 \r\n     5A \r\n"
+        const expected_listing = "0123 30 31 32 33 34 35 36  0000 DB \"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ\"\r\n     37 38 39 41 42 43 44 \r\n     45 46 47 48 49 4A 4B \r\n     4C 4D 4E 4F 50 51 52 \r\n     53 54 55 56 57 58 59 \r\n     5A \r\n"
         var expected_len: u16 = 0
         while std.ptr.read(expected_listing.as_ptr().offset(expected_len as! isize)) != 0 { expected_len = expected_len + 1 }
         if LISTING_LEN != expected_len {
@@ -2870,11 +2898,11 @@ fn main() {
         }
         LINE_START = 0x0147
 
-        LINE_LEN = 4
+        LINE_LEN = 4; ORIG_LEN = 4
         LINE_BYTES_LEN = 0
         LINE_BYTES_TOTAL = 0
         write_prn_line()
-        const expected_empty = "0147                      00000 NOTE\r\n"
+        const expected_empty = "0147                       0000 NOTE\r\n"
         i = 0
         while std.ptr.read(expected_empty.as_ptr().offset(i as! isize)) != 0 {
             if LISTING_CAPTURE[(LISTING_LEN - 38 + i) as usize] != std.ptr.read(expected_empty.as_ptr().offset(i as! isize)) { fail(189) }
@@ -2926,7 +2954,7 @@ fn main() {
         i = 0
         while i < 27 { if CAPTURE[i as usize] != listing_boundary_bytes[i as usize] { fail(253) }; i = i + 1 }
         if CAPTURE_ADDR[0] != 0x0123 || CAPTURE_ADDR[1] != 0x0133 || CAPTURE_ADDR[2] != 0x013D { fail(254) }
-        const listing_boundary_expected = "0000                      00001 ORG 123H\r\n0123 01 02 03 04 05 06 07 00002 BYTES: DB 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16\r\n     08 09 0A 0B 0C 0D 0E \r\n     0F 10 \r\n0133 34 12 78 56 BC 9A F0 00003 WORDS: DW 1234H,5678H,9ABCH,0DEF0H,1357H\r\n     DE 57 13 \r\n013D AA                   00004 NEXT: DB 0AAH\r\n013E                      00005 END\r\n"
+        const listing_boundary_expected = "0000                       0001 ORG 123H\r\n0123 01 02 03 04 05 06 07  0002 BYTES: DB 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16\r\n     08 09 0A 0B 0C 0D 0E \r\n     0F 10 \r\n0133 34 12 78 56 BC 9A F0  0003 WORDS: DW 1234H,5678H,9ABCH,0DEF0H,1357H\r\n     DE 57 13 \r\n013D AA                    0004 NEXT: DB 0AAH\r\n013E                       0005 END\r\n"
         var listing_boundary_len: u16 = 0
         while std.ptr.read(listing_boundary_expected.as_ptr().offset(listing_boundary_len as! isize)) != 0 { listing_boundary_len = listing_boundary_len + 1 }
         if LISTING_LEN != listing_boundary_len {
@@ -2938,6 +2966,48 @@ fn main() {
         }
         i = 0
         while i < listing_boundary_len { if LISTING_CAPTURE[i as usize] != std.ptr.read(listing_boundary_expected.as_ptr().offset(i as! isize)) { fail(255) }; i = i + 1 }
+
+        var listing_source_pos: u16 = 0
+        listing_source_pos = append_fixture_line(listing_source_pos, "ORG 100H\r\n".as_ptr() as *mut u8)
+        listing_source_pos = append_fixture_line(listing_source_pos, "\r\n".as_ptr() as *mut u8)
+        listing_source_pos = append_fixture_line(listing_source_pos, "\t; TAB COMMENT\r\n".as_ptr() as *mut u8)
+        var listing_pad: u16 = 0
+        while listing_pad < 5 {
+            listing_source_pos = append_fixture_line(listing_source_pos, "; PAD\r\n".as_ptr() as *mut u8)
+            listing_pad = listing_pad + 1
+        }
+        listing_source_pos = append_fixture_line(listing_source_pos, "DB 9\r\n".as_ptr() as *mut u8)
+        listing_source_pos = append_fixture_line(listing_source_pos, "; TEN\r\n".as_ptr() as *mut u8)
+        listing_pad = 0
+        while listing_pad < 88 {
+            listing_source_pos = append_fixture_line(listing_source_pos, "; PAD\r\n".as_ptr() as *mut u8)
+            listing_pad = listing_pad + 1
+        }
+        listing_source_pos = append_fixture_line(listing_source_pos, "\r\n".as_ptr() as *mut u8)
+        listing_source_pos = append_fixture_line(listing_source_pos, "DB 100\r\n".as_ptr() as *mut u8)
+        listing_source_pos = append_fixture_line(listing_source_pos, "END\r\n".as_ptr() as *mut u8)
+        SRC_LEN = listing_source_pos
+        ERR_COUNT = 0
+        DONE_FLAG = 0
+        SYM_CNT = 0
+        LC = 0
+        LINE_NO = 0
+        run_pass(1)
+        if ERR_COUNT != 0 || DONE_FLAG == 0 || LC != 0x0102 { fail(250) }
+        ERR_COUNT = 0
+        LINE_NO = 0
+        LC = 0
+        LISTING_LEN = 0
+        LISTING_ACTIVE = 1
+        PRN_MODE = 1
+        run_pass(2)
+        LISTING_ACTIVE = 0
+        if ERR_COUNT != 0 || LC != 0x0102 || LINE_NO != 101 { fail(251) }
+        if !listing_has("0100 09                    0009 DB 9\r\n".as_ptr() as *mut u8) { fail(252) }
+        if !listing_has("0101                       0010 ; TEN\r\n".as_ptr() as *mut u8) { fail(253) }
+        if !listing_has("0101                       0099 \r\n".as_ptr() as *mut u8) { fail(254) }
+        if !listing_has("0101 64                    0100 DB 100\r\n".as_ptr() as *mut u8) { fail(255) }
+        if !listing_has("0100                       0003 \t; TAB COMMENT\r\n".as_ptr() as *mut u8) { fail(249) }
 
         const y_error_source = "ORG 100H\r\nDB 11H\r\nJP MISSING\r\nJPE MISSING\r\nLOOP MISSING\r\nDB 22H\r\nEND\r\n"
         source_len = 0
@@ -2968,7 +3038,7 @@ fn main() {
             if DIAG_CAPTURE[i as usize] != std.ptr.read(expected_diag.as_ptr().offset(i as! isize)) { fail(195) }
             i = i + 1
         }
-        const expected_y_listing = "0101 EB 00                00003 JP MISSING\r\n0103 7A 00                00004 JPE MISSING\r\n0105 E2 00                00005 LOOP MISSING\r\n"
+        const expected_y_listing = "0101 EB 00                 0003 JP MISSING\r\n0103 7A 00                 0004 JPE MISSING\r\n0105 E2 00                 0005 LOOP MISSING\r\n"
         var expected_y_len: u16 = 0
         while std.ptr.read(expected_y_listing.as_ptr().offset(expected_y_len as! isize)) != 0 { expected_y_len = expected_y_len + 1 }
         if LISTING_LEN != expected_y_len { fail(194) }
@@ -3044,7 +3114,7 @@ fn main() {
         const boundary_diag = "Value out of range (forward)\r\nValue out of range (forward)\r\nValue out of range (forward)\r\n"
         i = 0
         while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(boundary_diag.as_ptr().offset(i as! isize)) { fail(222) }; i = i + 1 }
-        const boundary_listing = "0282 EB EB                00005 JP P128\r\n0305 7A FF                00008 JPE P255\r\n0407 E2 00                00011 LOOP P256\r\n"
+        const boundary_listing = "0282 EB EB                 0005 JP P128\r\n0305 7A FF                 0008 JPE P255\r\n0407 E2 00                 0011 LOOP P256\r\n"
         var boundary_listing_len: u16 = 0
         while std.ptr.read(boundary_listing.as_ptr().offset(boundary_listing_len as! isize)) != 0 { boundary_listing_len = boundary_listing_len + 1 }
         var listing_pos: u16 = 0
@@ -3083,7 +3153,7 @@ fn main() {
         const backward_diag = "Value out of range\r\nValue out of range\r\nValue out of range\r\nValue out of range\r\n"
         i = 0
         while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(backward_diag.as_ptr().offset(i as! isize)) { fail(234) }; i = i + 1 }
-        const backward_listing = "077F 7A 7F                00008 JPE BACK129\r\n09FE E2 00                00012 LOOP BACK256\r\n09FF EB FF                00014 JP BACK256\r\n0B00 7A 80                00016 JPE 0B82H\r\n"
+        const backward_listing = "077F 7A 7F                 0008 JPE BACK129\r\n09FE E2 00                 0012 LOOP BACK256\r\n09FF EB FF                 0014 JP BACK256\r\n0B00 7A 80                 0016 JPE 0B82H\r\n"
         var backward_listing_len: u16 = 0
         while std.ptr.read(backward_listing.as_ptr().offset(backward_listing_len as! isize)) != 0 { backward_listing_len = backward_listing_len + 1 }
         listing_pos = 0
@@ -3121,7 +3191,7 @@ fn main() {
         const negative_forward_diag = "Value out of range (forward)\r\nValue out of range (forward)\r\nValue out of range (forward)\r\n"
         i = 0
         while i < DIAG_LEN { if DIAG_CAPTURE[i as usize] != std.ptr.read(negative_forward_diag.as_ptr().offset(i as! isize)) { fail(248) }; i = i + 1 }
-        const negative_forward_listing = "0800 7A 7F                00002 JPE N129\r\n0900 E2 E0                00004 LOOP N256\r\n0A00 EB FF                00006 JP N257\r\n"
+        const negative_forward_listing = "0800 7A 7F                 0002 JPE N129\r\n0900 E2 E0                 0004 LOOP N256\r\n0A00 EB FF                 0006 JP N257\r\n"
         var negative_forward_listing_len: u16 = 0
         while std.ptr.read(negative_forward_listing.as_ptr().offset(negative_forward_listing_len as! isize)) != 0 { negative_forward_listing_len = negative_forward_listing_len + 1 }
         listing_pos = 0
@@ -4538,6 +4608,7 @@ static mut LINE_ERROR: u8 = 0
 static mut LINE_NO: u16 = 7
 static mut LINE_START: u16 = 0
 static mut LINE_LEN: u16 = 0
+static mut ORIG_LEN: u16 = 0
 static mut LINE_BYTES_LEN: u16 = 0
 static mut LINE_BYTES_TOTAL: u16 = 0
 static mut LINE_BYTES: [u8; 7] = [0; 7]
@@ -4588,17 +4659,17 @@ fn reset_capture() {
 fn main() {
     unsafe {
         LINE_START = 0x1234
-        LINE_LEN = 3
+        LINE_LEN = 3; ORIG_LEN = 3
         LINE_BYTES_LEN = 0
         LINE_BYTES_TOTAL = 0
         std.ptr.write(ORIGBUF.as_mut_ptr(), 65); std.ptr.write(ORIGBUF.as_mut_ptr().offset(1), 66); std.ptr.write(ORIGBUF.as_mut_ptr().offset(2), 67)
         PRN_MODE = 1; SYM_CONSOLE = 0; LINE_ERROR = 0
         reset_capture(); write_prn_line()
-        const expected = "1234                      00007 ABC\r\n"
+        const expected = "1234                       0007 ABC\r\n"
         var expected_len: u16 = 0
         while std.ptr.read(expected.as_ptr().offset(expected_len as! isize)) != 0 { expected_len = expected_len + 1 }
         var i: u16 = 0
-        while i < expected_len { if FILE_BYTES[i as usize] != std.ptr.read(expected.as_ptr().offset(i as! isize)) { std.process.exit(1) }; i = i + 1 }
+        while i < expected_len { if FILE_BYTES[i as usize] != std.ptr.read(expected.as_ptr().offset(i as! isize)) { print("mismatch={i} actual={FILE_BYTES[i as usize]} expected={std.ptr.read(expected.as_ptr().offset(i as! isize))}"); std.process.exit(1) }; i = i + 1 }
         if FILE_LEN != expected_len || CON_LEN != 0 || PRINTER_LEN != 0 { std.process.exit(2) }
         PRN_MODE = 2; reset_capture(); write_prn_line()
         if CON_LEN != expected_len || FILE_WRITES != 0 || PRINTER_LEN != 0 { std.process.exit(3) }
@@ -4618,22 +4689,26 @@ fn main() {
         i = 0
         while i < expected_len { if CON_BYTES[i as usize] != std.ptr.read(expected.as_ptr().offset(i as! isize)) { std.process.exit(8) }; i = i + 1 }
         // Production process_line sets LINE_ERROR only around report_error and clears it before the next line.
-        LINE_ERROR = 0; LINE_START = 0x1235; LINE_LEN = 4
+        LINE_ERROR = 0; LINE_START = 0x1235; LINE_LEN = 4; ORIG_LEN = 4
         std.ptr.write(ORIGBUF.as_mut_ptr(), 71); std.ptr.write(ORIGBUF.as_mut_ptr().offset(1), 79); std.ptr.write(ORIGBUF.as_mut_ptr().offset(2), 79); std.ptr.write(ORIGBUF.as_mut_ptr().offset(3), 68)
         reset_capture(); write_prn_line()
-        LINE_ERROR = 1; LINE_START = 0x1236; LINE_LEN = 5
+        LINE_ERROR = 1; LINE_START = 0x1236; LINE_LEN = 5; ORIG_LEN = 5
         std.ptr.write(ORIGBUF.as_mut_ptr(), 66); std.ptr.write(ORIGBUF.as_mut_ptr().offset(1), 65); std.ptr.write(ORIGBUF.as_mut_ptr().offset(2), 68); std.ptr.write(ORIGBUF.as_mut_ptr().offset(3), 33); std.ptr.write(ORIGBUF.as_mut_ptr().offset(4), 33)
         write_prn_line()
-        LINE_ERROR = 0; LINE_START = 0x1237; LINE_LEN = 4
+        LINE_ERROR = 0; LINE_START = 0x1237; LINE_LEN = 4; ORIG_LEN = 4
         std.ptr.write(ORIGBUF.as_mut_ptr(), 78); std.ptr.write(ORIGBUF.as_mut_ptr().offset(1), 69); std.ptr.write(ORIGBUF.as_mut_ptr().offset(2), 88); std.ptr.write(ORIGBUF.as_mut_ptr().offset(3), 84)
         write_prn_line()
-        const error_listing = "1236                      00007 BAD!!\r\n"
+        const error_listing = "1236                       0007 BAD!!\r\n"
         var error_listing_len: u16 = 0
         while std.ptr.read(error_listing.as_ptr().offset(error_listing_len as! isize)) != 0 { error_listing_len = error_listing_len + 1 }
         if CON_LEN != error_listing_len { std.process.exit(9) }
         i = 0
         while i < error_listing_len { if CON_BYTES[i as usize] != std.ptr.read(error_listing.as_ptr().offset(i as! isize)) { std.process.exit(10) }; i = i + 1 }
         if FILE_WRITES != 0 || PRINTER_LEN != 0 { std.process.exit(11) }
+        PRN_MODE = 2; reset_capture(); prn_put_dec5(10000)
+        if CON_LEN != 5 || CON_BYTES[0] != 49 || CON_BYTES[1] != 48 || CON_BYTES[2] != 48 || CON_BYTES[3] != 48 || CON_BYTES[4] != 48 { std.process.exit(12) }
+        reset_capture(); prn_put_dec5(65535)
+        if CON_LEN != 5 || CON_BYTES[0] != 54 || CON_BYTES[1] != 53 || CON_BYTES[2] != 53 || CON_BYTES[3] != 51 || CON_BYTES[4] != 53 { std.process.exit(13) }
     }
     std.process.exit(0)
 }

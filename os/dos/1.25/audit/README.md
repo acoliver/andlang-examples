@@ -595,14 +595,17 @@ END parser reports `Bad number` for the operand. These are extracted guest
 source checks on the host; the loader's FCB I/O and guest ASM.COM execution
 remain unverified.
 
-The ASM host source-line fixture now compares the PRN line layout with pinned
-`OUTLIN`, `OUT10`, `STRTLIN` and `LIST` in `ASM.ASM:2511-2537,2554-2585,
-2587-2618`. A CRLF two-pass fixture checks the address and seven-byte byte
-columns for long DB and DW lines, continuation rows, line numbers and source
-text only on the initial row, exact row bytes and the following `NEXT` label.
-It covers a no-byte line and the errors-only route for unresolved JP, JPE and
-LOOP targets, including exact listing bytes and unchanged Intel HEX output.
-The full parent ASM source from `git show HEAD:os/dos/1.25/asm/src/main.and`
-fails the updated unresolved-near listing assertion. These are extracted
-host-source checks; they do not establish a linked guest executable or runtime
+The ASM host source-line fixture compares PRN layout with pinned `OUTLIN`,
+`OUT10`, `STRTLIN` and `LIST` in `ASM.ASM:2511-2537,2554-2585,2587-2618`.
+The reference's five-character decimal field leaves its ten-thousands position
+blank below 10000 and emits four lower digits with zeroes. The guest now keeps
+a separate original source length before `strip_comment` shortens the parser
+line, so comment text remains in PRN output. CRLF two-pass fixtures check the
+address and seven-byte byte columns, continuation rows, no-byte rows, full-line
+and tab-indented comments, exact source columns, and line-number transitions
+at 9/10 and 99/100. The existing errors-only fixture checks unresolved JP,
+JPE and LOOP rows and unchanged Intel HEX output. A run against the full parent
+guest from `git show 835aa61480e252e07a10df8eeb3df4bb398c3781:os/dos/1.25/asm/src/main.and`
+fails the updated exact PRN assertion. These checks execute extracted guest
+source on the host; they do not establish a linked guest executable or runtime
 stack fit.
