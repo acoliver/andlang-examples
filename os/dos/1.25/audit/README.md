@@ -193,13 +193,16 @@ valid symbol value. These checks do not run ASM.COM.
 `fcb_close` and sequential FCB read/write routines with ASM's production
 `load_source`, both passes and output formatting. Synthetic source sectors
 back sequential DTA reads; directory metadata, sector I/O and DOS device
-boundaries are adapters. The small case allocates HEX and PRN in clusters 3
-and 4, commits both directory entries, and checks sizes 31 and 155. The
-multi-cluster case feeds a 935-byte source through the production loader and
-requires 1,619 HEX bytes and 3,944 PRN bytes. The production HEX writer's
-25 records carry 640 data bytes, so its size is `25 * 13 + 640 * 2 + 14`.
-HEX uses `3 -> 9 -> 12 -> 16 -> FFFh`; PRN uses
-`4 -> 6 -> 8 -> 10 -> 11 -> 13 -> 14 -> 15 -> FFFh`; source remains
+boundaries are adapters. Initial directory entries are slots 0-5: deleted
+`TEST.ASM`, `TEST.ASM`, `TEST1234.ASM`, `TEST.TXT`, `MIXED.ASM`, and
+`OTHER.TXT`; slot 6 is the first end marker. In the small success case, HEX
+lands in deleted slot 0 with cluster 4 and size 31; PRN lands in slot 6 with
+cluster 3 and size 155. The multi-cluster case feeds a 935-byte source through
+the production loader and requires 1,619 HEX bytes and 3,944 PRN bytes. The
+production HEX writer's 25 records carry 640 data bytes, so its size is
+`25 * 13 + 640 * 2 + 14`. HEX uses
+`4 -> 9 -> 12 -> 16 -> FFFh`; PRN uses
+`3 -> 6 -> 8 -> 10 -> 11 -> 13 -> 14 -> 15 -> FFFh`; source remains
 `2 -> 5 -> 7 -> FFFh`. Those exact chains are disjoint. Every output FAT
 entry matches in copies at sectors 10 and 11. After FAT, FCB, sector and DTA
 caches are cleared, production `load_fat` reloads sector 10 and production
@@ -208,11 +211,10 @@ fixture-derived expectations. HEX expectations reconstruct each record,
 address, checksum, CRLF and EOF from the 640-byte payload; PRN expectations
 reconstruct the addresses, seven-byte rows, source text, summary and Ctrl-Z.
 The HEX comparison is against the oracle rather than the earlier output
-capture, and PRN is checked against both. Negative controls alter only the
-expected first HEX checksum byte or first PRN byte and fail at readback after
-compilation. Ten sector writes are observed in the small case. The late
-disk-full case preserves source FAT entries 2 -> 5 -> 7, leaves clusters 3,
-4, 6 and 8-15 free, and reserves 16 and up. Both output chains grow before
+capture, and PRN is checked against both. Ten sector writes are observed in
+the small case. The late disk-full case preserves source FAT entries
+2 -> 5 -> 7, leaves clusters 3, 4, 6 and 8-15 free after cleanup, and reserves
+16 and up. Both output chains grow before
 the first failed HEX write returns status 1. A pre-cleanup snapshot asserts
 HEX `3 -> 9 -> 12 -> FFFh` and PRN
 `4 -> 6 -> 8 -> 10 -> 11 -> 13 -> 14 -> 15 -> FFFh`, with source and
@@ -242,8 +244,15 @@ mirrors. Focused test output prints the slot and chain. The setup for the
 first disk-full run and source sectors, plus root-directory and physical sector
 I/O, remain harness adapters. This does not
 exercise physical media or cold-boot persistence. The fixture retains deleted,
-wildcard-first, exact-second, wrong-extension and end-marker entries, device
-routes and source/output failures. A second input splits CRLF at byte offsets 127/128,
+wildcard-first, exact-second, wrong-extension and end-marker entries. With the
+adapter's matched-name mutation removed, wildcard open preserves `TEST????.ASM`
+in the FCB, as production `open_ent` and pinned `DOOPEN` do; ASM then attempts
+one output create, closes the source and emits no HEX or PRN bytes. The prior
+adapter mutation had made the wildcard test falsely pass by changing the FCB
+name. The harness reports five synthetic drive numbers A-E, but they alias one
+DPB and one backing disk and are not independent-volume evidence. Only the late
+allocation-exhaustion case is covered; early exhaustion is not tested. A second
+input splits CRLF at byte offsets 127/128,
 ends with a partial record, verifies DTA zero padding and cursor advance, and
 places Ctrl-Z before ignored source. Exact HEX bytes are checked for regular
 and boundary cases. This remains synthetic I/O: it does not execute ASM.COM,

@@ -95,11 +95,11 @@ static mut DISK: [u8; 40960] = [0; 40960]
 static mut DTASTAGE: [u8; 2048] = [0; 2048]
 static mut SECTBUF: [u8; 512] = [0; 512]
 static mut DIRMEDIA: [u8; 512] = [0; 512]
-static mut READ_SECTORS: [u16; 16] = [0; 16]
+static mut READ_SECTORS: [u16; 64] = [0; 64]
 static mut READ_COUNT: u16 = 0
-static mut FAT_READ_SECTORS: [u16; 8] = [0; 8]
+static mut FAT_READ_SECTORS: [u16; 64] = [0; 64]
 static mut FAT_READ_COUNT: u16 = 0
-static mut FAT_WRITE_SECTORS: [u16; 8] = [0; 8]
+static mut FAT_WRITE_SECTORS: [u16; 64] = [0; 64]
 static mut FAT_WRITE_COUNT: u16 = 0
 static mut LAST_RECORD: u8 = 0
 static mut FATIMG: [u8; 512] = [0; 512]
@@ -115,6 +115,7 @@ static mut BUFSECDRV: u8 = 0
 static mut BUFSECNUM: u16 = 0
 static mut WRITE_COUNT: u16 = 0
 static mut OUTPUT_WRITE_ACTIVE: u8 = 0
+static mut OUTPUT_CREATE_ACTIVE: u8 = 0
 static mut CREATE_COUNT: u16 = 0
 static mut CLOSE_COUNT: u16 = 0
 static mut OPEN_COUNT: u16 = 0
@@ -165,7 +166,7 @@ static mut FATMEDIA3: u8 = 0
 const ERR_RETRY: u8 = 1
 
 @unchecked
-fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut TEST_DPB) } } else { unsafe { 0 as *mut Dpb } } }
+fn get_dpb(drv: u8) -> *mut Dpb { if drv < 5 { unsafe { std.ptr.addr_of_mut(mut TEST_DPB) } } else { unsafe { 0 as *mut Dpb } } }
 @unchecked
 fn off(_p: *mut u8) -> u16 { 1 }
 @unchecked
@@ -221,7 +222,7 @@ fn read_device(_id: u8, _dta: *mut u8, _len: u16) -> u8 { 1 }
 @unchecked
 fn open_ent(drv: u8, fcb: *mut u8, ent: u16) -> u8 {
     unsafe {
-        if READBACK_OPEN != 0 { return kernel_open_ent(drv, fcb, ent) }
+        if READBACK_OPEN != 0 || OUTPUT_CREATE_ACTIVE != 0 { return kernel_open_ent(drv, fcb, ent) }
         if KEEP_VOLUME != 0 {
             const status = kernel_open_ent(drv, fcb, ent)
             if status == 0 { INPUT_LEN = (std.ptr.read(fcb.offset(16)) as! u16) | ((std.ptr.read(fcb.offset(17)) as! u16) << 8) }
@@ -313,6 +314,7 @@ fn try_read_lba(_drv: u8, lba: u16, count: u8, buf: *mut u8) -> (u8, u16) {
         var i: u8 = 0
         while i < count {
             const sector = lba + i as! u16
+            if FAT_READ_COUNT >= 64 { print("FAIL FAT read trace overflow"); std.process.exit(250) }
             std.ptr.write(FAT_READ_SECTORS.as_mut_ptr().offset(FAT_READ_COUNT as! isize), sector)
             FAT_READ_COUNT = FAT_READ_COUNT + 1
             var j: u16 = 0
@@ -351,6 +353,7 @@ fn disk_read_lba(_drv: u8, lba: u16, count: u16, dst: *mut u8) -> u8 {
         }
         if count != 1 || lba < 20 || lba >= 100 { return 1 }
         if OUTPUT_WRITE_ACTIVE == 0 {
+            if READ_COUNT >= 64 { print("FAIL data read trace overflow"); std.process.exit(250) }
             std.ptr.write(READ_SECTORS.as_mut_ptr().offset(READ_COUNT as! isize), lba)
             READ_COUNT = READ_COUNT + 1
         }
@@ -365,7 +368,7 @@ fn disk_read_lba(_drv: u8, lba: u16, count: u16, dst: *mut u8) -> u8 {
 @unchecked
 fn disk_write_lba(drv: u8, lba: u16, count: u16, src: *mut u8) -> u8 {
     unsafe {
-        if drv != 0 || count != 1 { return 1 }
+        if drv >= 5 || count != 1 { return 1 }
         if lba == 4 {
             var i: u16 = 0
             while i < 512 { std.ptr.write(DIRMEDIA.as_mut_ptr().offset(i as! isize), std.ptr.read(src.offset(i as! isize))); i = i + 1 }
@@ -373,6 +376,7 @@ fn disk_write_lba(drv: u8, lba: u16, count: u16, src: *mut u8) -> u8 {
             return 0
         }
         if lba >= 10 && lba < 12 {
+            if FAT_WRITE_COUNT >= 64 { print("FAIL FAT write trace overflow"); std.process.exit(250) }
             std.ptr.write(FAT_WRITE_SECTORS.as_mut_ptr().offset(FAT_WRITE_COUNT as! isize), lba)
             FAT_WRITE_COUNT = FAT_WRITE_COUNT + 1
             var i: u16 = 0
@@ -417,28 +421,18 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
         }
         if ah == 0x16 {
             const slot = CREATE_COUNT
+            if slot >= 2 { print("FAIL create trace overflow"); std.process.exit(250) }
             std.ptr.write(CREATE_DRIVES.as_mut_ptr().offset(slot as! isize), std.ptr.read(fcb))
             var i: u8 = 0
             while i < 8 { std.ptr.write(CREATE_NAMES.as_mut_ptr().offset((slot * 8 + i as u16) as! isize), std.ptr.read(fcb.offset((1 + i) as! isize))); i = i + 1 }
             i = 0
             while i < 3 { std.ptr.write(CREATE_EXTS.as_mut_ptr().offset((slot * 3 + i as u16) as! isize), std.ptr.read(fcb.offset((9 + i) as! isize))); i = i + 1 }
             CREATE_COUNT = CREATE_COUNT + 1
-            if KEEP_VOLUME != 0 { return kernel_fcb_create(0, fcb, 0) }
-            const entry = (6 + slot) * 32
-            i = 0
-            while i < 11 { std.ptr.write(DIRMEDIA.as_mut_ptr().offset((entry + i as u16) as! isize), std.ptr.read(fcb.offset((i + 1) as! isize))); i = i + 1 }
-            std.ptr.write(DIRMEDIA.as_mut_ptr().offset((entry + 11) as! isize), 0x20)
-            const cluster = alloc_cluster(0)
-            if cluster == 0 { return 0xFF }
-            std.ptr.write(DIRMEDIA.as_mut_ptr().offset((entry + 26) as! isize), cluster as! u8)
-            std.ptr.write(DIRMEDIA.as_mut_ptr().offset((entry + 27) as! isize), (cluster >> 8) as! u8)
-            std.ptr.write(fcb.offset(25), cluster as! u8)
-            std.ptr.write(fcb.offset(26), 0)
-            std.ptr.write(fcb.offset(16), 0)
-            std.ptr.write(fcb.offset(17), 0)
-            std.ptr.write(fcb.offset(18), 0)
-            std.ptr.write(fcb.offset(19), 0)
-            return 0
+            const drive = std.ptr.read(fcb)
+            OUTPUT_CREATE_ACTIVE = 1
+            const status = kernel_fcb_create(if drive == 0 { 0 } else { drive - 1 }, fcb, 0)
+            OUTPUT_CREATE_ACTIVE = 0
+            return status
         }
         if ah == 0x15 {
             OUTPUT_WRITE_CALLS = OUTPUT_WRITE_CALLS + 1
@@ -480,9 +474,8 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
                 CLEANUP_ORDER_LEN = CLEANUP_ORDER_LEN + 1
             }
             if FAIL_CLOSE != 0 { return 0xFF }
-            if KEEP_VOLUME != 0 { return fcb_close(0, fcb) }
-            if std.ptr.read(fcb) != 0 { return flush_dirty() }
-            return fcb_close(0, fcb)
+            const drive = std.ptr.read(fcb)
+            return fcb_close(if drive == 0 { 0 } else { drive - 1 }, fcb)
         }
         if ah == 0x13 {
             DELETE_COUNT = DELETE_COUNT + 1
@@ -502,7 +495,8 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
                     CLEANUP_ORDER_LEN = CLEANUP_ORDER_LEN + 1
                 }
             }
-            return kernel_fcb_delete(0, fcb, 0)
+            const drive = std.ptr.read(fcb)
+            return kernel_fcb_delete(if drive == 0 { 0 } else { drive - 1 }, fcb, 0)
         }
     }
     0
@@ -516,7 +510,7 @@ extract_functions "$kernel_source" parse29 parse29_field is_parse_skip_delim is_
     | sed -e 's/^fn parse29(/fn kernel_parse29(/' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
 
-static mut NUMDRV: u8 = 2
+static mut NUMDRV: u8 = 5
 @unchecked
 fn drive_count() -> u8 { unsafe { NUMDRV } }
 @unchecked
@@ -689,20 +683,22 @@ fn main() {
         check(CREATE_EXTS[0] == 72 && CREATE_EXTS[1] == 69 && CREATE_EXTS[2] == 88 && CREATE_EXTS[3] == 80 && CREATE_EXTS[4] == 82 && CREATE_EXTS[5] == 78, 9)
         check(HEX_FCB[16] == HEX_LEN as! u8 && HEX_FCB[17] == (HEX_LEN >> 8) as! u8, 63)
         check(PRN_FCB[16] == PRN_LEN as! u8 && PRN_FCB[17] == (PRN_LEN >> 8) as! u8, 64)
-        check(HEX_FCB[25] == 3 && PRN_FCB[25] == 4, 65)
+        check(HEX_FCB[25] == 4 && PRN_FCB[25] == 3, 65)
         check(HEX_FCB[25] != PRN_FCB[25], 66)
         check(fat_get(FATIMG.as_mut_ptr(), 2) == 5 && fat_get(FATIMG.as_mut_ptr(), 5) == 7 && fat_get(FATIMG.as_mut_ptr(), 7) == 0xFFF, 70)
         check(fat_get(FATIMG.as_mut_ptr(), 3) == 0xFFF && fat_get(FATIMG.as_mut_ptr(), 4) == 0xFFF && fat_get(FATIMG.as_mut_ptr(), 6) == 0, 71)
         const fat_copy0 = FATMEDIA.as_mut_ptr()
         const fat_copy1 = FATMEDIA.as_mut_ptr().offset(512)
+
         check(fat_get(fat_copy0, 2) == 5 && fat_get(fat_copy0, 5) == 7 && fat_get(fat_copy0, 7) == 0xFFF, 88)
         check(fat_get(fat_copy1, 2) == 5 && fat_get(fat_copy1, 5) == 7 && fat_get(fat_copy1, 7) == 0xFFF, 89)
         check(fat_get(fat_copy0, 3) == 0xFFF && fat_get(fat_copy0, 4) == 0xFFF && fat_get(fat_copy1, 3) == 0xFFF && fat_get(fat_copy1, 4) == 0xFFF, 90)
-        check(FAT_READ_COUNT == 1 && FAT_READ_SECTORS[0] == 10, 91)
+        check(FAT_READ_COUNT == 5, 91)
+        check(FAT_READ_SECTORS[0] == 10 && FAT_READ_SECTORS[1] == 10 && FAT_READ_SECTORS[2] == 10 && FAT_READ_SECTORS[3] == 10 && FAT_READ_SECTORS[4] == 10, 91)
         check(FAT_WRITE_COUNT == 2 && FAT_WRITE_SECTORS[0] == 10 && FAT_WRITE_SECTORS[1] == 11, 94)
-        check(WRITE_COUNT == 10 && BUFDIRTY == 0, 67)
-        const hex_entry = DIRMEDIA.as_mut_ptr().offset(6 * 32)
-        const prn_entry = DIRMEDIA.as_mut_ptr().offset(7 * 32)
+        check(WRITE_COUNT == 12 && BUFDIRTY == 0, 67)
+        const hex_entry = DIRMEDIA.as_mut_ptr()
+        const prn_entry = DIRMEDIA.as_mut_ptr().offset(6 * 32)
         check(std.ptr.read(hex_entry) == 84 && std.ptr.read(hex_entry.offset(1)) == 69 && std.ptr.read(hex_entry.offset(2)) == 83 && std.ptr.read(hex_entry.offset(3)) == 84 && std.ptr.read(hex_entry.offset(8)) == 72 && std.ptr.read(hex_entry.offset(9)) == 69 && std.ptr.read(hex_entry.offset(10)) == 88, 72)
         check(std.ptr.read(prn_entry) == 84 && std.ptr.read(prn_entry.offset(1)) == 69 && std.ptr.read(prn_entry.offset(2)) == 83 && std.ptr.read(prn_entry.offset(3)) == 84 && std.ptr.read(prn_entry.offset(8)) == 80 && std.ptr.read(prn_entry.offset(9)) == 82 && std.ptr.read(prn_entry.offset(10)) == 78, 73)
         check(std.ptr.read(hex_entry.offset(26)) == HEX_FCB[25] && std.ptr.read(hex_entry.offset(27)) == HEX_FCB[26], 74)
@@ -819,6 +815,7 @@ fn main() {
         guest_main()
         check(PRN_MODE == 3, 17)
         check(CREATE_COUNT == 1 && CLOSE_COUNT == 2, 20)
+        check(DIRMEDIA[0] == 84 && DIRMEDIA[1] == 69 && DIRMEDIA[2] == 83 && DIRMEDIA[3] == 84 && DIRMEDIA[4] == 32 && DIRMEDIA[5] == 32 && DIRMEDIA[6] == 32 && DIRMEDIA[7] == 32 && DIRMEDIA[8] == 72 && DIRMEDIA[9] == 69 && DIRMEDIA[10] == 88, 187)
         check(CONSOLE_LEN == 28, 21)
         const expected_console = "\r\n\r\n\r\nError Count = 0000\r\n\r\n"
         i = 0
@@ -914,8 +911,10 @@ fn main() {
         var wildcard_tail: [u8; 9] = [84,69,83,84,42,46,65,83,77]
         set_tail(wildcard_tail.as_mut_ptr(), 9)
         guest_main()
-        check(OPEN_COUNT == 1 && OPEN_NAME[0] == 84 && OPEN_NAME[3] == 84 && OPEN_NAME[4] == 63 && OPEN_NAME[7] == 63, 38)
-        check(OPEN_EXT[0] == 65 && OPEN_EXT[1] == 83 && OPEN_EXT[2] == 77 && CREATE_COUNT == 2, 39)
+        check(OPEN_COUNT == 1 && OPEN_ENTRY == 1 && OPEN_NAME[0] == 84 && OPEN_NAME[3] == 84 && OPEN_NAME[4] == 63 && OPEN_NAME[7] == 63, 38)
+        check(OPEN_EXT[0] == 65 && OPEN_EXT[1] == 83 && OPEN_EXT[2] == 77, 39)
+        // open_ent fills metadata but, like DOOPEN, preserves the wildcard name.
+        check(CREATE_COUNT == 1 && CLOSE_COUNT == 1 && HEX_LEN == 0 && PRN_LEN == 0, 194)
 
         reset()
         set_tail(wildcard_tail.as_mut_ptr(), 0)
@@ -934,18 +933,13 @@ fn main() {
         var wildcard_file: [u8; 10] = [84,69,83,84,42,46,65,83,77,0]
         set_tail(wildcard_file.as_mut_ptr(), 9)
         guest_main()
-        check(OPEN_COUNT == 1 && OPEN_ENTRY == 1 && HEX_OUT[9] == 48 && HEX_OUT[10] == 49 && HEX_OUT[11] == 48 && HEX_OUT[12] == 50, 44)
-        var wildcard_len = HEX_LEN
-        var wildcard_bytes: [u8; 64] = [0; 64]
-        i = 0
-        while i < wildcard_len { wildcard_bytes[i as usize] = HEX_OUT[i as usize]; i = i + 1 }
+        check(OPEN_COUNT == 1 && OPEN_ENTRY == 1 && CREATE_COUNT == 1 && CLOSE_COUNT == 1 && HEX_LEN == 0 && PRN_LEN == 0, 44)
 
         reset()
         var exact_file: [u8; 13] = [84,69,83,84,49,50,51,52,46,65,83,77,0]
         set_tail(exact_file.as_mut_ptr(), 12)
         guest_main()
         check(OPEN_COUNT == 1 && OPEN_ENTRY == 2 && HEX_OUT[9] == 65 && HEX_OUT[10] == 53 && HEX_OUT[11] == 53 && HEX_OUT[12] == 65, 45)
-        check(HEX_LEN == wildcard_len && HEX_OUT[9] == 65 && wildcard_bytes[9] == 48 && HEX_OUT[9] != wildcard_bytes[9], 46)
 
         reset()
         var wrong_ext_file: [u8; 10] = [79,84,72,69,82,46,65,83,77,0]
@@ -1050,10 +1044,10 @@ fn main() {
             prn_next = fat_get(FATIMG.as_mut_ptr(), prn_next)
             prn_clusters = prn_clusters + 1
         }
-        check(hex_start == 3 && hex_next == 16 && hex_clusters == 4, 117)
-        check(prn_start == 4 && prn_next == 15 && prn_clusters == 8, 118)
-        check(fat_get(FATIMG.as_mut_ptr(), 3) == 9 && fat_get(FATIMG.as_mut_ptr(), 9) == 12 && fat_get(FATIMG.as_mut_ptr(), 12) == 16, 119)
-        check(fat_get(FATIMG.as_mut_ptr(), 4) == 6 && fat_get(FATIMG.as_mut_ptr(), 6) == 8 && fat_get(FATIMG.as_mut_ptr(), 8) == 10 && fat_get(FATIMG.as_mut_ptr(), 10) == 11 && fat_get(FATIMG.as_mut_ptr(), 11) == 13 && fat_get(FATIMG.as_mut_ptr(), 13) == 14 && fat_get(FATIMG.as_mut_ptr(), 14) == 15, 120)
+        check(hex_start == 4 && hex_next == 16 && hex_clusters == 4, 117)
+        check(prn_start == 3 && prn_next == 15 && prn_clusters == 8, 118)
+        check(fat_get(FATIMG.as_mut_ptr(), 4) == 9 && fat_get(FATIMG.as_mut_ptr(), 9) == 12 && fat_get(FATIMG.as_mut_ptr(), 12) == 16, 119)
+        check(fat_get(FATIMG.as_mut_ptr(), 3) == 6 && fat_get(FATIMG.as_mut_ptr(), 6) == 8 && fat_get(FATIMG.as_mut_ptr(), 8) == 10 && fat_get(FATIMG.as_mut_ptr(), 10) == 11 && fat_get(FATIMG.as_mut_ptr(), 11) == 13 && fat_get(FATIMG.as_mut_ptr(), 13) == 14 && fat_get(FATIMG.as_mut_ptr(), 14) == 15, 120)
         check(hex_start != prn_start && hex_start != 2 && prn_start != 2, 121)
         check(hex_next != 2 && hex_next != 5 && hex_next != 7 && prn_next != 2 && prn_next != 5 && prn_next != 7, 122)
         check(hex_clusters >= 2 && prn_clusters >= 2, 103)
@@ -1216,8 +1210,8 @@ fn main() {
             println("Pre-delete FAT {probe_cluster} -> {fat_get(PREFAIL_FAT.as_mut_ptr(), probe_cluster)}")
             probe_cluster = probe_cluster + 1
         }
-        check(fat_get(PREFAIL_FAT.as_mut_ptr(), 3) == 9 && fat_get(PREFAIL_FAT.as_mut_ptr(), 9) == 12 && fat_get(PREFAIL_FAT.as_mut_ptr(), 12) == 0xFFF, 159)
-        check(fat_get(PREFAIL_FAT.as_mut_ptr(), 4) == 6 && fat_get(PREFAIL_FAT.as_mut_ptr(), 6) == 8 && fat_get(PREFAIL_FAT.as_mut_ptr(), 8) == 10 && fat_get(PREFAIL_FAT.as_mut_ptr(), 10) == 11 && fat_get(PREFAIL_FAT.as_mut_ptr(), 11) == 13 && fat_get(PREFAIL_FAT.as_mut_ptr(), 13) == 14 && fat_get(PREFAIL_FAT.as_mut_ptr(), 14) == 15 && fat_get(PREFAIL_FAT.as_mut_ptr(), 15) == 0xFFF, 160)
+        check(fat_get(PREFAIL_FAT.as_mut_ptr(), 4) == 9 && fat_get(PREFAIL_FAT.as_mut_ptr(), 9) == 12 && fat_get(PREFAIL_FAT.as_mut_ptr(), 12) == 0xFFF, 159)
+        check(fat_get(PREFAIL_FAT.as_mut_ptr(), 3) == 6 && fat_get(PREFAIL_FAT.as_mut_ptr(), 6) == 8 && fat_get(PREFAIL_FAT.as_mut_ptr(), 8) == 10 && fat_get(PREFAIL_FAT.as_mut_ptr(), 10) == 11 && fat_get(PREFAIL_FAT.as_mut_ptr(), 11) == 13 && fat_get(PREFAIL_FAT.as_mut_ptr(), 13) == 14 && fat_get(PREFAIL_FAT.as_mut_ptr(), 14) == 15 && fat_get(PREFAIL_FAT.as_mut_ptr(), 15) == 0xFFF, 160)
         check(fat_get(PREFAIL_FAT.as_mut_ptr(), 2) == 5 && fat_get(PREFAIL_FAT.as_mut_ptr(), 5) == 7 && fat_get(PREFAIL_FAT.as_mut_ptr(), 7) == 0xFFF, 161)
         check(fat_get(PREFAIL_FAT.as_mut_ptr(), 16) == 0xFFF && fat_get(PREFAIL_FAT.as_mut_ptr(), 17) == 0xFFF && fat_get(PREFAIL_FAT.as_mut_ptr(), 18) == 0xFFF, 162)
         check(fat_get(FATMEDIA.as_mut_ptr(), 2) == 5 && fat_get(FATMEDIA.as_mut_ptr(), 5) == 7 && fat_get(FATMEDIA.as_mut_ptr(), 7) == 0xFFF, 169)
@@ -1253,7 +1247,7 @@ fn main() {
             check(fat_get(FATMEDIA.as_mut_ptr().offset(512), reserved_cluster) == 0xFFF, 168)
             reserved_cluster = reserved_cluster + 1
         }
-        check(DIRMEDIA[(6 * 32) as usize] == 0xE5 && DIRMEDIA[(7 * 32) as usize] == 0xE5, 154)
+        check(DIRMEDIA[0] == 85 && DIRMEDIA[(6 * 32) as usize] == 0xE5 && DIRMEDIA[(7 * 32) as usize] == 0xE5, 154)
         full_i = 0
         while full_i < INPUT_LEN { check(SRCBUF[full_i as usize] == INPUT_BYTES[full_i as usize], 137); full_i = full_i + 1 }
         full_i = 0
@@ -1268,7 +1262,7 @@ fn main() {
         check(fat_get(FATMEDIA.as_mut_ptr(), 3) == 0 && fat_get(FATMEDIA.as_mut_ptr(), 4) == 0, 146)
         check(fat_get(FATMEDIA.as_mut_ptr().offset(512), 2) == 5 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 5) == 7 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 7) == 0xFFF, 147)
         check(fat_get(FATMEDIA.as_mut_ptr().offset(512), 3) == 0 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 4) == 0, 148)
-        check(DIRMEDIA[(6 * 32) as usize] == 0xE5 && DIRMEDIA[(7 * 32) as usize] == 0xE5, 155)
+        check(DIRMEDIA[0] == 85 && DIRMEDIA[(6 * 32) as usize] == 0xE5 && DIRMEDIA[(7 * 32) as usize] == 0xE5, 155)
         const source_entry = DIRMEDIA.as_mut_ptr().offset(32)
         std.ptr.write(source_entry.offset(26), 2)
         std.ptr.write(source_entry.offset(27), 0)
