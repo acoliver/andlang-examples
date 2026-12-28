@@ -189,20 +189,18 @@ tracks lookup presence separately from its 16-bit value because `FFFFh` is a
 valid symbol value. These checks do not run ASM.COM.
 
 `test-asm-main-host.sh` exercises the production kernel AH=29h parser,
-`find_file`, `fcb_open`, `fcb_read_seq_far`, `fcb_read_seq_piece`,
-`fcb_write_seq_far` and `fcb_write_seq_piece` with ASM's production
+`find_file`, `fcb_open`, `alloc_cluster`, `read_fat`/`load_fat`, `write_fat`,
+`fcb_close` and sequential FCB read/write routines with ASM's production
 `load_source`, both passes and output formatting. Synthetic source sectors
-back sequential DTA reads; source directory metadata, FAT lookup, sector I/O
-and DOS device boundaries are adapters. For HEX and PRN, the host FCB-create
-adapter assigns separate clusters and marks each FAT entry EOC. ASM's byte
-writes then go through the extracted production FCB writer and dirty-sector
-flush into synthetic disk sectors. The test compares persisted sector bytes
-with the separate output-boundary captures, checks final FCB sizes, distinct
-clusters and a clean dirty flag, and verifies the fragmented source copy is
-unchanged. The current fixture persists 31 HEX bytes in cluster 8 and 155 PRN
-bytes in cluster 9 using five sector writes. It does not call production
-`alloc_cluster` for the short outputs, update a persisted directory entry's
-size, or model disk/FAT write failures.
+back sequential DTA reads; directory metadata, sector I/O and DOS device
+boundaries are adapters. HEX and PRN receive separate allocated clusters 3
+and 4. Production close writes FAT copies at sectors 10 and 11 and commits
+both directory entries. The test checks packed entries in both copies, file
+sizes 31 and 155, and each persisted output byte against separate captures. It
+clears FAT, FCB staging, sector and DTA caches before reopening; production
+`load_fat` reads sector 10 and the FCB readback matches. The fragmented source
+copy remains byte-for-byte unchanged. Ten sector writes are observed. This
+uses in-memory I/O and does not model disk/FAT write failures or execute ASM.COM.
 The fixture retains deleted, wildcard-first, exact-second, wrong-extension
 and end-marker entries, device routes and source/output failures. A second
 input splits CRLF at byte offsets 127/128, ends with a partial record,
@@ -795,26 +793,24 @@ are at `MSDOS.ASM:1013-1101,1401-1450`. This harness stubs DOS calls and does
 not run the guest COM.
 
 
-`tools/test-asm-main-host.sh` extracts the production ASM `main` body before
-compiling its harness. Its input adapter extracts the guest kernel's AH=29h
-filename parser and parser state from `src/main.and`; segmented-memory adapters
-provide the PSP/FCB memory used by that parser. DOS FCB open/create and DTA
-reads remain in-memory shims. The ordinary `TEST.ASM` case joins source
-and finalization. The kernel's production `find_file`, `fcb_open`,
-`fcb_read_seq_far` and `fcb_read_seq_piece` routines provide directory lookup,
-open and source-record reads. Directory metadata, synthetic sector reads and
-output/device endpoints remain adapters; output creation calls production
-`alloc_cluster` against the FAT12 image populated by the source fixture.
-Source bytes enter ASM through the production loader and DTA before both
-production passes. The ordinary `TEST.ASM` case starts empty output FCBs and
-checks exact HEX bytes and Ctrl-Z, PRN summary and Ctrl-Z, completion state
-and close counts. Production allocation assigns clusters 3 and 4 to HEX and
-PRN; both entries read back as FFFh while the fragmented source chain remains
-2 -> 5 -> 7 -> FFFh and neighboring cluster 6 stays free. It compares all 31
-persisted HEX bytes and 155 PRN bytes with their output-boundary captures,
-checks both FCB sizes, five sector writes and a clean dirty flag. Directory
-sector and FAT-sector persistence, physical disk I/O and DOS device endpoints
-remain in-memory adapters. `TEST.BDE` checks source drive B, output drives D
+`tools/test-asm-main-host.sh` extracts the production ASM `main`, kernel AH=29h
+parser and parser state, `find_file`, `fcb_open`, `alloc_cluster`,
+`read_fat`/`load_fat`, `write_fat`, `fcb_close`, and sequential FCB read/write
+routines. Segmented-memory operations, directory metadata, synthetic sector
+I/O and output/device endpoints are in-memory adapters. Production output
+allocation assigns distinct clusters 3 and 4. Close writes the production FAT
+image to both FAT sectors 10 and 11, then commits both directory entries and
+32-bit sizes. The fixture checks packed source/output entries in both copies,
+the independent chains, free neighboring cluster 6, sizes 31 and 155, and every
+persisted HEX/PRN byte against its separate output capture. It clears FAT, FCB
+staging, data-sector and DTA caches before reopening through production
+`load_fat` and FCB lookup/read; reload reads FAT sector 10, and both output byte
+streams match. Ten sector writes are observed. The 1,052-byte source remains
+fragmented across clusters 2 -> 5 -> 7 -> FFFh and is byte-for-byte unchanged.
+The ordinary `TEST.ASM` case also checks exact HEX bytes and Ctrl-Z, PRN summary
+and Ctrl-Z, completion state, and close counts. This uses synthetic I/O; it
+does not execute ASM.COM or establish a linked runtime stack fit. `TEST.BDE`
+checks source drive B, output drives D
 and E, and exact FCB names/extensions. `TEST.AZZ` checks suppressed
 outputs; `TEST.AQA` and source-read failure stop before output creation.
 `TEST.AAX`, `TEST.AAY` and `TEST.AAP` send X, Y and P through production

@@ -97,8 +97,14 @@ static mut SECTBUF: [u8; 512] = [0; 512]
 static mut DIRMEDIA: [u8; 512] = [0; 512]
 static mut READ_SECTORS: [u16; 16] = [0; 16]
 static mut READ_COUNT: u16 = 0
+static mut FAT_READ_SECTORS: [u16; 8] = [0; 8]
+static mut FAT_READ_COUNT: u16 = 0
+static mut FAT_WRITE_SECTORS: [u16; 8] = [0; 8]
+static mut FAT_WRITE_COUNT: u16 = 0
 static mut LAST_RECORD: u8 = 0
-static mut FATIMG: [u8; 256] = [0; 256]
+static mut FATIMG: [u8; 512] = [0; 512]
+static mut FATMEDIA: [u8; 1024] = [0; 1024]
+static mut FCBDATA: [u8; 3002] = [0; 3002]
 static mut FATDRV: u8 = 0
 static mut FATDIRTY0: u8 = 0
 static mut FATDIRTY1: u8 = 0
@@ -130,7 +136,16 @@ static mut SOURCE_OVERRIDE: u8 = 0
 static mut READBACK_OPEN: u8 = 0
 static mut LASTENT: u16 = 0
 struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
-static mut TEST_DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 10, fatcnt: 1, maxent: 16, firrec: 20, maxclus: 80, fatsiz: 1, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 0 }
+static mut TEST_DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 10, fatcnt: 2, maxent: 16, firrec: 20, maxclus: 80, fatsiz: 1, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 0 }
+static mut FATSEEN0: u8 = 0
+static mut FATSEEN1: u8 = 0
+static mut FATSEEN2: u8 = 0
+static mut FATSEEN3: u8 = 0
+static mut FATMEDIA0: u8 = 0
+static mut FATMEDIA1: u8 = 0
+static mut FATMEDIA2: u8 = 0
+static mut FATMEDIA3: u8 = 0
+const ERR_RETRY: u8 = 1
 
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut TEST_DPB) } } else { unsafe { 0 as *mut Dpb } } }
@@ -210,6 +225,10 @@ fn open_ent(drv: u8, fcb: *mut u8, ent: u16) -> u8 {
         std.ptr.write(FATIMG.as_mut_ptr().offset(8), 0)
         std.ptr.write(FATIMG.as_mut_ptr().offset(10), 0xF0)
         std.ptr.write(FATIMG.as_mut_ptr().offset(11), 0xFF)
+        i = 0
+        while i < 256 { std.ptr.write(FATMEDIA.as_mut_ptr().offset(i as! isize), FATIMG[i as usize]); i = i + 1 }
+        i = 0
+        while i < 512 { std.ptr.write(FATMEDIA.as_mut_ptr().offset((512 + i) as! isize), FATIMG[i as usize]); i = i + 1 }
         var cluster: u16 = 2
         var offset: u16 = 0
         i = 0
@@ -237,7 +256,25 @@ fn open_ent(drv: u8, fcb: *mut u8, ent: u16) -> u8 {
     0
 }
 @unchecked
-fn load_fat(_drv: u8) -> u8 { 0 }
+fn critical_error(_drv: u8, _lba: u16, _writing: bool, _status: u8) -> u8 { 0xFF }
+@unchecked
+fn try_read_lba(_drv: u8, lba: u16, count: u8, buf: *mut u8) -> (u8, u16) {
+    unsafe {
+        var i: u8 = 0
+        while i < count {
+            const sector = lba + i as! u16
+            std.ptr.write(FAT_READ_SECTORS.as_mut_ptr().offset(FAT_READ_COUNT as! isize), sector)
+            FAT_READ_COUNT = FAT_READ_COUNT + 1
+            var j: u16 = 0
+            while j < 512 {
+                std.ptr.write(buf.offset(((i as! u16) * 512 + j) as! isize), FATMEDIA[((sector - 10) * 512 + j) as usize])
+                j = j + 1
+            }
+            i = i + 1
+        }
+    }
+    (0, 0)
+}
 @unchecked
 fn date16() -> u32 { 0 }
 @unchecked
@@ -254,6 +291,14 @@ fn flush_dirty() -> u8 {
 @unchecked
 fn disk_read_lba(_drv: u8, lba: u16, count: u16, dst: *mut u8) -> u8 {
     unsafe {
+        if count == 1 && lba >= 10 && lba < 12 {
+            var i: u16 = 0
+            while i < 512 {
+                std.ptr.write(dst.offset(i as! isize), FATMEDIA[((lba - 10) * 512 + i) as usize])
+                i = i + 1
+            }
+            return 0
+        }
         if count != 1 || lba < 20 || lba >= 100 { return 1 }
         if OUTPUT_WRITE_ACTIVE == 0 {
             std.ptr.write(READ_SECTORS.as_mut_ptr().offset(READ_COUNT as! isize), lba)
@@ -277,9 +322,11 @@ fn disk_write_lba(drv: u8, lba: u16, count: u16, src: *mut u8) -> u8 {
             WRITE_COUNT = WRITE_COUNT + 1
             return 0
         }
-        if lba == 10 {
+        if lba >= 10 && lba < 12 {
+            std.ptr.write(FAT_WRITE_SECTORS.as_mut_ptr().offset(FAT_WRITE_COUNT as! isize), lba)
+            FAT_WRITE_COUNT = FAT_WRITE_COUNT + 1
             var i: u16 = 0
-            while i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), std.ptr.read(src.offset(i as! isize))); i = i + 1 }
+            while i < 512 { std.ptr.write(FATMEDIA.as_mut_ptr().offset(((lba - 10) * 512 + i) as! isize), std.ptr.read(src.offset(i as! isize))); i = i + 1 }
             WRITE_COUNT = WRITE_COUNT + 1
             return 0
         }
@@ -536,7 +583,14 @@ fn main() {
         check(HEX_FCB[25] != PRN_FCB[25], 66)
         check(fat_get(FATIMG.as_mut_ptr(), 2) == 5 && fat_get(FATIMG.as_mut_ptr(), 5) == 7 && fat_get(FATIMG.as_mut_ptr(), 7) == 0xFFF, 70)
         check(fat_get(FATIMG.as_mut_ptr(), 3) == 0xFFF && fat_get(FATIMG.as_mut_ptr(), 4) == 0xFFF && fat_get(FATIMG.as_mut_ptr(), 6) == 0, 71)
-        check(WRITE_COUNT == 9 && BUFDIRTY == 0, 67)
+        const fat_copy0 = FATMEDIA.as_mut_ptr()
+        const fat_copy1 = FATMEDIA.as_mut_ptr().offset(512)
+        check(fat_get(fat_copy0, 2) == 5 && fat_get(fat_copy0, 5) == 7 && fat_get(fat_copy0, 7) == 0xFFF, 88)
+        check(fat_get(fat_copy1, 2) == 5 && fat_get(fat_copy1, 5) == 7 && fat_get(fat_copy1, 7) == 0xFFF, 89)
+        check(fat_get(fat_copy0, 3) == 0xFFF && fat_get(fat_copy0, 4) == 0xFFF && fat_get(fat_copy1, 3) == 0xFFF && fat_get(fat_copy1, 4) == 0xFFF, 90)
+        check(FAT_READ_COUNT == 1 && FAT_READ_SECTORS[0] == 10, 91)
+        check(FAT_WRITE_COUNT == 2 && FAT_WRITE_SECTORS[0] == 10 && FAT_WRITE_SECTORS[1] == 11, 94)
+        check(WRITE_COUNT == 10 && BUFDIRTY == 0, 67)
         const hex_entry = DIRMEDIA.as_mut_ptr().offset(6 * 32)
         const prn_entry = DIRMEDIA.as_mut_ptr().offset(7 * 32)
         check(std.ptr.read(hex_entry) == 84 && std.ptr.read(hex_entry.offset(1)) == 69 && std.ptr.read(hex_entry.offset(2)) == 83 && std.ptr.read(hex_entry.offset(3)) == 84 && std.ptr.read(hex_entry.offset(8)) == 72 && std.ptr.read(hex_entry.offset(9)) == 69 && std.ptr.read(hex_entry.offset(10)) == 88, 72)
@@ -552,6 +606,21 @@ fn main() {
         i = 0
         while i < PRN_LEN { check(DISK[((prn_sector - 20) * 512 + i) as usize] == PRN_OUT[i as usize], 69); i = i + 1 }
 
+        // Drop every in-memory copy before reopening through production load_fat.
+        i = 0
+        while i < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 2048 { std.ptr.write(DTA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 32 { std.ptr.write(OPEN_ENT.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        FATDRV = 0xFF
+        FATDIRTY0 = 0
+        BUFDIRTY = 0
+        FAT_READ_COUNT = 0
         i = 0
         while i < 37 { std.ptr.write(HEX_FCB.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         std.ptr.write(HEX_FCB.as_mut_ptr().offset(1), 84); std.ptr.write(HEX_FCB.as_mut_ptr().offset(2), 69); std.ptr.write(HEX_FCB.as_mut_ptr().offset(3), 83); std.ptr.write(HEX_FCB.as_mut_ptr().offset(4), 84)
@@ -560,6 +629,8 @@ fn main() {
         std.ptr.write(HEX_FCB.as_mut_ptr().offset(9), 72); std.ptr.write(HEX_FCB.as_mut_ptr().offset(10), 69); std.ptr.write(HEX_FCB.as_mut_ptr().offset(11), 88)
         READBACK_OPEN = 1
         check(kernel_fcb_open(0, HEX_FCB.as_mut_ptr()) == 0, 78)
+        check(FATDRV == 0 && FAT_READ_COUNT == 1 && FAT_READ_SECTORS[0] == 10, 92)
+        check(fat_get(FATIMG.as_mut_ptr(), 3) == 0xFFF && fat_get(FATIMG.as_mut_ptr(), 4) == 0xFFF, 93)
         check(HEX_FCB[25] == std.ptr.read(hex_entry.offset(26)) && HEX_FCB[26] == std.ptr.read(hex_entry.offset(27)), 79)
         check(fcb_read_seq_far(0, HEX_FCB.as_mut_ptr(), 0, 0) == 3, 80)
         i = 0
@@ -580,7 +651,7 @@ fn main() {
         i = 0
         while i < PRN_LEN - 128 { check(DTA[i as usize] == PRN_OUT[(128 + i) as usize], 87); i = i + 1 }
         READBACK_OPEN = 0
-        println("Directory close/readback HEX bytes: {HEX_LEN}; PRN bytes: {PRN_LEN}; clusters: {HEX_FCB[25]}, {PRN_FCB[25]}; sector writes: {WRITE_COUNT}")
+        println("Directory close/readback HEX bytes: {HEX_LEN}; PRN bytes: {PRN_LEN}; clusters: {HEX_FCB[25]}, {PRN_FCB[25]}; sector writes: {WRITE_COUNT}; FAT writes: {FAT_WRITE_SECTORS[0]}, {FAT_WRITE_SECTORS[1]}; FAT reload: {FAT_READ_SECTORS[0]}")
 
         reset()
         SOURCE_OVERRIDE = 1
@@ -820,7 +891,7 @@ EOF
 extract_functions "$kernel_source" fat_get fat_set cluster_sector alloc_cluster >>"$work/harness.and"
 extract_functions "$kernel_source" find_file fcb_open | sed 's/^fn fcb_open(/fn kernel_fcb_open(/' >>"$work/harness.and"
 extract_functions "$kernel_source" open_ent | sed 's/^fn open_ent(/fn kernel_open_ent(/' >>"$work/harness.and"
-extract_functions "$kernel_source" write_fat fcb_close | sed 's/disk_write_lba(drv, lba, fatsiz, img)/disk_write_lba(drv, lba, fatsiz as! u16, img)/' >>"$work/harness.and"
+extract_functions "$kernel_source" read_fat load_fat write_fat fcb_close | sed 's/disk_write_lba(drv, lba, fatsiz, img)/disk_write_lba(drv, lba, fatsiz as! u16, img)/' >>"$work/harness.and"
 extract_functions "$kernel_source" fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_in fcb_write_seq_far fcb_write_seq_piece fcb_piece_out fcb_read_seq_far fcb_read_seq_piece \
     | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
 
