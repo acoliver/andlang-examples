@@ -33,7 +33,7 @@
 1F GETDSKPT 4456 K04 diskpt Packed DS:BX and live FAT address
 20 USERCODE 4528 K01 - Shared stub AL=0, preserve frame
 21 RNDRD 4397 K07 rndwrt RR width, extent, EOF and NR
-22 RNDWRT 4397 K07 rndwrt Sparse growth and no room
+22 RNDWRT 4397 K07 fcb-random-write-host Single-record RR preservation, repeated overwrite, RR 127/128 cursor and size, FAT-full failure
 23 FILESIZE 4403 K07 devices Ceiling, zero width, device, missing and RR fourth byte
 24 SETRNDREC 4403 K07 fcb-set-random-record-host RR conversion, widths 63/64 and 127/128, RR3 sentinel and FCB preservation
 25 SETVECT 4481 K01 critical AL vector, DS:DX install and restore, reject via CALL 5

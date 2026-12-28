@@ -1217,3 +1217,31 @@ parent `src/main.and` from `c0b82a836c64595dceee32b957f5bec4cf5775c7` also
 passes this harness; no parent mismatch was reproduced. Therefore no
 kernel behavior change is made. The source trace remains pinned to
 `MSDOS.ASM` RNDRD/GETRRPOS1/FINRND.
+
+
+### AH=22h FCB single-record random write
+
+Pinned `MSDOS.ASM:1415-1418` implements RNDWRT as `GETRRPOS1`, `STORE`, then
+`FINRND`. `GETRRPOS1` sets `CX=1` and reads the four-byte RR after skipping the
+seven-byte extended-FCB header when present (`1453-1463`). `STORE` calculates
+the record byte position, allocates the required chain, writes the data, and
+updates the file size (`2067-2155` and its continuation); `FINRND` writes the
+position back without the block-write increment and derives NR and EXTENT
+(`1434-1451`). Thus a successful AH=22h write leaves RR unchanged, while a
+write at RR 127 or 128 maps NR/EXTENT to 127/0 or 0/1.
+
+The guest INT 21h dispatch at `src/main.and:4397-4404` routes AH=22h through
+`rnd_work` (`4790-4830`), `fcb_write_random_far` (`3142-3175`),
+`fcb_write_random_piece` (`3306-3350`) and the sequential piece writer.
+`tools/test-fcb-random-write-host.sh` extracts those production routines,
+`fcb_write_seq_piece`, `alloc_cluster`, FAT12 accessors, `cluster_sector` and
+the FCB/DTA staging helpers. Synthetic disk reads/writes and segmented memory
+copies are adapters; the test runs the real AH=22h workhorse, random-write
+bridge, piece writer, allocation and FAT logic. It checks first allocation and
+flushed payload bytes, a repeated overwrite at the same RR without file-size
+growth, RR 127/128 cursor and file-size transitions, and full-FAT failure with
+unchanged size and cursor. The harness ran twice with identical PASS output.
+This host evidence does not execute the full interrupt handler or physical
+media, and does not establish fresh linking or runtime stack fit. The manual
+reference mapping is limited to the pinned RNDWRT, GETRRPOS1, STORE and FINRND
+paths; the adapter boundary remains explicit.

@@ -1064,3 +1064,17 @@ handler, real disk I/O, linked kernel or stack-fit behavior. The complete
 parent kernel source also passes the harness, so this comparison found no
 parent discrepancy to fix. The reference trace and limits are in
 [PARITY.md](../PARITY.md#ah-21h-fcb-single-record-random-read).
+
+
+`tools/test-fcb-random-write-host.sh` extracts production `rnd_work`,
+`fcb_write_random_far`, `fcb_write_random_piece`, `fcb_write_seq_piece`,
+`alloc_cluster`, FAT12 accessors, `cluster_sector` and FCB/DTA staging helpers.
+It runs the actual AH=22h workhorse and write path against synthetic sectors
+and checks first allocation, exact flushed bytes, repeated overwrite without
+size growth, RR 127/128 cursor and file-size transitions, and a full-FAT
+failure that leaves size and cursor unchanged. Disk operations and segmented
+memory copies are adapters. The focused harness passed twice. It does not
+execute the full interrupt handler, physical media or a linked kernel, and
+does not establish runtime stack fit. The pinned RNDWRT/GETRRPOS1/STORE/FINRND
+comparison and limits are in
+[PARITY.md](../PARITY.md#ah-22h-fcb-single-record-random-write).
