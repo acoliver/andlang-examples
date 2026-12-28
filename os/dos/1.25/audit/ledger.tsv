@@ -1569,13 +1569,13 @@ MSDOS.ASM	2683	2683	GETDRV	label	-	-	2683	K04	get_current_drive:1808	drive
 MSDOS.ASM	2684	2684	-	code	-	MOV	2683	K04	get_current_drive:1808	drive
 MSDOS.ASM	2685	2685	RET15	edge	-	RET	2683	K04	get_current_drive:1808	drive
 MSDOS.ASM	2686	2687	-	blank	-	-	2683	K04	get_current_drive:1808	drive
-MSDOS.ASM	2688	2688	SETRNDREC	label	-	-	2688	K07	fcb_set_random_record:3766	call5
-MSDOS.ASM	2689	2689	-	edge	-	CALL    GETREC	2688	K07	fcb_set_random_record:3766	call5
-MSDOS.ASM	2690	2692	-	code	-	MOV,MOV,CMP	2688	K07	fcb_set_random_record:3766	call5
-MSDOS.ASM	2693	2693	-	edge	-	JAE     RET15	2688	K07	fcb_set_random_record:3766	call5
-MSDOS.ASM	2694	2694	-	code	-	MOV	2688	K07	fcb_set_random_record:3766	call5
-MSDOS.ASM	2695	2695	RET16	edge	-	RET	2688	K07	fcb_set_random_record:3766	call5
-MSDOS.ASM	2696	2697	-	blank	-	-	2688	K07	fcb_set_random_record:3766	call5
+MSDOS.ASM	2688	2688	SETRNDREC	label	-	-	2688	K07	fcb_set_random_record:3766	fcb-set-random-record-host
+MSDOS.ASM	2689	2689	-	edge	-	CALL    GETREC	2688	K07	fcb_set_random_record:3766	fcb-set-random-record-host
+MSDOS.ASM	2690	2692	-	code	-	MOV,MOV,CMP	2688	K07	fcb_set_random_record:3766	fcb-set-random-record-host
+MSDOS.ASM	2693	2693	-	edge	-	JAE     RET15	2688	K07	fcb_set_random_record:3766	fcb-set-random-record-host
+MSDOS.ASM	2694	2694	-	code	-	MOV	2688	K07	fcb_set_random_record:3766	fcb-set-random-record-host
+MSDOS.ASM	2695	2695	RET16	edge	-	RET	2688	K07	fcb_set_random_record:3766	fcb-set-random-record-host
+MSDOS.ASM	2696	2697	-	blank	-	-	2688	K07	fcb_set_random_record:3766	fcb-set-random-record-host
 MSDOS.ASM	2698	2698	SELDSK	label	-	-	2698	K04	dispatch21:4299,drive_count:1791	drive
 MSDOS.ASM	2699	2700	-	code	-	MOV,CMP	2698	K04	dispatch21:4299,drive_count:1791	drive
 MSDOS.ASM	2701	2701	-	edge	-	JNB     RET17	2698	K04	dispatch21:4299,drive_count:1791	drive

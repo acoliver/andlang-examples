@@ -292,6 +292,18 @@ The open wrapper and read routines are production code; directory lookup,
 not a guest-kernel or real disk-driver run, and does not establish linked size
 or runtime stack fit.
 
+`tools/test-fcb-set-random-record-host.sh` extracts the production
+`fcb_set_random_record` before compilation. It checks SETRNDREC's
+`extent * 128 + NR` conversion for normal and extended FCB base offsets,
+record sizes 63, 64, 127 and 128, the largest extent/NR cursor, RR3 sentinel
+write/preservation, and byte-for-byte preservation of every other FCB byte.
+The pinned route is `MSDOS.ASM:2688-2695`, with `GETREC` at 2335-2356;
+`GETREC` derives the 24-bit record from the 16-bit extent and NR, and
+SETRNDREC writes RR3 only below 64. No production discrepancy was found.
+This test calls the extracted helper, not `dispatch21` or a guest INT 21h
+handler. It does not establish caller-memory staging, guest execution, linking
+or runtime stack fit.
+
 `tools/test-fcb-sequential-write-host.sh` extracts the production
 `fcb_write_seq_far`, `fcb_write_seq_piece`, FAT12 allocation and cluster
 mapping code before compilation. Synthetic in-memory sector reads/writes,

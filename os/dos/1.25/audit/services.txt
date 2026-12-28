@@ -35,7 +35,7 @@
 21 RNDRD 4364 K07 rndwrt RR width, extent, EOF and NR
 22 RNDWRT 4364 K07 rndwrt Sparse growth and no room
 23 FILESIZE 4370 K07 devices Ceiling, zero width, device, missing and RR fourth byte
-24 SETRNDREC 4370 K07 call5 RR from extent and NR, widths 63 and 64
+24 SETRNDREC 4370 K07 fcb-set-random-record-host RR conversion, widths 63/64 and 127/128, RR3 sentinel and FCB preservation
 25 SETVECT 4475 K01 critical AL vector, DS:DX install and restore, reject via CALL 5
 26 NEWBASE 4486 K01 hello DX target PSP, end, flags and copied vectors
 27 BLKRD 4407 K07 boundary CX actual, RR and padding at boundary

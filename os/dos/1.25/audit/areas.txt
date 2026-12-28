@@ -55,7 +55,7 @@
 2611 K04 dispatch21,pack_dpb diskpt DMA, current or specified FAT and DPB pointers
 2656 K05 flush_all_fats,dispatch21 - Reset and write back all owners
 2683 K04 get_current_drive drive Default drive
-2688 K07 fcb_set_random_record call5 Random field width
+2688 K07 fcb_set_random_record fcb-set-random-record-host SETRNDREC extent/NR conversion, record-width boundary and RR3 preservation
 2698 K04 dispatch21,drive_count drive Select and return count
 2705 K03 buffered_input,store_line - Initial template, bell, escape, cancel and new line
 2813 K03 backstep,back_mes - Tab and control width erasure

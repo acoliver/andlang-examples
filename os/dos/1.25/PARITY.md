@@ -329,6 +329,19 @@ current block, the next record (NR) and RR. It clears the high block byte
 and sets the record size to 128. A program that reopens an FCB and wants to
 start at the beginning must reset these fields itself.
 
+### INT 21h AH=24h SETRNDREC
+
+The guest derives the random record as `extent * 128 + NR`, writes RR0-RR2,
+and writes RR3 only when the record size is below 64. The pinned
+`MSDOS.ASM:2335-2356,2688-2695` derives the same 24-bit record in `GETREC`
+and applies the same RR3 threshold in `SETRNDREC`.
+`tools/test-fcb-set-random-record-host.sh` extracts the production conversion
+helper and checks record sizes 63, 64, 127 and 128, the highest extent/NR
+cursor, normal and extended FCB offsets, an RR3 sentinel and byte-for-byte
+preservation of the other fields. No conversion discrepancy was found. The
+test does not call the INT 21h dispatcher or validate its far-copy bridge,
+guest execution, linking or runtime stack fit.
+
 ### INT 24h return values
 
 | `AL` | Action |
