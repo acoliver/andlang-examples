@@ -1021,6 +1021,13 @@ retain the drive and suppression checks. Linking, ASM.COM execution, and
 runtime stack fit remain open.
 
 
+### FCB SEARCH FIRST and SEARCH NEXT
+
+Pinned `MSDOS.ASM:580-628` compares all 11 FCB name bytes, treats each `?` as a one-byte wildcard, skips deleted `E5h` entries, and stops at the zero end marker. `FOUND` filters only hidden and system attributes using `(~ATTRIB & entry.attribute) & 06h`; read-only entries remain searchable. `SRCHFRST` and `SRCHNXT` save the matched directory-entry index in `FILSIZ` and DPB base in `DRVBP` (`MSDOS.ASM:2494-2559`). On a match, `SAVPLCE` writes the drive byte followed by the raw 32-byte directory entry to the DTA; for an extended FCB it prefixes the 7-byte extended-FCB header (`MSDOS.ASM:2503-2530`). Exhaustion marks the saved entry index `FFFFh` and returns `FFh` (`MSDOS.ASM:2529-2533`).
+
+The guest `fcb_search` follows those rules with `fcb_find_first`/`fcb_find_next` wrappers at `src/main.and:2204-2303`; INT 21h dispatch reaches `fcb_search1112` at `src/main.and:4343-4348,4929-4977`. `tools/test-fcb-search-host.sh` extracts the actual guest search routines before compilation and supplies two in-memory 512-byte directory sectors. It checks exact lookup past deleted, hidden and system entries, a read-only match, wildcard continuation from entry 14 in sector 4 to entry 18 in sector 5, saved index/DPB bytes, the normal 33-byte DTA record including metadata, and `FFh` plus `FFFFh` cursor state on exhaustion and no match. The source comparison found no mismatch in those paths, so no production change was made. This host test does not exercise INT dispatch, extended-FCB DTA prefixes, physical media, a fresh kernel link or runtime stack fit.
+
+
 ### FCB directory matching and normal OPEN attributes
 
 Pinned `MSDOS.ASM:580-628` compares all 11 FCB name/extension bytes, lets `?` in the requested FCB match one byte, skips deleted `E5h` entries, stops at the first zero end marker, and returns the first name-and-attribute match. `MOVNAME` initializes `ATTRIB` to zero for an ordinary FCB (`MSDOS.ASM:817-833`), while an extended FCB supplies its search byte. `FOUND` computes `(~ATTRIB & entry.attribute) & 06h`; a mismatch in hidden or system bits goes to `NEXTENT` when `CREATING` is zero (`MSDOS.ASM:619-628`). `OPEN` calls `GETFILE` before `DOOPEN` (`MSDOS.ASM:867-870`).
