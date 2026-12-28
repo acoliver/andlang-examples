@@ -1063,3 +1063,35 @@ unchanged, verifies the exact create diagnostic, clears FAT/sector caches, and
 confirms neither output is openable. These checks use extracted production
 ASM and kernel FCB routines with synthetic in-memory drives; they do not prove
 physical media behavior, a fresh ASM.COM link, or runtime stack fit.
+
+
+### FCB RENAME search attributes and wildcard replacement
+
+Pinned `MSDOS.ASM:744-802` runs `MOVNAME`, parses the destination with
+`LODNAME`, then uses `FINDNAME` for each source match. `MOVNAME` sets ordinary
+FCB `ATTRIB` to zero (`817-833`); `FOUND` filters only hidden/system bits with
+`(~ATTRIB & entry.attribute) & 06h` (`619-628`). Volume-label and directory
+bits do not filter RENAME. `RENFIL` substitutes each destination `?` with the
+matched source byte, rejects device names, and searches again with attribute
+mask 6 so collisions of any attribute fail before that source record changes
+(`759-802`). It repeats through all matching sources. The name bytes change;
+attribute, timestamps, cluster and size remain unchanged. No source match and
+a duplicate return `FFh`.
+
+The guest previously excluded volume/directory bits and did not apply the
+reference hidden/system search filter. Its match predicate now uses
+`(attr & 6) == 0`, matching ordinary `FINDNAME` while still allowing volume
+and directory attribute bits through this direct directory operation.
+`tools/test-fcb-rename-host.sh` extracts production `fcb_rename` before
+compilation and drives a synthetic in-memory root directory. It checks an
+exact rename, `?` destination substitution across multiple source matches,
+hidden-entry skipping, a directory-attributed match, unchanged metadata,
+all-attribute collision detection, no-match status and no writes on failure.
+The reference pattern is `MOVNAME`/`FINDNAME`/`RENFIL`/`NEWNAM` at the ranges
+above. The complete parent guest source from `2922573` fails the wildcard
+fixture at assertion 6 because its `(attr & 18h) == 0` test omits the
+reference directory-attributed match. Synthetic directory adapters do not
+exercise physical media, device-name recognition, multi-sector I/O, fresh
+linking, guest execution or runtime stack fit. FAT is not touched by rename;
+the harness's production rename path contains no FAT call. Fresh linking,
+runtime stack fit and C01 remain open.

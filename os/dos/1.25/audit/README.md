@@ -987,3 +987,17 @@ at 2452-2473. Guest `fcb_create` begins at `src/main.and:2495` and releases
 its chain before rewriting the same directory entry. The run uses synthetic
 in-memory sectors and does not establish physical-media behavior, linked COM
 execution or runtime stack fit.
+
+
+`tools/test-fcb-rename-host.sh` extracts production `fcb_rename` before
+compilation and checks exact and wildcard source matching, per-byte destination
+`?` substitution, multiple matches, hidden/system filtering, volume/directory
+attribute bits, collision and no-match status, directory byte changes and
+preserved metadata. Its pinned reference path is `MSDOS.ASM:580-628,744-802`:
+ordinary `MOVNAME` uses attribute mask zero, `FOUND` checks only hidden and
+system bits, and `RENFIL` performs `NEWNAM` substitution then searches for a
+duplicate with mask 6. The parent guest source from `2922573` fails the
+synthetic wildcard case at assertion 6 because it rejects directory-attributed
+entries. This test uses in-memory directory sectors and the extracted guest
+function; it does not exercise physical I/O, device-name recognition, fresh
+linking or runtime stack fit. Rename does not access FAT.

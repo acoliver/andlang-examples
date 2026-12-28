@@ -1,0 +1,142 @@
+#!/bin/bash
+set -eu
+
+script_dir=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$script_dir/../../../../.." && pwd)
+if [[ -z ${ANDLANG:-} ]]; then ANDLANG="$root/andlang/target/debug/andlang"; fi
+if [[ ! -x $ANDLANG ]]; then
+    echo "error: AndLang compiler not executable: $ANDLANG" >&2
+    exit 1
+fi
+work="${FCB_RENAME_HOST_WORK:-${TMPDIR:?}/dos125/fcb-rename-host-20261228}"
+mkdir -p "$work"
+export ANDLANG_CACHE_DIR="$work/cache"
+kernel_source="${KERNEL_SOURCE:-$script_dir/../src/main.and}"
+
+extract_functions() {
+    source=$1
+    shift
+    awk -v wanted=" $* " '
+        /^fn [[:alnum:]_]+\(/ {
+            name = $2; sub(/\(.*/, "", name)
+            keep = index(wanted, " " name " ") != 0
+            line = $0
+            depth = gsub(/\{/, "{", line) - gsub(/\}/, "}", line)
+            if (keep) print
+            next
+        }
+        depth > 0 {
+            line = $0
+            depth += gsub(/\{/, "{", line) - gsub(/\}/, "}", line)
+            if (keep) print
+        }
+    ' "$source"
+}
+
+cat >"$work/harness.and" <<'EOF'
+struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
+static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 0, fatcnt: 2, maxent: 16, firrec: 20, maxclus: 20, fatsiz: 1, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 0 }
+static mut DIRSECT: [u8; 512] = [0; 512]
+static mut WRITES: u16 = 0
+static mut FAIL_CODE: u8 = 0
+@unchecked
+fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
+@unchecked
+fn device_id(_name: *mut u8) -> u8 { 0 }
+@unchecked
+fn read_dir_sector(_drv: u8, sec: u16) -> u8 { if sec == 4 { 0 } else { 1 } }
+@unchecked
+fn disk_write_lba(_drv: u8, sec: u16, _count: u16, src: *mut u8) -> u8 {
+    unsafe {
+        if sec != 4 { return 1 }
+        var i: u16 = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), std.ptr.read(src.offset(i as! isize))); i = i + 1 }
+        WRITES = WRITES + 1
+    }
+    0
+}
+fn check(ok: bool, code: u8) { if !ok { print("FAIL {code}"); std.process.exit(code as! i32) } }
+fn entry(slot: u16, name: *mut u8, attr: u8, size: u32, date: u16, cluster: u16) {
+    unsafe {
+        const base = slot * 32
+        const dir = DIRSECT.as_mut_ptr()
+        var i: u16 = 0
+        while i < 11 { std.ptr.write(dir.offset((base + i) as! isize), std.ptr.read(name.offset(i as! isize))); i = i + 1 }
+        std.ptr.write(dir.offset((base + 11) as! isize), attr)
+        std.ptr.write(dir.offset((base + 22) as! isize), date as! u8)
+        std.ptr.write(dir.offset((base + 23) as! isize), (date >> 8) as! u8)
+        std.ptr.write(dir.offset((base + 26) as! isize), cluster as! u8)
+        std.ptr.write(dir.offset((base + 27) as! isize), (cluster >> 8) as! u8)
+        std.ptr.write(dir.offset((base + 28) as! isize), size as! u8)
+        std.ptr.write(dir.offset((base + 29) as! isize), (size >> 8) as! u8)
+        std.ptr.write(dir.offset((base + 30) as! isize), (size >> 16) as! u8)
+        std.ptr.write(dir.offset((base + 31) as! isize), (size >> 24) as! u8)
+    }
+}
+fn main() {
+    unsafe {
+        var source: [u8; 16] = [0; 16]
+        var dest: [u8; 16] = [0; 16]
+        var alpha: [u8; 11] = [65,76,80,72,65,32,32,32,68,65,84]
+        var beta: [u8; 11] = [84,72,69,84,65,32,32,32,68,65,84]
+        var delta: [u8; 11] = [68,69,76,84,65,32,32,32,68,65,84]
+        var gamma: [u8; 11] = [71,65,77,77,65,32,32,32,68,65,84]
+        entry(0, alpha.as_mut_ptr(), 0, 0x12345678, 0x4321, 7)
+        entry(1, beta.as_mut_ptr(), 2, 0x87654321, 0x1234, 8)
+        entry(2, gamma.as_mut_ptr(), 0x10, 0x10203040, 0x5678, 9)
+        std.ptr.write(DIRSECT.as_mut_ptr().offset(96), 0)
+        source[0] = 0
+        var i: u16 = 0
+        while i < 11 { source[(i + 1) as usize] = alpha[i as usize]; i = i + 1 }
+        i = 0
+        while i < 11 { dest[(i + 1) as usize] = delta[i as usize]; i = i + 1 }
+        check(fcb_rename(0, source.as_mut_ptr(), dest.as_mut_ptr()) == 0, 1)
+        check(DIRSECT[0] == 68 && DIRSECT[32] == 84 && DIRSECT[64] == 71, 2)
+        check(DIRSECT[22] == 0x21 && DIRSECT[23] == 0x43 && DIRSECT[26] == 7 && DIRSECT[28] == 0x78, 3)
+        check(WRITES == 1, 4)
+
+        // A wildcard source renames every matching entry and destination '?' copies each matched byte.
+        i = 0
+        while i < 11 { source[(i + 1) as usize] = 0x3F; i = i + 1 }
+        i = 0
+        while i < 11 { dest[(i + 1) as usize] = 0x3F; i = i + 1 }
+        dest[1] = 90
+        check(fcb_rename(0, source.as_mut_ptr(), dest.as_mut_ptr()) == 0, 5)
+        check(DIRSECT[0] == 90 && DIRSECT[32] == 84 && DIRSECT[64] == 90, 6)
+        check(WRITES == 3, 7)
+
+        // RENAME's FINDNAME filters hidden/system, but not volume/directory bits.
+        // Hidden slot is skipped, directory slot is renamed, and its metadata stays byte-identical.
+        i = 0
+        while i < 11 { source[(i + 1) as usize] = 0x3F; dest[(i + 1) as usize] = 0x3F; i = i + 1 }
+        source[1] = 90
+        dest[1] = 88
+        check(fcb_rename(0, source.as_mut_ptr(), dest.as_mut_ptr()) == 0, 8)
+        check(DIRSECT[0] == 88 && DIRSECT[32] == 84 && DIRSECT[64] == 88, 9)
+        check(DIRSECT[75] == 0x10 && DIRSECT[86] == 0x78 && DIRSECT[87] == 0x56 && DIRSECT[90] == 9 && DIRSECT[91] == 0 && DIRSECT[92] == 0x40 && DIRSECT[93] == 0x30 && DIRSECT[94] == 0x20 && DIRSECT[95] == 0x10, 10)
+        check(WRITES == 5, 11)
+
+        // Existing destination and no matching source both fail without writes or byte changes.
+        i = 0
+        while i < 11 { source[(i + 1) as usize] = 0x3F; dest[(i + 1) as usize] = 0x3F; i = i + 1 }
+        source[1] = 90
+        i = 0
+        while i < 11 { dest[(i + 1) as usize] = beta[i as usize]; i = i + 1 }
+        var before: [u8; 512] = [0; 512]
+        i = 0
+        while i < 512 { before[i as usize] = DIRSECT[i as usize]; i = i + 1 }
+        check(fcb_rename(0, source.as_mut_ptr(), dest.as_mut_ptr()) == 0xFF, 12)
+        check(WRITES == 5, 13)
+        i = 0
+        while i < 512 { check(DIRSECT[i as usize] == before[i as usize], 14); i = i + 1 }
+        source[1] = 81
+        check(fcb_rename(0, source.as_mut_ptr(), dest.as_mut_ptr()) == 0xFF, 15)
+        check(WRITES == 5, 16)
+        print("PASS: FCB RENAME exact, wildcard substitution/multiple matches, attributes, collisions and metadata preservation")
+    }
+}
+EOF
+
+extract_functions "$kernel_source" fcb_rename >>"$work/harness.and"
+"$ANDLANG" build "$work/harness.and" -o "$work/check"
+"$work/check"

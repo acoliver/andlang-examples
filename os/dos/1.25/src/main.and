@@ -2420,7 +2420,7 @@ fn fcb_rename(drv: u8, source: *mut u8, destination: *mut u8) -> u8 {
                     i = i + 1
                 }
                 const attr = std.ptr.read(ent.offset(11))
-                if matches && (attr & 0x18) == 0 {
+                if matches && (attr & 6) == 0 {
                     var newname: [u8; 11] = [0; 11]
                     i = 0
                     while i < 11 {

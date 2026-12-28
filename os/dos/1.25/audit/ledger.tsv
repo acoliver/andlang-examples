@@ -527,47 +527,47 @@ MSDOS.ASM	739	739	-	edge	-	CALL    CHKDIRWRITE	704	K06	fcb_delete:2309	fcb-delet
 MSDOS.ASM	740	740	-	code	-	XOR	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
 MSDOS.ASM	741	741	-	edge	-	RET	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
 MSDOS.ASM	742	743	-	blank	-	-	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	744	744	RENAME	label	-	-	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	745	745	-	edge	-	CALL    MOVNAME	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	746	746	-	edge	-	JC      ERRET	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	747	748	-	code	-	ADD,MOV	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	749	749	-	edge	-	CALL    LODNAME	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	750	750	-	edge	-	JC      ERRET	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	751	751	-	edge	-	CALL    FINDNAME	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	752	752	-	edge	-	JC      ERRET	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	753	753	-	code	-	OR	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	754	754	-	edge	-	JS      ERRET	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	755	758	-	code	-	MOV,MOV,MOV,REP	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	759	759	RENFIL	label	-	-	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	760	762	-	code	-	MOV,MOV,MOV	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	763	763	NEWNAM	label	-	-	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	764	765	-	code	-	LODSB,CMP	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	766	766	-	edge	-	JNZ     NOCHG	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	767	767	-	code	-	MOV	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	768	768	NOCHG	label	-	-	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	769	770	-	code	-	STOSB,INC	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	771	771	-	edge	-	LOOP    NEWNAM	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	772	772	-	code	-	MOV	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	773	773	-	edge	-	CALL    DEVNAME	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	774	774	-	edge	-	JNC     RENERR	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	775	776	-	code	-	PUSH,MOV	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	777	777	-	edge	-	CALL    CONTSRCH	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	778	778	-	code	-	POP	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	779	779	-	edge	-	JNC     RENERR	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	780	780	-	edge	-	CALL    GETENT	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	781	790	-	code	-	MOV,MOV,MOV,MOVSB,REP,MOV,MOV,MOV,MOV,REP	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	791	791	-	edge	-	CALL    CONTSRCH	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	792	792	-	edge	-	JNC     RENFIL	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	793	793	-	edge	-	CALL    CHKDIRWRITE	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	794	794	-	code	-	XOR	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	795	795	-	edge	-	RET	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	796	796	-	blank	-	-	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	797	797	RENERR	label	-	-	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	798	798	-	edge	-	CALL    CHKDIRWRITE	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	799	799	ERRET	label	-	-	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	800	800	-	code	-	MOV	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	801	801	RET5	edge	-	RET	744	K06	fcb_rename:2374	mutate,xfcb
-MSDOS.ASM	802	803	-	blank	-	-	744	K06	fcb_rename:2374	mutate,xfcb
+MSDOS.ASM	744	744	RENAME	label	-	-	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	745	745	-	edge	-	CALL    MOVNAME	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	746	746	-	edge	-	JC      ERRET	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	747	748	-	code	-	ADD,MOV	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	749	749	-	edge	-	CALL    LODNAME	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	750	750	-	edge	-	JC      ERRET	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	751	751	-	edge	-	CALL    FINDNAME	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	752	752	-	edge	-	JC      ERRET	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	753	753	-	code	-	OR	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	754	754	-	edge	-	JS      ERRET	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	755	758	-	code	-	MOV,MOV,MOV,REP	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	759	759	RENFIL	label	-	-	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	760	762	-	code	-	MOV,MOV,MOV	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	763	763	NEWNAM	label	-	-	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	764	765	-	code	-	LODSB,CMP	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	766	766	-	edge	-	JNZ     NOCHG	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	767	767	-	code	-	MOV	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	768	768	NOCHG	label	-	-	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	769	770	-	code	-	STOSB,INC	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	771	771	-	edge	-	LOOP    NEWNAM	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	772	772	-	code	-	MOV	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	773	773	-	edge	-	CALL    DEVNAME	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	774	774	-	edge	-	JNC     RENERR	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	775	776	-	code	-	PUSH,MOV	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	777	777	-	edge	-	CALL    CONTSRCH	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	778	778	-	code	-	POP	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	779	779	-	edge	-	JNC     RENERR	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	780	780	-	edge	-	CALL    GETENT	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	781	790	-	code	-	MOV,MOV,MOV,MOVSB,REP,MOV,MOV,MOV,MOV,REP	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	791	791	-	edge	-	CALL    CONTSRCH	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	792	792	-	edge	-	JNC     RENFIL	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	793	793	-	edge	-	CALL    CHKDIRWRITE	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	794	794	-	code	-	XOR	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	795	795	-	edge	-	RET	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	796	796	-	blank	-	-	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	797	797	RENERR	label	-	-	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	798	798	-	edge	-	CALL    CHKDIRWRITE	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	799	799	ERRET	label	-	-	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	800	800	-	code	-	MOV	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	801	801	RET5	edge	-	RET	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
+MSDOS.ASM	802	803	-	blank	-	-	744	K06	fcb_rename:2374	fcb-rename-host,mutate,xfcb
 MSDOS.ASM	804	804	MOVNAME	label	-	-	804	K06	fcb_normalize:4063,fcb_drive:4075,phydrv:1782	xfcb
 MSDOS.ASM	805	805	-	blank	-	-	804	K06	fcb_normalize:4063,fcb_drive:4075,phydrv:1782	xfcb
 MSDOS.ASM	806	815	-	note	-	-	804	K06	fcb_normalize:4063,fcb_drive:4075,phydrv:1782	xfcb
