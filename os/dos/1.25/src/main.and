@@ -2329,8 +2329,6 @@ fn fcb_delete(drv: u8, fcb: *mut u8, search_attr: u8) -> u8 {
             if status != 0 { break }
             const entry_index = (std.ptr.read(fcb.offset(16)) as! u16) | ((std.ptr.read(fcb.offset(17)) as! u16) << 8)
             const attr = std.ptr.read(dta.as_mut_ptr().offset(12))
-            if (attr & 0x18) != 0 { continue }
-            if (attr & 0x01) != 0 { return 0xFF }
             const ents_per_sec = (*dpb).secsize / 32
             const dir_sec = (*dpb).firdir + entry_index / ents_per_sec
             const entry_off = ((entry_index % ents_per_sec) * 32) as! isize
