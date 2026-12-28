@@ -822,3 +822,24 @@ execute extracted guest source with in-memory DOS shims, not ASM.COM.
 
 
 The kernel FCB open check compares the source's `FINDNAME` behavior, not just ASM's caller-side FCB: `MSDOS.ASM:580-606` wildcard-compares all eleven bytes, ignores `E5h` entries, stops on `00h` and returns the first match. Guest `find_file` now does the same and does not inspect entries beyond `maxent`. `tools/test-fcb-open-host.sh` extracts the guest AH=29 parser, `find_file` and `fcb_open`, plus ASM's `set_ext`; it uses only synthetic in-memory directory bytes and stubs `read_dir_sector`, the `open_ent` boundary and FAT loading. The cases cover exact and wildcard FCBs, empty and missing basenames, wrong extension, deleted matching entries, first-match ordering and a match after the end marker. Its `TEST.BDE` FCB follows ASM's source-selector layout and is converted to `TEST.ASM` by the extracted `set_ext` before the production kernel open. The parent kernel from `fca6a3db907ca549ad75fe8780c212621312a048` fails the wildcard-open assertion; the changed guest passes. The test does not model physical disk behavior or establish guest execution, linking or runtime stack fit.
+
+
+## Fragmented ASM source host fixture
+
+`tools/test-asm-main-host.sh` now extracts the kernel `fat_get` and
+`cluster_sector` functions along with `fcb_read_seq_far` and
+`fcb_read_seq_piece`; FAT loading, directory metadata and sector storage remain
+synthetic adapters. The fragmented 1,052-byte ASM source uses FAT12 entries
+2 -> 5 -> 7 -> EOC and must read LBA sectors 20, 23 and 25. Intervening data
+sectors contain `A5` decoys. The test checks every loaded source byte, the FCB
+record cursor, which finishes at record 2 with the fixture's 1,024-byte record
+size, both production assembler passes and exact Intel HEX
+`:02010000A55AFE\r\n:0000000000\r\n` plus its Ctrl-Z terminator.
+
+The parity reference is `MSDOS.ASM` `UNPACK` at lines 448-481. It checks the
+cluster against `MAXCLUS`, forms the word at `FAT + cluster + cluster/2`,
+shifts odd entries right four bits and masks to 12 bits. The extracted kernel
+`fat_get` uses the equivalent little-endian word formula. The test remains a
+host extraction with synthetic I/O; it does not execute ASM.COM, prove fresh
+linking or establish runtime stack fit. Directory lookup, FAT loading, and
+physical sector I/O remain adapters.

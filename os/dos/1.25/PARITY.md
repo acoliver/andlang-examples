@@ -3,8 +3,14 @@
 `tools/test-asm-main-host.sh` extracts ASM's production `main` body, the
 kernel AH=29h parser and `find_file`/`fcb_open`, plus
 `fcb_read_seq_far`/`fcb_read_seq_piece` and their fit/cursor helpers. The
-harness adapts synthetic directory lookup metadata, FAT lookup and sector I/O;
-source bytes travel through the production sequential-read path into ASM's DTA
+harness adapts synthetic directory metadata, FAT loading and sector I/O;
+it extracts the kernel's production `fat_get`, `cluster_sector`,
+`fcb_read_seq_far` and `fcb_read_seq_piece`. The fragmented 1,052-byte source
+uses packed FAT12 chain 2 -> 5 -> 7 -> EOC and must read sectors 20, 23, 25;
+decoy sectors hold different bytes. Assertions cover source bytes, FCB cursor,
+which finishes at record 2 for the 1,024-byte record size, both production ASM
+passes and exact HEX `:02010000A55AFE\r\n:0000000000\r\n`.
+Source bytes travel through the production sequential-read path into ASM's DTA
 and `load_source`, then through both production passes. The fixture keeps the
 deleted, wildcard-first, exact-second, wrong-extension and end-marker cases,
 with the previous device, failure, output-suppression and close-count controls.

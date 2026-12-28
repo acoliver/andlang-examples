@@ -94,6 +94,9 @@ static mut INPUT_FAIL: u8 = 0
 static mut DISK: [u8; 40960] = [0; 40960]
 static mut DTASTAGE: [u8; 2048] = [0; 2048]
 static mut SECTBUF: [u8; 512] = [0; 512]
+static mut READ_SECTORS: [u16; 16] = [0; 16]
+static mut READ_COUNT: u16 = 0
+static mut LAST_RECORD: u8 = 0
 static mut FATIMG: [u8; 256] = [0; 256]
 static mut FATDRV: u8 = 0
 static mut BUFDIRTY: u8 = 0
@@ -118,7 +121,7 @@ static mut OPEN_ENTRY: u16 = 0xFFFF
 static mut SOURCE_OVERRIDE: u8 = 0
 static mut LASTENT: u16 = 0
 struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
-static mut TEST_DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 16, firrec: 0, maxclus: 80, fatsiz: 0, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 0 }
+static mut TEST_DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 16, firrec: 20, maxclus: 80, fatsiz: 0, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 0 }
 
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut TEST_DPB) } } else { unsafe { 0 as *mut Dpb } } }
@@ -179,12 +182,31 @@ fn open_ent(_drv: u8, fcb: *mut u8, ent: u16) -> u8 {
             INPUT_LEN = len
         }
         var i: u16 = 0
-        while i < 2048 { std.ptr.write(DISK.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        while i < 256 { std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 40960 { std.ptr.write(DISK.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
+        // Synthetic FAT12 chain: 2 -> 5 -> 7 -> EOC. Packed entries 2 and 5
+        // exercise both parity paths; intervening sectors remain decoys.
+        std.ptr.write(FATIMG.as_mut_ptr().offset(3), 5)
+        std.ptr.write(FATIMG.as_mut_ptr().offset(4), 0)
+        std.ptr.write(FATIMG.as_mut_ptr().offset(7), 0x70)
+        std.ptr.write(FATIMG.as_mut_ptr().offset(8), 0)
+        std.ptr.write(FATIMG.as_mut_ptr().offset(10), 0xF0)
+        std.ptr.write(FATIMG.as_mut_ptr().offset(11), 0xFF)
+        var cluster: u16 = 2
+        var offset: u16 = 0
         i = 0
         while i < INPUT_LEN {
-            std.ptr.write(DISK.as_mut_ptr().offset(i as! isize), INPUT_BYTES[i as usize])
+            const sector = cluster_sector(std.ptr.addr_of_mut(mut TEST_DPB), cluster)
+            std.ptr.write(DISK.as_mut_ptr().offset(((sector - 20) * 512 + offset) as! isize), INPUT_BYTES[i as usize])
             i = i + 1
+            offset = offset + 1
+            if offset == 512 && i < INPUT_LEN {
+                cluster = fat_get(FATIMG.as_mut_ptr(), cluster)
+                offset = 0
+            }
         }
+        READ_COUNT = 0
         std.ptr.write(fcb.offset(14), 0)
         std.ptr.write(fcb.offset(15), 4)
         std.ptr.write(fcb.offset(16), INPUT_LEN as! u8)
@@ -200,15 +222,13 @@ fn open_ent(_drv: u8, fcb: *mut u8, ent: u16) -> u8 {
 @unchecked
 fn load_fat(_drv: u8) -> u8 { 0 }
 @unchecked
-fn fat_get(_fat: *mut u8, cluster: u16) -> u16 { if cluster < 80 { cluster + 1 } else { 0xFFF } }
-@unchecked
-fn cluster_sector(_dpb: *mut Dpb, cluster: u16) -> u16 { 20 + cluster - 2 }
-@unchecked
 fn flush_dirty() -> u8 { 0 }
 @unchecked
 fn disk_read_lba(_drv: u8, lba: u16, count: u16, dst: *mut u8) -> u8 {
     unsafe {
         if count != 1 || lba < 20 || lba >= 100 { return 1 }
+        std.ptr.write(READ_SECTORS.as_mut_ptr().offset(READ_COUNT as! isize), lba)
+        READ_COUNT = READ_COUNT + 1
         var i: u16 = 0
         while i < 512 {
             std.ptr.write(dst.offset(i as! isize), DISK[((lba - 20) * 512 + i) as usize])
@@ -238,7 +258,9 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
     unsafe {
         if ah == 0x14 {
             if INPUT_FAIL != 0 { return 0xFF }
-            return fcb_read_seq_far(0, fcb, 0, 0)
+            const status = fcb_read_seq_far(0, fcb, 0, 0)
+            LAST_RECORD = std.ptr.read(fcb.offset(32))
+            return status
         }
         if ah == 0x16 {
             const slot = CREATE_COUNT
@@ -618,11 +640,47 @@ fn main() {
         set_tail(missing_file.as_mut_ptr(), 10)
         guest_main()
         check(OPEN_COUNT == 1 && OPEN_ENTRY == 0xFFFF && NOFILE_SEEN == 1 && CREATE_COUNT == 0 && CLOSE_COUNT == 0 && HEX_LEN == 0 && PRN_LEN == 0, 49)
+
+        reset()
+        SOURCE_OVERRIDE = 1
+        INPUT_LEN = 0
+        while INPUT_LEN < 1024 {
+            const pos = INPUT_LEN % 128
+            std.ptr.write(INPUT_BYTES.as_mut_ptr().offset(INPUT_LEN as! isize), if pos == 126 { 13 } else if pos == 127 { 10 } else { 32 })
+            INPUT_LEN = INPUT_LEN + 1
+        }
+        const fragmented_source = "ORG 100H\r\nDB 0A5H,5AH\r\nEND\r\n"
+        var frag_i: u16 = 0
+        while std.ptr.read(fragmented_source.as_ptr().offset(frag_i as! isize)) != 0 {
+            std.ptr.write(INPUT_BYTES.as_mut_ptr().offset((INPUT_LEN + frag_i) as! isize), std.ptr.read(fragmented_source.as_ptr().offset(frag_i as! isize)))
+            frag_i = frag_i + 1
+        }
+        INPUT_LEN = INPUT_LEN + frag_i
+        check(INPUT_LEN == 1052, 62)
+        guest_main()
+        const fragmented_hex = ":02010000A55AFE\r\n:0000000000\r\n"
+        var fragmented_hex_len: u16 = 0
+        while std.ptr.read(fragmented_hex.as_ptr().offset(fragmented_hex_len as! isize)) != 0 { fragmented_hex_len = fragmented_hex_len + 1 }
+        check(HEX_LEN == fragmented_hex_len + 1 && HEX_OUT[fragmented_hex_len as usize] == 0x1A, 56)
+        frag_i = 0
+        while frag_i < fragmented_hex_len {
+            check(HEX_OUT[frag_i as usize] == std.ptr.read(fragmented_hex.as_ptr().offset(frag_i as! isize)), 57)
+            frag_i = frag_i + 1
+        }
+        check(READ_COUNT == 3 && READ_SECTORS[0] == 20 && READ_SECTORS[1] == 23 && READ_SECTORS[2] == 25, 58)
+        println("Fragmented source final FCB record cursor: {LAST_RECORD}")
+        check(LAST_RECORD == 2, 59)
+        frag_i = 0
+        while frag_i < INPUT_LEN {
+            check(SRCBUF[frag_i as usize] == INPUT_BYTES[frag_i as usize], 60)
+            frag_i = frag_i + 1
+        }
     }
     println("Guest ASM main host test passed")
 }
 EOF
 
+extract_functions "$kernel_source" fat_get cluster_sector >>"$work/harness.and"
 extract_functions "$kernel_source" find_file fcb_open | sed 's/^fn fcb_open(/fn kernel_fcb_open(/' >>"$work/harness.and"
 extract_functions "$kernel_source" fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_out fcb_read_seq_far fcb_read_seq_piece \
     | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
