@@ -228,10 +228,16 @@ HEX `3 -> 9 -> 12 -> 16 -> FFFh` and PRN
 `4 -> 6 -> 8 -> 10 -> 11 -> 13 -> 14 -> 15 -> FFFh`; both are distinct from
 the source chain `2 -> 5 -> 7 -> FFFh`. Both FAT mirrors are checked at every
 output cluster. The harness clears FAT, DTA, sector and FCB caches before
-reopening and comparing both complete files through production FCB readback.
-Directory-sector persistence, physical disk I/O and DOS device endpoints
-remain in-memory adapters; this does not run ASM.COM, validate a linked build
-or measure runtime stack fit.
+reopening and comparing all 1,619 HEX bytes and 3,944 PRN bytes through production FCB
+readback. Independent fixture-derived expectations are built from the 640-byte
+payload: HEX records, addresses, checksums, CRLF and EOF, plus PRN addresses,
+seven-byte listing rows, source text, summary and Ctrl-Z. The HEX assertion
+checks the oracle rather than the earlier output capture; PRN checks both.
+Separate negative controls changed only the expected first HEX checksum byte
+and first PRN byte, and failed at the corresponding readback comparisons after
+successful compilation. Directory-sector persistence, physical disk I/O and
+DOS device endpoints remain in-memory adapters; this does not run ASM.COM,
+validate a linked build or measure runtime stack fit.
 
 ### Open keeps the caller's record position
 

@@ -1020,7 +1020,7 @@ fn main() {
             var byte_i: u16 = 0
             while byte_i < chunk {
                 if DTA[byte_i as usize] != HEX_OUT[(read_pos + byte_i) as usize] { println("HEX read mismatch at {read_pos}+{byte_i}: got {DTA[byte_i as usize]} expected {HEX_OUT[(read_pos + byte_i) as usize]}") }
-                check(DTA[byte_i as usize] == HEX_OUT[(read_pos + byte_i) as usize], 110)
+                check(DTA[byte_i as usize] == EXPECTED_HEX[(read_pos + byte_i) as usize], 110)
                 byte_i = byte_i + 1
             }
             read_pos = read_pos + chunk
@@ -1040,12 +1040,17 @@ fn main() {
         check(kernel_fcb_open(0, PRN_FCB.as_mut_ptr()) == 0, 112)
         read_status = 0
         read_pos = 0
+        check(PRN_LEN == 3944, 126)
         while read_pos < PRN_LEN {
             read_status = fcb_read_seq_far(0, PRN_FCB.as_mut_ptr(), 0, 0)
             const chunk = if PRN_LEN - read_pos < 128 { PRN_LEN - read_pos } else { 128 }
             var byte_i: u16 = 0
             while byte_i < chunk {
                 check(DTA[byte_i as usize] == PRN_OUT[(read_pos + byte_i) as usize], 113)
+                if DTA[byte_i as usize] != EXPECTED_PRN[(read_pos + byte_i) as usize] {
+                    println("PRN oracle mismatch at {read_pos}+{byte_i}: actual {DTA[byte_i as usize]} expected {EXPECTED_PRN[(read_pos + byte_i) as usize]}")
+                }
+                check(DTA[byte_i as usize] == EXPECTED_PRN[(read_pos + byte_i) as usize], 127)
                 byte_i = byte_i + 1
             }
             read_pos = read_pos + chunk
@@ -1064,6 +1069,72 @@ extract_functions "$kernel_source" open_ent | sed 's/^fn open_ent(/fn kernel_ope
 extract_functions "$kernel_source" read_fat load_fat write_fat fcb_close | sed 's/disk_write_lba(drv, lba, fatsiz, img)/disk_write_lba(drv, lba, fatsiz as! u16, img)/' >>"$work/harness.and"
 extract_functions "$kernel_source" fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_in fcb_write_seq_far fcb_write_seq_piece fcb_piece_out fcb_read_seq_far fcb_read_seq_piece \
     | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
+
+perl -e '
+    use strict;
+    use warnings;
+    my $payload = "ABCDEFGHIJKLMNOP" x 40;
+    die "fixture payload length is not 640 bytes\n" unless length($payload) == 640;
+    my @bytes = unpack("C*", $payload);
+    my $hex = "";
+    my $address = 0x100;
+    while (@bytes) {
+        my @data = splice(@bytes, 0, 26);
+        my @record = (scalar(@data), ($address >> 8) & 0xff, $address & 0xff, 0, @data);
+        my $sum = 0;
+        $sum += $_ for @record;
+        $hex .= ":" . join("", map { sprintf("%02X", $_) } (@record, (-$sum) & 0xff)) . "\r\n";
+        $address += @data;
+    }
+    $hex .= ":0000000000\r\n" . chr(0x1a);
+    die "oracle length is not 1619 bytes\n" unless length($hex) == 1619;
+    my @oracle = unpack("C*", $hex);
+    print "static mut EXPECTED_HEX: [u8; 1619] = [", join(",", @oracle), "];\n";
+' >"$work/hex-oracle.and"
+cat "$work/hex-oracle.and" >>"$work/harness.and"
+
+perl -e '
+    use strict;
+    use warnings;
+    my $listing = "";
+    my $dec5 = sub { $_[0] < 10000 ? sprintf(" %04d", $_[0]) : sprintf("%05d", $_[0]) };
+    my $emit_line = sub {
+        my ($address, $number, $source, @bytes) = @_;
+        if (!@bytes) {
+            $listing .= sprintf("%04X %21s%s %s\r\n", $address, "", $dec5->($number), $source);
+            return;
+        }
+        my $position = 0;
+        my $first = 1;
+        while ($position < @bytes) {
+            my $count = @bytes - $position;
+            $count = 7 if $count > 7;
+            $listing .= $first ? sprintf("%04X ", $address) : "     ";
+            for my $i (0 .. $count - 1) {
+                $listing .= sprintf("%02X ", $bytes[$position + $i]);
+            }
+            if ($first) {
+                $listing .= "   " x (7 - $count);
+                $listing .= $dec5->($number) . " " . $source;
+            }
+            $listing .= "\r\n";
+            $position += $count;
+            $first = 0;
+        }
+    };
+    $emit_line->(0, 1, "ORG 100H");
+    my @data = unpack("C*", "ABCDEFGHIJKLMNOP");
+    for my $repeat (0 .. 39) {
+        $emit_line->(0x100 + 16 * $repeat, $repeat + 2, q{DB "ABCDEFGHIJKLMNOP"}, @data);
+    }
+    $emit_line->(0x380, 42, "END");
+    my $expected = $listing . "\r\n\r\nError Count = 0000\r\n" . chr(0x1A);
+    die "PRN oracle length is not 3944 bytes (got " . length($expected) . ")\n"
+        unless length($expected) == 3944;
+    my @oracle = unpack("C*", $expected);
+    print "static mut EXPECTED_PRN: [u8; 3944] = [", join(",", @oracle), "];\n";
+' >"$work/prn-oracle.and"
+cat "$work/prn-oracle.and" >>"$work/harness.and"
 
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"

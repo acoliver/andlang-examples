@@ -203,9 +203,15 @@ HEX uses `3 -> 9 -> 12 -> 16 -> FFFh`; PRN uses
 `2 -> 5 -> 7 -> FFFh`. Those exact chains are disjoint. Every output FAT
 entry matches in copies at sectors 10 and 11. After FAT, FCB, sector and DTA
 caches are cleared, production `load_fat` reloads sector 10 and production
-FCB reads match every captured output byte. Ten sector writes are observed in
-the small case. This uses in-memory I/O and does not model disk/FAT write
-failures or execute ASM.COM.
+FCB readback checks all 1,619 HEX and 3,944 PRN bytes against independent
+fixture-derived expectations. HEX expectations reconstruct each record,
+address, checksum, CRLF and EOF from the 640-byte payload; PRN expectations
+reconstruct the addresses, seven-byte rows, source text, summary and Ctrl-Z.
+The HEX comparison is against the oracle rather than the earlier output
+capture, and PRN is checked against both. Negative controls alter only the
+expected first HEX checksum byte or first PRN byte and fail at readback after
+compilation. Ten sector writes are observed in the small case. This uses
+in-memory I/O and does not model disk/FAT write failures or execute ASM.COM.
 The fixture retains deleted, wildcard-first, exact-second, wrong-extension
 and end-marker entries, device routes and source/output failures. A second
 input splits CRLF at byte offsets 127/128, ends with a partial record,
