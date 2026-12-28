@@ -10,7 +10,7 @@ if [[ ! -x $ANDLANG ]]; then
 fi
 
 scratch="${TMPDIR:?}/dos125"
-work="$scratch/asm-main-host-20261227"
+work="$scratch/asm-main-host-diskfull-20261228"
 mkdir -p "$work"
 export ANDLANG_CACHE_DIR="$work/cache"
 printf 'Guest ASM main host evidence: %s\n' "$work"
@@ -135,6 +135,9 @@ static mut FIRST_FAILURE_FILE: u8 = 0
 static mut PREFAIL_DELETE_COUNT: u16 = 0
 static mut CLEANUP_DELETE_COUNT: u16 = 0
 static mut DELETE_COUNT: u16 = 0
+static mut DELETE_BEFORE_CLOSE: u8 = 0
+static mut DELETED_HEX_AFTER_CLOSE: u8 = 0
+static mut DELETED_PRN_AFTER_CLOSE: u8 = 0
 static mut CONSOLE: [u8; 4096] = [0; 4096]
 static mut CONSOLE_LEN: u16 = 0
 static mut SUMMARY: u8 = 0
@@ -159,6 +162,8 @@ const ERR_RETRY: u8 = 1
 
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut TEST_DPB) } } else { unsafe { 0 as *mut Dpb } } }
+@unchecked
+fn off(_p: *mut u8) -> u16 { 1 }
 @unchecked
 fn read_dir_sector(_drv: u8, sec: u16) -> u8 {
     if sec != 4 { return 1 }
@@ -444,9 +449,15 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
         }
         if ah == 0x13 {
             DELETE_COUNT = DELETE_COUNT + 1
-            if FAILED_WRITE_COUNT == 0 { PREFAIL_DELETE_COUNT = PREFAIL_DELETE_COUNT + 1 }
-            else { CLEANUP_DELETE_COUNT = CLEANUP_DELETE_COUNT + 1 }
-            return 0
+            if FAILED_WRITE_COUNT == 0 {
+                PREFAIL_DELETE_COUNT = PREFAIL_DELETE_COUNT + 1
+            } else {
+                CLEANUP_DELETE_COUNT = CLEANUP_DELETE_COUNT + 1
+                if CLOSE_COUNT != 3 { DELETE_BEFORE_CLOSE = 1 }
+                if fcb == HEX_FCB.as_mut_ptr() { DELETED_HEX_AFTER_CLOSE = 1 }
+                if fcb == PRN_FCB.as_mut_ptr() { DELETED_PRN_AFTER_CLOSE = 1 }
+            }
+            return kernel_fcb_delete(0, fcb, 0)
         }
     }
     0
@@ -555,6 +566,9 @@ fn reset() {
         PREFAIL_DELETE_COUNT = 0
         CLEANUP_DELETE_COUNT = 0
         DELETE_COUNT = 0
+        DELETE_BEFORE_CLOSE = 0
+        DELETED_HEX_AFTER_CLOSE = 0
+        DELETED_PRN_AFTER_CLOSE = 0
         WRITE_ERROR_SEEN = 0
         OUTPUT_WRITE_ACTIVE = 0
         BUFDIRTY = 0
@@ -1143,6 +1157,7 @@ fn main() {
         println("Disk-full events observed: creates {CREATE_COUNT}; closes {CLOSE_COUNT}; output writes {OUTPUT_WRITE_CALLS}; post-failure writes {POST_FAILURE_WRITE_COUNT}; first failure file/status {FIRST_FAILURE_FILE}/{FIRST_FAILURE_STATUS}; delete calls pre-failure/cleanup {PREFAIL_DELETE_COUNT}/{CLEANUP_DELETE_COUNT}; console {CONSOLE_LEN}")
         check(CREATE_COUNT == 2 && CLOSE_COUNT == 3 && DELETE_COUNT == 2, 130)
         check(PREFAIL_DELETE_COUNT == 0 && CLEANUP_DELETE_COUNT == 2, 138)
+        check(DELETE_BEFORE_CLOSE == 0 && DELETED_HEX_AFTER_CLOSE == 1 && DELETED_PRN_AFTER_CLOSE == 1, 153)
         check(POST_FAILURE_WRITE_COUNT == 0, 139)
         check(FIRST_FAILURE_STATUS == 1 && FIRST_FAILURE_FILE == 2, 140)
         const write_error = "Error writing output$"
@@ -1155,9 +1170,10 @@ fn main() {
         check(CONSOLE[CONSOLE_LEN as usize - 2] == 13 && CONSOLE[CONSOLE_LEN as usize - 1] == 10, 141)
         check(fat_get(FATIMG.as_mut_ptr(), 2) == 5 && fat_get(FATIMG.as_mut_ptr(), 5) == 7 && fat_get(FATIMG.as_mut_ptr(), 7) == 0xFFF, 133)
         println("Disk-full FAT values: image 3={fat_get(FATIMG.as_mut_ptr(), 3)} 4={fat_get(FATIMG.as_mut_ptr(), 4)}; mirror0 3={fat_get(FATMEDIA.as_mut_ptr(), 3)} 4={fat_get(FATMEDIA.as_mut_ptr(), 4)}; mirror1 3={fat_get(FATMEDIA.as_mut_ptr().offset(512), 3)} 4={fat_get(FATMEDIA.as_mut_ptr().offset(512), 4)}")
-        check(fat_get(FATIMG.as_mut_ptr(), 3) == 0xFFF && fat_get(FATIMG.as_mut_ptr(), 4) == 0xFFF, 134)
-        check(fat_get(FATMEDIA.as_mut_ptr(), 3) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr(), 4) == 0xFFF, 135)
-        check(fat_get(FATMEDIA.as_mut_ptr().offset(512), 3) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr().offset(512), 4) == 0xFFF, 136)
+        check(fat_get(FATIMG.as_mut_ptr(), 3) == 0 && fat_get(FATIMG.as_mut_ptr(), 4) == 0, 134)
+        check(fat_get(FATMEDIA.as_mut_ptr(), 3) == 0 && fat_get(FATMEDIA.as_mut_ptr(), 4) == 0, 135)
+        check(fat_get(FATMEDIA.as_mut_ptr().offset(512), 3) == 0 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 4) == 0, 136)
+        check(DIRMEDIA[(6 * 32) as usize] == 0xE5 && DIRMEDIA[(7 * 32) as usize] == 0xE5, 154)
         full_i = 0
         while full_i < INPUT_LEN { check(SRCBUF[full_i as usize] == INPUT_BYTES[full_i as usize], 137); full_i = full_i + 1 }
         full_i = 0
@@ -1167,11 +1183,12 @@ fn main() {
         FAT_READ_COUNT = 0
         check(load_fat(0) == 0 && FAT_READ_COUNT == 1 && FAT_READ_SECTORS[0] == 10, 142)
         check(fat_get(FATIMG.as_mut_ptr(), 2) == 5 && fat_get(FATIMG.as_mut_ptr(), 5) == 7 && fat_get(FATIMG.as_mut_ptr(), 7) == 0xFFF, 143)
-        check(fat_get(FATIMG.as_mut_ptr(), 3) == 0xFFF && fat_get(FATIMG.as_mut_ptr(), 4) == 0xFFF, 144)
+        check(fat_get(FATIMG.as_mut_ptr(), 3) == 0 && fat_get(FATIMG.as_mut_ptr(), 4) == 0, 144)
         check(fat_get(FATMEDIA.as_mut_ptr(), 2) == 5 && fat_get(FATMEDIA.as_mut_ptr(), 5) == 7 && fat_get(FATMEDIA.as_mut_ptr(), 7) == 0xFFF, 145)
-        check(fat_get(FATMEDIA.as_mut_ptr(), 3) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr(), 4) == 0xFFF, 146)
+        check(fat_get(FATMEDIA.as_mut_ptr(), 3) == 0 && fat_get(FATMEDIA.as_mut_ptr(), 4) == 0, 146)
         check(fat_get(FATMEDIA.as_mut_ptr().offset(512), 2) == 5 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 5) == 7 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 7) == 0xFFF, 147)
-        check(fat_get(FATMEDIA.as_mut_ptr().offset(512), 3) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr().offset(512), 4) == 0xFFF, 148)
+        check(fat_get(FATMEDIA.as_mut_ptr().offset(512), 3) == 0 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 4) == 0, 148)
+        check(DIRMEDIA[(6 * 32) as usize] == 0xE5 && DIRMEDIA[(7 * 32) as usize] == 0xE5, 155)
         const source_entry = DIRMEDIA.as_mut_ptr().offset(32)
         std.ptr.write(source_entry.offset(26), 2)
         std.ptr.write(source_entry.offset(27), 0)
@@ -1191,6 +1208,8 @@ fn main() {
         std.ptr.write(IN_FCB.as_mut_ptr().offset(10), 83)
         std.ptr.write(IN_FCB.as_mut_ptr().offset(11), 77)
         READBACK_OPEN = 1
+        check(kernel_fcb_open(0, HEX_FCB.as_mut_ptr()) != 0, 156)
+        check(kernel_fcb_open(0, PRN_FCB.as_mut_ptr()) != 0, 157)
         check(kernel_fcb_open(0, IN_FCB.as_mut_ptr()) == 0, 149)
         full_i = 0
         var source_read_status: u8 = 0
@@ -1209,7 +1228,7 @@ fn main() {
         }
         check(source_read_status == 3, 150)
         READBACK_OPEN = 0
-        println("Disk-full ASM output: one failed write, no later writes; source FCB readback {INPUT_LEN} bytes after FAT reload; close calls {CLOSE_COUNT}; pre-failure deletes {PREFAIL_DELETE_COUNT}; stubbed cleanup deletes {CLEANUP_DELETE_COUNT}; both FAT mirrors retain source chain 2 -> 5 -> 7")
+        println("Disk-full ASM output: one failed write, no later writes; both output FCBs closed then deleted; clusters 3 and 4 free in both FAT mirrors; deleted outputs fail production open after cache-cleared reload; source FCB readback {INPUT_LEN} bytes; source chain 2 -> 5 -> 7 retained")
         READBACK_OPEN = 0
     }
     println("Guest ASM main host test passed")
@@ -1219,7 +1238,8 @@ EOF
 extract_functions "$kernel_source" fat_get fat_set cluster_sector alloc_cluster >>"$work/harness.and"
 extract_functions "$kernel_source" find_file fcb_open | sed 's/^fn fcb_open(/fn kernel_fcb_open(/' >>"$work/harness.and"
 extract_functions "$kernel_source" open_ent | sed 's/^fn open_ent(/fn kernel_open_ent(/' >>"$work/harness.and"
-extract_functions "$kernel_source" read_fat load_fat write_fat fcb_close | sed 's/disk_write_lba(drv, lba, fatsiz, img)/disk_write_lba(drv, lba, fatsiz as! u16, img)/' >>"$work/harness.and"
+extract_functions "$kernel_source" read_fat load_fat write_fat fcb_close fcb_search fcb_delete \
+    | sed -e 's/disk_write_lba(drv, lba, fatsiz, img)/disk_write_lba(drv, lba, fatsiz as! u16, img)/' -e 's/^fn fcb_delete(/fn kernel_fcb_delete(/' >>"$work/harness.and"
 extract_functions "$kernel_source" fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_in fcb_write_seq_far fcb_write_seq_piece fcb_piece_out fcb_read_seq_far fcb_read_seq_piece \
     | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
 

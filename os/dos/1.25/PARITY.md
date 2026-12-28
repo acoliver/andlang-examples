@@ -910,14 +910,16 @@ extension checks remain. Its full-volume case keeps source FAT entries 2 -> 5
 -> 7 intact while marking other clusters occupied, then runs the production
 output path until the first PRN write returns status 1. The guest reports
 `Error writing output` once, issues no later output writes, closes both output
-FCBs, and invokes two cleanup deletes. There are no pre-failure deletes. The
-delete endpoint is stubbed and does not reclaim clusters. After clearing the
-FAT cache, production `load_fat` reloads the first FAT mirror; both recorded
-copies retain source chain 2 -> 5 -> 7 -> FFFh and output clusters 3 and 4.
-Production FCB
-open/read then rereads and compares all 935 source bytes from the synthetic
-sectors. This is synthetic I/O evidence, not ASM.COM execution, a fresh link,
-real DOS deletion behavior or runtime stack-fit evidence.
+FCBs before two cleanup deletes, and issues no pre-failure deletes. The AH=13
+adapter calls extracted production `fcb_delete`, `fcb_search`, `load_fat` and
+`write_fat` against synthetic in-memory sectors. Both output directory entries
+are marked `E5h`; clusters 3 and 4 are free in both FAT mirrors. After cache
+clearing, production open rejects both removed outputs, while production
+FCB open/read rereads and compares all 935 source bytes. The source chain
+`2 -> 5 -> 7 -> FFFh` remains unchanged. This matches the deletion and chain
+release paths in pinned `MSDOS.ASM:704-742,2452-2474`; it is synthetic I/O
+evidence, not ASM.COM execution, physical DOS deletion, a fresh link or runtime
+stack-fit evidence.
 
 
 

@@ -214,12 +214,17 @@ compilation. Ten sector writes are observed in the small case. The full-volume
 case preserves source FAT entries 2 -> 5 -> 7, fills other free clusters, and
 runs production ASM output until its first PRN write returns status 1. It
 checks one failed write, no later output writes, the exact `Error writing
-output` message, closure of both output FCBs, zero pre-failure deletes and two
-stubbed cleanup deletes. The delete adapter does not reclaim clusters. After
-clearing the FAT cache, production `load_fat` reloads the first mirror; both
-recorded mirrors retain the source chain and output clusters 3 and 4.
-Production FCB open/read then rereads all 935 source bytes from the synthetic
-sectors and compares them with the original. The fixture retains deleted,
+output` message, closure of both output FCBs before two cleanup requests, and
+zero pre-failure deletes. The AH=13 adapter calls extracted production
+`fcb_delete`, `fcb_search`, `load_fat` and `write_fat`; it uses only synthetic
+in-memory directory and FAT sectors. Both output directory entries become
+`E5h`, clusters 3 and 4 become free in both FAT mirrors, and cache-cleared
+production opens reject both deleted names. The source chain remains
+`2 -> 5 -> 7 -> FFFh`; production FCB open/read then rereads all 935 source
+bytes from the synthetic sectors and compares them with the original.
+`MSDOS.ASM:704-742` marks matching entries deleted and writes FAT/directory
+state; `RELEASE` at `2452-2474` unlinks each cluster in its chain. This does
+not exercise physical media or cold-boot persistence. The fixture retains deleted,
 wildcard-first, exact-second, wrong-extension and end-marker entries, device
 routes and source/output failures. A second input splits CRLF at byte offsets 127/128,
 ends with a partial record, verifies DTA zero padding and cursor advance, and
