@@ -36,6 +36,9 @@ extract_functions() {
 }
 
 cat >"$work/harness.and" <<'EOF'
+@repr(C)
+struct Intpack { gs: u16, fs: u16, es: u16, ds: u16, di: u16, si: u16, bp: u16, sp: u16, bx: u16, dx: u16, cx: u16, ax: u16, ip: u16, cs: u16, flags: u32 }
+static mut FCBDATA: [u8; 3002] = [0; 3002]
 struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
 static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 16, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 0 }
 static mut DIRSECT: [u8; 512] = [0; 512]
@@ -99,8 +102,19 @@ static mut PARSE29_AMB: u8 = 0
 static mut PARSE29_INBUF: [u8; 128] = [0; 128]
 static mut PARSE29_FCB: [u8; 16] = [0; 16]
 static mut MEMORY: [u8; 65536] = [0; 65536]
+static mut OPEN15_DS: u16 = 0
+static mut OPEN15_DX: u16 = 0
+static mut OPEN15_STATUS: u8 = 0
+static mut FCBSEQ_DS: u16 = 0
+static mut FCBSEQ_DX: u16 = 0
+static mut FCBSEQ_FN: u16 = 0
+static mut FCBSEQ_STATUS: u8 = 0
+static mut DMA_SEG: u16 = 0
+static mut DMA_OFF: u16 = 0
 @unchecked
 fn drive_count() -> u8 { 2 }
+@unchecked
+fn get_current_drive() -> u8 { 0 }
 @unchecked
 fn far_copy_from_seg(_seg: u16, off: u16, dst: *mut u8, len: u16) {
     var i: u16 = 0
@@ -142,6 +156,75 @@ fn set_entry(slot: u16, first: u8, name: *mut u8, len: u8) {
 }
 fn set_attr(slot: u16, attr: u8) {
     unsafe { std.ptr.write(DIRSECT.as_mut_ptr().offset((slot * 32 + 11) as! isize), attr) }
+}
+@unchecked
+fn fcb_read_seq_far(_drv: u8, _fcb: *mut u8, _seg: u16, _off: u16) -> u8 { 0 }
+@unchecked
+fn fcb_write_seq_far(_drv: u8, _fcb: *mut u8, _seg: u16, _off: u16) -> u8 { 0 }
+@unchecked
+fn fcb_create(_drv: u8, _fcb: *mut u8, _attr: u8) -> u8 { 0 }
+fn check_extended_open(name: *mut u8, attr: u8, expected: u16, result: u8) {
+    unsafe {
+        var normal: [u8; 37] = [0; 37]
+        const parse_status = parse_input(name, normal.as_mut_ptr())
+        check(parse_status == 0 || parse_status == 1, 83)
+        var i: u16 = 0
+        while i < 44 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x3000 + i) as! isize), 0xA5); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x3000), 0xFF)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x3001), 0x91)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x3002), 0x82)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x3003), 0x73)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x3004), 0x64)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x3005), 0x55)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x3006), attr)
+        i = 0
+        while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x3007 + i) as! isize), normal[i as usize]); i = i + 1 }
+        OPEN15_DS = 0
+        OPEN15_DX = 0x3000
+        OPENED = 0xFFFF
+        fcb_open15()
+        check(OPEN15_STATUS == result, 84)
+        check(OPENED == expected, 85)
+        check(MEMORY[0x3000] == 0xFF && MEMORY[0x3001] == 0x91 && MEMORY[0x3002] == 0x82, 86)
+        check(MEMORY[0x3003] == 0x73 && MEMORY[0x3004] == 0x64 && MEMORY[0x3005] == 0x55, 87)
+        check(MEMORY[0x3006] == attr, 88)
+    }
+}
+fn check_extended_close(name: *mut u8, attr: u8, expected: u16) {
+    unsafe {
+        var normal: [u8; 37] = [0; 37]
+        const parse_status = parse_input(name, normal.as_mut_ptr())
+        check(parse_status == 0 || parse_status == 1, 89)
+        var i: u16 = 0
+        while i < 44 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x3000 + i) as! isize), 0xA5); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x3000), 0xFF)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x3001), 0x31)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x3002), 0x42)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x3003), 0x53)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x3004), 0x64)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x3005), 0x75)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x3006), attr)
+        i = 0
+        while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x3007 + i) as! isize), normal[i as usize]); i = i + 1 }
+        OPEN15_DS = 0
+        OPEN15_DX = 0x3000
+        fcb_open15()
+        check(OPEN15_STATUS == 0 && OPENED == expected, 90)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x3007 + 24), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x3007 + 16), 0xAA)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x3007 + 17), 0xBB)
+        FCBSEQ_DS = 0
+        FCBSEQ_DX = 0x3000
+        FCBSEQ_FN = 0x10
+        fcb_seq_work()
+        check(FCBSEQ_STATUS == 0, 91)
+        check(DIRSECT[expected as usize * 32 + 28] == 0xAA, 92)
+        check(DIRSECT[expected as usize * 32 + 29] == 0xBB, 93)
+        check(MEMORY[0x3000] == 0xFF && MEMORY[0x3001] == 0x31, 94)
+        check(MEMORY[0x3002] == 0x42 && MEMORY[0x3003] == 0x53, 95)
+        check(MEMORY[0x3004] == 0x64 && MEMORY[0x3005] == 0x75, 96)
+        check(MEMORY[0x3006] == attr, 97)
+    }
 }
 fn check_open(text: *mut u8, expected: u16, result: u8) {
     unsafe {
@@ -254,6 +337,16 @@ fn main() {
         check_open(wildcard_after_end.as_mut_ptr(), 0xFFFF, 0xFF)
         var selector: [u8; 9] = [84,69,83,84,46,66,68,69,0]
         check_selector_open(selector.as_mut_ptr(), 3)
+        check_extended_open(exact.as_mut_ptr(), 0, 3, 0)
+        check_extended_open(exact.as_mut_ptr(), 2, 1, 0)
+        check_extended_open(exact.as_mut_ptr(), 4, 2, 0)
+        check_extended_open(exact.as_mut_ptr(), 6, 1, 0)
+        check_extended_open(wildcard.as_mut_ptr(), 2, 1, 0)
+        check_extended_open(wildcard.as_mut_ptr(), 0, 3, 0)
+        check_extended_open(hidden.as_mut_ptr(), 0, 0xFFFF, 0xFF)
+        check_extended_open(hidden.as_mut_ptr(), 2, 6, 0)
+        check_extended_close(exact.as_mut_ptr(), 2, 1)
+        check_extended_close(exact.as_mut_ptr(), 4, 2)
         check_name_close(exact.as_mut_ptr())
         check_name_close(wildcard.as_mut_ptr())
         print("FCB open/close directory host test passed")
@@ -263,7 +356,8 @@ EOF
 
 # Extract the actual kernel parser and directory-open routines.
 awk '/^fn parse29\(/ { copy=1 } copy { print } copy && /^}$/ { exit }' "$kernel_source" | sed 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' >>"$work/harness.and"
-extract_functions "$kernel_source" parse29_field is_parse_skip_delim is_parse_delim is_parse_ctrl upper_parse find_file find_file_matching fcb_open fcb_close >>"$work/harness.and"
+extract_functions "$kernel_source" parse29_field is_parse_skip_delim is_parse_delim is_parse_ctrl upper_parse find_file find_file_matching fcb_open fcb_open_matching fcb_close fcb_close_matching fcb_stage_in fcb_stage_out fcb_normalize fcb_drive fcb_open15 fcb_seq_work \
+    | sed -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' >>"$work/harness.and"
 extract_functions "$asm_source" set_ext >>"$work/harness.and"
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"

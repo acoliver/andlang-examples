@@ -161,6 +161,6 @@ fn main() {
 }
 EOF
 
-extract_functions "$kernel_source" fcb_open fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_out fcb_advance_cursor fcb_read_seq_far fcb_read_seq_piece | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
+extract_functions "$kernel_source" fcb_open fcb_open_matching fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_out fcb_advance_cursor fcb_read_seq_far fcb_read_seq_piece | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"

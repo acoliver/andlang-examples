@@ -2673,13 +2673,18 @@ fn open_ent(drv: u8, fcb: *mut u8, ent: u16) -> u8 {
 // A reserved device name opens through OPENDEV without touching the disk.
 @unchecked
 fn fcb_open(drv: u8, fcb: *mut u8) -> u8 {
+    fcb_open_matching(drv, fcb, 0)
+}
+
+@unchecked
+fn fcb_open_matching(drv: u8, fcb: *mut u8, attr: u8) -> u8 {
     unsafe {
         const id = device_id(fcb.offset(1))
         if id != 0 {
             open_device(fcb, id)
             return 0
         }
-        const ent = find_file_matching(drv, fcb.offset(1), 0)
+        const ent = find_file_matching(drv, fcb.offset(1), attr)
         if ent == 0xFFFF { return 0xFF }
         const st = open_ent(drv, fcb, ent)
         if st != 0 { return st }
@@ -2703,6 +2708,11 @@ fn fcb_close_readonly(fcb: *mut u8) -> u8 {
 // copies before publishing the new directory size and first-cluster metadata.
 @unchecked
 fn fcb_close(drv: u8, fcb: *mut u8) -> u8 {
+    fcb_close_matching(drv, fcb, 0)
+}
+
+@unchecked
+fn fcb_close_matching(drv: u8, fcb: *mut u8, attr: u8) -> u8 {
     unsafe {
         if fcb.is_null() { return 0xFF }
         const devid = std.ptr.read(fcb.offset(24))
@@ -2722,7 +2732,7 @@ fn fcb_close(drv: u8, fcb: *mut u8) -> u8 {
             const fat_status = write_fat(drv)
             if fat_status != 0 { return fat_status }
         }
-        const ent = find_file_matching(drv, fcb.offset(1), 0)
+        const ent = find_file_matching(drv, fcb.offset(1), attr)
         if ent == 0xFFFF { return 0xFF }
         const ents_per_sec = ((*dpb).secsize / 32) as! u16
         const dir_sec = (*dpb).firdir + ent / ents_per_sec
@@ -4839,7 +4849,8 @@ fn fcb_open15() {
             fcb_stage_out(regs)
             return
         }
-        OPEN15_STATUS = fcb_open(drv, fcb)
+        const attr = if std.ptr.read(base) == 0xFF { std.ptr.read(base.offset(6)) } else { 0 }
+        OPEN15_STATUS = fcb_open_matching(drv, fcb, attr)
         fcb_stage_out(regs)
     }
 }
@@ -4887,7 +4898,8 @@ fn fcb_seq_work() {
             return
         }
         FCBSEQ_STATUS = if FCBSEQ_FN == 0x10 {
-            fcb_close(drv, fcb)
+            const attr = if std.ptr.read(base) == 0xFF { std.ptr.read(base.offset(6)) } else { 0 }
+            fcb_close_matching(drv, fcb, attr)
         } else if FCBSEQ_FN == 0x16 {
             // DOS CREATE opens character devices without allocating a disk entry.
             const id = device_id(fcb.offset(1))
