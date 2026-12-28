@@ -125,10 +125,18 @@ fn main() {
         var missing: [u8; 37] = [0; 37]
         missing[1] = 90; missing[2] = 90; missing[3] = 90; missing[4] = 32; missing[5] = 32; missing[6] = 32; missing[7] = 32; missing[8] = 32; missing[9] = 68; missing[10] = 65; missing[11] = 84
         check(fcb_delete(0, missing.as_mut_ptr(), 0) == 0xFF, 11)
-        check(DIR_WRITES == 5 && FAT_WRITES == 4, 12)
+        name_entry(5, names.as_mut_ptr(), 0, 9)
+        name_entry(6, names.as_mut_ptr().offset(11), 4, 10)
+        std.ptr.write(DIRSECT.as_mut_ptr().offset(7 * 32), 0)
+        fat_set(FATIMG.as_mut_ptr(), 9, 0xFFF)
+        fat_set(FATIMG.as_mut_ptr(), 10, 0xFFF)
+        check(fcb_delete(0, wildcard.as_mut_ptr(), 6) == 0, 17)
+        check(DIRSECT[5 * 32] == 0 && DIRSECT[6 * 32] == 0, 18)
+        check(fat_get(FATIMG.as_mut_ptr(), 9) == 0 && fat_get(FATIMG.as_mut_ptr(), 10) == 0, 19)
+        check(DIR_WRITES == 7 && FAT_WRITES == 5, 12)
         check(fat_get(FATIMG.as_mut_ptr(), 6) == 0xFFF, 13)
-        check(LOADS == 5, 14)
-        print("PASS: FCB DELETE exact, wildcard, hidden/system filters, read-only match, no-match, directory/FAT writes, packed unrelated FAT entry")
+        check(LOADS == 6, 14)
+        print("PASS: FCB DELETE exact, wildcard, attribute masks, read-only match, *.* zero markers, no-match, chain release, packed FAT preservation")
     }
 }
 EOF
