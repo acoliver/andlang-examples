@@ -1,5 +1,18 @@
 ### ASM production main host harness
 
+
+The full-root control now also covers replacement of an existing output. A
+full synthetic C: root has `MIXED.HEX` in slot 5 with an eight-cluster chain
+(20 through 27), while all other C: clusters are occupied. Production ASM main
+creates and closes a new `MIXED.HEX` in that same slot. Its four-cluster chain
+reuses 20 through 23; 24 through 27 become free. After clearing FAT, sector and
+directory caches, production FCB open/read returns exactly 1,619 independently
+constructed HEX bytes and the recorded size is 1,619. Both FAT copies agree,
+all unrelated allocated clusters and 15 other root entries remain unchanged,
+and the earlier new-file/full-root rejection control remains in the harness.
+The guest ASM and kernel FCB routines run against synthetic in-memory sectors;
+this does not establish physical-media behavior, linked COM execution or
+runtime stack fit.
 `tools/test-asm-main-host.sh` extracts ASM's production `main` body, the
 kernel AH=29h parser and `find_file`/`fcb_open`, plus
 `fcb_read_seq_far`/`fcb_read_seq_piece` and their fit/cursor helpers. The

@@ -1382,8 +1382,192 @@ fn main() {
         READBACK_OPEN = 0
         println("BCD full-C ASM output: HEX write status {FIRST_FAILURE_STATUS}; MIXED.PRN preceded failure with {BCD_PREDELETE_PRN_SIZE} bytes on D; payload verified in sectors before E5 cleanup; C remained full, D output clusters reclaimed in both FATs, B unchanged")
         KEEP_VOLUME = 0
+        // Existing MIXED.HEX must be replaced in place even when C: has no free root slot.
+        reset()
+        set_tail(mixed_drive_tail.as_mut_ptr(), 11)
+        INPUT_LEN = 0
+        const replace_header = "ORG 100H\r\n"
+        var replace_text_i: u16 = 0
+        while std.ptr.read(replace_header.as_ptr().offset(replace_text_i as! isize)) != 0 {
+            std.ptr.write(INPUT_BYTES.as_mut_ptr().offset(INPUT_LEN as! isize), std.ptr.read(replace_header.as_ptr().offset(replace_text_i as! isize)))
+            INPUT_LEN = INPUT_LEN + 1
+            replace_text_i = replace_text_i + 1
+        }
+        const replace_line = "DB \"ABCDEFGHIJKLMNOP\"\r\n"
+        var replace_repeat: u16 = 0
+        while replace_repeat < 40 {
+            replace_text_i = 0
+            while std.ptr.read(replace_line.as_ptr().offset(replace_text_i as! isize)) != 0 {
+                std.ptr.write(INPUT_BYTES.as_mut_ptr().offset(INPUT_LEN as! isize), std.ptr.read(replace_line.as_ptr().offset(replace_text_i as! isize)))
+                INPUT_LEN = INPUT_LEN + 1
+                replace_text_i = replace_text_i + 1
+            }
+            replace_repeat = replace_repeat + 1
+        }
+        const replace_end = "END\r\n"
+        replace_text_i = 0
+        while std.ptr.read(replace_end.as_ptr().offset(replace_text_i as! isize)) != 0 {
+            std.ptr.write(INPUT_BYTES.as_mut_ptr().offset(INPUT_LEN as! isize), std.ptr.read(replace_end.as_ptr().offset(replace_text_i as! isize)))
+            INPUT_LEN = INPUT_LEN + 1
+            replace_text_i = replace_text_i + 1
+        }
+        check(INPUT_LEN == 935, 230)
+        volume_byte = 0
+        while volume_byte < 4096 { std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(volume_byte as! isize), 0); volume_byte = volume_byte + 1 }
+        volume_byte = 0
+        while volume_byte < 2048 { std.ptr.write(DRIVE_DIRMEDIA.as_mut_ptr().offset(volume_byte as! isize), 0); volume_byte = volume_byte + 1 }
+        var replace_bank: u16 = 0
+        while replace_bank < 4 {
+            const replace_base = replace_bank * 1024
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(replace_base as! isize), 0xF0)
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset((replace_base + 1) as! isize), 0xFF)
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset((replace_base + 2) as! isize), 0xFF)
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset((replace_base + 512) as! isize), 0xF0)
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset((replace_base + 513) as! isize), 0xFF)
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset((replace_base + 514) as! isize), 0xFF)
+            replace_bank = replace_bank + 1
+        }
+        var replace_cluster: u16 = 2
+        while replace_cluster <= 80 {
+            if replace_cluster < 20 || replace_cluster > 27 {
+                fat_set(DRIVE_FATMEDIA.as_mut_ptr().offset(2048), replace_cluster, 0xFFF)
+                fat_set(DRIVE_FATMEDIA.as_mut_ptr().offset(2560), replace_cluster, 0xFFF)
+            }
+            replace_cluster = replace_cluster + 1
+        }
+        fat_set(DRIVE_FATMEDIA.as_mut_ptr().offset(1024), 2, 3)
+        fat_set(DRIVE_FATMEDIA.as_mut_ptr().offset(1024), 3, 4)
+        fat_set(DRIVE_FATMEDIA.as_mut_ptr().offset(1024), 4, 0xFFF)
+        fat_set(DRIVE_FATMEDIA.as_mut_ptr().offset(1536), 2, 3)
+        fat_set(DRIVE_FATMEDIA.as_mut_ptr().offset(1536), 3, 4)
+        fat_set(DRIVE_FATMEDIA.as_mut_ptr().offset(1536), 4, 0xFFF)
+        fat_set(DRIVE_FATMEDIA.as_mut_ptr().offset(2048), 20, 21)
+        fat_set(DRIVE_FATMEDIA.as_mut_ptr().offset(2048), 21, 22)
+        fat_set(DRIVE_FATMEDIA.as_mut_ptr().offset(2048), 22, 23)
+        fat_set(DRIVE_FATMEDIA.as_mut_ptr().offset(2048), 23, 24)
+        fat_set(DRIVE_FATMEDIA.as_mut_ptr().offset(2048), 24, 25)
+        fat_set(DRIVE_FATMEDIA.as_mut_ptr().offset(2048), 25, 26)
+        fat_set(DRIVE_FATMEDIA.as_mut_ptr().offset(2048), 26, 27)
+        fat_set(DRIVE_FATMEDIA.as_mut_ptr().offset(2048), 27, 0xFFF)
+        var replace_copy: u16 = 20
+        while replace_copy <= 27 {
+            fat_set(DRIVE_FATMEDIA.as_mut_ptr().offset(2560), replace_copy, fat_get(DRIVE_FATMEDIA.as_mut_ptr().offset(2048), replace_copy))
+            replace_copy = replace_copy + 1
+        }
+        const replace_root = DRIVE_DIRMEDIA.as_mut_ptr().offset(1024)
+        var replace_slot: u16 = 0
+        while replace_slot < 16 {
+            var replace_byte: u16 = 0
+            while replace_byte < 32 {
+                std.ptr.write(replace_root.offset((replace_slot * 32 + replace_byte) as! isize), (0x41 + replace_slot + replace_byte) as! u8)
+                replace_byte = replace_byte + 1
+            }
+            replace_slot = replace_slot + 1
+        }
+        const old_hex = replace_root.offset(5 * 32)
+        std.ptr.write(old_hex, 77); std.ptr.write(old_hex.offset(1), 73); std.ptr.write(old_hex.offset(2), 88); std.ptr.write(old_hex.offset(3), 69); std.ptr.write(old_hex.offset(4), 68)
+        std.ptr.write(old_hex.offset(5), 32); std.ptr.write(old_hex.offset(6), 32); std.ptr.write(old_hex.offset(7), 32)
+        std.ptr.write(old_hex.offset(8), 72); std.ptr.write(old_hex.offset(9), 69); std.ptr.write(old_hex.offset(10), 88)
+        std.ptr.write(old_hex.offset(11), 0x20); std.ptr.write(old_hex.offset(26), 20); std.ptr.write(old_hex.offset(27), 0)
+        std.ptr.write(old_hex.offset(28), 0); std.ptr.write(old_hex.offset(29), 16)
+        const replace_source = DRIVE_DIRMEDIA.as_mut_ptr().offset(512)
+        std.ptr.write(replace_source, 77); std.ptr.write(replace_source.offset(1), 73); std.ptr.write(replace_source.offset(2), 88); std.ptr.write(replace_source.offset(3), 69); std.ptr.write(replace_source.offset(4), 68)
+        std.ptr.write(replace_source.offset(5), 32); std.ptr.write(replace_source.offset(6), 32); std.ptr.write(replace_source.offset(7), 32)
+        std.ptr.write(replace_source.offset(8), 65); std.ptr.write(replace_source.offset(9), 83); std.ptr.write(replace_source.offset(10), 77)
+        std.ptr.write(replace_source.offset(11), 0x20); std.ptr.write(replace_source.offset(26), 2); std.ptr.write(replace_source.offset(27), 0)
+        std.ptr.write(replace_source.offset(28), 0xA7); std.ptr.write(replace_source.offset(29), 3)
+        var replace_input: u16 = 0
+        while replace_input < 935 {
+            std.ptr.write(DRIVE_DISK.as_mut_ptr().offset((40960 + replace_input as! usize) as! isize), INPUT_BYTES[replace_input as usize])
+            replace_input = replace_input + 1
+        }
+        var replace_sector: u16 = 0
+        while replace_sector < 40960 {
+            std.ptr.write(DRIVE_DISK.as_mut_ptr().offset((81920 + replace_sector as! usize) as! isize), 0)
+            replace_sector = replace_sector + 1
+        }
+        DRIVE_WRITE0 = 0; DRIVE_WRITE1 = 0; DRIVE_WRITE2 = 0; DRIVE_WRITE3 = 0; DRIVE_WRITE4 = 0
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        KEEP_VOLUME = 1
+        SOURCE_OVERRIDE = 1
+        MULTI_VOLUME = 1
+        READ_COUNT = 0
+        FAT_READ_COUNT = 0
+        FAT_WRITE_COUNT = 0
+        WRITE_COUNT = 0
+        guest_main()
+        check(FAILED_WRITE_COUNT == 0 && CREATE_COUNT == 2 && CLOSE_COUNT == 3, 231)
+        check(DRIVE_DIRMEDIA[1024 + 5 * 32] == 77 && DRIVE_DIRMEDIA[1024 + 5 * 32 + 8] == 72 && DRIVE_DIRMEDIA[1024 + 5 * 32 + 9] == 69 && DRIVE_DIRMEDIA[1024 + 5 * 32 + 10] == 88, 232)
+        check(DRIVE_DIRMEDIA[1024 + 5 * 32 + 26] == 20 && DRIVE_DIRMEDIA[1024 + 5 * 32 + 28] == 83 && DRIVE_DIRMEDIA[1024 + 5 * 32 + 29] == 6, 233)
+        replace_cluster = 20
+        while replace_cluster <= 27 {
+            const expected_next = if replace_cluster < 23 { replace_cluster + 1 } else if replace_cluster == 23 { 0xFFF } else { 0 }
+            check(fat_get(DRIVE_FATMEDIA.as_mut_ptr().offset(2048), replace_cluster) == expected_next, 234)
+            check(fat_get(DRIVE_FATMEDIA.as_mut_ptr().offset(2560), replace_cluster) == expected_next, 235)
+            replace_cluster = replace_cluster + 1
+        }
+        replace_cluster = 2
+        while replace_cluster <= 80 {
+            if replace_cluster < 20 || replace_cluster > 27 {
+                check(fat_get(DRIVE_FATMEDIA.as_mut_ptr().offset(2048), replace_cluster) == 0xFFF, 236)
+                check(fat_get(DRIVE_FATMEDIA.as_mut_ptr().offset(2560), replace_cluster) == 0xFFF, 237)
+            }
+            replace_cluster = replace_cluster + 1
+        }
+        replace_slot = 0
+        while replace_slot < 16 {
+            if replace_slot != 5 {
+                var replace_byte: u16 = 0
+                while replace_byte < 32 {
+                    check(std.ptr.read(replace_root.offset((replace_slot * 32 + replace_byte) as! isize)) == (0x41 + replace_slot + replace_byte) as! u8, 238)
+                    replace_byte = replace_byte + 1
+                }
+            }
+            replace_slot = replace_slot + 1
+        }
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        READBACK_OPEN = 1
+        replace_sector = 0
+        while replace_sector < 512 {
+            std.ptr.write(FATIMG.as_mut_ptr().offset(replace_sector as! isize), 0)
+            std.ptr.write(SECTBUF.as_mut_ptr().offset(replace_sector as! isize), 0)
+            std.ptr.write(DIRSECT.as_mut_ptr().offset(replace_sector as! isize), 0)
+            replace_sector = replace_sector + 1
+        }
+        var replace_fcb: [u8; 37] = [0; 37]
+        replace_fcb[0] = 3
+        replace_fcb[1] = 77; replace_fcb[2] = 73; replace_fcb[3] = 88; replace_fcb[4] = 69; replace_fcb[5] = 68
+        replace_fcb[6] = 32; replace_fcb[7] = 32; replace_fcb[8] = 32
+        replace_fcb[9] = 72; replace_fcb[10] = 69; replace_fcb[11] = 88
+        check(kernel_fcb_open(2, replace_fcb.as_mut_ptr()) == 0, 239)
+        check(replace_fcb[16] == 83 && replace_fcb[17] == 6 && replace_fcb[25] == 20, 240)
+        replace_input = 0
+        var replace_status: u8 = 0
+        while replace_input < 1619 {
+            replace_status = fcb_read_seq_far(2, replace_fcb.as_mut_ptr(), 0, 0)
+            var replace_chunk: u16 = 0
+            const replace_count = if 1619 - replace_input < 128 { 1619 - replace_input } else { 128 }
+            while replace_chunk < replace_count {
+                check(DTA[replace_chunk as usize] == EXPECTED_HEX[(replace_input + replace_chunk) as usize], 241)
+                replace_chunk = replace_chunk + 1
+            }
+            replace_input = replace_input + replace_count
+            check(replace_status == 0 || replace_status == 3, 242)
+        }
+        check(replace_status == 3, 243)
+        READBACK_OPEN = 0
+        MULTI_VOLUME = 0
+        KEEP_VOLUME = 0
+        SOURCE_OVERRIDE = 0
+        println("Full-root overwrite: production ASM main and FCB create/close replaced C:MIXED.HEX in slot 5; old chain 20-27 released except reused 20-23; 24-27 free; exact 1619-byte HEX reopened after cache clear; both FAT mirrors and 15 unrelated root entries preserved")
         // A full C: root must fail the production create before any output or D: create.
         reset()
+        READ_COUNT = 0
+        FAT_READ_COUNT = 0
+        FAT_WRITE_COUNT = 0
+        WRITE_COUNT = 0
         set_tail(mixed_drive_tail.as_mut_ptr(), 11)
         volume_byte = 0
         while volume_byte < 4096 { std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(volume_byte as! isize), 0); volume_byte = volume_byte + 1 }

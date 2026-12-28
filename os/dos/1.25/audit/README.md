@@ -959,3 +959,22 @@ pre-create snapshot after cleanup, no D: sector writes occur, and the B: source
 remains intact. This validates allocator reclamation against the synthetic
 FAT image and directory adapter, not real media writes. It does not establish
 ASM.COM linking, guest execution, or runtime stack fit.
+
+The same host harness also replaces an existing `MIXED.HEX` when all 16 C:
+root entries are occupied. The directory entry in slot 5 points to old FAT12
+chain `20 -> 21 -> 22 -> 23 -> 24 -> 25 -> 26 -> 27 -> FFFh`, with old size
+4,096. `ASM.ASM`'s production `main` creates and closes the new file through
+the production kernel `fcb_create` path. The replacement keeps slot 5 and
+size 1,619. The new chain is `20 -> 21 -> 22 -> 23 -> FFFh`; old clusters
+24-27 are free, while every other allocated cluster remains reserved. Both
+C: FAT mirrors are compared entry by entry for clusters 2-80, and all 15
+unrelated root entries remain byte-for-byte intact. After clearing FAT,
+sector and directory caches, production FCB open and sequential read match
+all 1,619 bytes against the independent HEX oracle. The original full-root
+new-file rejection fixture still passes. This follows pinned `MSDOS.ASM`
+`EXISTENT` at lines 1148-1160: an existing regular file releases
+its chain before `FREESPOT`, then `DOOPEN` initializes the FCB; `RELEASE` is
+at 2452-2473. Guest `fcb_create` begins at `src/main.and:2495` and releases
+its chain before rewriting the same directory entry. The run uses synthetic
+in-memory sectors and does not establish physical-media behavior, linked COM
+execution or runtime stack fit.
