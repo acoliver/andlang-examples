@@ -136,7 +136,56 @@ fn main() {
         check(DIR_WRITES == 7 && FAT_WRITES == 5, 12)
         check(fat_get(FATIMG.as_mut_ptr(), 6) == 0xFFF, 13)
         check(LOADS == 6, 14)
-        print("PASS: FCB DELETE exact, wildcard, attribute masks, read-only match, *.* zero markers, no-match, chain release, packed FAT preservation")
+
+        // Volume-label and directory attribute bits do not filter DELETE.
+        // This is attribute-bit coverage only, not volume or subdirectory I/O.
+        name_entry(0, names.as_mut_ptr(), 0x08, 11)
+        name_entry(1, names.as_mut_ptr().offset(11), 0x10, 12)
+        name_entry(2, names.as_mut_ptr().offset(22), 0x0A, 13)
+        name_entry(3, names.as_mut_ptr().offset(33), 0x14, 14)
+        name_entry(4, names.as_mut_ptr().offset(44), 0, 15)
+        std.ptr.write(DIRSECT.as_mut_ptr().offset(5 * 32), 0)
+        fat_set(FATIMG.as_mut_ptr(), 11, 0xFFF)
+        fat_set(FATIMG.as_mut_ptr(), 12, 0xFFF)
+        fat_set(FATIMG.as_mut_ptr(), 13, 0xFFF)
+        fat_set(FATIMG.as_mut_ptr(), 14, 0xFFF)
+        fat_set(FATIMG.as_mut_ptr(), 15, 0xFFF)
+        fat_set(FATIMG.as_mut_ptr(), 16, 0xFFF)
+        fcb[2] = 76; fcb[3] = 80; fcb[4] = 72; fcb[5] = 65
+        check(fcb_delete(0, fcb.as_mut_ptr(), 0) == 0, 20)
+        check(DIRSECT[0] == 0xE5 && fat_get(FATIMG.as_mut_ptr(), 11) == 0, 21)
+        check(DIRSECT[32] == 66 && DIRSECT[64] == 72 && DIRSECT[96] == 82, 22)
+        fcb[1] = 66; fcb[2] = 69; fcb[3] = 84; fcb[4] = 65; fcb[5] = 32
+        check(fcb_delete(0, fcb.as_mut_ptr(), 0) == 0, 23)
+        check(DIRSECT[32] == 0xE5 && fat_get(FATIMG.as_mut_ptr(), 12) == 0, 24)
+
+        name_entry(0, names.as_mut_ptr(), 0x08, 11)
+        name_entry(1, names.as_mut_ptr().offset(11), 0x10, 12)
+        name_entry(2, names.as_mut_ptr().offset(22), 0x0A, 13)
+        name_entry(3, names.as_mut_ptr().offset(33), 0x14, 14)
+        name_entry(4, names.as_mut_ptr().offset(44), 0, 15)
+        std.ptr.write(DIRSECT.as_mut_ptr().offset(5 * 32), 0)
+        fat_set(FATIMG.as_mut_ptr(), 11, 0xFFF)
+        fat_set(FATIMG.as_mut_ptr(), 12, 0xFFF)
+        fat_set(FATIMG.as_mut_ptr(), 13, 0xFFF)
+        fat_set(FATIMG.as_mut_ptr(), 14, 0xFFF)
+        fat_set(FATIMG.as_mut_ptr(), 15, 0xFFF)
+
+        var attr_wild: [u8; 37] = [0; 37]
+        i = 0
+        while i < 8 { attr_wild[(i + 1) as usize] = 0x3F; i = i + 1 }
+        attr_wild[9] = 68; attr_wild[10] = 65; attr_wild[11] = 84
+        check(fcb_delete(0, attr_wild.as_mut_ptr(), 0) == 0, 25)
+        check(DIRSECT[0] == 0xE5 && DIRSECT[32] == 0xE5 && DIRSECT[128] == 0xE5, 26)
+        check(DIRSECT[64] == 72 && DIRSECT[96] == 82, 27)
+        check(fat_get(FATIMG.as_mut_ptr(), 11) == 0 && fat_get(FATIMG.as_mut_ptr(), 12) == 0, 28)
+        check(fat_get(FATIMG.as_mut_ptr(), 13) == 0xFFF && fat_get(FATIMG.as_mut_ptr(), 14) == 0xFFF, 33)
+        check(fat_get(FATIMG.as_mut_ptr(), 15) == 0 && fat_get(FATIMG.as_mut_ptr(), 16) == 0xFFF && fat_get(FATIMG.as_mut_ptr(), 6) == 0xFFF, 34)
+        check(fcb_delete(0, attr_wild.as_mut_ptr(), 6) == 0, 29)
+        check(DIRSECT[64] == 0xE5 && DIRSECT[96] == 0xE5, 30)
+        check(fat_get(FATIMG.as_mut_ptr(), 13) == 0 && fat_get(FATIMG.as_mut_ptr(), 14) == 0, 31)
+        check(DIR_WRITES == 14 && FAT_WRITES == 9 && LOADS == 10, 32)
+        print("PASS: FCB DELETE exact/wildcard 08h/10h, hidden/system masks, byte markers, no-match, chain release and packed FAT preservation")
     }
 }
 EOF
