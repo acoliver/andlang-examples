@@ -1,20 +1,31 @@
 ### ASM production main host harness
 
-For replacement attributes, pinned `MSDOS.ASM:619-628` compares only bits
-1 and 2 (hidden and system) against the FCB search attributes. Normal FCB
-creation has search attributes zero, so an existing hidden (`02h`) or system
-(`04h`) file is rejected. Read-only (`01h`), directory (`10h`) and archive
-(`20h`) bits do not block `CREATE`; if accepted, the directory attribute is
-replaced with the requested create attributes. `MSDOS.ASM:1123-1168` returns
-`FFh` on the hidden/system mismatch before `RELEASE`, and otherwise releases
-the old chain and reuses the matching directory slot. `fcb_create` now masks
-only `06h`. The full-root ASM-main harness replaces a read-only-plus-archive
-`MIXED.HEX` in place, then runs ASM main against a hidden version of that entry
-and checks the create status, `Cannot create output file` diagnostic and no
-output writes. A system-attribute direct FCB-create probe also checks `FFh`.
-Both rejection cases preserve directory bytes, both FAT mirrors and the
-original payload bytes. It runs on synthetic sectors and does not establish
-physical-media behavior or runtime stack fit.
+For replacement attributes, pinned `MSDOS.ASM:619-628` rejects a match only
+when the existing hidden/system bits are not included in the FCB's requested
+attributes. `MSDOS.ASM:1123-1168` returns `FFh` on that mismatch before
+`RELEASE`; otherwise it releases the old chain, writes the requested attribute
+byte and reuses the matching directory slot. Read-only, directory and archive
+bits do not affect replacement eligibility. The guest now applies that same
+hidden/system test and writes the full requested attribute byte. The full-root
+ASM-main harness replaces a read-only-plus-archive `MIXED.HEX` in place, then
+runs ASM main against a hidden version of that entry and checks the create
+status, `Cannot create output file` diagnostic and no output writes. A
+system-attribute direct FCB-create probe also checks `FFh`. Both rejection
+cases preserve directory bytes, both FAT mirrors and the original payload
+bytes. It runs on synthetic sectors and does not establish physical-media
+behavior or runtime stack fit.
+
+`tools/test-fcb-create-extended-host.sh` extracts production `fcb_seq_work`,
+`fcb_create` and FAT12 accessors. Its caller is a 44-byte extended FCB passed
+through the AH=16h dispatch; the seven-byte header has nonzero reserved bytes
+and is checked after staging back out. Synthetic sectors check exact status,
+attribute byte, reused directory slot, released two-cluster chain and
+preservation of neighboring FAT entries for normal, read-only, archive,
+hidden/system mismatch, and explicitly allowed hidden/system replacement
+cases. The complete parent kernel source fails the allowed-hidden replacement
+case with status `FFh`; the updated source succeeds with status `00h`. This is
+host-extracted code with in-memory sector adapters, not guest execution or
+physical disk I/O, and does not establish linking or runtime stack fit.
 
 
 The full-root control now also covers replacement of an existing output. A

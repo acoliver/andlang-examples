@@ -2565,7 +2565,7 @@ fn fcb_create(drv: u8, fcb: *mut u8, create_attr: u8) -> u8 {
             if read_status != 0 { return read_status }
             const entry = DIRSECT.as_mut_ptr().offset((existing_slot * 32) as! isize)
             const attr = std.ptr.read(entry.offset(11))
-            if (attr & 0x06) != 0 { return 0xFF }
+            if (attr & 0x06 & ~(create_attr & 0x06)) != 0 { return 0xFF }
             var cluster = (std.ptr.read(entry.offset(26)) as! u16) | ((std.ptr.read(entry.offset(27)) as! u16) << 8)
             if cluster != 0 {
                 var walked: u16 = 0
@@ -2597,7 +2597,7 @@ fn fcb_create(drv: u8, fcb: *mut u8, create_attr: u8) -> u8 {
         while i < 32 { std.ptr.write(target_entry.offset(i as! isize), 0); i = i + 1 }
         i = 0
         while i < 11 { std.ptr.write(target_entry.offset(i as! isize), std.ptr.read(fcb.offset((i + 1) as! isize))); i = i + 1 }
-        std.ptr.write(target_entry.offset(11), create_attr & 0x27)
+        std.ptr.write(target_entry.offset(11), create_attr)
         const timestamp = date16()
         std.ptr.write(target_entry.offset(22), timestamp as! u8)
         std.ptr.write(target_entry.offset(23), (timestamp >> 8) as! u8)

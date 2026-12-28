@@ -1015,3 +1015,15 @@ it rejects directory-attributed entries; the full branch parent
 directory sectors and the extracted guest function; it does not exercise
 physical I/O, device-name recognition, fresh linking or runtime stack fit.
 Rename does not access FAT.
+
+
+`tools/test-fcb-create-extended-host.sh` extracts production AH=16h FCB
+creation and dispatch before compiling a host harness. It supplies full 44-byte
+extended FCBs with nonzero reserved header bytes through the caller staging
+boundary, then checks the original header, returned status, directory attribute
+and slot, FAT12 neighbor preservation, and released old chains. Its pinned
+comparison is `MSDOS.ASM:804-855,1123-1186` (`MOVNAME`, `FINDNAME`, `CREATE`,
+`EXISTENT`, `FREESPOT` and `DOOPEN`). The parent kernel source fails the
+allowed-hidden replacement case; the current guest passes. Synthetic sectors
+and the host staging adapter do not establish guest execution, physical disk
+I/O, linking or runtime stack fit.

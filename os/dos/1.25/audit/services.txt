@@ -21,7 +21,7 @@
 13 DELETE 4347 K06 mutate Wildcards, readonly and freed links
 14 SEQRD 4359 K07 boundary Partial padding, NR carry and short chain
 15 SEQWRT 4359 K07 boundary Full disk, cursor and dirty state
-16 CREATE 4359 K06 xfcb Existing file, directory full and zero terminator
+16 CREATE 4359 K06 xfcb,fcb-create-extended-host Existing file, directory full and zero terminator; extended attributes, replacement eligibility and chain release
 17 RENAME 4347 K06 mutate Duplicate, masks and partial multi-match
 18 INUSE 4523 K01 - Shared stub AL=0, preserve frame
 19 GETDRV 4449 K04 drive AL after reset and bad selection

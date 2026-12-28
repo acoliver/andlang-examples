@@ -724,62 +724,62 @@ MSDOS.ASM	1091	1091	OKRET	label	-	-	1055	K05	write_fat:2083,flush_all_fats:2117	
 MSDOS.ASM	1092	1092	-	code	-	MOV	1055	K05	write_fat:2083,flush_all_fats:2117	fat-recovery
 MSDOS.ASM	1093	1093	-	edge	-	RET	1055	K05	write_fat:2083,flush_all_fats:2117	fat-recovery
 MSDOS.ASM	1094	1094	-	blank	-	-	1055	K05	write_fat:2083,flush_all_fats:2117	fat-recovery
-MSDOS.ASM	1095	1095	BADCLOSE	label	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1096	1098	-	code	-	MOV,MOV,MOV	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1099	1099	-	edge	-	RET	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1100	1101	-	blank	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1102	1102	FIGFAT	label	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1103	1104	-	note	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1105	1109	-	code	-	MOV,MOV,MOV,MOV,MOV	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1110	1110	-	edge	-	RET	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1111	1112	-	blank	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1113	1113	DIRCOMP	label	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1114	1114	-	note	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1115	1119	-	code	-	CBW,ADD,MOV,MOV,MOV	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1120	1120	-	edge	-	RET	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1121	1122	-	blank	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1123	1123	CREATE	label	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1124	1124	-	edge	-	CALL    MOVNAME	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1125	1125	-	edge	-	JC      ERRET3	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1126	1129	-	code	-	MOV,MOV,MOV,REPNE	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1130	1130	-	edge	-	JZ      ERRET3	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1131	1133	-	code	-	MOV,PUSH,PUSH	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1134	1134	-	edge	-	CALL    FINDNAME	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1135	1135	-	edge	-	JNC     EXISTENT	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1136	1137	-	code	-	MOV,CMP	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1138	1138	-	edge	-	JZ      ERRPOP	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1139	1139	-	edge	-	CALL    GETENT	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1140	1140	-	edge	-	JMP     SHORT FREESPOT	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1141	1141	ERRPOP	label	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1142	1143	-	code	-	POP,POP	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1144	1144	ERRET3	label	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1145	1145	-	code	-	MOV	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1146	1146	-	edge	-	RET	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1147	1147	-	blank	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1148	1148	EXISTENT	label	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1149	1149	-	edge	-	JNZ     ERRPOP	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1150	1150	-	code	-	OR	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1151	1151	-	edge	-	JS      OPENJMP	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1152	1152	-	code	-	MOV	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1153	1153	-	edge	-	JCXZ    FREESPOT	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1154	1154	-	code	-	CMP	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1155	1155	-	edge	-	JA      FREESPOT	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1156	1158	-	code	-	PUSH,MOV,MOV	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1159	1159	-	edge	-	CALL    RELEASE	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1160	1160	-	edge	-	CALL    FATWRT	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1161	1161	-	code	-	POP	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1162	1162	FREESPOT	label	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1163	1172	-	code	-	MOV,MOV,MOV,MOVSB,REP,MOV,STOSB,XOR,MOV,REP	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1173	1173	-	edge	-	CALL    DATE16	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1174	1180	-	code	-	XCHG,STOSW,XCHG,STOSW,XOR,PUSH,MOV	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1181	1181	SMALLENT	label	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1182	1183	-	code	-	REP,PUSH	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1184	1184	-	edge	-	CALL    DIRWRITE	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1185	1186	-	code	-	POP,POP	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1187	1187	OPENJMP	label	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1188	1190	-	code	-	CLC,POP,POP	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1191	1191	-	edge	-	JMP     DOOPEN	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
-MSDOS.ASM	1192	1193	-	blank	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full
+MSDOS.ASM	1095	1095	BADCLOSE	label	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1096	1098	-	code	-	MOV,MOV,MOV	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1099	1099	-	edge	-	RET	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1100	1101	-	blank	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1102	1102	FIGFAT	label	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1103	1104	-	note	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1105	1109	-	code	-	MOV,MOV,MOV,MOV,MOV	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1110	1110	-	edge	-	RET	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1111	1112	-	blank	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1113	1113	DIRCOMP	label	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1114	1114	-	note	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1115	1119	-	code	-	CBW,ADD,MOV,MOV,MOV	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1120	1120	-	edge	-	RET	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1121	1122	-	blank	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1123	1123	CREATE	label	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1124	1124	-	edge	-	CALL    MOVNAME	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1125	1125	-	edge	-	JC      ERRET3	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1126	1129	-	code	-	MOV,MOV,MOV,REPNE	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1130	1130	-	edge	-	JZ      ERRET3	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1131	1133	-	code	-	MOV,PUSH,PUSH	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1134	1134	-	edge	-	CALL    FINDNAME	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1135	1135	-	edge	-	JNC     EXISTENT	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1136	1137	-	code	-	MOV,CMP	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1138	1138	-	edge	-	JZ      ERRPOP	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1139	1139	-	edge	-	CALL    GETENT	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1140	1140	-	edge	-	JMP     SHORT FREESPOT	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1141	1141	ERRPOP	label	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1142	1143	-	code	-	POP,POP	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1144	1144	ERRET3	label	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1145	1145	-	code	-	MOV	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1146	1146	-	edge	-	RET	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1147	1147	-	blank	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1148	1148	EXISTENT	label	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1149	1149	-	edge	-	JNZ     ERRPOP	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1150	1150	-	code	-	OR	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1151	1151	-	edge	-	JS      OPENJMP	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1152	1152	-	code	-	MOV	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1153	1153	-	edge	-	JCXZ    FREESPOT	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1154	1154	-	code	-	CMP	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1155	1155	-	edge	-	JA      FREESPOT	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1156	1158	-	code	-	PUSH,MOV,MOV	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1159	1159	-	edge	-	CALL    RELEASE	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1160	1160	-	edge	-	CALL    FATWRT	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1161	1161	-	code	-	POP	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1162	1162	FREESPOT	label	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1163	1172	-	code	-	MOV,MOV,MOV,MOVSB,REP,MOV,STOSB,XOR,MOV,REP	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1173	1173	-	edge	-	CALL    DATE16	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1174	1180	-	code	-	XCHG,STOSW,XCHG,STOSW,XOR,PUSH,MOV	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1181	1181	SMALLENT	label	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1182	1183	-	code	-	REP,PUSH	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1184	1184	-	edge	-	CALL    DIRWRITE	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1185	1186	-	code	-	POP,POP	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1187	1187	OPENJMP	label	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1188	1190	-	code	-	CLC,POP,POP	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1191	1191	-	edge	-	JMP     DOOPEN	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
+MSDOS.ASM	1192	1193	-	blank	-	-	1095	K06	fcb_close:2710,fcb_create:2510	copy-full,fcb-create-extended-host
 MSDOS.ASM	1194	1194	DIRREAD	label	-	-	1194	K05	read_dir_sector:2134,disk_read_lba:1696	critical
 MSDOS.ASM	1195	1195	-	blank	-	-	1194	K05	read_dir_sector:2134,disk_read_lba:1696	critical
 MSDOS.ASM	1196	1204	-	note	-	-	1194	K05	read_dir_sector:2134,disk_read_lba:1696	critical
