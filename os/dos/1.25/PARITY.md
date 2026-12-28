@@ -1201,11 +1201,19 @@ single-record bridge preserves the requested RR, maps the 127/128 boundary
 through NR/EXTENT, publishes a partial final record with zero padding, and
 leaves DTA and RR unchanged when the next request is at EOF. Unlike the block
 path, a successful single read does not advance RR. `tools/test-fcb-random-read-host.sh`
-extracts the production random-read bridge and piece helper before compiling
-them. Its in-memory read adapter supplies deterministic bytes and partial/EOF
-statuses. It checks repeated full reads at RR 127 and a full read at RR 128
-with RECSIZ 2, a 5-byte partial record with default RECSIZ 128, zero padding,
-unchanged RR for single reads, and DTA/RR preservation at EOF. The adapter does
-not execute the complete INT 21h dispatch, production sector/FAT lookup,
-physical media, linked kernel or runtime stack fit. Source comparison found no
-AH=21h behavioral difference requiring a kernel change.
+extracts and executes production `rnd_work`, `fcb_read_random_far`,
+`fcb_read_random_piece`, `fcb_read_seq_piece`, `fat_get`, `fat_set`,
+`cluster_sector`, and the FCB/DTA staging helpers before compiling them.
+In-memory caller memory and physical-sector read adapters are the only I/O
+substitutions. The FAT12 fixture uses the fragmented chain
+`2 -> 5 -> 7 -> 9 ... -> 67 -> FFFh`; decoy sectors distinguish the selected
+LBA from adjacent-sector reads. Assertions compare exact bytes and selected
+sectors, repeat RR 1 without advancing it, read RR 4 on cluster 5, cross NR
+127 to extent/NR 1/0 without changing RR, and cover a padded partial record,
+EOF preservation, and the AH=21h `rnd_work` path with a 7-byte extended-FCB
+header. This remains extracted host evidence: it does not run a full INT 21h
+handler, real media, a linked kernel or runtime stack-fit checks. The complete
+parent `src/main.and` from `c0b82a836c64595dceee32b957f5bec4cf5775c7` also
+passes this harness; no parent mismatch was reproduced. Therefore no
+kernel behavior change is made. The source trace remains pinned to
+`MSDOS.ASM` RNDRD/GETRRPOS1/FINRND.

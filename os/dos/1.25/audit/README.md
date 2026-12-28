@@ -1052,10 +1052,15 @@ hidden/system allow case because FILESIZE opens with attribute zero. This
 executes extracted guest code on the host; it does not invoke INT 21h or
 establish physical media behavior, linking or runtime stack fit.
 
-`tools/test-fcb-random-read-host.sh` extracts the production `fcb_read_random_far`,
-`fcb_read_random_piece` and cursor helpers before compilation. A deterministic
-in-memory adapter checks repeated AH=21h reads at RR 127 and a read at RR 128,
-RECSIZ 2 and default RECSIZ 128, no single-read RR increment, zero padding of
-a partial final record, and no DTA/RR change at EOF. It does not exercise the
-complete INT 21h dispatch or production FAT/sector I/O. The reference trace
-and test limits are in [PARITY.md](../PARITY.md#ah-21h-fcb-single-record-random-read).
+`tools/test-fcb-random-read-host.sh` extracts production `rnd_work`,
+`fcb_read_random_far`, `fcb_read_random_piece`, `fcb_read_seq_piece`,
+`fat_get`, `fat_set`, `cluster_sector` and the FCB/DTA staging helpers before
+compilation. It runs those functions over a fragmented FAT12 chain and checks
+exact bytes, observed sector LBAs, repeat-at-same-RR behavior, the 127/128
+extent rollover, a zero-padded partial final record, EOF cursor/status, and
+the AH=21h workhorse with an extended-FCB header. Caller-memory and physical
+sector reads are adapters. The test does not execute the complete interrupt
+handler, real disk I/O, linked kernel or stack-fit behavior. The complete
+parent kernel source also passes the harness, so this comparison found no
+parent discrepancy to fix. The reference trace and limits are in
+[PARITY.md](../PARITY.md#ah-21h-fcb-single-record-random-read).

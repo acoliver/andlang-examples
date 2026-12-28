@@ -35,79 +35,163 @@ extract_functions() {
 }
 
 cat >"$work/harness.and" <<'EOF'
-static mut DISK: [u8; 1024] = [0; 1024]
-static mut DTA: [u8; 128] = [0; 128]
-static mut DTASTAGE: [u8; 2048] = [0; 2048]
+struct Intpack { gs: u16, fs: u16, es: u16, ds: u16, di: u16, si: u16, bp: u16, sp: u16, bx: u16, dx: u16, cx: u16, ax: u16, ip: u16, cs: u16, flags: u32 }
+struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
+static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 10, fatcnt: 2, maxent: 64, firrec: 20, maxclus: 80, fatsiz: 1, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 80 }
+static mut FATIMG: [u8; 256] = [0; 256]
 static mut SECTBUF: [u8; 512] = [0; 512]
-static mut FILE_SIZE: u32 = 261
-static mut OPEN_COUNT: u8 = 0
+static mut DISK: [u8; 40960] = [0; 40960]
+static mut MEMORY: [u8; 65536] = [0; 65536]
+static mut FCBDATA: [u8; 44] = [0; 44]
+static mut DTASTAGE: [u8; 2048] = [0; 2048]
+static mut FATDRV: u8 = 0
+static mut BUFDIRTY: u8 = 0
+static mut BUFSECDRV: u8 = 0
+static mut BUFSECNUM: u16 = 0
+static mut RND_DS: u16 = 0
+static mut RND_DX: u16 = 0
+static mut RND_FN: u8 = 0
+static mut RND_STATUS: u8 = 0
+static mut DMA_SEG: u16 = 0
+static mut DMA_OFF: u16 = 0
+static mut READS: u16 = 0
+static mut LAST_LBA: u16 = 0
+static mut READ_LBAS: [u16; 64] = [0; 64]
 @unchecked
-fn fcb_read_seq_piece(_drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recsize: u16, piece_len: u16) -> u8 {
+fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
+@unchecked
+fn load_fat(drv: u8) -> u8 { unsafe { FATDRV = drv }; 0 }
+@unchecked
+fn flush_dirty() -> u8 { unsafe { BUFDIRTY = 0 }; 0 }
+@unchecked
+fn disk_read_lba(drv: u8, lba: u16, count: u16, dst: *mut u8) -> u8 {
     unsafe {
-        const rr = (std.ptr.read(fcb.offset(12)) as! u32) * 128 + std.ptr.read(fcb.offset(32)) as! u32
-        const pos = rr * recsize as u32 + piece_off as u32
-        if pos >= FILE_SIZE { return 1 }
+        if drv != 0 || count != 1 || lba < 20 || lba >= 100 { return 1 }
+        std.ptr.write(READ_LBAS.as_mut_ptr().offset(READS as! isize), lba)
+        READS = READS + 1
+        LAST_LBA = lba
         var i: u16 = 0
-        while i < piece_len {
-            if pos + i as u32 < FILE_SIZE {
-                std.ptr.write(dta.offset(i as! isize), DISK[(pos + i as u32) as usize])
-            } else {
-                std.ptr.write(dta.offset(i as! isize), 0)
-            }
-            i = i + 1
-        }
-        if pos + piece_len as u32 > FILE_SIZE { 3 } else { 0 }
+        while i < 512 { std.ptr.write(dst.offset(i as! isize), DISK[((lba - 20) * 512 + i) as usize]); i = i + 1 }
     }
+    0
 }
 @unchecked
-fn far_copy_to_seg(_seg: u16, off: u16, src: *mut u8, size: u16) {
-    unsafe { var i: u16 = 0; while i < size { std.ptr.write(DTA.as_mut_ptr().offset((off + i) as! isize), std.ptr.read(src.offset(i as! isize))); i = i + 1 } }
+fn far_copy_from_seg(_seg: u16, off: u16, dst: *mut u8, len: u16) {
+    unsafe { var i: u16 = 0; while i < len { std.ptr.write(dst.offset(i as! isize), MEMORY[(off + i) as usize]); i = i + 1 } }
 }
+@unchecked
+fn far_copy_to_seg(_seg: u16, off: u16, src: *mut u8, len: u16) {
+    unsafe { var i: u16 = 0; while i < len { std.ptr.write(MEMORY.as_mut_ptr().offset((off + i) as! isize), std.ptr.read(src.offset(i as! isize))); i = i + 1 } }
+}
+@unchecked
+fn read_device(_id: u8, _dta: *mut u8, _len: u16) -> u8 { 1 }
+@unchecked
+fn get_current_drive() -> u8 { 0 }
+@unchecked
+fn drive_count() -> u8 { 4 }
+@unchecked
+fn fcb_write_random_far(_drv: u8, _fcb: *mut u8, _seg: u16, _off: u16) -> u8 { 0 }
 fn fail(code: u8) { print("FCB random read failure {code}"); std.process.exit(code as! i32) }
 fn check(value: bool, code: u8) { if !value { fail(code) } }
-fn main() {
+fn fixture() {
+    unsafe {
+        // FAT12 links 2 -> 5 -> 7 -> EOC. Their data sectors are 20, 23, 25.
+        std.ptr.write(FATIMG.as_mut_ptr().offset(3), 5); std.ptr.write(FATIMG.as_mut_ptr().offset(4), 0)
+        std.ptr.write(FATIMG.as_mut_ptr().offset(7), 0x70); std.ptr.write(FATIMG.as_mut_ptr().offset(8), 0)
+        std.ptr.write(FATIMG.as_mut_ptr().offset(10), 0xFF); std.ptr.write(FATIMG.as_mut_ptr().offset(11), 0x0F)
+        var ordinal: u16 = 0
+        while ordinal < 33 {
+            const cluster = if ordinal == 0 { 2 as! u16 } else if ordinal == 1 { 5 as! u16 } else if ordinal == 2 { 7 as! u16 } else { ordinal * 2 + 3 }
+            const next = if ordinal == 32 { 0xFFF as! u16 } else if ordinal == 0 { 5 as! u16 } else if ordinal == 1 { 7 as! u16 } else if ordinal == 2 { 9 as! u16 } else { (ordinal + 1) * 2 + 3 }
+            fat_set(FATIMG.as_mut_ptr(), cluster, next)
+            const lba = cluster_sector(std.ptr.addr_of_mut(mut DPB), cluster)
+            var j: u16 = 0
+            while j < 512 { std.ptr.write(DISK.as_mut_ptr().offset(((lba - 20) * 512 + j) as! isize), ((ordinal as u32 * 512 + j as u32) * 7 + 3) as! u8); j = j + 1 }
+            ordinal = ordinal + 1
+        }
+        // Decoys prove that the chain, not adjacent sectors, supplied data.
+        var lba: u16 = 20
+        while lba < 90 { if lba != 20 && lba != 23 && lba != 25 && lba != 29 && lba != 31 && lba != 33 && lba != 35 && lba != 37 && lba != 39 && lba != 41 && lba != 43 && lba != 45 && lba != 47 && lba != 49 && lba != 51 && lba != 53 && lba != 55 && lba != 57 && lba != 59 && lba != 61 && lba != 63 && lba != 65 && lba != 67 && lba != 69 && lba != 71 && lba != 73 && lba != 75 && lba != 77 && lba != 79 && lba != 81 && lba != 83 && lba != 85 { std.ptr.write(DISK.as_mut_ptr().offset(((lba - 20) * 512) as! isize), 0xEE) }; lba = lba + 1 }
+    }
+}
+fn fcb_init(fcb: *mut u8, rr: u32, size: u32, recsize: u16) {
     unsafe {
         var i: u16 = 0
-        while i < 261 { std.ptr.write(DISK.as_mut_ptr().offset(i as! isize), ((i * 7 + 3) % 251) as! u8); i = i + 1 }
+        while i < 37 { std.ptr.write(fcb.offset(i as! isize), 0); i = i + 1 }
+        std.ptr.write(fcb.offset(14), recsize as! u8); std.ptr.write(fcb.offset(15), (recsize >> 8) as! u8)
+        std.ptr.write(fcb.offset(16), size as! u8); std.ptr.write(fcb.offset(17), (size >> 8) as! u8)
+        std.ptr.write(fcb.offset(18), (size >> 16) as! u8); std.ptr.write(fcb.offset(19), (size >> 24) as! u8)
+        std.ptr.write(fcb.offset(24), 0x40); std.ptr.write(fcb.offset(25), 2)
+        std.ptr.write(fcb.offset(33), rr as! u8); std.ptr.write(fcb.offset(34), (rr >> 8) as! u8)
+        std.ptr.write(fcb.offset(35), (rr >> 16) as! u8); std.ptr.write(fcb.offset(36), (rr >> 24) as! u8)
+    }
+}
+fn byte_at(pos: u32) -> u8 { ((pos * 7 + 3) % 256) as! u8 }
+fn main() {
+    unsafe {
+        fixture()
+        // Production single-record path through fragmented FAT: RR 1 uses
+        // cluster 2; RR 4 starts at byte 512 on cluster 5.
         var fcb: [u8; 37] = [0; 37]
-        fcb[14] = 2
-        fcb[16] = 5
-        fcb[17] = 1
-        fcb[33] = 127
-        fcb[34] = 0
-        std.ptr.write(DTA.as_mut_ptr(), 0xCC)
-        check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0) == 0, 1)
-        check(DTA[0] == DISK[254] && DTA[1] == DISK[255], 2)
-        check(fcb[33] == 127 && fcb[34] == 0 && fcb[32] == 127 && fcb[12] == 0, 3)
-        check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0) == 0, 13)
-        check(DTA[0] == DISK[254] && DTA[1] == DISK[255] && fcb[33] == 127, 14)
-        fcb[33] = 128
-        check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0) == 0, 4)
-        check(DTA[0] == DISK[256] && DTA[1] == DISK[257], 5)
-        check(fcb[33] == 128 && fcb[32] == 0 && fcb[12] == 1, 6)
-        fcb[14] = 0
-        fcb[15] = 0
-        fcb[16] = 5
-        fcb[17] = 1
-        fcb[33] = 2
-        fcb[34] = 0
+        fcb_init(fcb.as_mut_ptr(), 1, 1300, 128)
+        check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0x8000) == 0, 1)
+        var i: u16 = 0
+        while i < 128 { check(MEMORY[(0x8000 + i) as usize] == byte_at(128 + i as u32), 2); i = i + 1 }
+        check(READS == 1 && LAST_LBA == 20, 3)
+        check(fcb[33] == 1 && fcb[32] == 1 && fcb[12] == 0, 4)
+        const before = READS
+        check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0x8000) == 0, 5)
+        check(READS == before + 1 && fcb[33] == 1 && fcb[32] == 1, 6)
         i = 0
-        while i < 128 { std.ptr.write(DTA.as_mut_ptr().offset(i as! isize), 0xCC); i = i + 1 }
-        check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0) == 3, 7)
+        while i < 128 { check(MEMORY[(0x8000 + i) as usize] == byte_at(128 + i as u32), 7); i = i + 1 }
+        fcb_init(fcb.as_mut_ptr(), 4, 1300, 128)
+        check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0x8000) == 0, 8)
         i = 0
-        while i < 5 { check(DTA[i as usize] == DISK[256 + i as usize], 8); i = i + 1 }
-        while i < 128 { check(DTA[i as usize] == 0, 9); i = i + 1 }
-        check(fcb[14] == 128 && fcb[15] == 0 && fcb[33] == 2 && fcb[32] == 2, 10)
-        fcb[33] = 3
-        std.ptr.write(DTA.as_mut_ptr(), 0xCC)
-        check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0) == 1, 11)
-        check(DTA[0] == 0xCC && fcb[33] == 3 && fcb[32] == 3, 12)
-        // The helper is the production function called by the AH=21h RND_FN arm.
-        print("PASS: AH=21h single random read preserves RR, carries NR at 127/128, pads partial records, and preserves DTA/RR at EOF")
+        while i < 128 { check(MEMORY[(0x8000 + i) as usize] == byte_at(512 + i as u32), 9); i = i + 1 }
+        check(READS == 3 && READ_LBAS[0] == 20 && READ_LBAS[1] == 20 && READ_LBAS[2] == 23, 10)
+        // Partial record is zero-padded; EOF returns 1 and leaves caller DTA.
+        fcb_init(fcb.as_mut_ptr(), 10, 1300, 128)
+        check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0x8000) == 3, 11)
+        i = 0
+        while i < 20 { check(MEMORY[(0x8000 + i) as usize] == byte_at(1280 + i as u32), 12); i = i + 1 }
+        while i < 128 { check(MEMORY[(0x8000 + i) as usize] == 0, 13); i = i + 1 }
+        check(fcb[33] == 10 && fcb[32] == 10, 14)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x8000), 0xCC)
+        fcb_init(fcb.as_mut_ptr(), 11, 1300, 128)
+        check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0x8000) == 1, 15)
+        check(MEMORY[0x8000] == 0xCC && fcb[33] == 11 && fcb[32] == 11, 16)
+        // Preserve the small-record SETUP/RNDRD control at RR 127/128.
+        fcb_init(fcb.as_mut_ptr(), 127, 257, 2)
+        check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0x8000) == 0, 29)
+        check(MEMORY[0x8000] == byte_at(254) && MEMORY[0x8001] == byte_at(255), 30)
+        check(fcb[12] == 0 && fcb[32] == 127, 31)
+        fcb_init(fcb.as_mut_ptr(), 128, 257, 2)
+        check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0x8000) == 3, 32)
+        check(MEMORY[0x8000] == byte_at(256) && MEMORY[0x8001] == 0, 33)
+        check(fcb[12] == 1 && fcb[32] == 0, 34)
+        // Segment boundary trims whole records; no partial transfer.
+        fcb_init(fcb.as_mut_ptr(), 0, 1300, 128)
+        check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0xFF80) == 2, 17)
+        fcb_init(fcb.as_mut_ptr(), 1, 1300, 128)
+        check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0xFF80) == 2, 18)
+        check(fcb[33] == 1 && fcb[34] == 0 && fcb[35] == 0, 19)
+        // Actual rnd_work, stage bridges, extended FCB offset and AH=21 selector.
+        var ext: [u8; 44] = [0; 44]
+        ext[0] = 0xFF
+        fcb_init(ext.as_mut_ptr().offset(7), 4, 1300, 128)
+        i = 0
+        while i < 44 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x4000 + i) as! isize), ext[i as usize]); i = i + 1 }
+        RND_DS = 0; RND_DX = 0x4000; RND_FN = 0x21; DMA_SEG = 0; DMA_OFF = 0x8100
+        rnd_work()
+        check(RND_STATUS == 0 && MEMORY[0x4000 + 7 + 33] == 4 && MEMORY[0x4000 + 7 + 32] == 4, 20)
+        i = 0
+        while i < 128 { check(MEMORY[(0x8100 + i) as usize] == byte_at(512 + i as u32), 21); i = i + 1 }
+        print("PASS: AH=21h rnd_work and production random/sequence engines read fragmented FAT12 sectors, repeat RR, preserve cursor, pad partial records and report EOF")
     }
 }
 EOF
 
-extract_functions "$kernel_source" fcb_read_random_far fcb_read_random_piece fcb_store_rr fcb_fit_count fcb_fit_trims fcb_piece_out | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
+extract_functions "$kernel_source" fat_get fat_set cluster_sector fcb_fit_count fcb_fit_trims fcb_store_rr fcb_piece_out fcb_read_random_piece fcb_read_random_far fcb_read_seq_piece fcb_stage_in fcb_stage_out fcb_drive rnd_work | \
+    sed -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' >>"$work/harness.and"
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"
