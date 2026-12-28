@@ -232,12 +232,15 @@ cleanup, the harness now runs `TEST.AAZ` again on those same directory, FAT and
 data sectors. It resets per-process state and volatile caches only. The second
 run uses production `fcb_create`, `find_file`, `fcb_open`, FAT allocation,
 sequential write, close and reopen/read paths. The creator reuses deleted root
-entry 6 and allocates four reclaimed clusters for HEX; PRN remains suppressed
-and its deleted entry stays unused. After cache-cleared reopen, all 1,619 HEX
+directory slot 6 (`E5h`) and allocates the exact reclaimed HEX chain
+`3 -> 4 -> 6 -> 8 -> FFFh`; PRN remains suppressed and its deleted slot stays
+unused. The cleanup has freed all four retry clusters, while every cluster
+from 16 through 80 remains reserved. After cache-cleared reopen, all 1,619 HEX
 bytes match the independent oracle. Source chain `2 -> 5 -> 7` and unrelated
 cluster 18 remain allocated, and each new output FAT link agrees in both FAT
-mirrors. The setup for the first disk-full run and source sectors, plus
-root-directory and physical sector I/O, remain harness adapters. This does not
+mirrors. Focused test output prints the slot and chain. The setup for the
+first disk-full run and source sectors, plus root-directory and physical sector
+I/O, remain harness adapters. This does not
 exercise physical media or cold-boot persistence. The fixture retains deleted,
 wildcard-first, exact-second, wrong-extension and end-marker entries, device
 routes and source/output failures. A second input splits CRLF at byte offsets 127/128,

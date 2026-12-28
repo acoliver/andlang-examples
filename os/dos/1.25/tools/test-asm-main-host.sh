@@ -1246,9 +1246,13 @@ fn main() {
             }
             released_cluster = released_cluster + 1
         }
-        check(fat_get(FATIMG.as_mut_ptr(), 16) == 0xFFF && fat_get(FATIMG.as_mut_ptr(), 17) == 0xFFF && fat_get(FATIMG.as_mut_ptr(), 18) == 0xFFF, 166)
-        check(fat_get(FATMEDIA.as_mut_ptr(), 16) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr(), 17) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr(), 18) == 0xFFF, 167)
-        check(fat_get(FATMEDIA.as_mut_ptr().offset(512), 16) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr().offset(512), 17) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr().offset(512), 18) == 0xFFF, 168)
+        var reserved_cluster: u16 = 16
+        while reserved_cluster <= 80 {
+            check(fat_get(FATIMG.as_mut_ptr(), reserved_cluster) == 0xFFF, 166)
+            check(fat_get(FATMEDIA.as_mut_ptr(), reserved_cluster) == 0xFFF, 167)
+            check(fat_get(FATMEDIA.as_mut_ptr().offset(512), reserved_cluster) == 0xFFF, 168)
+            reserved_cluster = reserved_cluster + 1
+        }
         check(DIRMEDIA[(6 * 32) as usize] == 0xE5 && DIRMEDIA[(7 * 32) as usize] == 0xE5, 154)
         full_i = 0
         while full_i < INPUT_LEN { check(SRCBUF[full_i as usize] == INPUT_BYTES[full_i as usize], 137); full_i = full_i + 1 }
@@ -1346,7 +1350,13 @@ fn main() {
         const reused_hex_entry = DIRMEDIA.as_mut_ptr().offset(6 * 32)
         check(std.ptr.read(reused_hex_entry) == 84 && std.ptr.read(reused_hex_entry.offset(8)) == 72 && std.ptr.read(reused_hex_entry.offset(9)) == 69 && std.ptr.read(reused_hex_entry.offset(10)) == 88, 178)
         check(DIRMEDIA[(7 * 32) as usize] == 0xE5, 179)
-        check(fat_get(FATIMG.as_mut_ptr(), 18) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr(), 18) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr().offset(512), 18) == 0xFFF, 180)
+        reserved_cluster = 16
+        while reserved_cluster <= 80 {
+            check(fat_get(FATIMG.as_mut_ptr(), reserved_cluster) == 0xFFF, 180)
+            check(fat_get(FATMEDIA.as_mut_ptr(), reserved_cluster) == 0xFFF, 180)
+            check(fat_get(FATMEDIA.as_mut_ptr().offset(512), reserved_cluster) == 0xFFF, 180)
+            reserved_cluster = reserved_cluster + 1
+        }
         check(fat_get(FATIMG.as_mut_ptr(), 2) == 5 && fat_get(FATIMG.as_mut_ptr(), 5) == 7 && fat_get(FATIMG.as_mut_ptr(), 7) == 0xFFF, 181)
         check(fat_get(FATMEDIA.as_mut_ptr(), 2) == 5 && fat_get(FATMEDIA.as_mut_ptr(), 5) == 7 && fat_get(FATMEDIA.as_mut_ptr(), 7) == 0xFFF, 182)
         check(fat_get(FATMEDIA.as_mut_ptr().offset(512), 2) == 5 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 5) == 7 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 7) == 0xFFF, 183)
@@ -1366,6 +1376,7 @@ fn main() {
         check(kernel_fcb_open(0, HEX_FCB.as_mut_ptr()) == 0, 186)
         var reused_cluster: u16 = 3
         var reused_clusters: u16 = 0
+        check(fat_get(FATIMG.as_mut_ptr(), 3) == 4 && fat_get(FATIMG.as_mut_ptr(), 4) == 6 && fat_get(FATIMG.as_mut_ptr(), 6) == 8 && fat_get(FATIMG.as_mut_ptr(), 8) == 0xFFF, 193)
         while reused_cluster < 0xFF8 {
             const next0 = fat_get(FATIMG.as_mut_ptr(), reused_cluster)
             check(fat_get(FATMEDIA.as_mut_ptr(), reused_cluster) == next0 && fat_get(FATMEDIA.as_mut_ptr().offset(512), reused_cluster) == next0, 190)
@@ -1389,7 +1400,7 @@ fn main() {
         }
         check(reuse_status == 3, 189)
         READBACK_OPEN = 0
-        println("Same-volume ASM reuse: production fcb_create reused deleted directory entry 6; HEX 1619 bytes reopened against the independent oracle; PRN suppressed; source, unrelated cluster 18 and both FAT mirrors preserved")
+        println("Same-volume ASM reuse: production fcb_create reused deleted directory entry 6; HEX chain 3 -> 4 -> 6 -> 8 -> FFF; HEX 1619 bytes reopened against the independent oracle; PRN suppressed; source, unrelated cluster 18, reserved clusters 16-80 and both FAT mirrors preserved")
         println("Disk-full ASM output: one failed HEX write/status 1, no later writes; both outputs closed before deletion; every allocated output cluster free in both FAT mirrors; deleted outputs fail production open after cache-cleared reload; source FCB readback {INPUT_LEN} bytes; source chain 2 -> 5 -> 7 retained")
         READBACK_OPEN = 0
     }

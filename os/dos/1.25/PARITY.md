@@ -20,15 +20,17 @@ Ctrl-Z followed by ignored assembly, and checks zero padding, FCB cursor
 advance and exact HEX `:0101000001FD\r\n:0000000000\r\n` followed by Ctrl-Z.
 The late disk-full case now runs a second `TEST.AAZ` assembly on the same
 synthetic sectors after the production cleanup deletes both partial outputs.
-It does not reseed the directory, FAT or data sectors. The second run uses
-production `fcb_create`, `find_file`, `fcb_open`, FAT allocation, sequential
-writes, close, reopen and readback. It reuses deleted root entry 6, allocates
-four reclaimed clusters, suppresses PRN, and compares all 1,619 HEX bytes
-after clearing caches against the independent HEX expectation. The source
-chain `2 -> 5 -> 7` and unrelated cluster 18 remain allocated, and each output
-FAT entry matches both mirrors. Directory-sector and physical sector I/O
-remain in-memory adapters; source seeding and the first failure's output
-creation are harness setup paths, not DOS media execution. This is not
+It does not reseed the directory, FAT or data sectors. Cleanup frees every
+cluster needed by the retry while clusters 16-80 remain reserved. The second
+run uses production `fcb_create`, `find_file`, `fcb_open`, FAT allocation,
+sequential writes, close, reopen and readback. It reuses deleted directory
+slot 6 (`E5h`) and allocates the exact reclaimed chain
+`3 -> 4 -> 6 -> 8 -> FFFh`; PRN stays suppressed. After clearing caches, all
+1,619 HEX bytes match the independent expectation, and each output FAT link
+matches both mirrors. Focused output reports the reused slot and chain.
+Directory-sector and physical sector I/O remain in-memory adapters; source
+seeding and the first failure's output creation are harness setup paths, not
+DOS media execution. This is not
 ASM.COM or real DOS file I/O, and it does not establish fresh linking or
 runtime stack fit.
 
