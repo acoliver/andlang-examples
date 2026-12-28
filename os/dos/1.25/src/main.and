@@ -4938,6 +4938,8 @@ fn fcb_search1112() {
             const normal_fcb = fcb.offset(7)
             const (valid, ext_drv) = fcb_drive(normal_fcb)
             if !valid {
+                std.ptr.write(normal_fcb.offset(16), 0xFF)
+                std.ptr.write(normal_fcb.offset(17), 0xFF)
                 fcb_stage_out(regs)
                 SEARCH1112_STATUS = 0xFF
                 return
@@ -4964,6 +4966,8 @@ fn fcb_search1112() {
         }
         const drive_byte = std.ptr.read(fcb)
         if drive_byte > 4 {
+            std.ptr.write(fcb.offset(16), 0xFF)
+            std.ptr.write(fcb.offset(17), 0xFF)
             fcb_stage_out(regs)
             SEARCH1112_STATUS = 0xFF
             return

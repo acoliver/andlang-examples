@@ -50,7 +50,7 @@
 2315 K07 fcb_set_random_record,fcb_normalize boundary Record and extent conversion
 2362 K05 alloc_cluster copy-full Free space search, partial capacity and link selection
 2452 K05 fcb_delete,fcb_write_block_eof mutate Free suffix and EOF marker
-2494 K06 fcb_search1112,fcb_search fcb-search-host,xfcb,devices Exact/wildcard match, attributes, saved position, DTA record, exhaustion and extended search
+2494 K06 fcb_search1112,fcb_search fcb-search-host,xfcb,devices Exact/wildcard match, attributes, saved position, normal/extended DTA records, early invalid-drive rejection and exhaustion
 2573 K07 dispatch21,fcb_open devices File size rounding and device size
 2611 K04 dispatch21,pack_dpb diskpt DMA, current or specified FAT and DPB pointers
 2656 K05 flush_all_fats,dispatch21 - Reset and write back all owners
