@@ -81,6 +81,26 @@ fn name_entry(slot: u16, name: *mut u8, attr: u8, cluster: u16) {
         std.ptr.write(DIRSECT.as_mut_ptr().offset((base + 27) as! isize), (cluster >> 8) as! u8)
     }
 }
+struct Intpack { ax: u16 }
+static mut FCBDATA: [u8; 44] = [0; 44]
+static mut CALLER: [u8; 44] = [0; 44]
+static mut USER_CHAR: u8 = 0
+
+@unchecked
+fn fcb_stage_in(_r: Intpack) -> *mut u8 {
+    unsafe {
+        var i: u16 = 0
+        while i < 44 { std.ptr.write(FCBDATA.as_mut_ptr().offset(i as! isize), std.ptr.read(CALLER.as_mut_ptr().offset(i as! isize))); i = i + 1 }
+        FCBDATA.as_mut_ptr()
+    }
+}
+@unchecked
+@unchecked
+fn fcb_normalize(fcb: *mut u8) -> *mut u8 { unsafe { if std.ptr.read(fcb) == 0xFF { fcb.offset(7) } else { fcb } } }
+fn get_current_drive() -> u8 { 0 }
+@unchecked
+fn fcb_rename(_drv: u8, _source: *mut u8, _dest: *mut u8, _attr: u8) -> u8 { 0xFF }
+
 fn main() {
     unsafe {
         var names: [u8; 55] = [65,76,80,72,65,32,32,32,68,65,84, 66,69,84,65,32,32,32,32,68,65,84, 72,73,68,68,69,78,32,32,68,65,84, 82,79,32,32,32,32,32,32,68,65,84, 83,89,83,84,69,77,32,32,68,65,84]
@@ -189,11 +209,38 @@ fn main() {
         check(DIRSECT[64] == 0xE5 && DIRSECT[96] == 0xE5, 30)
         check(fat_get(FATIMG.as_mut_ptr(), 13) == 0 && fat_get(FATIMG.as_mut_ptr(), 14) == 0, 31)
         check(DIR_WRITES == 14 && FAT_WRITES == 9 && LOADS == 10, 32)
-        print("PASS: FCB DELETE exact/wildcard 08h/10h, hidden/system masks, byte markers, no-match, chain release and packed FAT preservation")
+
+        // Exercise the production AH=13 dispatcher and mutation wrapper with
+        // a 44-byte caller buffer; fcb_stage_in is the segment-copy adapter.
+        var snapshot: [u8; 44] = [0; 44]
+        i = 0
+        while i < 44 { std.ptr.write(CALLER.as_mut_ptr().offset(i as! isize), (0x80 + i) as! u8); i = i + 1 }
+        std.ptr.write(CALLER.as_mut_ptr(), 0xFF)
+        std.ptr.write(CALLER.as_mut_ptr().offset(6), 0)
+        std.ptr.write(CALLER.as_mut_ptr().offset(7), 0)
+        std.ptr.write(CALLER.as_mut_ptr().offset(8), 65); std.ptr.write(CALLER.as_mut_ptr().offset(9), 76); std.ptr.write(CALLER.as_mut_ptr().offset(10), 80); std.ptr.write(CALLER.as_mut_ptr().offset(11), 72); std.ptr.write(CALLER.as_mut_ptr().offset(12), 65)
+        std.ptr.write(CALLER.as_mut_ptr().offset(13), 32); std.ptr.write(CALLER.as_mut_ptr().offset(14), 32); std.ptr.write(CALLER.as_mut_ptr().offset(15), 32)
+        std.ptr.write(CALLER.as_mut_ptr().offset(16), 68); std.ptr.write(CALLER.as_mut_ptr().offset(17), 65); std.ptr.write(CALLER.as_mut_ptr().offset(18), 84)
+        i = 0
+        while i < 44 { std.ptr.write(snapshot.as_mut_ptr().offset(i as! isize), std.ptr.read(CALLER.as_mut_ptr().offset(i as! isize))); i = i + 1 }
+        name_entry(0, names.as_mut_ptr(), 0, 17)
+        std.ptr.write(DIRSECT.as_mut_ptr().offset(32), 0)
+        fat_set(FATIMG.as_mut_ptr(), 17, 0xFFF)
+        fat_set(FATIMG.as_mut_ptr(), 18, 0xFFF)
+        const regs = Intpack { ax: 0x1300 }
+        check(dispatch_fcb_mutation(regs) == 0x1300, 36)
+        check(DIRSECT[0] == 0xE5 && fat_get(FATIMG.as_mut_ptr(), 17) == 0, 37)
+        i = 0
+        while i < 44 { check(std.ptr.read(CALLER.as_mut_ptr().offset(i as! isize)) == std.ptr.read(snapshot.as_ptr().offset(i as! isize)), 38); i = i + 1 }
+        std.ptr.write(CALLER.as_mut_ptr().offset(8), 90); std.ptr.write(CALLER.as_mut_ptr().offset(9), 90); std.ptr.write(CALLER.as_mut_ptr().offset(10), 90)
+        check(dispatch_fcb_mutation(regs) == 0x13FF, 39)
+        i = 0
+        while i < 44 { check(std.ptr.read(CALLER.as_mut_ptr().offset(i as! isize)) == std.ptr.read(snapshot.as_ptr().offset(i as! isize)) || i == 8 || i == 9 || i == 10, 40); i = i + 1 }
+        print("PASS: FCB DELETE dispatcher/direct exact, wildcard 08h/10h, hidden/system masks, markers, no-match, release and packed FAT preservation")
     }
 }
 EOF
 
-extract_functions "$kernel_source" fcb_search fcb_delete fat_get fat_set | sed 's/const fat = FATIMG.as_mut_ptr()/const fat = FATIMG.as_mut_ptr()/g' >>"$work/harness.and"
+extract_functions "$kernel_source" fcb_search fcb_delete fat_get fat_set mutate_fcb dispatch_fcb_mutation | sed 's/const fat = FATIMG.as_mut_ptr()/const fat = FATIMG.as_mut_ptr()/g' >>"$work/harness.and"
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"
