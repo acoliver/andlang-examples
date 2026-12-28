@@ -42,7 +42,13 @@ static mut DIRSECT: [u8; 512] = [0; 512]
 static mut LASTENT: u16 = 0
 static mut OPENED: u16 = 0xFFFF
 static mut FAT_LOADS: u16 = 0
+static mut DIR_WRITES: u16 = 0
+static mut FATDIRTY0: u8 = 0
+static mut FATDIRTY1: u8 = 0
+static mut FATDIRTY2: u8 = 0
+static mut FATDIRTY3: u8 = 0
 static mut TESTCASE: u8 = 0
+static mut SKIPPED_BEFORE: [u8; 64] = [0; 64]
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
 @unchecked
@@ -55,9 +61,31 @@ fn device_id(_name: *mut u8) -> u8 { 0 }
 @unchecked
 fn open_device(_fcb: *mut u8, _id: u8) {}
 @unchecked
-fn open_ent(_drv: u8, _fcb: *mut u8, ent: u16) -> u8 { unsafe { OPENED = ent }; 0 }
+fn open_ent(_drv: u8, fcb: *mut u8, ent: u16) -> u8 {
+    unsafe {
+        OPENED = ent
+        std.ptr.write(fcb.offset(16), 0x34)
+        std.ptr.write(fcb.offset(17), 0x12)
+        std.ptr.write(fcb.offset(18), 0)
+        std.ptr.write(fcb.offset(19), 0)
+        std.ptr.write(fcb.offset(20), 0x78)
+        std.ptr.write(fcb.offset(21), 0x56)
+        std.ptr.write(fcb.offset(22), 0x34)
+        std.ptr.write(fcb.offset(23), 0x12)
+        std.ptr.write(fcb.offset(24), 0x40)
+        std.ptr.write(fcb.offset(25), ent as! u8)
+        std.ptr.write(fcb.offset(26), 0)
+    }
+    0
+}
 @unchecked
 fn load_fat(_drv: u8) -> u8 { unsafe { FAT_LOADS = FAT_LOADS + 1 }; 0 }
+@unchecked
+fn flush_dirty() -> u8 { 0 }
+@unchecked
+fn write_fat(_drv: u8) -> u8 { 0 }
+@unchecked
+fn disk_write_lba(_drv: u8, _sec: u16, _count: u16, _src: *mut u8) -> u8 { unsafe { DIR_WRITES = DIR_WRITES + 1 }; 0 }
 static mut PARSE29_DS: u16 = 0
 static mut PARSE29_SI: u16 = 0
 static mut PARSE29_ES: u16 = 0
@@ -117,7 +145,7 @@ fn set_attr(slot: u16, attr: u8) {
 }
 fn check_open(text: *mut u8, expected: u16, result: u8) {
     unsafe {
-        var fcb: [u8; 16] = [0; 16]
+        var fcb: [u8; 37] = [0; 37]
         const parse_result = parse_input(text, fcb.as_mut_ptr())
         check(parse_result == 0 || parse_result == 1, 50)
         check(fcb[0] == 0, 51)
@@ -128,9 +156,46 @@ fn check_open(text: *mut u8, expected: u16, result: u8) {
         if result == 0 { check(FAT_LOADS > 0, 5) }
     }
 }
+fn check_name_close(text: *mut u8) {
+    unsafe {
+        var fcb: [u8; 37] = [0; 37]
+        const parse_result = parse_input(text, fcb.as_mut_ptr())
+        check(parse_result == 0 || parse_result == 1, 70)
+        check(fcb_open(0, fcb.as_mut_ptr()) == 0 && OPENED == 3, 71)
+        const writes_before = DIR_WRITES
+        var i: u16 = 0
+        while i < 64 { std.ptr.write(SKIPPED_BEFORE.as_mut_ptr().offset(i as! isize), DIRSECT[i as usize]); i = i + 1 }
+        std.ptr.write(fcb.as_mut_ptr().offset(24), 0)
+        std.ptr.write(fcb.as_mut_ptr().offset(16), 0xAA)
+        std.ptr.write(fcb.as_mut_ptr().offset(17), 0xBB)
+        std.ptr.write(fcb.as_mut_ptr().offset(18), 0xCC)
+        std.ptr.write(fcb.as_mut_ptr().offset(19), 0xDD)
+        check(fcb_close(0, fcb.as_mut_ptr()) == 0, 72)
+        check(DIR_WRITES == writes_before + 1, 73)
+        i = 0
+        while i < 64 {
+            check(DIRSECT[i as usize] == SKIPPED_BEFORE[i as usize], 74)
+            i = i + 1
+        }
+        check(DIRSECT[3 * 32 + 28] == 0xAA && DIRSECT[3 * 32 + 29] == 0xBB, 75)
+        check(DIRSECT[3 * 32 + 30] == 0xCC && DIRSECT[3 * 32 + 31] == 0xDD, 76)
+        check(DIRSECT[3 * 32 + 26] == 3 && DIRSECT[3 * 32 + 27] == 0, 77)
+        check(fcb[24] == 0x40, 78)
+        // A clean close is a no-op. A dirty close rejects another drive and a missing name.
+        check(fcb_close(0, fcb.as_mut_ptr()) == 0 && DIR_WRITES == writes_before + 1, 79)
+        std.ptr.write(fcb.as_mut_ptr(), 2)
+        std.ptr.write(fcb.as_mut_ptr().offset(24), 0)
+        check(fcb_close(0, fcb.as_mut_ptr()) == 0xFF && DIR_WRITES == writes_before + 1, 80)
+        std.ptr.write(fcb.as_mut_ptr(), 0)
+        var missing: [u8; 12] = [78,79,84,72,69,82,32,32,65,83,77,0]
+        check(parse_input(missing.as_mut_ptr(), fcb.as_mut_ptr()) == 0, 81)
+        std.ptr.write(fcb.as_mut_ptr().offset(24), 0)
+        check(fcb_close(0, fcb.as_mut_ptr()) == 0xFF && DIR_WRITES == writes_before + 1, 82)
+    }
+}
 fn check_selector_open(text: *mut u8, expected: u16) {
     unsafe {
-        var fcb: [u8; 16] = [0; 16]
+        var fcb: [u8; 37] = [0; 37]
         check(parse_input(text, fcb.as_mut_ptr()) == 0, 58)
         set_ext(fcb.as_mut_ptr(), 65, 83, 77)
         check(fcb[1] == 84 && fcb[2] == 69 && fcb[3] == 83 && fcb[4] == 84, 59)
@@ -189,15 +254,17 @@ fn main() {
         check_open(wildcard_after_end.as_mut_ptr(), 0xFFFF, 0xFF)
         var selector: [u8; 9] = [84,69,83,84,46,66,68,69,0]
         check_selector_open(selector.as_mut_ptr(), 3)
-        print("FCB open directory host test passed")
+        check_name_close(exact.as_mut_ptr())
+        check_name_close(wildcard.as_mut_ptr())
+        print("FCB open/close directory host test passed")
     }
 }
 EOF
 
 # Extract the actual kernel parser and directory-open routines.
 awk '/^fn parse29\(/ { copy=1 } copy { print } copy && /^}$/ { exit }' "$kernel_source" | sed 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' >>"$work/harness.and"
-extract_functions "$kernel_source" parse29_field is_parse_skip_delim is_parse_delim is_parse_ctrl upper_parse find_file find_file_matching fcb_open >>"$work/harness.and"
+extract_functions "$kernel_source" parse29_field is_parse_skip_delim is_parse_delim is_parse_ctrl upper_parse find_file find_file_matching fcb_open fcb_close >>"$work/harness.and"
 extract_functions "$asm_source" set_ext >>"$work/harness.and"
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"
-printf 'PASS: parsed FCBs exercise production find_file and fcb_open against in-memory directory sectors\n'
+printf 'PASS: parsed FCBs exercise production OPEN and CLOSE against in-memory directory sectors\n'

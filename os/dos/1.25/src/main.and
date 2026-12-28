@@ -2714,7 +2714,7 @@ fn fcb_close(drv: u8, fcb: *mut u8) -> u8 {
             const fat_status = write_fat(drv)
             if fat_status != 0 { return fat_status }
         }
-        const ent = find_file(drv, fcb.offset(1))
+        const ent = find_file_matching(drv, fcb.offset(1), 0)
         if ent == 0xFFFF { return 0xFF }
         const ents_per_sec = ((*dpb).secsize / 32) as! u16
         const dir_sec = (*dpb).firdir + ent / ents_per_sec
