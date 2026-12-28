@@ -4295,6 +4295,39 @@ fn int21_handler(r: Intpack) -> u16 {
     }
 }
 
+// INT 21h AH=23h FILESIZE writes the rounded-up record count to RR.
+@unchecked
+fn fcb_file_size(r: Intpack) -> u8 {
+    unsafe {
+        const raw = fcb_stage_in(r)
+        const prefix = if std.ptr.read(raw) == 0xFF { 7 as! u16 } else { 0 as! u16 }
+        const f = raw.offset(prefix as! isize)
+        var width = (std.ptr.read(f.offset(14)) as! u32) | ((std.ptr.read(f.offset(15)) as! u32) << 8)
+        if width == 0 { width = 128 }
+        if device_id(f.offset(1)) != 0 {
+            std.ptr.write(f.offset(33), 0)
+            std.ptr.write(f.offset(34), 0)
+            std.ptr.write(f.offset(35), 0)
+            std.ptr.write(f.offset(36), 0)
+        } else {
+            const (valid, drv) = fcb_drive(f)
+            const attr = if prefix != 0 { std.ptr.read(raw.offset(6)) } else { 0 }
+            if !valid || fcb_open_matching(drv, f, attr) != 0 { return 0xFF }
+            const size = (std.ptr.read(f.offset(16)) as! u32) | ((std.ptr.read(f.offset(17)) as! u32) << 8)
+                | ((std.ptr.read(f.offset(18)) as! u32) << 16) | ((std.ptr.read(f.offset(19)) as! u32) << 24)
+            var records = size / width
+            if size % width != 0 { records = records + 1 }
+            std.ptr.write(f.offset(33), records as! u8)
+            std.ptr.write(f.offset(34), (records >> 8) as! u8)
+            std.ptr.write(f.offset(35), (records >> 16) as! u8)
+            std.ptr.write(f.offset(36), (records >> 24) as! u8)
+        }
+        const bytes = if width < 64 { 4 as! u16 } else { 3 as! u16 }
+        std.x86.far_copy_to_seg(r.ds, r.dx + prefix + 33, f.offset(33), bytes)
+        0
+    }
+}
+
 @unchecked
 fn dispatch21() -> u16 {
     unsafe {
@@ -4368,39 +4401,12 @@ fn dispatch21() -> u16 {
             rnd_work()
             return RND_STATUS as! u16
         } else if fn_num == 0x23 || fn_num == 0x24 {
-            // FILESIZE and SETRNDREC modify only RR. Open a private FCB
-            // so the caller keeps its record size and sequential cursor.
+            if fn_num == 0x23 { return fcb_file_size(r) as! u16 }
             const raw = fcb_stage_in(r)
             const prefix = if std.ptr.read(raw) == 0xFF { 7 as! u16 } else { 0 as! u16 }
             const f = raw.offset(prefix as! isize)
-            var width = (std.ptr.read(f.offset(14)) as! u32) | ((std.ptr.read(f.offset(15)) as! u32) << 8)
-            if fn_num == 0x24 {
-                fcb_set_random_record(f)
-            } else {
-                if width == 0 { width = 128 }
-                // A device has no size: FILESIZE zeroes RR and
-                // returns success without opening or touching
-                // the disk. The device id is checked on the
-                // name before any drive decode, matching the
-                // original's FINDNAME/DEVNAME path.
-                if device_id(f.offset(1)) != 0 {
-                    std.ptr.write(f.offset(33), 0)
-                    std.ptr.write(f.offset(34), 0)
-                    std.ptr.write(f.offset(35), 0)
-                    std.ptr.write(f.offset(36), 0)
-                } else {
-                    const (valid, drv) = fcb_drive(f)
-                    if !valid || fcb_open(drv, f) != 0 { return 0xFF }
-                    const size = (std.ptr.read(f.offset(16)) as! u32) | ((std.ptr.read(f.offset(17)) as! u32) << 8)
-                        | ((std.ptr.read(f.offset(18)) as! u32) << 16) | ((std.ptr.read(f.offset(19)) as! u32) << 24)
-                    var records = size / width
-                    if size % width != 0 { records = records + 1 }
-                    std.ptr.write(f.offset(33), records as! u8)
-                    std.ptr.write(f.offset(34), (records >> 8) as! u8)
-                    std.ptr.write(f.offset(35), (records >> 16) as! u8)
-                    std.ptr.write(f.offset(36), (records >> 24) as! u8)
-                }
-            }
+            fcb_set_random_record(f)
+            const width = (std.ptr.read(f.offset(14)) as! u32) | ((std.ptr.read(f.offset(15)) as! u32) << 8)
             const bytes = if width < 64 { 4 as! u16 } else { 3 as! u16 }
             std.x86.far_copy_to_seg(r.ds, r.dx + prefix + 33, f.offset(33), bytes)
             return 0

@@ -342,6 +342,33 @@ preservation of the other fields. No conversion discrepancy was found. The
 test does not call the INT 21h dispatcher or validate its far-copy bridge,
 guest execution, linking or runtime stack fit.
 
+### INT 21h AH=23h FILESIZE
+
+Pinned `MSDOS.ASM:804-842` (`MOVNAME`) reads the extended-FCB attribute byte
+and defaulting it to zero for a normal FCB. `FINDNAME` at lines 580-628
+filters only hidden/system attributes against that requested mask. The
+`FILESIZE` service at lines 2573-2604 gets the file through `GETFILE`, uses a
+record size of 128 when the field is zero, divides the 32-bit byte length by
+the 16-bit record size, rounds a nonzero remainder upward, and writes three
+RR bytes unless the effective record size is below 64, when it writes RR3 as
+well. Named devices return a zero RR without a disk lookup. A failed lookup
+returns AL=FFh and does not publish RR.
+
+The guest's extracted `fcb_file_size` helper now forwards extended-FCB
+attributes into production `fcb_open_matching`; normal FCBs still search with
+attribute zero. `tools/test-fcb-file-size-host.sh` exercises that helper,
+`fcb_stage_in`, `fcb_drive`, and the production open wrapper against synthetic
+caller memory and a directory-result adapter. It checks empty and partial
+files, default width, 63/64 boundaries, a 32-bit maximum size, normal and
+extended hidden/system filtering, device names, invalid drives, failed opens,
+RR byte count and preservation of the caller's record width/cursor. Its
+attribute controls fail against the full parent `src/main.and` from
+`0bc69ef9919269a8b996febb40685f19991606b3`. This is extracted host coverage,
+not INT 21h execution. The adapter supplies directory matches, metadata, FAT
+load and caller-segment copies; it does not validate physical disk I/O,
+linking or runtime stack fit.
+
+
 ### INT 24h return values
 
 | `AL` | Action |

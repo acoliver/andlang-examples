@@ -1039,3 +1039,15 @@ comparison is `MSDOS.ASM:804-855,1123-1186` (`MOVNAME`, `FINDNAME`, `CREATE`,
 allowed-hidden replacement case; the current guest passes. Synthetic sectors
 and the host staging adapter do not establish guest execution, physical disk
 I/O, linking or runtime stack fit.
+
+`tools/test-fcb-file-size-host.sh` extracts the guest AH=23h FILESIZE helper,
+FCB staging and drive decode, plus production FCB open dispatch. Directory
+matching, entry metadata, FAT loading and far-memory copies are synthetic
+adapters. The fixture checks empty and partial lengths, zero record size,
+63/64-byte record boundaries, a 32-bit maximum, normal and extended FCB
+hidden/system attribute handling, named devices, invalid drives, failed open
+status and RR/caller-field preservation. The guest branch line is recorded in
+`services.txt`. The parent kernel at the branch base fails the extended
+hidden/system allow case because FILESIZE opens with attribute zero. This
+executes extracted guest code on the host; it does not invoke INT 21h or
+establish physical media behavior, linking or runtime stack fit.
