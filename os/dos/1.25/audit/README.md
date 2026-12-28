@@ -249,9 +249,17 @@ adapter's matched-name mutation removed, wildcard open preserves `TEST????.ASM`
 in the FCB, as production `open_ent` and pinned `DOOPEN` do; ASM then attempts
 one output create, closes the source and emits no HEX or PRN bytes. The prior
 adapter mutation had made the wildcard test falsely pass by changing the FCB
-name. The harness reports five synthetic drive numbers A-E, but they alias one
-DPB and one backing disk and are not independent-volume evidence. The early
-PRN-full case leaves only output clusters 3 and 4 free. A 245-byte source
+name. The B:C:D case uses four separate synthetic DPBs and backing stores;
+production ASM parses `b:MiXeD.bCd`, opens `MIXED.ASM` on B, and creates
+`MIXED.HEX` on C and `MIXED.PRN` on D. B has no writes. After clearing the
+sector, FAT and directory caches, production FCB open/read verifies the source
+and both outputs on their selected drives; opening `MIXED.HEX` on B fails.
+Both FAT copies are compared on C and D. DPB objects, geometry values,
+directory-sector routing and physical sector storage are harness adapters;
+these checks establish routing through production ASM/FCB code, not real disk
+I/O. `TEST.BDE` remains selector-only: D is within the four-drive adapter and
+E is rejected without destination disk writes. It is not fifth-drive coverage. The
+early PRN-full case leaves only output clusters 3 and 4 free. A 245-byte source
 writes 195 HEX bytes to cluster 4, then fills PRN to 512 bytes on cluster 3
 before one failed PRN write. Both outputs close before deletion; after cache
 reload the test checks reclaimed clusters in both FAT mirrors and reads the
@@ -260,8 +268,7 @@ offsets 127/128,
 ends with a partial record, verifies DTA zero padding and cursor advance, and
 places Ctrl-Z before ignored source. Exact HEX bytes are checked for regular
 and boundary cases. This remains synthetic I/O: it does not execute ASM.COM,
-exercise real DOS disk/deletion behavior, establish fresh linking or measure
-runtime stack fit.
+exercise physical media, establish fresh linking or measure runtime stack fit.
 
 
 `tools/test-fcb-sequential-host.sh` extracts production `fcb_open`,
@@ -864,9 +871,10 @@ fragmented across clusters 2 -> 5 -> 7 -> FFFh and is byte-for-byte unchanged.
 The ordinary `TEST.ASM` case also checks exact HEX bytes and Ctrl-Z, PRN summary
 and Ctrl-Z, completion state, and close counts. This uses synthetic I/O; it
 does not execute ASM.COM or establish a linked runtime stack fit. `TEST.BDE`
-checks source drive B, output drives D
-and E, and exact FCB names/extensions. `TEST.AZZ` checks suppressed
-outputs; `TEST.AQA` and source-read failure stop before output creation.
+checks source drive B, output drives D and E, and exact FCB names/extensions
+in selector-only mode; D and unsupported E trigger no destination disk writes.
+`TEST.AZZ` checks suppressed outputs; `TEST.AQA` and source-read failure stop
+before output creation.
 `TEST.AAX`, `TEST.AAY` and `TEST.AAP` send X, Y and P through production
 `main` and `select_io`. A dedicated source fixture places CR at offset 127 and
 LF at 128, ends within a 128-byte FCB record, checks zero-padded DTA bytes and
@@ -878,11 +886,16 @@ output byte at 2587-2618, and `FINI` writes the summary and closes outputs at
 exact P console bytes, confirms clean Y creates no PRN file or printer output,
 and sends a pass-two undefined label through Y. That failure checks exact
 `***** ERROR:  Undefined label\\r\\n` bytes, one error, retained HEX with
-Ctrl-Z, and no PRN FCB or printer writes. The `b:MiXeD.bDe` case checks the
-parser's case-folded, space-padded name, source drive B, ASM source extension,
-output drives D and E, and exact HEX/PRN names. This is host-extracted source,
-not ASM.COM or real DOS file I/O, and does not establish fresh linking or
-runtime stack fit. See [PARITY](../PARITY.md#asm-production-main-host-harness).
+Ctrl-Z, and no PRN FCB or printer writes. The `b:MiXeD.bCd` case checks the parser's case-folded, space-padded name,
+source drive B, ASM source extension, output drives C and D, and exact
+MIXED.HEX/MIXED.PRN names. Separate synthetic DPBs and backing stores route
+production FCB operations. Cache-cleared production reopen/read checks B
+source bytes, C HEX bytes and D PRN bytes; opening the HEX on B fails. Both
+FAT copies on C and D match. Adapter geometry, directory-sector routing and
+low-level sector storage remain synthetic. `b:MiXeD.bDe` is separate
+selector-only coverage: D is supported and E is rejected without destination
+writes. This is host-extracted source, not ASM.COM or real DOS file I/O,
+and does not establish fresh linking or runtime stack fit. See [PARITY](../PARITY.md#asm-production-main-host-harness).
 
 
 The same harness checks wildcard and missing-basename handling through the

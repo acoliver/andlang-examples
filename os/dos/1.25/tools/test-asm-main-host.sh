@@ -10,7 +10,7 @@ if [[ ! -x $ANDLANG ]]; then
 fi
 
 scratch="${TMPDIR:?}/dos125"
-work="$scratch/asm-main-host-diskfull-20261228"
+work="${ASM_MAIN_HOST_WORK:-$scratch/asm-main-host-volume-integration-20261228}"
 mkdir -p "$work"
 export ANDLANG_CACHE_DIR="$work/cache"
 printf 'Guest ASM main host evidence: %s\n' "$work"
@@ -92,6 +92,10 @@ static mut INPUT_BYTES: [u8; 2048] = [0; 2048]
 static mut INPUT_LEN: u16 = 0
 static mut INPUT_FAIL: u8 = 0
 static mut DISK: [u8; 40960] = [0; 40960]
+static mut DRIVE_DISK: [u8; 245760] = [0; 245760]
+static mut DRIVE_FATMEDIA: [u8; 6144] = [0; 6144]
+static mut DRIVE_DIRMEDIA: [u8; 3072] = [0; 3072]
+static mut MULTI_VOLUME: u8 = 0
 static mut DTASTAGE: [u8; 2048] = [0; 2048]
 static mut SECTBUF: [u8; 512] = [0; 512]
 static mut DIRMEDIA: [u8; 512] = [0; 512]
@@ -114,6 +118,11 @@ static mut BUFDIRTY: u8 = 0
 static mut BUFSECDRV: u8 = 0
 static mut BUFSECNUM: u16 = 0
 static mut WRITE_COUNT: u16 = 0
+static mut DRIVE_WRITE0: u16 = 0
+static mut DRIVE_WRITE1: u16 = 0
+static mut DRIVE_WRITE2: u16 = 0
+static mut DRIVE_WRITE3: u16 = 0
+static mut DRIVE_WRITE4: u16 = 0
 static mut OUTPUT_WRITE_ACTIVE: u8 = 0
 static mut OUTPUT_CREATE_ACTIVE: u8 = 0
 static mut CREATE_COUNT: u16 = 0
@@ -158,9 +167,13 @@ static mut OPEN_ENT: [u8; 32] = [0; 32]
 static mut SOURCE_OVERRIDE: u8 = 0
 static mut READBACK_OPEN: u8 = 0
 static mut KEEP_VOLUME: u8 = 0
+static mut SELECTOR_ONLY: u8 = 0
 static mut LASTENT: u16 = 0
 struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
-static mut TEST_DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 10, fatcnt: 2, maxent: 16, firrec: 20, maxclus: 80, fatsiz: 1, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 0 }
+static mut TEST_DPB0: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 0, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 0, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 0, fat: 0, spt: 0, heads: 0, sectors: 0 }
+static mut TEST_DPB1: Dpb = Dpb { devnum: 0, drvnum: 1, secsize: 0, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 0, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 0, fat: 0, spt: 0, heads: 0, sectors: 0 }
+static mut TEST_DPB2: Dpb = Dpb { devnum: 0, drvnum: 2, secsize: 0, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 0, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 0, fat: 0, spt: 0, heads: 0, sectors: 0 }
+static mut TEST_DPB3: Dpb = Dpb { devnum: 0, drvnum: 3, secsize: 0, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 0, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 0, fat: 0, spt: 0, heads: 0, sectors: 0 }
 static mut FATSEEN0: u8 = 0
 static mut FATSEEN1: u8 = 0
 static mut FATSEEN2: u8 = 0
@@ -172,15 +185,42 @@ static mut FATMEDIA3: u8 = 0
 const ERR_RETRY: u8 = 1
 
 @unchecked
-fn get_dpb(drv: u8) -> *mut Dpb { if drv < 5 { unsafe { std.ptr.addr_of_mut(mut TEST_DPB) } } else { unsafe { 0 as *mut Dpb } } }
+fn get_dpb(drv: u8) -> *mut Dpb {
+    unsafe {
+        const dpb = if drv == 0 { std.ptr.addr_of_mut(mut TEST_DPB0) } else if drv == 1 { std.ptr.addr_of_mut(mut TEST_DPB1) } else if drv == 2 { std.ptr.addr_of_mut(mut TEST_DPB2) } else if drv == 3 { std.ptr.addr_of_mut(mut TEST_DPB3) } else { return 0 as *mut Dpb }
+        if (*dpb).secsize == 0 {
+            (*dpb).devnum = 0
+            (*dpb).drvnum = drv
+            (*dpb).secsize = 512
+            (*dpb).clumask = 0
+            (*dpb).clushft = 0
+            (*dpb).firfat = 10
+            (*dpb).fatcnt = 2
+            (*dpb).maxent = 16
+            (*dpb).firrec = 20
+            (*dpb).maxclus = 80
+            (*dpb).fatsiz = 1
+            (*dpb).firdir = 4
+            (*dpb).fat = 0
+            (*dpb).spt = 8
+            (*dpb).heads = 1
+            (*dpb).sectors = 100
+        }
+        dpb
+    }
+}
 @unchecked
 fn off(_p: *mut u8) -> u16 { 1 }
 @unchecked
-fn read_dir_sector(_drv: u8, sec: u16) -> u8 {
+fn read_dir_sector(drv: u8, sec: u16) -> u8 {
     if sec != 4 { return 1 }
     unsafe {
         var i: u16 = 0
-        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), DIRMEDIA[i as usize]); i = i + 1 }
+        while i < 512 {
+            const byte = if MULTI_VOLUME != 0 { DRIVE_DIRMEDIA[(drv as! usize * 512 + i as! usize) as usize] } else { DIRMEDIA[i as usize] }
+            std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), byte)
+            i = i + 1
+        }
     }
     0
 }
@@ -298,7 +338,7 @@ fn open_ent(drv: u8, fcb: *mut u8, ent: u16) -> u8 {
         var offset: u16 = 0
         i = 0
         while i < INPUT_LEN {
-            const sector = cluster_sector(std.ptr.addr_of_mut(mut TEST_DPB), cluster)
+            const sector = cluster_sector(get_dpb(0), cluster)
             std.ptr.write(DISK.as_mut_ptr().offset(((sector - 20) * 512 + offset) as! isize), INPUT_BYTES[i as usize])
             i = i + 1
             offset = offset + 1
@@ -323,7 +363,7 @@ fn open_ent(drv: u8, fcb: *mut u8, ent: u16) -> u8 {
 @unchecked
 fn critical_error(_drv: u8, _lba: u16, _writing: bool, _status: u8) -> u8 { 0xFF }
 @unchecked
-fn try_read_lba(_drv: u8, lba: u16, count: u8, buf: *mut u8) -> (u8, u16) {
+fn try_read_lba(drv: u8, lba: u16, count: u8, buf: *mut u8) -> (u8, u16) {
     unsafe {
         var i: u8 = 0
         while i < count {
@@ -333,7 +373,8 @@ fn try_read_lba(_drv: u8, lba: u16, count: u8, buf: *mut u8) -> (u8, u16) {
             FAT_READ_COUNT = FAT_READ_COUNT + 1
             var j: u16 = 0
             while j < 512 {
-                std.ptr.write(buf.offset(((i as! u16) * 512 + j) as! isize), FATMEDIA[((sector - 10) * 512 + j) as usize])
+                const byte = if MULTI_VOLUME != 0 { DRIVE_FATMEDIA[(drv as! usize * 1024 + (sector - 10) as! usize * 512 + j as! usize)] } else { FATMEDIA[((sector - 10) * 512 + j) as usize] }
+                std.ptr.write(buf.offset(((i as! u16) * 512 + j) as! isize), byte)
                 j = j + 1
             }
             i = i + 1
@@ -355,12 +396,13 @@ fn flush_dirty() -> u8 {
     }
 }
 @unchecked
-fn disk_read_lba(_drv: u8, lba: u16, count: u16, dst: *mut u8) -> u8 {
+fn disk_read_lba(drv: u8, lba: u16, count: u16, dst: *mut u8) -> u8 {
     unsafe {
         if count == 1 && lba >= 10 && lba < 12 {
             var i: u16 = 0
             while i < 512 {
-                std.ptr.write(dst.offset(i as! isize), FATMEDIA[((lba - 10) * 512 + i) as usize])
+                const byte = if MULTI_VOLUME != 0 { DRIVE_FATMEDIA[(drv as! usize * 1024 + (lba - 10) as! usize * 512 + i as! usize) as usize] } else { FATMEDIA[((lba - 10) * 512 + i) as usize] }
+                std.ptr.write(dst.offset(i as! isize), byte)
                 i = i + 1
             }
             return 0
@@ -373,7 +415,8 @@ fn disk_read_lba(_drv: u8, lba: u16, count: u16, dst: *mut u8) -> u8 {
         }
         var i: u16 = 0
         while i < 512 {
-            std.ptr.write(dst.offset(i as! isize), DISK[((lba - 20) * 512 + i) as usize])
+            const byte = if MULTI_VOLUME != 0 { DRIVE_DISK[(drv as! usize * 40960 + (lba - 20) as! usize * 512 + i as! usize) as usize] } else { DISK[((lba - 20) * 512 + i) as usize] }
+            std.ptr.write(dst.offset(i as! isize), byte)
             i = i + 1
         }
     }
@@ -382,11 +425,16 @@ fn disk_read_lba(_drv: u8, lba: u16, count: u16, dst: *mut u8) -> u8 {
 @unchecked
 fn disk_write_lba(drv: u8, lba: u16, count: u16, src: *mut u8) -> u8 {
     unsafe {
-        if drv >= 5 || count != 1 { return 1 }
+        if drv >= 4 || count != 1 { return 1 }
         if lba == 4 {
             var i: u16 = 0
-            while i < 512 { std.ptr.write(DIRMEDIA.as_mut_ptr().offset(i as! isize), std.ptr.read(src.offset(i as! isize))); i = i + 1 }
+            while i < 512 {
+                if MULTI_VOLUME != 0 { std.ptr.write(DRIVE_DIRMEDIA.as_mut_ptr().offset((drv as! usize * 512 + i as! usize) as! isize), std.ptr.read(src.offset(i as! isize))) }
+                else { std.ptr.write(DIRMEDIA.as_mut_ptr().offset(i as! isize), std.ptr.read(src.offset(i as! isize))) }
+                i = i + 1
+            }
             WRITE_COUNT = WRITE_COUNT + 1
+            if drv == 0 { DRIVE_WRITE0 = DRIVE_WRITE0 + 1 } else if drv == 1 { DRIVE_WRITE1 = DRIVE_WRITE1 + 1 } else if drv == 2 { DRIVE_WRITE2 = DRIVE_WRITE2 + 1 } else if drv == 3 { DRIVE_WRITE3 = DRIVE_WRITE3 + 1 } else { DRIVE_WRITE4 = DRIVE_WRITE4 + 1 }
             return 0
         }
         if lba >= 10 && lba < 12 {
@@ -394,17 +442,24 @@ fn disk_write_lba(drv: u8, lba: u16, count: u16, src: *mut u8) -> u8 {
             std.ptr.write(FAT_WRITE_SECTORS.as_mut_ptr().offset(FAT_WRITE_COUNT as! isize), lba)
             FAT_WRITE_COUNT = FAT_WRITE_COUNT + 1
             var i: u16 = 0
-            while i < 512 { std.ptr.write(FATMEDIA.as_mut_ptr().offset(((lba - 10) * 512 + i) as! isize), std.ptr.read(src.offset(i as! isize))); i = i + 1 }
+            while i < 512 {
+                if MULTI_VOLUME != 0 { std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset((drv as! usize * 1024 + (lba - 10) as! usize * 512 + i as! usize) as! isize), std.ptr.read(src.offset(i as! isize))) }
+                else { std.ptr.write(FATMEDIA.as_mut_ptr().offset(((lba - 10) * 512 + i) as! isize), std.ptr.read(src.offset(i as! isize))) }
+                i = i + 1
+            }
             WRITE_COUNT = WRITE_COUNT + 1
+            if drv == 0 { DRIVE_WRITE0 = DRIVE_WRITE0 + 1 } else if drv == 1 { DRIVE_WRITE1 = DRIVE_WRITE1 + 1 } else if drv == 2 { DRIVE_WRITE2 = DRIVE_WRITE2 + 1 } else if drv == 3 { DRIVE_WRITE3 = DRIVE_WRITE3 + 1 } else { DRIVE_WRITE4 = DRIVE_WRITE4 + 1 }
             return 0
         }
         if lba < 20 || lba >= 100 { return 1 }
         var i: u16 = 0
         while i < 512 {
-            std.ptr.write(DISK.as_mut_ptr().offset(((lba - 20) * 512 + i) as! isize), std.ptr.read(src.offset(i as! isize)))
+            if MULTI_VOLUME != 0 { std.ptr.write(DRIVE_DISK.as_mut_ptr().offset((drv as! usize * 40960 + (lba - 20) as! usize * 512 + i as! usize) as! isize), std.ptr.read(src.offset(i as! isize))) }
+            else { std.ptr.write(DISK.as_mut_ptr().offset(((lba - 20) * 512 + i) as! isize), std.ptr.read(src.offset(i as! isize))) }
             i = i + 1
         }
         WRITE_COUNT = WRITE_COUNT + 1
+        if drv == 0 { DRIVE_WRITE0 = DRIVE_WRITE0 + 1 } else if drv == 1 { DRIVE_WRITE1 = DRIVE_WRITE1 + 1 } else if drv == 2 { DRIVE_WRITE2 = DRIVE_WRITE2 + 1 } else if drv == 3 { DRIVE_WRITE3 = DRIVE_WRITE3 + 1 } else { DRIVE_WRITE4 = DRIVE_WRITE4 + 1 }
     }
     0
 }
@@ -417,8 +472,9 @@ fn fcb_open(fcb: *mut u8) -> u8 {
         while i < 8 { std.ptr.write(OPEN_NAME.as_mut_ptr().offset(i as! isize), std.ptr.read(fcb.offset((i + 1) as! isize))); i = i + 1 }
         i = 0
         while i < 3 { std.ptr.write(OPEN_EXT.as_mut_ptr().offset(i as! isize), std.ptr.read(fcb.offset((i + 9) as! isize))); i = i + 1 }
+        const drive = std.ptr.read(fcb)
+        return kernel_fcb_open(if drive == 0 { 0 } else { drive - 1 }, fcb)
     }
-    kernel_fcb_open(0, fcb)
 }
 @unchecked
 fn print_crlf() { con_out(13); con_out(10) }
@@ -429,7 +485,9 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
     unsafe {
         if ah == 0x14 {
             if INPUT_FAIL != 0 { return 0xFF }
-            const status = fcb_read_seq_far(0, fcb, 0, 0)
+            const drive = std.ptr.read(fcb)
+            const index = if drive == 0 { 0 } else { drive - 1 }
+            const status = fcb_read_seq_far(index, fcb, 0, 0)
             LAST_RECORD = std.ptr.read(fcb.offset(32))
             return status
         }
@@ -442,6 +500,7 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
             i = 0
             while i < 3 { std.ptr.write(CREATE_EXTS.as_mut_ptr().offset((slot * 3 + i as u16) as! isize), std.ptr.read(fcb.offset((9 + i) as! isize))); i = i + 1 }
             CREATE_COUNT = CREATE_COUNT + 1
+            if SELECTOR_ONLY != 0 { return 0 }
             const drive = std.ptr.read(fcb)
             OUTPUT_CREATE_ACTIVE = 1
             const status = kernel_fcb_create(if drive == 0 { 0 } else { drive - 1 }, fcb, 0)
@@ -453,7 +512,8 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
             if FAILED_WRITE_COUNT != 0 { POST_FAILURE_WRITE_COUNT = POST_FAILURE_WRITE_COUNT + 1 }
             std.ptr.write(DTA.as_mut_ptr(), OUTB[0])
             OUTPUT_WRITE_ACTIVE = 1
-            const status = fcb_write_seq_far(0, fcb, 0, 0)
+            const drive = std.ptr.read(fcb)
+            const status = if SELECTOR_ONLY != 0 { 0 } else { fcb_write_seq_far(if drive == 0 { 0 } else { drive - 1 }, fcb, 0, 0) }
             OUTPUT_WRITE_ACTIVE = 0
             if status != 0 {
                 FAILED_WRITE_COUNT = FAILED_WRITE_COUNT + 1
@@ -488,6 +548,7 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
                 CLEANUP_ORDER_LEN = CLEANUP_ORDER_LEN + 1
             }
             if FAIL_CLOSE != 0 { return 0xFF }
+            if SELECTOR_ONLY != 0 { return 0 }
             const drive = std.ptr.read(fcb)
             return fcb_close(if drive == 0 { 0 } else { drive - 1 }, fcb)
         }
@@ -543,7 +604,7 @@ extract_functions "$kernel_source" parse29 parse29_field is_parse_skip_delim is_
     | sed -e 's/^fn parse29(/fn kernel_parse29(/' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
 
-static mut NUMDRV: u8 = 5
+static mut NUMDRV: u8 = 4
 @unchecked
 fn drive_count() -> u8 { unsafe { NUMDRV } }
 @unchecked
@@ -613,6 +674,22 @@ fn set_entry(slot: u16, first: u8, name: [u8; 11]) {
 fn check(value: bool, code: u8) { if !value { print("FAIL {code}"); std.process.exit(code as! i32) } }
 fn reset() {
     unsafe {
+        var dpb_index: u8 = 0
+        while dpb_index < 4 {
+            const dpb = get_dpb(dpb_index)
+            (*dpb).devnum = 0
+            (*dpb).drvnum = dpb_index
+            (*dpb).secsize = 512
+            (*dpb).clushft = 0
+            (*dpb).firfat = 10
+            (*dpb).fatcnt = 2
+            (*dpb).maxent = 16
+            (*dpb).firrec = 20
+            (*dpb).maxclus = 80
+            (*dpb).fatsiz = 1
+            (*dpb).firdir = 4
+            dpb_index = dpb_index + 1
+        }
         var z: u16 = 0
         while z < 512 { std.ptr.write(DIRMEDIA.as_mut_ptr().offset(z as! isize), 0); z = z + 1 }
         set_entry(0, 0xE5, [84,69,83,84,32,32,32,32,65,83,77])
@@ -686,6 +763,32 @@ fn set_tail(text: *mut u8, len: u8) {
         }
     }
 }
+fn verify_volume_file(drive: u8, name: *mut u8, ext: *mut u8, expected: *mut u8, len: u16, code: u8) {
+    unsafe {
+        var fcb: [u8; 37] = [0; 37]
+        fcb[0] = drive
+        var i: u8 = 0
+        while i < 8 { fcb[(i + 1) as usize] = std.ptr.read(name.offset(i as! isize)); i = i + 1 }
+        i = 0
+        while i < 3 { fcb[(i + 9) as usize] = std.ptr.read(ext.offset(i as! isize)); i = i + 1 }
+        const index = drive - 1
+        check(kernel_fcb_open(index, fcb.as_mut_ptr()) == 0, code)
+        var pos: u16 = 0
+        var status: u8 = 0
+        while pos < len {
+            status = fcb_read_seq_far(index, fcb.as_mut_ptr(), 0, 0)
+            var i: u16 = 0
+            const count = if len - pos < 128 { len - pos } else { 128 }
+            while i < count {
+                check(DTA[i as usize] == std.ptr.read(expected.offset((pos + i) as! isize)), code)
+                i = i + 1
+            }
+            pos = pos + count
+            check(status == 0 || status == 3, code)
+        }
+        check(status == 3, code)
+    }
+}
 fn main() {
     unsafe {
         reset()
@@ -738,10 +841,10 @@ fn main() {
         check(std.ptr.read(prn_entry.offset(26)) == PRN_FCB[25] && std.ptr.read(prn_entry.offset(27)) == PRN_FCB[26], 75)
         check(std.ptr.read(hex_entry.offset(28)) == HEX_LEN as! u8 && std.ptr.read(hex_entry.offset(29)) == (HEX_LEN >> 8) as! u8 && std.ptr.read(hex_entry.offset(30)) == 0 && std.ptr.read(hex_entry.offset(31)) == 0, 76)
         check(std.ptr.read(prn_entry.offset(28)) == PRN_LEN as! u8 && std.ptr.read(prn_entry.offset(29)) == (PRN_LEN >> 8) as! u8 && std.ptr.read(prn_entry.offset(30)) == 0 && std.ptr.read(prn_entry.offset(31)) == 0, 77)
-        var hex_sector = cluster_sector(std.ptr.addr_of_mut(mut TEST_DPB), HEX_FCB[25] as! u16)
+        var hex_sector = cluster_sector(get_dpb(0), HEX_FCB[25] as! u16)
         i = 0
         while i < HEX_LEN { check(DISK[((hex_sector - 20) * 512 + i) as usize] == HEX_OUT[i as usize], 68); i = i + 1 }
-        var prn_sector = cluster_sector(std.ptr.addr_of_mut(mut TEST_DPB), PRN_FCB[25] as! u16)
+        var prn_sector = cluster_sector(get_dpb(0), PRN_FCB[25] as! u16)
         i = 0
         while i < PRN_LEN { check(DISK[((prn_sector - 20) * 512 + i) as usize] == PRN_OUT[i as usize], 69); i = i + 1 }
 
@@ -894,10 +997,14 @@ fn main() {
         reset()
         var routed: [u8; 8] = [84,69,83,84,46,66,68,69]
         set_tail(routed.as_mut_ptr(), 8)
+        SELECTOR_ONLY = 1
         guest_main()
+        SELECTOR_ONLY = 0
         check(OPEN_COUNT == 1 && OPEN_DRIVE == 2 && OPEN_EXT[0] == 65 && OPEN_EXT[1] == 83 && OPEN_EXT[2] == 77, 10)
         check(CREATE_COUNT == 2 && CREATE_DRIVES[0] == 4 && CREATE_DRIVES[1] == 5 && CLOSE_COUNT == 3, 11)
         check(CREATE_EXTS[0] == 72 && CREATE_EXTS[1] == 69 && CREATE_EXTS[2] == 88 && CREATE_EXTS[3] == 80 && CREATE_EXTS[4] == 82 && CREATE_EXTS[5] == 78, 12)
+        check(DRIVE_WRITE4 == 0 && DRIVE_WRITE3 == 0, 207)
+        println("TEST.BDE selector metadata: HEX FCB drive 4 (D:), PRN FCB drive 5 (unsupported E:); no destination disk writes")
 
         reset()
         var suppressed: [u8; 8] = [84,69,83,84,46,65,90,90]
@@ -917,15 +1024,106 @@ fn main() {
         check(CREATE_COUNT == 0 && HEX_LEN == 0 && PRN_LEN == 0 && CLOSE_COUNT == 1, 15)
 
         reset()
-        var mixed_drive_tail: [u8; 12] = [98,58,77,105,88,101,68,46,98,68,101,0]
+        var mixed_drive_tail: [u8; 12] = [98,58,77,105,88,101,68,46,98,67,100,0]
         set_tail(mixed_drive_tail.as_mut_ptr(), 11)
+        var volume_byte: u16 = 0
+        while volume_byte < 40960 {
+            var drive_index: u16 = 0
+            while drive_index < 4 {
+                std.ptr.write(DRIVE_DISK.as_mut_ptr().offset((drive_index as! usize * 40960 + volume_byte as! usize) as! isize), 0)
+                drive_index = drive_index + 1
+            }
+            volume_byte = volume_byte + 1
+        }
+        volume_byte = 0
+        while volume_byte < 4096 { std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(volume_byte as! isize), 0); volume_byte = volume_byte + 1 }
+        volume_byte = 0
+        while volume_byte < 2048 { std.ptr.write(DRIVE_DIRMEDIA.as_mut_ptr().offset(volume_byte as! isize), 0); volume_byte = volume_byte + 1 }
+        var bank: u16 = 0
+        while bank < 4 {
+            const fat_base = bank * 1024
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(fat_base as! isize), 0xF0)
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset((fat_base + 1) as! isize), 0xFF)
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset((fat_base + 2) as! isize), 0xFF)
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset((fat_base + 512) as! isize), 0xF0)
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset((fat_base + 513) as! isize), 0xFF)
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset((fat_base + 514) as! isize), 0xFF)
+            bank = bank + 1
+        }
+        const b_dir = DRIVE_DIRMEDIA.as_mut_ptr().offset(512)
+        std.ptr.write(b_dir, 77); std.ptr.write(b_dir.offset(1), 73); std.ptr.write(b_dir.offset(2), 88); std.ptr.write(b_dir.offset(3), 69); std.ptr.write(b_dir.offset(4), 68)
+        var b_copy: u16 = 5
+        while b_copy < 8 { std.ptr.write(b_dir.offset(b_copy as! isize), 32); b_copy = b_copy + 1 }
+        std.ptr.write(b_dir.offset(8), 65); std.ptr.write(b_dir.offset(9), 83); std.ptr.write(b_dir.offset(10), 77)
+        std.ptr.write(b_dir.offset(11), 0x20); std.ptr.write(b_dir.offset(26), 2); std.ptr.write(b_dir.offset(27), 0)
+        std.ptr.write(b_dir.offset(28), INPUT_LEN as! u8); std.ptr.write(b_dir.offset(29), (INPUT_LEN >> 8) as! u8)
+        b_copy = 0
+        while b_copy < INPUT_LEN { std.ptr.write(DRIVE_DISK.as_mut_ptr().offset((40960 + b_copy as! usize) as! isize), INPUT_BYTES[b_copy as usize]); b_copy = b_copy + 1 }
+        DRIVE_WRITE0 = 0; DRIVE_WRITE1 = 0; DRIVE_WRITE2 = 0; DRIVE_WRITE3 = 0; DRIVE_WRITE4 = 0
+        KEEP_VOLUME = 1
+        MULTI_VOLUME = 1
+        check(get_dpb(0) != get_dpb(1) && get_dpb(1) != get_dpb(2) && get_dpb(2) != get_dpb(3), 208)
+        check((*get_dpb(0)).drvnum == 0 && (*get_dpb(1)).drvnum == 1 && (*get_dpb(2)).drvnum == 2 && (*get_dpb(3)).drvnum == 3, 209)
+        check((*get_dpb(0)).secsize == 512 && (*get_dpb(1)).secsize == 512 && (*get_dpb(2)).secsize == 512 && (*get_dpb(3)).secsize == 512, 210)
+        println("DPB evidence: A/B/C/D drive codes {(*get_dpb(0)).drvnum}/{(*get_dpb(1)).drvnum}/{(*get_dpb(2)).drvnum}/{(*get_dpb(3)).drvnum}; secsize {(*get_dpb(0)).secsize}/{(*get_dpb(1)).secsize}/{(*get_dpb(2)).secsize}/{(*get_dpb(3)).secsize}")
         guest_main()
-        check(OPEN_COUNT == 1 && OPEN_DRIVE == 2 && OPEN_NAME[0] == 77 && OPEN_NAME[1] == 73 && OPEN_NAME[2] == 88 && OPEN_NAME[3] == 69 && OPEN_NAME[4] == 68 && OPEN_NAME[5] == 32 && OPEN_NAME[6] == 32 && OPEN_NAME[7] == 32, 29)
+        check(DRIVE_WRITE1 == 0 && DRIVE_WRITE2 > 0 && DRIVE_WRITE3 > 0, 196)
+        const b_entry = DRIVE_DIRMEDIA.as_mut_ptr().offset(512)
+        const c_entry = DRIVE_DIRMEDIA.as_mut_ptr().offset(1024)
+        const d_entry = DRIVE_DIRMEDIA.as_mut_ptr().offset(1536)
+        check(std.ptr.read(b_entry) == 77 && std.ptr.read(b_entry.offset(8)) == 65 && std.ptr.read(b_entry.offset(9)) == 83 && std.ptr.read(b_entry.offset(10)) == 77, 197)
+        check(std.ptr.read(b_entry.offset(26)) == 2 && std.ptr.read(b_entry.offset(28)) == INPUT_LEN as! u8, 198)
+        var b_verify: u16 = 0
+        while b_verify < INPUT_LEN { check(DRIVE_DISK[(40960 + b_verify as! usize)] == INPUT_BYTES[b_verify as usize], 199); b_verify = b_verify + 1 }
+        check(std.ptr.read(c_entry) == 77 && std.ptr.read(c_entry.offset(8)) == 72 && std.ptr.read(c_entry.offset(9)) == 69 && std.ptr.read(c_entry.offset(10)) == 88, 200)
+        check(std.ptr.read(d_entry) == 77 && std.ptr.read(d_entry.offset(8)) == 80 && std.ptr.read(d_entry.offset(9)) == 82 && std.ptr.read(d_entry.offset(10)) == 78, 201)
+        check(std.ptr.read(b_entry.offset(32)) == 0 && std.ptr.read(c_entry.offset(32)) == 0 && std.ptr.read(d_entry.offset(32)) == 0, 217)
+        var output_verify: u16 = 0
+        while output_verify < HEX_LEN { check(DRIVE_DISK[(81920 + output_verify as! usize)] == HEX_OUT[output_verify as usize], 202); output_verify = output_verify + 1 }
+        output_verify = 0
+        while output_verify < PRN_LEN { check(DRIVE_DISK[(122880 + output_verify as! usize)] == PRN_OUT[output_verify as usize], 203); output_verify = output_verify + 1 }
+        check(OPEN_COUNT == 1 && OPEN_DRIVE == 2 && OPEN_NAME[0] == 77 && OPEN_NAME[1] == 73 && OPEN_NAME[2] == 88 && OPEN_NAME[3] == 69 && OPEN_NAME[4] == 68, 29)
         check(OPEN_EXT[0] == 65 && OPEN_EXT[1] == 83 && OPEN_EXT[2] == 77, 32)
-        check(CREATE_COUNT == 2 && CREATE_DRIVES[0] == 4 && CREATE_DRIVES[1] == 5 && CLOSE_COUNT == 3, 30)
-        check(CREATE_NAMES[0] == 77 && CREATE_NAMES[1] == 73 && CREATE_NAMES[2] == 88 && CREATE_NAMES[3] == 69 && CREATE_NAMES[4] == 68 && CREATE_NAMES[5] == 32 && CREATE_NAMES[6] == 32 && CREATE_NAMES[7] == 32, 31)
-        check(CREATE_NAMES[8] == 77 && CREATE_NAMES[9] == 73 && CREATE_NAMES[10] == 88 && CREATE_NAMES[11] == 69 && CREATE_NAMES[12] == 68 && CREATE_NAMES[13] == 32 && CREATE_NAMES[14] == 32 && CREATE_NAMES[15] == 32, 33)
+        check(CREATE_COUNT == 2 && CREATE_DRIVES[0] == 3 && CREATE_DRIVES[1] == 4 && CLOSE_COUNT == 3, 30)
+        check(CREATE_NAMES[0] == 77 && CREATE_NAMES[1] == 73 && CREATE_NAMES[2] == 88 && CREATE_NAMES[3] == 69 && CREATE_NAMES[4] == 68 && CREATE_NAMES[8] == 77 && CREATE_NAMES[9] == 73 && CREATE_NAMES[10] == 88 && CREATE_NAMES[11] == 69 && CREATE_NAMES[12] == 68, 31)
         check(CREATE_EXTS[0] == 72 && CREATE_EXTS[1] == 69 && CREATE_EXTS[2] == 88 && CREATE_EXTS[3] == 80 && CREATE_EXTS[4] == 82 && CREATE_EXTS[5] == 78, 34)
+        check(fat_get(DRIVE_FATMEDIA.as_mut_ptr().offset(2048), 2) != 0 && fat_get(DRIVE_FATMEDIA.as_mut_ptr().offset(3072), 2) != 0, 204)
+        check(fat_get(DRIVE_FATMEDIA.as_mut_ptr().offset(2048), 2) == fat_get(DRIVE_FATMEDIA.as_mut_ptr().offset(2560), 2), 205)
+        println("DPB evidence: B/C/D secsize {(*get_dpb(1)).secsize}/{(*get_dpb(2)).secsize}/{(*get_dpb(3)).secsize}; shifts {(*get_dpb(1)).clushft}/{(*get_dpb(2)).clushft}/{(*get_dpb(3)).clushft}")
+        check(fat_get(DRIVE_FATMEDIA.as_mut_ptr().offset(3072), 2) == fat_get(DRIVE_FATMEDIA.as_mut_ptr().offset(3584), 2), 206)
+        var fat_cluster: u16 = 2
+        while fat_cluster <= 80 {
+            check(fat_get(DRIVE_FATMEDIA.as_mut_ptr().offset(2048), fat_cluster) == fat_get(DRIVE_FATMEDIA.as_mut_ptr().offset(2560), fat_cluster), 211)
+            check(fat_get(DRIVE_FATMEDIA.as_mut_ptr().offset(3072), fat_cluster) == fat_get(DRIVE_FATMEDIA.as_mut_ptr().offset(3584), fat_cluster), 212)
+            fat_cluster = fat_cluster + 1
+        }
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        READBACK_OPEN = 1
+        var clear_cache: u16 = 0
+        while clear_cache < 512 {
+            std.ptr.write(FATIMG.as_mut_ptr().offset(clear_cache as! isize), 0)
+            std.ptr.write(SECTBUF.as_mut_ptr().offset(clear_cache as! isize), 0)
+            std.ptr.write(DIRSECT.as_mut_ptr().offset(clear_cache as! isize), 0)
+            clear_cache = clear_cache + 1
+        }
+        var mixed_name: [u8; 8] = [77,73,88,69,68,32,32,32]
+        var asm_ext: [u8; 3] = [65,83,77]
+        var hex_ext: [u8; 3] = [72,69,88]
+        var prn_ext: [u8; 3] = [80,82,78]
+        verify_volume_file(2, mixed_name.as_mut_ptr(), asm_ext.as_mut_ptr(), INPUT_BYTES.as_mut_ptr(), INPUT_LEN, 213)
+        verify_volume_file(3, mixed_name.as_mut_ptr(), hex_ext.as_mut_ptr(), HEX_OUT.as_mut_ptr(), HEX_LEN, 214)
+        verify_volume_file(4, mixed_name.as_mut_ptr(), prn_ext.as_mut_ptr(), PRN_OUT.as_mut_ptr(), PRN_LEN, 215)
+        var wrong_volume: [u8; 37] = [0; 37]
+        wrong_volume[0] = 2
+        wrong_volume[1] = 77; wrong_volume[2] = 73; wrong_volume[3] = 88; wrong_volume[4] = 69; wrong_volume[5] = 68
+        wrong_volume[9] = 72; wrong_volume[10] = 69; wrong_volume[11] = 88
+        check(kernel_fcb_open(1, wrong_volume.as_mut_ptr()) != 0, 216)
+        READBACK_OPEN = 0
+        KEEP_VOLUME = 0
+        MULTI_VOLUME = 0
+        println("BCD FCB readback: cache-cleared B:MIXED.ASM, C:MIXED.HEX and D:MIXED.PRN reopened and matched; B:MIXED.HEX rejected; both output FAT mirrors agree")
+        println("BCD evidence: B: source preserved with no writes; C: MIXED.HEX and D: MIXED.PRN have distinct entries and bytes; FAT mirrors match on both output drives")
 
         var star_input: [u8; 3] = [42,0,0]
         var wildcard_fcb: [u8; 16] = [0; 16]

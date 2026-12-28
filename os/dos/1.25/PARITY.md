@@ -34,6 +34,19 @@ DOS media execution. This is not
 ASM.COM or real DOS file I/O, and it does not establish fresh linking or
 runtime stack fit.
 
+The separate `b:MiXeD.bCd` fixture uses production ASM `main` with independent
+synthetic B, C and D volumes. It checks the parsed source drive B, HEX drive C
+and PRN drive D, and requires zero B writes. After clearing FAT, sector and
+directory caches, production FCB open/read reopens `MIXED.ASM`, `MIXED.HEX`
+and `MIXED.PRN` on B, C and D and compares all bytes; opening `MIXED.HEX` on
+B fails. Both FAT copies agree on C and D. The harness supplies distinct DPB
+objects and 512-byte geometry, directory-sector routing and backing stores;
+those are adapters, while ASM parsing, output creation, FAT allocation, FCB
+open/read/write and close are production code. `TEST.BDE` remains a separate
+selector-only case: D is supported and E is rejected without destination writes.
+This is host integration evidence, not physical disk I/O, ASM.COM execution,
+linking or runtime stack-fit evidence.
+
 
 ### ASM loader-to-driver host integration
 
