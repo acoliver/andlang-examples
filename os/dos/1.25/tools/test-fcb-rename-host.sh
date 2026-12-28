@@ -37,6 +37,8 @@ cat >"$work/harness.and" <<'EOF'
 struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
 static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 0, fatcnt: 2, maxent: 16, firrec: 20, maxclus: 20, fatsiz: 1, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 0 }
 static mut DIRSECT: [u8; 512] = [0; 512]
+static mut MEDIA: [u8; 1024] = [0; 1024]
+static mut MULTI_SECTOR: u8 = 0
 static mut FAT: [u8; 64] = [0; 64]
 static mut WRITES: u16 = 0
 static mut FAIL_CODE: u8 = 0
@@ -45,13 +47,29 @@ fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut
 @unchecked
 fn device_id(_name: *mut u8) -> u8 { 0 }
 @unchecked
-fn read_dir_sector(_drv: u8, sec: u16) -> u8 { if sec == 4 { 0 } else { 1 } }
+fn read_dir_sector(_drv: u8, sec: u16) -> u8 {
+    unsafe {
+        if MULTI_SECTOR == 0 { return if sec == 4 { 0 } else { 1 } }
+        if sec < 4 || sec > 5 { return 1 }
+        var i: u16 = 0
+        const base = (sec - 4) * 512
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), std.ptr.read(MEDIA.as_mut_ptr().offset((base + i) as! isize))); i = i + 1 }
+    }
+    0
+}
 @unchecked
 fn disk_write_lba(_drv: u8, sec: u16, _count: u16, src: *mut u8) -> u8 {
     unsafe {
-        if sec != 4 { return 1 }
-        var i: u16 = 0
-        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), std.ptr.read(src.offset(i as! isize))); i = i + 1 }
+        if MULTI_SECTOR == 0 {
+            if sec != 4 { return 1 }
+            var i: u16 = 0
+            while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), std.ptr.read(src.offset(i as! isize))); i = i + 1 }
+        } else {
+            if sec < 4 || sec > 5 { return 1 }
+            var i: u16 = 0
+            const base = (sec - 4) * 512
+            while i < 512 { std.ptr.write(MEDIA.as_mut_ptr().offset((base + i) as! isize), std.ptr.read(src.offset(i as! isize))); i = i + 1 }
+        }
         WRITES = WRITES + 1
     }
     0
@@ -60,7 +78,7 @@ fn check(ok: bool, code: u8) { if !ok { print("FAIL {code}"); std.process.exit(c
 fn entry(slot: u16, name: *mut u8, attr: u8, size: u32, date: u16, cluster: u16) {
     unsafe {
         const base = slot * 32
-        const dir = DIRSECT.as_mut_ptr()
+        const dir = if MULTI_SECTOR == 0 { DIRSECT.as_mut_ptr() } else { MEDIA.as_mut_ptr() }
         var i: u16 = 0
         while i < 11 { std.ptr.write(dir.offset((base + i) as! isize), std.ptr.read(name.offset(i as! isize))); i = i + 1 }
         std.ptr.write(dir.offset((base + 11) as! isize), attr)
@@ -145,7 +163,40 @@ fn main() {
         check(WRITES == 5, 16)
         i = 0
         while i < 64 { check(FAT[i as usize] == fat_before[i as usize], 17); i = i + 1 }
-        print("PASS: FCB RENAME exact, wildcard substitution/multiple matches, attributes, collisions and metadata preservation")
+
+        // A wildcard collision across sector 4/5 must retain the sector-4
+        // rename and leave the collision and later records in sector 5 intact.
+        i = 0
+        while i < 1024 { std.ptr.write(MEDIA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        MULTI_SECTOR = 1
+        const dpb = get_dpb(0)
+        (*dpb).maxent = 32
+        var filler: [u8; 11] = [70,73,76,76,69,82,32,32,68,65,84]
+        var alpha2: [u8; 11] = [65,76,80,72,65,32,32,32,68,65,84]
+        var beta2: [u8; 11] = [66,69,84,65,32,32,32,32,68,65,84]
+        var zeta2: [u8; 11] = [90,69,84,65,32,32,32,32,68,65,84]
+        var later2: [u8; 11] = [76,65,84,69,82,32,32,32,68,65,84]
+        i = 0
+        while i < 14 { entry(i, filler.as_mut_ptr(), 2, 0, 0, 0); i = i + 1 }
+        entry(14, alpha2.as_mut_ptr(), 0, 0x11223344, 0x2345, 12)
+        entry(15, filler.as_mut_ptr(), 2, 0, 0, 0)
+        entry(16, beta2.as_mut_ptr(), 0, 0x55667788, 0x3456, 13)
+        entry(17, zeta2.as_mut_ptr(), 0x20, 0x99AABBCC, 0x4567, 14)
+        entry(18, later2.as_mut_ptr(), 0, 0xDDEEFF00, 0x5678, 15)
+        std.ptr.write(MEDIA.as_mut_ptr().offset(19 * 32), 0)
+        i = 0
+        while i < 11 { source[(i + 1) as usize] = 0x3F; dest[(i + 1) as usize] = 0x3F; i = i + 1 }
+        dest[1] = 90
+        WRITES = 0
+        check(fcb_rename(0, source.as_mut_ptr(), dest.as_mut_ptr()) == 0xFF, 18)
+        check(WRITES == 1, 19)
+        check(MEDIA[14 * 32] == 90 && MEDIA[14 * 32 + 1] == 76 && MEDIA[14 * 32 + 2] == 80 && MEDIA[14 * 32 + 3] == 72 && MEDIA[14 * 32 + 4] == 65, 20)
+        check(MEDIA[16 * 32] == 66 && MEDIA[16 * 32 + 1] == 69 && MEDIA[16 * 32 + 2] == 84 && MEDIA[16 * 32 + 3] == 65, 21)
+        check(MEDIA[17 * 32] == 90 && MEDIA[17 * 32 + 1] == 69 && MEDIA[17 * 32 + 2] == 84 && MEDIA[17 * 32 + 3] == 65, 22)
+        check(MEDIA[18 * 32] == 76 && MEDIA[18 * 32 + 1] == 65 && MEDIA[18 * 32 + 2] == 84 && MEDIA[18 * 32 + 3] == 69, 23)
+        check(MEDIA[14 * 32 + 22] == 0x45 && MEDIA[14 * 32 + 23] == 0x23 && MEDIA[14 * 32 + 26] == 12 && MEDIA[14 * 32 + 28] == 0x44 && MEDIA[14 * 32 + 31] == 0x11, 24)
+        check(FAT[0] == fat_before[0] && FAT[63] == fat_before[63], 25)
+        print("PASS: FCB RENAME exact, wildcard substitution/multiple matches, attributes, cross-sector partial collision, metadata and FAT preservation")
     }
 }
 EOF

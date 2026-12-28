@@ -994,11 +994,20 @@ compilation and checks exact and wildcard source matching, per-byte destination
 `?` substitution, multiple matches, hidden/system filtering, volume/directory
 attribute bits, all-attribute collision against a matching source, no-match
 status, unchanged directory bytes on collision, preserved metadata and
-unchanged FAT bytes. Its pinned reference path is `MSDOS.ASM:580-628,744-802`:
-ordinary `MOVNAME` uses attribute mask zero, `FOUND` checks only hidden and
-system bits, and `RENFIL` performs `NEWNAM` substitution then searches for a
-duplicate with mask 6. The parent guest source from `2922573` fails the
-synthetic wildcard case at assertion 6 because it rejects directory-attributed
-entries. This test uses in-memory directory sectors and the extracted guest
-function; it does not exercise physical I/O, device-name recognition, fresh
-linking or runtime stack fit. Rename does not access FAT.
+unchanged FAT bytes. Its partial-collision case renames `ALPHA` to `ZLPHA`,
+then finds an existing volume-attributed `ZETA` while processing `BETA`. It
+asserts `FFh`, one successful directory write, the first renamed record, the
+untouched colliding and later records, and unchanged metadata/FAT. The first
+source is at the end of sector 4 and the collision is in sector 5; the
+synthetic adapter reloads and commits these sectors independently.
+
+Its pinned reference path is `MSDOS.ASM:580-628,744-802`: ordinary `MOVNAME`
+uses attribute mask zero, `FOUND` checks only hidden/system bits, and `RENFIL`
+substitutes with `NEWNAM`, saves/restores `LASTENT` around the destination
+search, and calls `CHKDIRWRITE` before returning `FFh` on collision. The full
+source from `2922573` fails the synthetic wildcard case at assertion 6 because
+it rejects directory-attributed entries; the full branch parent
+`6546615fe84efb537ed33d73053a876bef1b9d89` passes. This test uses in-memory
+directory sectors and the extracted guest function; it does not exercise
+physical I/O, device-name recognition, fresh linking or runtime stack fit.
+Rename does not access FAT.

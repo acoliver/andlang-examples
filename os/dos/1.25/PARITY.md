@@ -1087,12 +1087,24 @@ compilation and drives a synthetic in-memory root directory. It checks an
 exact rename, `?` destination substitution across multiple source matches,
 hidden-entry skipping, a directory-attributed match, unchanged metadata,
 all-attribute collision detection against a matching source, no-match status,
-unchanged directory bytes on collision, and unchanged FAT bytes. The reference
-pattern is `MOVNAME`/`FINDNAME`/`RENFIL`/`NEWNAM` at the ranges above. The
-complete parent guest source from `2922573` fails the wildcard fixture at
-assertion 6 because its `(attr & 18h) == 0` test omits the reference
-directory-attributed match. Synthetic directory adapters do not exercise
-physical media, device-name recognition, multi-sector I/O, fresh linking,
-guest execution or runtime stack fit. FAT is not touched by rename; the
-harness's production rename path contains no FAT call. Fresh linking, runtime
-stack fit and C01 remain open.
+unchanged directory bytes on collision, and unchanged FAT bytes. Its partial
+wildcard-collision case renames `ALPHA` to `ZLPHA`, then hits the existing
+volume-attributed `ZETA` while attempting to rename `BETA`. It expects status
+`FFh`, exactly one directory-sector write, the first name change and metadata
+preservation, with `BETA`, `ZETA` and the later record untouched. The fixture
+places the successful source at the end of directory sector 4 and the later
+collision in sector 5. Its synthetic adapter reloads and commits sectors
+independently, covering cross-sector saved-position behavior without claiming
+physical-media behavior.
+
+The reference pattern is `MOVNAME`/`FINDNAME`/`RENFIL`/`NEWNAM` at the ranges
+above. `RENFIL` saves `LASTENT`, clears it for the destination search, and
+restores it before `GETENT`; on collision it calls `CHKDIRWRITE` before
+returning `FFh`. The complete source at `2922573` fails assertion 6 because
+its `(attr & 18h) == 0` test omits the directory-attributed wildcard match.
+The complete source at branch parent `6546615fe84efb537ed33d73053a876bef1b9d89`
+passes the harness. Synthetic directory adapters do not exercise physical
+media, device-name recognition, multi-sector I/O, fresh linking, guest
+execution or runtime stack fit. FAT is not touched by rename; the harness's
+production rename path contains no FAT call. Fresh linking, runtime stack fit
+and C01 remain open.
