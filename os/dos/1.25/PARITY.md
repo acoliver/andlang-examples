@@ -213,14 +213,25 @@ with cluster zero, then calls production `alloc_cluster` against the same FAT12
 image used by the fragmented source fixture. The first free clusters are 3 and
 4: HEX and PRN each receive a distinct cluster, and both entries read back as
 FFFh. The source chain remains 2 -> 5 -> 7 -> FFFh, while neighboring packed
-entry 6 remains free, checking preservation of shared FAT nibbles. The fixture
-compares every persisted HEX and PRN byte with separate output-boundary
-captures, verifies FCB sizes of 31 and 155 bytes, requires five successful
-sector writes and checks that no dirty sector remains. Fragmented-input
-assertions still compare the assembled source buffer with the original fixture
-bytes. Directory-sector persistence, FAT-sector writes, physical disk I/O and
-DOS device endpoints remain in-memory adapters; this does not run ASM.COM,
-validate a linked build or measure runtime stack fit.
+entry 6 remains free, checking preservation of shared FAT nibbles. The
+original small case compares every persisted HEX and PRN byte with separate
+output-boundary captures, verifies FCB sizes of 31 and 155 bytes,
+requires five successful sector writes and checks that no dirty sector
+remains. The expanded case assembles a 935-byte source through the same
+production path and requires 1,619 HEX bytes and 3,944 PRN bytes. The HEX
+length is independently accounted as 25 records carrying 640 data bytes
+(`25 * 13` framing bytes, `640 * 2` data digits, and the 14-byte EOF record).
+The source has 40 DB lines of 16 bytes each. The production PRN writer emits
+seven-byte listing chunks; its 3,944-byte count is asserted separately from
+persisted-byte comparisons. Output chains are
+HEX `3 -> 9 -> 12 -> 16 -> FFFh` and PRN
+`4 -> 6 -> 8 -> 10 -> 11 -> 13 -> 14 -> 15 -> FFFh`; both are distinct from
+the source chain `2 -> 5 -> 7 -> FFFh`. Both FAT mirrors are checked at every
+output cluster. The harness clears FAT, DTA, sector and FCB caches before
+reopening and comparing both complete files through production FCB readback.
+Directory-sector persistence, physical disk I/O and DOS device endpoints
+remain in-memory adapters; this does not run ASM.COM, validate a linked build
+or measure runtime stack fit.
 
 ### Open keeps the caller's record position
 

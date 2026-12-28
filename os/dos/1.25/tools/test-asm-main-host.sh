@@ -82,7 +82,7 @@ extract_functions() {
 cat >>"$work/harness.and" <<'EOF'
 
 static mut PSP: [u8; 65536] = [0; 65536]
-static mut HEX_OUT: [u8; 512] = [0; 512]
+static mut HEX_OUT: [u8; 4096] = [0; 4096]
 static mut HEX_LEN: u16 = 0
 static mut PRN_OUT: [u8; 4096] = [0; 4096]
 static mut PRN_LEN: u16 = 0
@@ -881,8 +881,178 @@ fn main() {
         frag_i = 0
         while frag_i < INPUT_LEN {
             check(SRCBUF[frag_i as usize] == INPUT_BYTES[frag_i as usize], 60)
+
             frag_i = frag_i + 1
         }
+        reset()
+        SOURCE_OVERRIDE = 1
+        INPUT_LEN = 0
+        const large_header = "ORG 100H\r\n"
+        var large_i: u16 = 0
+        while std.ptr.read(large_header.as_ptr().offset(large_i as! isize)) != 0 {
+            std.ptr.write(INPUT_BYTES.as_mut_ptr().offset(INPUT_LEN as! isize), std.ptr.read(large_header.as_ptr().offset(large_i as! isize)))
+            INPUT_LEN = INPUT_LEN + 1
+            large_i = large_i + 1
+        }
+        const large_line = "DB \"ABCDEFGHIJKLMNOP\"\r\n"
+        var line_no: u16 = 0
+        while line_no < 40 {
+            large_i = 0
+            while std.ptr.read(large_line.as_ptr().offset(large_i as! isize)) != 0 {
+                std.ptr.write(INPUT_BYTES.as_mut_ptr().offset(INPUT_LEN as! isize), std.ptr.read(large_line.as_ptr().offset(large_i as! isize)))
+                INPUT_LEN = INPUT_LEN + 1
+                large_i = large_i + 1
+            }
+            line_no = line_no + 1
+        }
+        const large_end = "END\r\n"
+        large_i = 0
+        while std.ptr.read(large_end.as_ptr().offset(large_i as! isize)) != 0 {
+            std.ptr.write(INPUT_BYTES.as_mut_ptr().offset(INPUT_LEN as! isize), std.ptr.read(large_end.as_ptr().offset(large_i as! isize)))
+            INPUT_LEN = INPUT_LEN + 1
+            large_i = large_i + 1
+        }
+        check(INPUT_LEN == 935, 95)
+        guest_main()
+        check(HEX_LEN == 1619 && PRN_LEN == 3944, 96)
+        check(HEX_FCB[25] != PRN_FCB[25], 97)
+        check(fat_get(FATIMG.as_mut_ptr(), HEX_FCB[25] as! u16) != 0xFFF, 98)
+        check(fat_get(FATIMG.as_mut_ptr(), PRN_FCB[25] as! u16) != 0xFFF, 99)
+        check(fat_get(FATIMG.as_mut_ptr(), 2) == 5 && fat_get(FATIMG.as_mut_ptr(), 5) == 7 && fat_get(FATIMG.as_mut_ptr(), 7) == 0xFFF, 116)
+        check(SRCBUF[0] == 79 && SRCBUF[1] == 82 && SRCBUF[2] == 71 && SRCBUF[3] == 32, 100)
+        large_i = 0
+        while large_i < INPUT_LEN {
+            check(SRCBUF[large_i as usize] == INPUT_BYTES[large_i as usize], 101)
+            large_i = large_i + 1
+        }
+        const hex_start = HEX_FCB[25] as! u16
+        const prn_start = PRN_FCB[25] as! u16
+        var hex_next = fat_get(FATIMG.as_mut_ptr(), hex_start)
+        var prn_next = fat_get(FATIMG.as_mut_ptr(), prn_start)
+        check(hex_next != 0xFFF && prn_next != 0xFFF && hex_next != prn_next, 102)
+        var hex_clusters: u16 = 2
+        var prn_clusters: u16 = 2
+        while fat_get(FATIMG.as_mut_ptr(), hex_next) != 0xFFF {
+            hex_next = fat_get(FATIMG.as_mut_ptr(), hex_next)
+            hex_clusters = hex_clusters + 1
+        }
+        while fat_get(FATIMG.as_mut_ptr(), prn_next) != 0xFFF {
+            prn_next = fat_get(FATIMG.as_mut_ptr(), prn_next)
+            prn_clusters = prn_clusters + 1
+        }
+        check(hex_start == 3 && hex_next == 16 && hex_clusters == 4, 117)
+        check(prn_start == 4 && prn_next == 15 && prn_clusters == 8, 118)
+        check(fat_get(FATIMG.as_mut_ptr(), 3) == 9 && fat_get(FATIMG.as_mut_ptr(), 9) == 12 && fat_get(FATIMG.as_mut_ptr(), 12) == 16, 119)
+        check(fat_get(FATIMG.as_mut_ptr(), 4) == 6 && fat_get(FATIMG.as_mut_ptr(), 6) == 8 && fat_get(FATIMG.as_mut_ptr(), 8) == 10 && fat_get(FATIMG.as_mut_ptr(), 10) == 11 && fat_get(FATIMG.as_mut_ptr(), 11) == 13 && fat_get(FATIMG.as_mut_ptr(), 13) == 14 && fat_get(FATIMG.as_mut_ptr(), 14) == 15, 120)
+        check(hex_start != prn_start && hex_start != 2 && prn_start != 2, 121)
+        check(hex_next != 2 && hex_next != 5 && hex_next != 7 && prn_next != 2 && prn_next != 5 && prn_next != 7, 122)
+        check(hex_clusters >= 2 && prn_clusters >= 2, 103)
+        var chain_cluster = hex_start
+        while chain_cluster != 0xFFF {
+            check(fat_get(FATMEDIA.as_mut_ptr(), chain_cluster) == fat_get(FATIMG.as_mut_ptr(), chain_cluster), 104)
+            check(fat_get(FATMEDIA.as_mut_ptr().offset(512), chain_cluster) == fat_get(FATIMG.as_mut_ptr(), chain_cluster), 105)
+            chain_cluster = fat_get(FATIMG.as_mut_ptr(), chain_cluster)
+        }
+        chain_cluster = prn_start
+        while chain_cluster != 0xFFF {
+            check(fat_get(FATMEDIA.as_mut_ptr(), chain_cluster) == fat_get(FATIMG.as_mut_ptr(), chain_cluster), 106)
+            check(fat_get(FATMEDIA.as_mut_ptr().offset(512), chain_cluster) == fat_get(FATIMG.as_mut_ptr(), chain_cluster), 107)
+            chain_cluster = fat_get(FATIMG.as_mut_ptr(), chain_cluster)
+        }
+        var source_cluster: u16 = 2
+        while source_cluster != 0xFFF {
+            chain_cluster = hex_start
+            while chain_cluster != 0xFFF {
+                check(source_cluster != chain_cluster, 123)
+                chain_cluster = fat_get(FATIMG.as_mut_ptr(), chain_cluster)
+            }
+            chain_cluster = prn_start
+            while chain_cluster != 0xFFF {
+                check(source_cluster != chain_cluster, 124)
+                chain_cluster = fat_get(FATIMG.as_mut_ptr(), chain_cluster)
+            }
+            source_cluster = fat_get(FATIMG.as_mut_ptr(), source_cluster)
+        }
+        chain_cluster = hex_start
+        while chain_cluster != 0xFFF {
+            var other_cluster = prn_start
+            while other_cluster != 0xFFF {
+                check(chain_cluster != other_cluster, 125)
+                other_cluster = fat_get(FATIMG.as_mut_ptr(), other_cluster)
+            }
+            chain_cluster = fat_get(FATIMG.as_mut_ptr(), chain_cluster)
+        }
+        println("Large ASM outputs: source {INPUT_LEN} bytes; HEX {HEX_LEN} bytes/{hex_clusters} clusters from {hex_start}; PRN {PRN_LEN} bytes/{prn_clusters} clusters from {prn_start}")
+        chain_cluster = hex_start
+        while chain_cluster != 0xFFF {
+            const next_cluster = fat_get(FATIMG.as_mut_ptr(), chain_cluster)
+            println("HEX FAT cluster {chain_cluster} -> {next_cluster}")
+            chain_cluster = next_cluster
+        }
+        chain_cluster = prn_start
+        while chain_cluster != 0xFFF {
+            const next_cluster = fat_get(FATIMG.as_mut_ptr(), chain_cluster)
+            println("PRN FAT cluster {chain_cluster} -> {next_cluster}")
+            chain_cluster = next_cluster
+        }
+
+        // Reopen both files only after discarding the FAT, directory, and FCB caches.
+        large_i = 0
+        while large_i < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(large_i as! isize), 0); large_i = large_i + 1 }
+        large_i = 0
+        while large_i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(large_i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(large_i as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(large_i as! isize), 0); large_i = large_i + 1 }
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        large_i = 0
+        while large_i < 37 { std.ptr.write(HEX_FCB.as_mut_ptr().offset(large_i as! isize), 0); large_i = large_i + 1 }
+        std.ptr.write(HEX_FCB.as_mut_ptr().offset(1), 84); std.ptr.write(HEX_FCB.as_mut_ptr().offset(2), 69); std.ptr.write(HEX_FCB.as_mut_ptr().offset(3), 83); std.ptr.write(HEX_FCB.as_mut_ptr().offset(4), 84)
+        large_i = 5
+        while large_i < 9 { std.ptr.write(HEX_FCB.as_mut_ptr().offset(large_i as! isize), 32); large_i = large_i + 1 }
+        std.ptr.write(HEX_FCB.as_mut_ptr().offset(9), 72); std.ptr.write(HEX_FCB.as_mut_ptr().offset(10), 69); std.ptr.write(HEX_FCB.as_mut_ptr().offset(11), 88)
+        READBACK_OPEN = 1
+        check(kernel_fcb_open(0, HEX_FCB.as_mut_ptr()) == 0, 108)
+        check(fat_get(FATIMG.as_mut_ptr(), hex_start) != 0xFFF, 109)
+        var read_status = 0
+        var read_pos: u16 = 0
+        while read_pos < HEX_LEN {
+            read_status = fcb_read_seq_far(0, HEX_FCB.as_mut_ptr(), 0, 0)
+            const chunk = if HEX_LEN - read_pos < 128 { HEX_LEN - read_pos } else { 128 }
+            var byte_i: u16 = 0
+            while byte_i < chunk {
+                if DTA[byte_i as usize] != HEX_OUT[(read_pos + byte_i) as usize] { println("HEX read mismatch at {read_pos}+{byte_i}: got {DTA[byte_i as usize]} expected {HEX_OUT[(read_pos + byte_i) as usize]}") }
+                check(DTA[byte_i as usize] == HEX_OUT[(read_pos + byte_i) as usize], 110)
+                byte_i = byte_i + 1
+            }
+            read_pos = read_pos + chunk
+            check(read_status == 0 || read_status == 3, 111)
+        }
+        check(read_status == 3, 115)
+        large_i = 0
+        while large_i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(large_i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(large_i as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(large_i as! isize), 0); large_i = large_i + 1 }
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        large_i = 0
+        while large_i < 37 { std.ptr.write(PRN_FCB.as_mut_ptr().offset(large_i as! isize), 0); large_i = large_i + 1 }
+        std.ptr.write(PRN_FCB.as_mut_ptr().offset(1), 84); std.ptr.write(PRN_FCB.as_mut_ptr().offset(2), 69); std.ptr.write(PRN_FCB.as_mut_ptr().offset(3), 83); std.ptr.write(PRN_FCB.as_mut_ptr().offset(4), 84)
+        large_i = 5
+        while large_i < 9 { std.ptr.write(PRN_FCB.as_mut_ptr().offset(large_i as! isize), 32); large_i = large_i + 1 }
+        std.ptr.write(PRN_FCB.as_mut_ptr().offset(9), 80); std.ptr.write(PRN_FCB.as_mut_ptr().offset(10), 82); std.ptr.write(PRN_FCB.as_mut_ptr().offset(11), 78)
+        check(kernel_fcb_open(0, PRN_FCB.as_mut_ptr()) == 0, 112)
+        read_status = 0
+        read_pos = 0
+        while read_pos < PRN_LEN {
+            read_status = fcb_read_seq_far(0, PRN_FCB.as_mut_ptr(), 0, 0)
+            const chunk = if PRN_LEN - read_pos < 128 { PRN_LEN - read_pos } else { 128 }
+            var byte_i: u16 = 0
+            while byte_i < chunk {
+                check(DTA[byte_i as usize] == PRN_OUT[(read_pos + byte_i) as usize], 113)
+                byte_i = byte_i + 1
+            }
+            read_pos = read_pos + chunk
+            check(read_status == 0 || read_status == 3, 114)
+        }
+        check(read_status == 3, 115)
+        READBACK_OPEN = 0
     }
     println("Guest ASM main host test passed")
 }

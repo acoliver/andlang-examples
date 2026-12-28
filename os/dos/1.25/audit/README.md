@@ -193,14 +193,19 @@ valid symbol value. These checks do not run ASM.COM.
 `fcb_close` and sequential FCB read/write routines with ASM's production
 `load_source`, both passes and output formatting. Synthetic source sectors
 back sequential DTA reads; directory metadata, sector I/O and DOS device
-boundaries are adapters. HEX and PRN receive separate allocated clusters 3
-and 4. Production close writes FAT copies at sectors 10 and 11 and commits
-both directory entries. The test checks packed entries in both copies, file
-sizes 31 and 155, and each persisted output byte against separate captures. It
-clears FAT, FCB staging, sector and DTA caches before reopening; production
-`load_fat` reads sector 10 and the FCB readback matches. The fragmented source
-copy remains byte-for-byte unchanged. Ten sector writes are observed. This
-uses in-memory I/O and does not model disk/FAT write failures or execute ASM.COM.
+boundaries are adapters. The small case allocates HEX and PRN in clusters 3
+and 4, commits both directory entries, and checks sizes 31 and 155. The
+multi-cluster case feeds a 935-byte source through the production loader and
+requires 1,619 HEX bytes and 3,944 PRN bytes. The production HEX writer's
+25 records carry 640 data bytes, so its size is `25 * 13 + 640 * 2 + 14`.
+HEX uses `3 -> 9 -> 12 -> 16 -> FFFh`; PRN uses
+`4 -> 6 -> 8 -> 10 -> 11 -> 13 -> 14 -> 15 -> FFFh`; source remains
+`2 -> 5 -> 7 -> FFFh`. Those exact chains are disjoint. Every output FAT
+entry matches in copies at sectors 10 and 11. After FAT, FCB, sector and DTA
+caches are cleared, production `load_fat` reloads sector 10 and production
+FCB reads match every captured output byte. Ten sector writes are observed in
+the small case. This uses in-memory I/O and does not model disk/FAT write
+failures or execute ASM.COM.
 The fixture retains deleted, wildcard-first, exact-second, wrong-extension
 and end-marker entries, device routes and source/output failures. A second
 input splits CRLF at byte offsets 127/128, ends with a partial record,
