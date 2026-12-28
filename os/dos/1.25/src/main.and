@@ -2368,10 +2368,11 @@ fn fcb_delete(drv: u8, fcb: *mut u8, search_attr: u8) -> u8 {
 
 // Rename regular root-directory FCB files. `source` may contain `?` search
 // bytes; `destination` is a normal FCB whose `?` bytes retain the matched
-// source byte at the same position, as RENFIL/NEWNAM do in DOS 1.25.
-// Extended FCBs and device names are not part of this direct-call interface.
+// source byte at the same position, as RENFIL/NEWNAM do in DOS 1.25. The
+// dispatcher supplies the extended FCB's source-search attribute separately.
+// Device names are not part of this direct-call interface.
 @unchecked
-fn fcb_rename(drv: u8, source: *mut u8, destination: *mut u8) -> u8 {
+fn fcb_rename(drv: u8, source: *mut u8, destination: *mut u8, search_attr: u8) -> u8 {
     unsafe {
         if source.is_null() || destination.is_null() || std.ptr.read(source) == 0xFF ||
             std.ptr.read(destination) == 0xFF ||
@@ -2420,7 +2421,7 @@ fn fcb_rename(drv: u8, source: *mut u8, destination: *mut u8) -> u8 {
                     i = i + 1
                 }
                 const attr = std.ptr.read(ent.offset(11))
-                if matches && (attr & 6) == 0 {
+                if matches && (attr & ~search_attr & 6) == 0 {
                     var newname: [u8; 11] = [0; 11]
                     i = 0
                     while i < 11 {
@@ -4041,7 +4042,7 @@ fn mutate_fcb() {
         const drive = std.ptr.read(f)
         const drv = if drive == 0 { get_current_drive() } else { drive - 1 }
         const attr = if std.ptr.read(base) == 0xFF { std.ptr.read(base.offset(6)) } else { 0 }
-        const status = if USER_CHAR == 0x13 { fcb_delete(drv, f, attr) } else { fcb_rename(drv, f, f.offset(16)) }
+        const status = if USER_CHAR == 0x13 { fcb_delete(drv, f, attr) } else { fcb_rename(drv, f, f.offset(16), attr) }
         USER_CHAR = if status == 0 { 0 } else { 0xFF }
     }
 }
@@ -4049,6 +4050,7 @@ fn mutate_fcb() {
 // Stage the caller's FCB (DS:DX, 37 bytes) into FCBDATA and return a kernel
 // pointer to it. The handler runs with DS = kernel DGROUP, so the caller's FCB
 // must be copied in through the caller's segment before any slot touches it.
+
 @unchecked
 fn fcb_stage_in(r: Intpack) -> *mut u8 {
     unsafe {
@@ -4345,11 +4347,8 @@ fn dispatch21() -> u16 {
             fcb_open15()
             return OPEN15_STATUS as! u16
         } else if fn_num == 0x13 || fn_num == 0x17 {
-            const fcb = fcb_stage_in(r)
-            USER_CHAR = fn_num as! u8
-            mutate_fcb()
             // EDLIN reuses AH for the second rename even if the first fails.
-            return (r.ax & 0xFF00) | (USER_CHAR as! u16)
+            return dispatch_fcb_mutation(r)
         } else if fn_num == 0x11 || fn_num == 0x12 {
             SEARCH1112_DS = r.ds
             SEARCH1112_DX = r.dx
@@ -6820,3 +6819,13 @@ static mut P08LBL: [u8; 4] = [0x50, 0x30, 0x38, 0x3A]
 static mut P09LBL: [u8; 4] = [0x50, 0x30, 0x39, 0x3A]
 static mut P10LBL: [u8; 4] = [0x50, 0x31, 0x30, 0x3A]
 // HOSTED-END
+
+@unchecked
+fn dispatch_fcb_mutation(r: Intpack) -> u16 {
+    unsafe {
+        const _ = fcb_stage_in(r)
+        USER_CHAR = ((r.ax >> 8) & 0xFF) as! u8
+        mutate_fcb()
+        (r.ax & 0xFF00) | (USER_CHAR as! u16)
+    }
+}

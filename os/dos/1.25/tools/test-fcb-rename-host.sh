@@ -34,6 +34,7 @@ extract_functions() {
 }
 
 cat >"$work/harness.and" <<'EOF'
+struct Intpack { gs: u16, fs: u16, es: u16, ds: u16, di: u16, si: u16, bp: u16, sp: u16, bx: u16, dx: u16, cx: u16, ax: u16, ip: u16, cs: u16, flags: u32 }
 struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
 static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 0, fatcnt: 2, maxent: 16, firrec: 20, maxclus: 20, fatsiz: 1, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 0 }
 static mut DIRSECT: [u8; 512] = [0; 512]
@@ -42,10 +43,25 @@ static mut MULTI_SECTOR: u8 = 0
 static mut FAT: [u8; 64] = [0; 64]
 static mut WRITES: u16 = 0
 static mut FAIL_CODE: u8 = 0
+static mut FCBDATA: [u8; 44] = [0; 44]
+static mut CALLER: [u8; 44] = [0; 44]
+static mut USER_CHAR: u8 = 0
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
 @unchecked
 fn device_id(_name: *mut u8) -> u8 { 0 }
+@unchecked
+fn get_current_drive() -> u8 { 0 }
+@unchecked
+fn fcb_delete(_drv: u8, _fcb: *mut u8, _attr: u8) -> u8 { 0xFF }
+@unchecked
+fn fcb_stage_in(_r: Intpack) -> *mut u8 {
+    unsafe {
+        var i: u16 = 0
+        while i < 44 { std.ptr.write(FCBDATA.as_mut_ptr().offset(i as! isize), CALLER[i as usize]); i = i + 1 }
+        FCBDATA.as_mut_ptr()
+    }
+}
 @unchecked
 fn read_dir_sector(_drv: u8, sec: u16) -> u8 {
     unsafe {
@@ -100,6 +116,7 @@ fn main() {
         var beta: [u8; 11] = [84,72,69,84,65,32,32,32,68,65,84]
         var delta: [u8; 11] = [68,69,76,84,65,32,32,32,68,65,84]
         var gamma: [u8; 11] = [71,65,77,77,65,32,32,32,68,65,84]
+        var omega: [u8; 11] = [79,77,69,71,65,32,32,32,68,65,84]
         entry(0, alpha.as_mut_ptr(), 0, 0x12345678, 0x4321, 7)
         entry(1, beta.as_mut_ptr(), 2, 0x87654321, 0x1234, 8)
         entry(2, gamma.as_mut_ptr(), 0x10, 0x10203040, 0x5678, 9)
@@ -112,7 +129,7 @@ fn main() {
         while i < 11 { source[(i + 1) as usize] = alpha[i as usize]; i = i + 1 }
         i = 0
         while i < 11 { dest[(i + 1) as usize] = delta[i as usize]; i = i + 1 }
-        check(fcb_rename(0, source.as_mut_ptr(), dest.as_mut_ptr()) == 0, 1)
+        check(fcb_rename(0, source.as_mut_ptr(), dest.as_mut_ptr(), 0) == 0, 1)
         check(DIRSECT[0] == 68 && DIRSECT[32] == 84 && DIRSECT[64] == 71, 2)
         check(DIRSECT[22] == 0x21 && DIRSECT[23] == 0x43 && DIRSECT[26] == 7 && DIRSECT[28] == 0x78, 3)
         check(WRITES == 1, 4)
@@ -123,7 +140,7 @@ fn main() {
         i = 0
         while i < 11 { dest[(i + 1) as usize] = 0x3F; i = i + 1 }
         dest[1] = 90
-        check(fcb_rename(0, source.as_mut_ptr(), dest.as_mut_ptr()) == 0, 5)
+        check(fcb_rename(0, source.as_mut_ptr(), dest.as_mut_ptr(), 0) == 0, 5)
         check(DIRSECT[0] == 90 && DIRSECT[32] == 84 && DIRSECT[64] == 90, 6)
         check(WRITES == 3, 7)
 
@@ -133,7 +150,7 @@ fn main() {
         while i < 11 { source[(i + 1) as usize] = 0x3F; dest[(i + 1) as usize] = 0x3F; i = i + 1 }
         source[1] = 90
         dest[1] = 88
-        check(fcb_rename(0, source.as_mut_ptr(), dest.as_mut_ptr()) == 0, 8)
+        check(fcb_rename(0, source.as_mut_ptr(), dest.as_mut_ptr(), 0) == 0, 8)
         check(DIRSECT[0] == 88 && DIRSECT[32] == 84 && DIRSECT[64] == 88, 9)
         check(DIRSECT[75] == 0x10 && DIRSECT[86] == 0x78 && DIRSECT[87] == 0x56 && DIRSECT[90] == 9 && DIRSECT[91] == 0 && DIRSECT[92] == 0x40 && DIRSECT[93] == 0x30 && DIRSECT[94] == 0x20 && DIRSECT[95] == 0x10, 10)
         check(WRITES == 5, 11)
@@ -152,17 +169,49 @@ fn main() {
         var before: [u8; 512] = [0; 512]
         i = 0
         while i < 512 { before[i as usize] = DIRSECT[i as usize]; i = i + 1 }
-        check(fcb_rename(0, source.as_mut_ptr(), dest.as_mut_ptr()) == 0xFF, 12)
+        check(fcb_rename(0, source.as_mut_ptr(), dest.as_mut_ptr(), 0) == 0xFF, 12)
         check(WRITES == 5, 13)
         i = 0
         while i < 512 { check(DIRSECT[i as usize] == before[i as usize], 14); i = i + 1 }
 
         // A missing source also fails without writes; rename never changes FAT bytes.
         source[1] = 81
-        check(fcb_rename(0, source.as_mut_ptr(), dest.as_mut_ptr()) == 0xFF, 15)
+        check(fcb_rename(0, source.as_mut_ptr(), dest.as_mut_ptr(), 0) == 0xFF, 15)
         check(WRITES == 5, 16)
         i = 0
         while i < 64 { check(FAT[i as usize] == fat_before[i as usize], 17); i = i + 1 }
+
+        // An extended FCB carries the source-search mask at byte 6 and a
+        // second normal FCB at byte 23. Reserved caller bytes stay untouched.
+        i = 0
+        while i < 44 { std.ptr.write(CALLER.as_mut_ptr().offset(i as! isize), (i * 13 + 7) as! u8); i = i + 1 }
+        std.ptr.write(CALLER.as_mut_ptr(), 0xFF)
+        std.ptr.write(CALLER.as_mut_ptr().offset(6), 2)
+        std.ptr.write(CALLER.as_mut_ptr().offset(7), 0)
+        std.ptr.write(CALLER.as_mut_ptr().offset(23), 0)
+        i = 0
+        while i < 11 { std.ptr.write(CALLER.as_mut_ptr().offset((8 + i) as! isize), beta[i as usize]); std.ptr.write(CALLER.as_mut_ptr().offset((24 + i) as! isize), omega[i as usize]); i = i + 1 }
+        const regs = Intpack { gs: 0, fs: 0, es: 0, ds: 0x2222, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x0100, cx: 0, ax: 0x1700, ip: 0, cs: 0x1000, flags: 0 }
+        std.ptr.write(CALLER.as_mut_ptr().offset(6), 0)
+        check(dispatch_fcb_mutation(regs) == 0x17FF, 32)
+        check(WRITES == 5 && DIRSECT[32] == 84, 33)
+        std.ptr.write(CALLER.as_mut_ptr().offset(6), 2)
+        check(dispatch_fcb_mutation(regs) == 0x1700, 26)
+        check(DIRSECT[32] == 79 && DIRSECT[33] == 77 && DIRSECT[43] == 2, 27)
+        check(DIRSECT[54] == 0x34 && DIRSECT[55] == 0x12 && DIRSECT[60] == 0x21 && DIRSECT[63] == 0x87, 28)
+        i = 1
+        while i < 6 { check(CALLER[i as usize] == (i * 13 + 7) as! u8, 29); i = i + 1 }
+        i = 37
+        while i < 44 { check(CALLER[i as usize] == (i * 13 + 7) as! u8, 30); i = i + 1 }
+        check(WRITES == 6, 31)
+        var kappa: [u8; 11] = [75,65,80,80,65,32,32,32,68,65,84]
+        var renamed_gamma: [u8; 11] = [88,65,77,77,65,32,32,32,68,65,84]
+        std.ptr.write(CALLER.as_mut_ptr().offset(6), 4)
+        i = 0
+        while i < 11 { std.ptr.write(CALLER.as_mut_ptr().offset((8 + i) as! isize), renamed_gamma[i as usize]); std.ptr.write(CALLER.as_mut_ptr().offset((24 + i) as! isize), kappa[i as usize]); i = i + 1 }
+        check(dispatch_fcb_mutation(regs) == 0x1700, 34)
+        check(DIRSECT[64] == 75 && DIRSECT[75] == 0x10 && DIRSECT[86] == 0x78, 35)
+        check(WRITES == 7, 36)
 
         // A wildcard collision across sector 4/5 must retain the sector-4
         // rename and leave the collision and later records in sector 5 intact.
@@ -188,7 +237,7 @@ fn main() {
         while i < 11 { source[(i + 1) as usize] = 0x3F; dest[(i + 1) as usize] = 0x3F; i = i + 1 }
         dest[1] = 90
         WRITES = 0
-        check(fcb_rename(0, source.as_mut_ptr(), dest.as_mut_ptr()) == 0xFF, 18)
+        check(fcb_rename(0, source.as_mut_ptr(), dest.as_mut_ptr(), 0) == 0xFF, 18)
         check(WRITES == 1, 19)
         check(MEDIA[14 * 32] == 90 && MEDIA[14 * 32 + 1] == 76 && MEDIA[14 * 32 + 2] == 80 && MEDIA[14 * 32 + 3] == 72 && MEDIA[14 * 32 + 4] == 65, 20)
         check(MEDIA[16 * 32] == 66 && MEDIA[16 * 32 + 1] == 69 && MEDIA[16 * 32 + 2] == 84 && MEDIA[16 * 32 + 3] == 65, 21)
@@ -201,6 +250,6 @@ fn main() {
 }
 EOF
 
-extract_functions "$kernel_source" fcb_rename >>"$work/harness.and"
+extract_functions "$kernel_source" fcb_rename fcb_normalize mutate_fcb dispatch_fcb_mutation >>"$work/harness.and"
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"

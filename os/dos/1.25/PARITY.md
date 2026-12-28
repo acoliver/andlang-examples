@@ -1087,7 +1087,8 @@ physical media behavior, a fresh ASM.COM link, or runtime stack fit.
 
 Pinned `MSDOS.ASM:744-802` runs `MOVNAME`, parses the destination with
 `LODNAME`, then uses `FINDNAME` for each source match. `MOVNAME` sets ordinary
-FCB `ATTRIB` to zero (`817-833`); `FOUND` filters only hidden/system bits with
+FCB `ATTRIB` to zero and reads extended-FCB attribute byte 6 (`817-833`);
+`FOUND` filters only hidden/system bits with
 `(~ATTRIB & entry.attribute) & 06h` (`619-628`). Volume-label and directory
 bits do not filter RENAME. `RENFIL` substitutes each destination `?` with the
 matched source byte, rejects device names, and searches again with attribute
@@ -1097,13 +1098,21 @@ attribute, timestamps, cluster and size remain unchanged. No source match and
 a duplicate return `FFh`.
 
 The guest previously excluded volume/directory bits and did not apply the
-reference hidden/system search filter. Its match predicate now uses
-`(attr & 6) == 0`, matching ordinary `FINDNAME` while still allowing volume
-and directory attribute bits through this direct directory operation.
-`tools/test-fcb-rename-host.sh` extracts production `fcb_rename` before
-compilation and drives a synthetic in-memory root directory. It checks an
-exact rename, `?` destination substitution across multiple source matches,
-hidden-entry skipping, a directory-attributed match, unchanged metadata,
+reference hidden/system search filter. The production rename predicate now
+uses `(entry.attribute & !search_attr & 6) == 0`. Ordinary FCB calls pass a
+zero mask; an extended FCB passes its attribute byte from offset 6, as
+`MOVNAME` does. Volume and directory bits remain outside this filter.
+`tools/test-fcb-rename-host.sh` extracts production `fcb_rename`,
+`fcb_normalize`, `mutate_fcb` and `dispatch_fcb_mutation` before compilation.
+The INT 21h dispatcher routes AH=13h/AH=17h through that helper. The extended
+FCB test calls the actual helper with AH=17h and DS:DX fixture registers; its
+staging adapter copies the caller bytes but does not replace the guest
+mutation logic. A 44-byte extended FCB with nonzero reserved bytes passes
+through the helper and mutation path; its byte-6 hidden-attribute mask selects
+a hidden source, and caller bytes outside the normal FCB payload remain
+unchanged. The fixture also checks an exact ordinary rename, `?` destination
+substitution across multiple source matches, hidden-entry skipping for the
+ordinary mask, a directory-attributed match, unchanged metadata,
 all-attribute collision detection against a matching source, no-match status,
 unchanged directory bytes on collision, and unchanged FAT bytes. Its partial
 wildcard-collision case renames `ALPHA` to `ZLPHA`, then hits the existing
@@ -1115,14 +1124,20 @@ collision in sector 5. Its synthetic adapter reloads and commits sectors
 independently, covering cross-sector saved-position behavior without claiming
 physical-media behavior.
 
+The parent source at `b3894fea0c12b71f00555e25b61e1ff3341a1006` was extracted
+in full with `git show`. The baseline harness used its old three-argument
+`fcb_rename`, `mutate_fcb` and the original inline AH=17h dispatch block from
+`dispatch21`, rather than the new helper. With an extended FCB whose byte-6
+mask is `02h` and whose source has the hidden bit, the parent returned `17FFh`
+(status `FFh`); the assertion expected `1700h` (status `00h`). The baseline
+failed at that behavioral assertion, not compilation. The updated production
+path passes the same fixture.
+
 The reference pattern is `MOVNAME`/`FINDNAME`/`RENFIL`/`NEWNAM` at the ranges
 above. `RENFIL` saves `LASTENT`, clears it for the destination search, and
 restores it before `GETENT`; on collision it calls `CHKDIRWRITE` before
-returning `FFh`. The complete source at `2922573` fails assertion 6 because
-its `(attr & 18h) == 0` test omits the directory-attributed wildcard match.
-The complete source at branch parent `6546615fe84efb537ed33d73053a876bef1b9d89`
-passes the harness. Synthetic directory adapters do not exercise physical
-media, device-name recognition, multi-sector I/O, fresh linking, guest
-execution or runtime stack fit. FAT is not touched by rename; the harness's
-production rename path contains no FAT call. Fresh linking, runtime stack fit
-and C01 remain open.
+returning `FFh`. Synthetic directory adapters do not exercise physical media,
+device-name recognition, multi-sector I/O, fresh linking, guest execution or
+runtime stack fit. FAT is not touched by rename; the harness's production
+rename path contains no FAT call. Fresh linking, runtime stack fit and C01
+remain open.
