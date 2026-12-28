@@ -44,6 +44,8 @@ objects and 512-byte geometry, directory-sector routing and backing stores;
 those are adapters, while ASM parsing, output creation, FAT allocation, FCB
 open/read/write and close are production code. `TEST.BDE` remains a separate
 selector-only case: D is supported and E is rejected without destination writes.
+The opposite disk-full case uses the same production ASM main with `b:MiXeD.bCd`, a full C: FAT in both copies and writable D:. HEX fails with status 1 after PRN has written exactly 130 bytes. Before either delete, the test checks `MIXED.PRN`'s directory size and cluster and compares those 130 persisted bytes with the production PRN capture. It then checks both closes precede cleanup, both directory entries become `E5h`, the D: PRN allocation is reclaimed in both FATs, C: remains full, the B: source is unchanged with zero writes, and both deleted output names fail production open after cache clearing. The D-full control remains in the same harness. This is synthetic host evidence, not real media I/O or guest COM execution.
+
 This is host integration evidence, not physical disk I/O, ASM.COM execution,
 linking or runtime stack-fit evidence.
 

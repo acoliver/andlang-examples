@@ -9,7 +9,7 @@ if [[ ! -x $ANDLANG ]]; then
     exit 1
 fi
 
-work="${TMPDIR:?}/dos125/fcb-open-host-20261227"
+work="${FCB_OPEN_HOST_WORK:-${TMPDIR:?}/dos125/fcb-open-host-20261227}"
 mkdir -p "$work"
 export ANDLANG_CACHE_DIR="$work/cache"
 kernel_source="${KERNEL_SOURCE:-$script_dir/../src/main.and}"

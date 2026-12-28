@@ -259,6 +259,8 @@ directory-sector routing and physical sector storage are harness adapters;
 these checks establish routing through production ASM/FCB code, not real disk
 I/O. `TEST.BDE` remains selector-only: D is within the four-drive adapter and
 E is rejected without destination disk writes. It is not fifth-drive coverage. The
+The opposite cross-volume full-destination case seeds both C: FAT copies as full, leaves D: writable, and runs production ASM `main` on `b:MiXeD.bCd`. The failed HEX write returns status 1 after `MIXED.PRN` has persisted 130 bytes on D:. Before cleanup deletion, the adapter captures the PRN directory entry's name, first cluster and size and compares each physical-sector byte with the guest output capture. Both output FCBs close before deletion; the directory entries are `E5h`; every D: allocation is freed in both FAT mirrors, C: remains full, B: remains unchanged with zero writes, and cache-cleared production opens reject both names. The existing full-D case remains covered separately. These assertions use synthetic sector adapters, not physical media or ASM.COM.
+
 early PRN-full case leaves only output clusters 3 and 4 free. A 245-byte source
 writes 195 HEX bytes to cluster 4, then fills PRN to 512 bytes on cluster 3
 before one failed PRN write. Both outputs close before deletion; after cache
