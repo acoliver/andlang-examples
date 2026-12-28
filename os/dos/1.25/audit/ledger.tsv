@@ -684,26 +684,26 @@ MSDOS.ASM	1009	1009	OKRET1	label	-	-	932	K04	load_fat:2031,read_fat:2005,get_dpb
 MSDOS.ASM	1010	1010	-	code	-	MOV	932	K04	load_fat:2031,read_fat:2005,get_dpb:1955	fat-recovery,drive
 MSDOS.ASM	1011	1011	-	edge	-	RET	932	K04	load_fat:2031,read_fat:2005,get_dpb:1955	fat-recovery,drive
 MSDOS.ASM	1012	1012	-	blank	-	-	932	K04	load_fat:2031,read_fat:2005,get_dpb:1955	fat-recovery,drive
-MSDOS.ASM	1013	1013	CLOSE	label	-	-	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb
-MSDOS.ASM	1014	1015	-	code	-	MOV,CMP	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb
-MSDOS.ASM	1016	1016	-	edge	-	JNZ     NORMFCB3	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb
-MSDOS.ASM	1017	1017	-	code	-	ADD	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb
-MSDOS.ASM	1018	1018	NORMFCB3	label	-	-	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb
-MSDOS.ASM	1019	1019	-	code	-	TEST	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb
-MSDOS.ASM	1020	1020	-	edge	-	JNZ     OKRET1	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb
-MSDOS.ASM	1021	1024	-	code	-	MOV,DEC,MOV,CMP	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb
-MSDOS.ASM	1025	1025	-	edge	-	JNZ     FNDDIR	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb
-MSDOS.ASM	1026	1026	-	note	-	-	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb
-MSDOS.ASM	1027	1035	-	code	-	PUSH,PUSH,PUSH,POP,MOV,MOV,MOV,MOV,MOV	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb
-MSDOS.ASM	1036	1036	-	edge	-	CALL    DWRITE	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb
-MSDOS.ASM	1037	1038	-	code	-	POP,POP	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb
-MSDOS.ASM	1039	1039	FNDDIR	label	-	-	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb
-MSDOS.ASM	1040	1040	-	edge	-	CALL    GETFILE	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb
-MSDOS.ASM	1041	1041	BADCLOSEJ	label	-	-	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb
-MSDOS.ASM	1042	1042	-	edge	-	JC      BADCLOSE	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb
-MSDOS.ASM	1043	1052	-	code	-	MOV,MOV,MOV,MOV,MOV,MOV,MOV,MOV,MOV,MOV	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb
-MSDOS.ASM	1053	1053	-	edge	-	CALL    DIRWRITE	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb
-MSDOS.ASM	1054	1054	-	blank	-	-	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb
+MSDOS.ASM	1013	1013	CLOSE	label	-	-	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb,asm-main-host
+MSDOS.ASM	1014	1015	-	code	-	MOV,CMP	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb,asm-main-host
+MSDOS.ASM	1016	1016	-	edge	-	JNZ     NORMFCB3	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb,asm-main-host
+MSDOS.ASM	1017	1017	-	code	-	ADD	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb,asm-main-host
+MSDOS.ASM	1018	1018	NORMFCB3	label	-	-	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb,asm-main-host
+MSDOS.ASM	1019	1019	-	code	-	TEST	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb,asm-main-host
+MSDOS.ASM	1020	1020	-	edge	-	JNZ     OKRET1	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb,asm-main-host
+MSDOS.ASM	1021	1024	-	code	-	MOV,DEC,MOV,CMP	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb,asm-main-host
+MSDOS.ASM	1025	1025	-	edge	-	JNZ     FNDDIR	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb,asm-main-host
+MSDOS.ASM	1026	1026	-	note	-	-	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb,asm-main-host
+MSDOS.ASM	1027	1035	-	code	-	PUSH,PUSH,PUSH,POP,MOV,MOV,MOV,MOV,MOV	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb,asm-main-host
+MSDOS.ASM	1036	1036	-	edge	-	CALL    DWRITE	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb,asm-main-host
+MSDOS.ASM	1037	1038	-	code	-	POP,POP	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb,asm-main-host
+MSDOS.ASM	1039	1039	FNDDIR	label	-	-	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb,asm-main-host
+MSDOS.ASM	1040	1040	-	edge	-	CALL    GETFILE	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb,asm-main-host
+MSDOS.ASM	1041	1041	BADCLOSEJ	label	-	-	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb,asm-main-host
+MSDOS.ASM	1042	1042	-	edge	-	JC      BADCLOSE	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb,asm-main-host
+MSDOS.ASM	1043	1052	-	code	-	MOV,MOV,MOV,MOV,MOV,MOV,MOV,MOV,MOV,MOV	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb,asm-main-host
+MSDOS.ASM	1053	1053	-	edge	-	CALL    DIRWRITE	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb,asm-main-host
+MSDOS.ASM	1054	1054	-	blank	-	-	1013	K06	fcb_close:2690,fcb_close_readonly:2679	xfcb,asm-main-host
 MSDOS.ASM	1055	1055	CHKFATWRT	label	-	-	1055	K05	write_fat:2083,flush_all_fats:2117	fat-recovery
 MSDOS.ASM	1056	1056	-	note	-	-	1055	K05	write_fat:2083,flush_all_fats:2117	fat-recovery
 MSDOS.ASM	1057	1060	-	code	-	MOV,MOV,MOV,CMP	1055	K05	write_fat:2083,flush_all_fats:2117	fat-recovery
