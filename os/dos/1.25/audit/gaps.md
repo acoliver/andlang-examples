@@ -78,3 +78,15 @@ division and multiple-unresolved-name expressions, plus accepted forward
 subtraction, multiplication precedence, resolved names and comma-separated
 independent operands. It remains host evidence; ASM.COM linking, guest
 execution and dynamic stack use remain unverified.
+
+
+The K06 production-main host fixture now adds the B/C/D failure path: a B:
+source, writable C: output target and D: whose allocatable clusters are full
+in both FAT mirrors. The extracted ASM main's first write is the PRN FCB and
+returns status 1; no subsequent output write occurs. The HEX payload measured
+on C: before cleanup is 0 bytes, separate from metadata writes. Both outputs
+close before deletion, their C:/D: entries become `E5h`, and cache-cleared
+production opens fail. C: free clusters, D: prefilled allocations, B: no-write
+state and B: source bytes are checked. The test uses synthetic in-memory disk
+sectors and does not establish physical DOS behavior, ASM.COM execution,
+fresh linking or runtime stack fit.
