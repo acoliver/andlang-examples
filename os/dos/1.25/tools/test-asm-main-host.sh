@@ -133,6 +133,12 @@ static mut OUTPUT_WRITE_CALLS: u16 = 0
 static mut POST_FAILURE_WRITE_COUNT: u16 = 0
 static mut FIRST_FAILURE_STATUS: u8 = 0
 static mut FIRST_FAILURE_FILE: u8 = 0
+static mut PREDELETE_HEX_CLUSTER: u16 = 0
+static mut PREDELETE_HEX_SIZE: u32 = 0
+static mut PREDELETE_HEX_NAME_OK: u8 = 0
+static mut PREDELETE_PRN_CLUSTER: u16 = 0
+static mut PREDELETE_PRN_SIZE: u32 = 0
+static mut PREDELETE_PRN_NAME_OK: u8 = 0
 static mut PREFAIL_DELETE_COUNT: u16 = 0
 static mut CLEANUP_DELETE_COUNT: u16 = 0
 static mut DELETE_COUNT: u16 = 0
@@ -256,10 +262,18 @@ fn open_ent(drv: u8, fcb: *mut u8, ent: u16) -> u8 {
         std.ptr.write(FATIMG.as_mut_ptr().offset(8), 0)
         std.ptr.write(FATIMG.as_mut_ptr().offset(10), 0xF0)
         std.ptr.write(FATIMG.as_mut_ptr().offset(11), 0xFF)
-        if DISK_FULL != 0 {
+        if DISK_FULL == 1 {
             var cluster: u16 = 6
             while cluster <= 80 {
                 if cluster != 6 && cluster != 7 && (cluster < 8 || cluster > 15) {
+                    fat_set(FATIMG.as_mut_ptr(), cluster, 0xFFF)
+                }
+                cluster = cluster + 1
+            }
+        } else if DISK_FULL == 2 {
+            var cluster: u16 = 3
+            while cluster <= 80 {
+                if cluster != 3 && cluster != 4 && cluster != 5 && cluster != 7 {
                     fat_set(FATIMG.as_mut_ptr(), cluster, 0xFFF)
                 }
                 cluster = cluster + 1
@@ -482,6 +496,25 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
             if FAILED_WRITE_COUNT == 0 {
                 PREFAIL_DELETE_COUNT = PREFAIL_DELETE_COUNT + 1
             } else {
+                if CLEANUP_DELETE_COUNT == 0 {
+                    var slot: u16 = 0
+                    while slot < 16 {
+                        const entry = DIRMEDIA.as_mut_ptr().offset((slot * 32) as! isize)
+                        const is_hex = std.ptr.read(entry) == 84 && std.ptr.read(entry.offset(1)) == 69 && std.ptr.read(entry.offset(2)) == 83 && std.ptr.read(entry.offset(3)) == 84 && std.ptr.read(entry.offset(8)) == 72 && std.ptr.read(entry.offset(9)) == 69 && std.ptr.read(entry.offset(10)) == 88
+                        const is_prn = std.ptr.read(entry) == 84 && std.ptr.read(entry.offset(1)) == 69 && std.ptr.read(entry.offset(2)) == 83 && std.ptr.read(entry.offset(3)) == 84 && std.ptr.read(entry.offset(8)) == 80 && std.ptr.read(entry.offset(9)) == 82 && std.ptr.read(entry.offset(10)) == 78
+                        if is_hex {
+                            PREDELETE_HEX_NAME_OK = 1
+                            PREDELETE_HEX_CLUSTER = (std.ptr.read(entry.offset(26)) as! u16) | ((std.ptr.read(entry.offset(27)) as! u16) << 8)
+                            PREDELETE_HEX_SIZE = (std.ptr.read(entry.offset(28)) as! u32) | ((std.ptr.read(entry.offset(29)) as! u32) << 8) | ((std.ptr.read(entry.offset(30)) as! u32) << 16) | ((std.ptr.read(entry.offset(31)) as! u32) << 24)
+                        }
+                        if is_prn {
+                            PREDELETE_PRN_NAME_OK = 1
+                            PREDELETE_PRN_CLUSTER = (std.ptr.read(entry.offset(26)) as! u16) | ((std.ptr.read(entry.offset(27)) as! u16) << 8)
+                            PREDELETE_PRN_SIZE = (std.ptr.read(entry.offset(28)) as! u32) | ((std.ptr.read(entry.offset(29)) as! u32) << 8) | ((std.ptr.read(entry.offset(30)) as! u32) << 16) | ((std.ptr.read(entry.offset(31)) as! u32) << 24)
+                        }
+                        slot = slot + 1
+                    }
+                }
                 CLEANUP_DELETE_COUNT = CLEANUP_DELETE_COUNT + 1
                 if CLOSE_COUNT != 3 { DELETE_BEFORE_CLOSE = 1 }
                 if fcb == HEX_FCB.as_mut_ptr() {
@@ -1204,6 +1237,9 @@ fn main() {
         check(DELETE_BEFORE_CLOSE == 0 && DELETED_HEX_AFTER_CLOSE == 1 && DELETED_PRN_AFTER_CLOSE == 1, 153)
         check(POST_FAILURE_WRITE_COUNT == 0, 139)
         check(FIRST_FAILURE_STATUS == 1 && FIRST_FAILURE_FILE == 1, 140)
+        println("Before first cleanup delete: TEST.HEX name {PREDELETE_HEX_NAME_OK} first cluster {PREDELETE_HEX_CLUSTER} size {PREDELETE_HEX_SIZE}; TEST.PRN name {PREDELETE_PRN_NAME_OK} first cluster {PREDELETE_PRN_CLUSTER} size {PREDELETE_PRN_SIZE}")
+        check(PREDELETE_HEX_NAME_OK == 1 && PREDELETE_HEX_CLUSTER == 4 && PREDELETE_HEX_SIZE == 1536, 194)
+        check(PREDELETE_PRN_NAME_OK == 1 && PREDELETE_PRN_CLUSTER == 3 && PREDELETE_PRN_SIZE == 3786, 195)
         check(CLEANUP_ORDER_LEN == 4 && CLEANUP_ORDER[0] == 1 && CLEANUP_ORDER[1] == 2 && CLEANUP_ORDER[2] == 3 && CLEANUP_ORDER[3] == 4, 158)
         var probe_cluster: u16 = 3
         while probe_cluster <= 15 {
@@ -1396,6 +1432,83 @@ fn main() {
         READBACK_OPEN = 0
         println("Same-volume ASM reuse: production fcb_create reused deleted directory entry 6; HEX chain 3 -> 4 -> 6 -> 8 -> FFF; HEX 1619 bytes reopened against the independent oracle; PRN suppressed; source, unrelated cluster 18, reserved clusters 16-80 and both FAT mirrors preserved")
         println("Disk-full ASM output: one failed HEX write/status 1, no later writes; both outputs closed before deletion; every allocated output cluster free in both FAT mirrors; deleted outputs fail production open after cache-cleared reload; source FCB readback {INPUT_LEN} bytes; source chain 2 -> 5 -> 7 retained")
+        READBACK_OPEN = 0
+
+        // Fail PRN early with only one cluster per output while HEX still fits.
+        reset()
+        KEEP_VOLUME = 0
+        DISK_FULL = 2
+        SOURCE_OVERRIDE = 1
+        INPUT_LEN = 0
+        const early_header = "ORG 100H\r\n"
+        var early_header_pos: u16 = 0
+        while std.ptr.read(early_header.as_ptr().offset(early_header_pos as! isize)) != 0 {
+            std.ptr.write(INPUT_BYTES.as_mut_ptr().offset(INPUT_LEN as! isize), std.ptr.read(early_header.as_ptr().offset(early_header_pos as! isize)))
+            INPUT_LEN = INPUT_LEN + 1
+            early_header_pos = early_header_pos + 1
+        }
+        const early_comment = "DB \"ABCDEFGHIJKLMNOP\"\r\n"
+        var early_repeat: u16 = 0
+        var early_pos: u16 = 0
+        while early_repeat < 10 {
+            early_pos = 0
+            while std.ptr.read(early_comment.as_ptr().offset(early_pos as! isize)) != 0 {
+                std.ptr.write(INPUT_BYTES.as_mut_ptr().offset(INPUT_LEN as! isize), std.ptr.read(early_comment.as_ptr().offset(early_pos as! isize)))
+                INPUT_LEN = INPUT_LEN + 1
+                early_pos = early_pos + 1
+            }
+            early_repeat = early_repeat + 1
+        }
+        const early_end = "END\r\n"
+        early_pos = 0
+        while std.ptr.read(early_end.as_ptr().offset(early_pos as! isize)) != 0 {
+            std.ptr.write(INPUT_BYTES.as_mut_ptr().offset(INPUT_LEN as! isize), std.ptr.read(early_end.as_ptr().offset(early_pos as! isize)))
+            INPUT_LEN = INPUT_LEN + 1
+            early_pos = early_pos + 1
+        }
+        guest_main()
+        println("Early PRN failure: source {INPUT_LEN} bytes; HEX {HEX_LEN} bytes first cluster {PREDELETE_HEX_CLUSTER}; PRN {PRN_LEN} bytes first cluster {PREDELETE_PRN_CLUSTER}; failure status {FIRST_FAILURE_STATUS}; closes {CLOSE_COUNT}; deletes {DELETE_COUNT}")
+        check(FAILED_WRITE_COUNT == 1 && FIRST_FAILURE_FILE == 2 && FIRST_FAILURE_STATUS == 1, 196)
+        check(POST_FAILURE_WRITE_COUNT == 0 && OUTPUT_WRITE_CALLS == HEX_LEN + PRN_LEN + 1, 197)
+        check(CREATE_COUNT == 2 && CLOSE_COUNT == 3 && DELETE_COUNT == 2, 198)
+        check(CLEANUP_ORDER_LEN == 4 && CLEANUP_ORDER[0] == 1 && CLEANUP_ORDER[1] == 2 && CLEANUP_ORDER[2] == 3 && CLEANUP_ORDER[3] == 4, 199)
+        check(PREDELETE_HEX_NAME_OK == 1 && PREDELETE_HEX_CLUSTER == 4 && PREDELETE_HEX_SIZE == HEX_LEN as! u32, 200)
+        check(PREDELETE_PRN_NAME_OK == 1 && PREDELETE_PRN_CLUSTER == 3 && PREDELETE_PRN_SIZE == 512, 201)
+        check(HEX_LEN < 512 && PRN_LEN == 512, 202)
+        check(fat_get(PREFAIL_FAT.as_mut_ptr(), 3) == 0xFFF && fat_get(PREFAIL_FAT.as_mut_ptr(), 4) == 0xFFF, 203)
+        check(DIRMEDIA[0] == 85 && DIRMEDIA[(6 * 32) as usize] == 0xE5 && DIRMEDIA[(7 * 32) as usize] == 0xE5, 204)
+        check(fat_get(FATIMG.as_mut_ptr(), 2) == 5 && fat_get(FATIMG.as_mut_ptr(), 5) == 7 && fat_get(FATIMG.as_mut_ptr(), 7) == 0xFFF, 205)
+        full_i = 0
+        while full_i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(full_i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(full_i as! isize), 0); full_i = full_i + 1 }
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        check(load_fat(0) == 0 && fat_get(FATIMG.as_mut_ptr(), 2) == 5 && fat_get(FATIMG.as_mut_ptr(), 5) == 7 && fat_get(FATIMG.as_mut_ptr(), 7) == 0xFFF, 206)
+        check(fat_get(FATIMG.as_mut_ptr(), 3) == 0 && fat_get(FATIMG.as_mut_ptr(), 4) == 0, 207)
+        check(fat_get(FATMEDIA.as_mut_ptr(), 2) == 5 && fat_get(FATMEDIA.as_mut_ptr(), 5) == 7 && fat_get(FATMEDIA.as_mut_ptr(), 7) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr(), 3) == 0 && fat_get(FATMEDIA.as_mut_ptr(), 4) == 0, 208)
+        check(fat_get(FATMEDIA.as_mut_ptr().offset(512), 2) == 5 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 5) == 7 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 7) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr().offset(512), 3) == 0 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 4) == 0, 209)
+        full_i = 0
+        while full_i < 37 { std.ptr.write(IN_FCB.as_mut_ptr().offset(full_i as! isize), 0); full_i = full_i + 1 }
+        std.ptr.write(IN_FCB.as_mut_ptr().offset(1), 84); std.ptr.write(IN_FCB.as_mut_ptr().offset(2), 69); std.ptr.write(IN_FCB.as_mut_ptr().offset(3), 83); std.ptr.write(IN_FCB.as_mut_ptr().offset(4), 84)
+        full_i = 5
+        while full_i < 9 { std.ptr.write(IN_FCB.as_mut_ptr().offset(full_i as! isize), 32); full_i = full_i + 1 }
+        std.ptr.write(IN_FCB.as_mut_ptr().offset(9), 65); std.ptr.write(IN_FCB.as_mut_ptr().offset(10), 83); std.ptr.write(IN_FCB.as_mut_ptr().offset(11), 77)
+        READBACK_OPEN = 1
+        check(kernel_fcb_open(0, IN_FCB.as_mut_ptr()) == 0, 211)
+        full_i = 0
+        var early_read_status: u8 = 0
+        while full_i < INPUT_LEN {
+            early_read_status = fcb_read_seq_far(0, IN_FCB.as_mut_ptr(), 0, 0)
+            var early_read_byte: u16 = 0
+            while early_read_byte < 128 && full_i + early_read_byte < INPUT_LEN {
+                check(DTA[early_read_byte as usize] == INPUT_BYTES[(full_i + early_read_byte) as usize], 212)
+                early_read_byte = early_read_byte + 1
+            }
+            full_i = full_i + early_read_byte
+        }
+        check(early_read_status == 3, 213)
+        full_i = 0
+        while full_i < INPUT_LEN { check(SRCBUF[full_i as usize] == INPUT_BYTES[full_i as usize], 210); full_i = full_i + 1 }
+        println("Early PRN disk-full: TEST.HEX {HEX_LEN} bytes/cluster 4; TEST.PRN {PRN_LEN} bytes/cluster 3; one failed PRN write; closes before both deletes; source {INPUT_LEN} bytes and FAT mirrors preserved after cache reload")
         READBACK_OPEN = 0
     }
     println("Guest ASM main host test passed")

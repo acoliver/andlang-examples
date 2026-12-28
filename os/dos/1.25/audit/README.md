@@ -212,15 +212,15 @@ address, checksum, CRLF and EOF from the 640-byte payload; PRN expectations
 reconstruct the addresses, seven-byte rows, source text, summary and Ctrl-Z.
 The HEX comparison is against the oracle rather than the earlier output
 capture, and PRN is checked against both. Ten sector writes are observed in
-the small case. The late disk-full case preserves source FAT entries
-2 -> 5 -> 7, leaves clusters 3, 4, 6 and 8-15 free after cleanup, and reserves
-16 and up. Both output chains grow before
-the first failed HEX write returns status 1. A pre-cleanup snapshot asserts
-HEX `3 -> 9 -> 12 -> FFFh` and PRN
-`4 -> 6 -> 8 -> 10 -> 11 -> 13 -> 14 -> 15 -> FFFh`, with source and
-unrelated packed entries unchanged in both FAT mirrors. It checks one failed
-write, no later output writes, the exact `Error writing output` message, both
-output FCB closes before either cleanup delete, and zero pre-failure deletes.
+the small case. In the late disk-full case, output creation leaves clusters 3,
+4, 6 and 8-15 available and reserves 16 and up. Immediately before the first
+delete, the harness finds the actual directory names and checks `TEST.HEX` at
+cluster 4, size 1,536, and `TEST.PRN` at cluster 3, size 3,786. HEX's partial
+chain is `4 -> 9 -> 12 -> FFFh`; PRN's is
+`3 -> 6 -> 8 -> 10 -> 11 -> 13 -> 14 -> 15 -> FFFh`. The failed HEX write
+is the attempt to allocate its fourth cluster. It checks one failed write,
+no later output writes, the exact `Error writing output` message, both output
+FCB closes before either cleanup delete, and zero pre-failure deletes.
 The AH=13 adapter calls extracted production `fcb_delete`, `fcb_search`,
 `load_fat` and `write_fat`; it uses only synthetic in-memory directory and
 FAT sectors. Both output directory entries become `E5h`, every allocated
@@ -250,9 +250,13 @@ in the FCB, as production `open_ent` and pinned `DOOPEN` do; ASM then attempts
 one output create, closes the source and emits no HEX or PRN bytes. The prior
 adapter mutation had made the wildcard test falsely pass by changing the FCB
 name. The harness reports five synthetic drive numbers A-E, but they alias one
-DPB and one backing disk and are not independent-volume evidence. Only the late
-allocation-exhaustion case is covered; early exhaustion is not tested. A second
-input splits CRLF at byte offsets 127/128,
+DPB and one backing disk and are not independent-volume evidence. The early
+PRN-full case leaves only output clusters 3 and 4 free. A 245-byte source
+writes 195 HEX bytes to cluster 4, then fills PRN to 512 bytes on cluster 3
+before one failed PRN write. Both outputs close before deletion; after cache
+reload the test checks reclaimed clusters in both FAT mirrors and reads the
+source through production FCB routines. A second input splits CRLF at byte
+offsets 127/128,
 ends with a partial record, verifies DTA zero padding and cursor advance, and
 places Ctrl-Z before ignored source. Exact HEX bytes are checked for regular
 and boundary cases. This remains synthetic I/O: it does not execute ASM.COM,

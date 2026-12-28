@@ -223,7 +223,7 @@ through the production `fcb_write_seq_far`/`fcb_write_seq_piece` routines and
 flushes them into synthetic sectors. Its create shim starts each output FCB
 with cluster zero, then calls production `alloc_cluster` against the same FAT12
 image used by the fragmented source fixture. The first free clusters are 3 and
-4: HEX and PRN each receive a distinct cluster, and both entries read back as
+4: PRN receives cluster 3 and HEX cluster 4; both entries read back as
 FFFh. The source chain remains 2 -> 5 -> 7 -> FFFh, while neighboring packed
 entry 6 remains free, checking preservation of shared FAT nibbles. The
 original small case compares every persisted HEX and PRN byte with separate
@@ -236,8 +236,8 @@ length is independently accounted as 25 records carrying 640 data bytes
 The source has 40 DB lines of 16 bytes each. The production PRN writer emits
 seven-byte listing chunks; its 3,944-byte count is asserted separately from
 persisted-byte comparisons. Output chains are
-HEX `3 -> 9 -> 12 -> 16 -> FFFh` and PRN
-`4 -> 6 -> 8 -> 10 -> 11 -> 13 -> 14 -> 15 -> FFFh`; both are distinct from
+HEX `4 -> 9 -> 12 -> 16 -> FFFh` and PRN
+`3 -> 6 -> 8 -> 10 -> 11 -> 13 -> 14 -> 15 -> FFFh`; both are distinct from
 the source chain `2 -> 5 -> 7 -> FFFh`. Both FAT mirrors are checked at every
 output cluster. The harness clears FAT, DTA, sector and FCB caches before
 reopening and comparing all 1,619 HEX bytes and 3,944 PRN bytes through production FCB
@@ -245,6 +245,22 @@ readback. Independent fixture-derived expectations are built from the 640-byte
 payload: HEX records, addresses, checksums, CRLF and EOF, plus PRN addresses,
 seven-byte listing rows, source text, summary and Ctrl-Z. The HEX assertion
 checks the oracle rather than the earlier output capture; PRN checks both.
+The late disk-full run uses production `fcb_create` with 3, 4, 6 and 8-15
+available. Immediately before the first cleanup delete, it identifies the
+actual `TEST.HEX` and `TEST.PRN` directory names and checks their first clusters
+and sizes: HEX is 1,536 bytes at cluster 4, with chain
+`4 -> 9 -> 12 -> FFFh`; PRN is 3,786 bytes at cluster 3, with chain
+`3 -> 6 -> 8 -> 10 -> 11 -> 13 -> 14 -> 15 -> FFFh`. The failed HEX write
+is the attempt to grow beyond its third cluster. The case records one failed
+write and no later write, closes source and both outputs before deleting both
+outputs, then reloads FAT and verifies both mirrors, deleted output names, and
+all 935 source bytes through production FCB readback.
+A separate early PRN-full case leaves only clusters 3 and 4 free. Its 245-byte
+source emits 195 HEX bytes on cluster 4 and fills PRN to 512 bytes on cluster
+3 before one failed PRN write. It checks no later writes, both output closes
+before both deletes, reclaimed output clusters in both FAT mirrors after
+cache reload, and production readback of the preserved source. These tests use
+in-memory sectors and do not establish physical-media behavior.
 Separate negative controls changed only the expected first HEX checksum byte
 and first PRN byte, and failed at the corresponding readback comparisons after
 successful compilation. Directory-sector persistence, physical disk I/O and
