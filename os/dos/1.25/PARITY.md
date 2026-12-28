@@ -1008,3 +1008,18 @@ C: data clusters remain free in both mirrors, the full D: allocation remains
 unchanged in both mirrors, B: records no writes, and the source bytes on B:
 remain intact. This exercises the actual extracted ASM main and kernel FCB
 routines with synthetic in-memory sectors, not physical media or ASM.COM.
+
+
+The same harness now exercises full root directories on both output drives.
+With every C: root slot occupied, production `fcb_create` returns `FFh` for
+HEX on FCB drive 3 (C:) after the source close. ASM makes no PRN create, write,
+or delete call; no data or FAT sector write occurs. The exact console diagnostic
+is `Cannot create output file` followed by CRLF. With C: writable and every
+D: root slot occupied, HEX creation on drive 3 succeeds and PRN creation on
+drive 4 returns `FFh`. ASM closes the source, then deletes only C: HEX; the
+failed D: PRN is never opened, and no output payload write occurs. The harness
+checks the full occupied root-directory bytes and both FAT mirrors remain
+unchanged, verifies the exact create diagnostic, clears FAT/sector caches, and
+confirms neither output is openable. These checks use extracted production
+ASM and kernel FCB routines with synthetic in-memory drives; they do not prove
+physical media behavior, a fresh ASM.COM link, or runtime stack fit.

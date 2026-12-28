@@ -940,3 +940,22 @@ shifts odd entries right four bits and masks to 12 bits. The extracted kernel
 host extraction with synthetic I/O; it does not execute ASM.COM, prove fresh
 linking or establish runtime stack fit. Directory lookup, FAT loading, and
 physical sector I/O remain adapters.
+
+
+#### Full-root output creation on C: and D:
+
+Two additional fixtures run the extracted production `main`, `fcb_create`,
+`fcb_close`, `fcb_delete`, FAT allocator and sector paths against separate
+synthetic C: and D: media. When all C: root entries are occupied, HEX creation
+returns exact FCB status `FFh` on drive 3; the source is closed, no D: create
+is attempted, no output writes or deletes occur, and the complete C: directory
+remains byte-for-byte unchanged. The console capture checks exactly
+`Cannot create output file` plus CRLF. When D: is full, C: HEX creation
+succeeds and D: PRN creation returns `FFh` on drive 4. The operation trace is
+source close followed by C: HEX delete; D: PRN is never opened, and no output
+payload is written. Cache-cleared production opens reject both outputs. The
+full D: root remains byte-for-byte unchanged, C: FAT bytes match their
+pre-create snapshot after cleanup, no D: sector writes occur, and the B: source
+remains intact. This validates allocator reclamation against the synthetic
+FAT image and directory adapter, not real media writes. It does not establish
+ASM.COM linking, guest execution, or runtime stack fit.

@@ -132,6 +132,9 @@ static mut OPEN_DRIVE: u8 = 0
 static mut OPEN_NAME: [u8; 8] = [0; 8]
 static mut OPEN_EXT: [u8; 3] = [0; 3]
 static mut CREATE_DRIVES: [u8; 2] = [0; 2]
+static mut CREATE_STATUSES: [u8; 2] = [0; 2]
+static mut DELETE_DRIVES: [u8; 2] = [0; 2]
+static mut CREATE_ERROR_SEEN: u8 = 0
 static mut CREATE_NAMES: [u8; 16] = [0; 16]
 static mut CREATE_EXTS: [u8; 6] = [0; 6]
 static mut FAIL_CLOSE: u8 = 0
@@ -161,6 +164,10 @@ static mut DELETE_COUNT: u16 = 0
 static mut DELETE_BEFORE_CLOSE: u8 = 0
 static mut DELETED_HEX_AFTER_CLOSE: u8 = 0
 static mut DELETED_PRN_AFTER_CLOSE: u8 = 0
+static mut FCB_OP_TRACE: [u8; 8] = [0; 8]
+static mut FCB_OP_TRACE_LEN: u8 = 0
+static mut FCB_OP_TRACE_ACTIVE: u8 = 0
+static mut FULL_CD_FAT_BEFORE: [u8; 2048] = [0; 2048]
 static mut PREFAIL_FAT: [u8; 512] = [0; 512]
 static mut CLEANUP_ORDER: [u8; 8] = [0; 8]
 static mut CLEANUP_ORDER_LEN: u8 = 0
@@ -253,6 +260,12 @@ fn print_str(p: *mut u8) {
     unsafe {
         if p == MSG_COMPLETE.as_mut_ptr() { SUMMARY = 1 }
         if p == MSG_NOFILE.as_mut_ptr() { NOFILE_SEEN = 1 }
+        if p == MSG_CREATE.as_mut_ptr() {
+            CREATE_ERROR_SEEN = 1
+            const message = "Cannot create output file$"
+            var i: u16 = 0
+            while i < 25 { con_out(std.ptr.read(message.as_ptr().offset(i as! isize))); i = i + 1 }
+        }
         if p == ERR_UNDEF.as_mut_ptr() {
             const message = "Undefined label"
             var i: u16 = 0
@@ -490,6 +503,13 @@ fn set_dta(_p: *mut u8) {}
 @unchecked
 fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
     unsafe {
+        if FCB_OP_TRACE_ACTIVE != 0 && (ah == 0x10 || ah == 0x13) {
+            if FCB_OP_TRACE_LEN >= 8 { print("FAIL FCB operation trace overflow"); std.process.exit(250) }
+            const file_id = if fcb == IN_FCB.as_mut_ptr() { 1 } else if fcb == HEX_FCB.as_mut_ptr() { 2 } else if fcb == PRN_FCB.as_mut_ptr() { 3 } else { 0 }
+            const op_id = if ah == 0x10 { file_id } else { file_id + 3 }
+            std.ptr.write(FCB_OP_TRACE.as_mut_ptr().offset(FCB_OP_TRACE_LEN as! isize), op_id)
+            FCB_OP_TRACE_LEN = FCB_OP_TRACE_LEN + 1
+        }
         if ah == 0x14 {
             if INPUT_FAIL != 0 { return 0xFF }
             const drive = std.ptr.read(fcb)
@@ -512,6 +532,7 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
             OUTPUT_CREATE_ACTIVE = 1
             const status = kernel_fcb_create(if drive == 0 { 0 } else { drive - 1 }, fcb, 0)
             OUTPUT_CREATE_ACTIVE = 0
+            std.ptr.write(CREATE_STATUSES.as_mut_ptr().offset(slot as! isize), status)
             return status
         }
         if ah == 0x15 {
@@ -560,6 +581,7 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
             return fcb_close(if drive == 0 { 0 } else { drive - 1 }, fcb)
         }
         if ah == 0x13 {
+            if DELETE_COUNT < 2 { std.ptr.write(DELETE_DRIVES.as_mut_ptr().offset(DELETE_COUNT as! isize), std.ptr.read(fcb)) }
             DELETE_COUNT = DELETE_COUNT + 1
             if FAILED_WRITE_COUNT == 0 {
                 PREFAIL_DELETE_COUNT = PREFAIL_DELETE_COUNT + 1
@@ -732,6 +754,7 @@ fn reset() {
         set_entry(3, 0x54, [84,69,83,84,32,32,32,32,84,88,84])
         set_entry(4, 0x4D, [77,73,88,69,68,32,32,32,65,83,77])
         set_entry(5, 0x4F, [79,84,72,69,82,32,32,32,84,88,84])
+        set_entry(7, 0xE5, [84,69,83,84,32,32,32,32,84,88,84])
         OPEN_ENTRY = 0xFFFF
         SOURCE_OVERRIDE = 0
         HEX_LEN = 0
@@ -739,7 +762,13 @@ fn reset() {
         PRINTER_LEN = 0
         INPUT_FAIL = 0
         CREATE_COUNT = 0
+        std.ptr.write(CREATE_STATUSES.as_mut_ptr(), 0)
+        std.ptr.write(CREATE_STATUSES.as_mut_ptr().offset(1), 0)
+        std.ptr.write(DELETE_DRIVES.as_mut_ptr(), 0)
+        std.ptr.write(DELETE_DRIVES.as_mut_ptr().offset(1), 0)
+        CREATE_ERROR_SEEN = 0
         CLOSE_COUNT = 0
+
         WRITE_COUNT = 0
         FAILED_WRITE_COUNT = 0
         OUTPUT_WRITE_CALLS = 0
@@ -825,6 +854,7 @@ fn verify_volume_file(drive: u8, name: *mut u8, ext: *mut u8, expected: *mut u8,
 }
 fn main() {
     unsafe {
+        var full_i: u16 = 0
         reset()
         guest_main()
         const expected_hex = ":020100000102FA\r\n:0000000000\r\n"
@@ -1352,6 +1382,176 @@ fn main() {
         READBACK_OPEN = 0
         println("BCD full-C ASM output: HEX write status {FIRST_FAILURE_STATUS}; MIXED.PRN preceded failure with {BCD_PREDELETE_PRN_SIZE} bytes on D; payload verified in sectors before E5 cleanup; C remained full, D output clusters reclaimed in both FATs, B unchanged")
         KEEP_VOLUME = 0
+        // A full C: root must fail the production create before any output or D: create.
+        reset()
+        set_tail(mixed_drive_tail.as_mut_ptr(), 11)
+        volume_byte = 0
+        while volume_byte < 4096 { std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(volume_byte as! isize), 0); volume_byte = volume_byte + 1 }
+        volume_byte = 0
+        while volume_byte < 2048 { std.ptr.write(DRIVE_DIRMEDIA.as_mut_ptr().offset(volume_byte as! isize), 0); volume_byte = volume_byte + 1 }
+        bank = 0
+        while bank < 4 {
+            const fat_base = bank * 1024
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(fat_base as! isize), 0xF0)
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset((fat_base + 1) as! isize), 0xFF)
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset((fat_base + 2) as! isize), 0xFF)
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset((fat_base + 512) as! isize), 0xF0)
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset((fat_base + 513) as! isize), 0xFF)
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset((fat_base + 514) as! isize), 0xFF)
+            bank = bank + 1
+        }
+        const full_c_root = DRIVE_DIRMEDIA.as_mut_ptr().offset(1024)
+        var root_slot: u16 = 0
+        while root_slot < 16 {
+            var root_byte: u16 = 0
+            while root_byte < 32 {
+                std.ptr.write(full_c_root.offset((root_slot * 32 + root_byte) as! isize), (0x41 + root_slot + root_byte) as! u8)
+                root_byte = root_byte + 1
+            }
+            root_slot = root_slot + 1
+        }
+        const full_c_source = DRIVE_DIRMEDIA.as_mut_ptr().offset(512)
+        std.ptr.write(full_c_source, 77); std.ptr.write(full_c_source.offset(1), 73); std.ptr.write(full_c_source.offset(2), 88); std.ptr.write(full_c_source.offset(3), 69); std.ptr.write(full_c_source.offset(4), 68)
+        full_d_name = 5
+        while full_d_name < 8 { std.ptr.write(full_c_source.offset(full_d_name as! isize), 32); full_d_name = full_d_name + 1 }
+        std.ptr.write(full_c_source.offset(8), 65); std.ptr.write(full_c_source.offset(9), 83); std.ptr.write(full_c_source.offset(10), 77)
+        std.ptr.write(full_c_source.offset(11), 0x20); std.ptr.write(full_c_source.offset(26), 2); std.ptr.write(full_c_source.offset(27), 0)
+        std.ptr.write(full_c_source.offset(28), INPUT_LEN as! u8); std.ptr.write(full_c_source.offset(29), (INPUT_LEN >> 8) as! u8)
+        full_d_name = 0
+        while full_d_name < INPUT_LEN { std.ptr.write(DRIVE_DISK.as_mut_ptr().offset((40960 + full_d_name as! usize) as! isize), INPUT_BYTES[full_d_name as usize]); full_d_name = full_d_name + 1 }
+        DRIVE_WRITE0 = 0; DRIVE_WRITE1 = 0; DRIVE_WRITE2 = 0; DRIVE_WRITE3 = 0; DRIVE_WRITE4 = 0
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        KEEP_VOLUME = 1
+        std.ptr.write(CREATE_DRIVES.as_mut_ptr().offset(1), 0)
+        MULTI_VOLUME = 1
+        guest_main()
+        check(CREATE_COUNT == 1 && CREATE_DRIVES[0] == 3 && CREATE_STATUSES[0] == 0xFF, 240)
+        check(CREATE_ERROR_SEEN == 1 && OUTPUT_WRITE_CALLS == 0 && HEX_LEN == 0 && PRN_LEN == 0, 241)
+        const create_diagnostic = "Cannot create output file"
+        check(CONSOLE_LEN >= 27, 17)
+        var diagnostic_i: u16 = 0
+        const diagnostic_start = CONSOLE_LEN - 27
+        while diagnostic_i < 25 { check(CONSOLE[(diagnostic_start + diagnostic_i) as usize] == std.ptr.read(create_diagnostic.as_ptr().offset(diagnostic_i as! isize)), 18); diagnostic_i = diagnostic_i + 1 }
+        check(CONSOLE[(diagnostic_start + 25) as usize] == 13 && CONSOLE[(diagnostic_start + 26) as usize] == 10, 19)
+        check(CLOSE_COUNT == 1 && DELETE_COUNT == 0 && CREATE_DRIVES[1] == 0, 242)
+        check(DRIVE_WRITE2 == 0 && DRIVE_WRITE3 == 0 && DRIVE_WRITE1 == 0, 243)
+        root_slot = 0
+        while root_slot < 16 {
+            var root_byte: u16 = 0
+            while root_byte < 32 {
+                check(std.ptr.read(full_c_root.offset((root_slot * 32 + root_byte) as! isize)) == (0x41 + root_slot + root_byte) as! u8, 244)
+                root_byte = root_byte + 1
+            }
+            root_slot = root_slot + 1
+        }
+        full_d_name = 0
+        while full_d_name < INPUT_LEN { check(DRIVE_DISK[(40960 + full_d_name as! usize)] == INPUT_BYTES[full_d_name as usize], 245); full_d_name = full_d_name + 1 }
+
+        // A full D: root fails its create after C: succeeds, so cleanup deletes only C:.
+        reset()
+        set_tail(mixed_drive_tail.as_mut_ptr(), 11)
+        volume_byte = 0
+        while volume_byte < 4096 { std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(volume_byte as! isize), 0); volume_byte = volume_byte + 1 }
+        volume_byte = 0
+        while volume_byte < 2048 { std.ptr.write(DRIVE_DIRMEDIA.as_mut_ptr().offset(volume_byte as! isize), 0); volume_byte = volume_byte + 1 }
+        bank = 0
+        while bank < 4 {
+            const fat_base = bank * 1024
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(fat_base as! isize), 0xF0)
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset((fat_base + 1) as! isize), 0xFF)
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset((fat_base + 2) as! isize), 0xFF)
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset((fat_base + 512) as! isize), 0xF0)
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset((fat_base + 513) as! isize), 0xFF)
+            std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset((fat_base + 514) as! isize), 0xFF)
+            bank = bank + 1
+        }
+        const full_d_root = DRIVE_DIRMEDIA.as_mut_ptr().offset(1536)
+        root_slot = 0
+        while root_slot < 16 {
+            var root_byte: u16 = 0
+            while root_byte < 32 {
+                std.ptr.write(full_d_root.offset((root_slot * 32 + root_byte) as! isize), (0x61 + root_slot + root_byte) as! u8)
+                root_byte = root_byte + 1
+            }
+            root_slot = root_slot + 1
+        }
+        var fat_snapshot: u16 = 0
+        while fat_snapshot < 2048 {
+            std.ptr.write(FULL_CD_FAT_BEFORE.as_mut_ptr().offset(fat_snapshot as! isize), DRIVE_FATMEDIA[(2048 + fat_snapshot as! usize)])
+            fat_snapshot = fat_snapshot + 1
+        }
+        const full_d_b_source = DRIVE_DIRMEDIA.as_mut_ptr().offset(512)
+        std.ptr.write(full_d_b_source, 77); std.ptr.write(full_d_b_source.offset(1), 73); std.ptr.write(full_d_b_source.offset(2), 88); std.ptr.write(full_d_b_source.offset(3), 69); std.ptr.write(full_d_b_source.offset(4), 68)
+        full_d_name = 5
+        while full_d_name < 8 { std.ptr.write(full_d_b_source.offset(full_d_name as! isize), 32); full_d_name = full_d_name + 1 }
+        std.ptr.write(full_d_b_source.offset(8), 65); std.ptr.write(full_d_b_source.offset(9), 83); std.ptr.write(full_d_b_source.offset(10), 77)
+        std.ptr.write(full_d_b_source.offset(11), 0x20); std.ptr.write(full_d_b_source.offset(26), 2); std.ptr.write(full_d_b_source.offset(27), 0)
+        std.ptr.write(full_d_b_source.offset(28), INPUT_LEN as! u8); std.ptr.write(full_d_b_source.offset(29), (INPUT_LEN >> 8) as! u8)
+        full_d_name = 0
+        while full_d_name < INPUT_LEN { std.ptr.write(DRIVE_DISK.as_mut_ptr().offset((40960 + full_d_name as! usize) as! isize), INPUT_BYTES[full_d_name as usize]); full_d_name = full_d_name + 1 }
+        DRIVE_WRITE0 = 0; DRIVE_WRITE1 = 0; DRIVE_WRITE2 = 0; DRIVE_WRITE3 = 0; DRIVE_WRITE4 = 0
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        FCB_OP_TRACE_LEN = 0
+        FCB_OP_TRACE_ACTIVE = 1
+        KEEP_VOLUME = 1
+        MULTI_VOLUME = 1
+        guest_main()
+        FCB_OP_TRACE_ACTIVE = 0
+        check(CREATE_COUNT == 2 && CREATE_DRIVES[0] == 3 && CREATE_DRIVES[1] == 4, 246)
+        check(CREATE_STATUSES[0] == 0 && CREATE_STATUSES[1] == 0xFF && CREATE_ERROR_SEEN == 1, 247)
+        check(CONSOLE_LEN >= 27, 20)
+        diagnostic_i = 0
+        const failed_diagnostic_start = CONSOLE_LEN - 27
+        while diagnostic_i < 25 { check(CONSOLE[(failed_diagnostic_start + diagnostic_i) as usize] == std.ptr.read(create_diagnostic.as_ptr().offset(diagnostic_i as! isize)), 21); diagnostic_i = diagnostic_i + 1 }
+        check(CONSOLE[(failed_diagnostic_start + 25) as usize] == 13 && CONSOLE[(failed_diagnostic_start + 26) as usize] == 10, 22)
+        check(OUTPUT_WRITE_CALLS == 0 && HEX_LEN == 0 && PRN_LEN == 0, 248)
+        check(DELETE_COUNT == 1 && DELETE_DRIVES[0] == 3 && DELETE_DRIVES[1] == 0, 249)
+        check(CLOSE_COUNT == 1 && FCB_OP_TRACE_LEN == 2 && FCB_OP_TRACE[0] == 1 && FCB_OP_TRACE[1] == 5, 250)
+        check(DRIVE_WRITE1 == 0 && DRIVE_WRITE2 > 0 && DRIVE_WRITE3 == 0 && DRIVE_WRITE4 == 0, 253)
+        println("Full-D root create trace: source close, C HEX delete; failed D PRN create not opened; C/D writes {DRIVE_WRITE2}/{DRIVE_WRITE3}")
+        root_slot = 0
+        while root_slot < 16 {
+            var root_byte: u16 = 0
+            while root_byte < 32 {
+                check(std.ptr.read(full_d_root.offset((root_slot * 32 + root_byte) as! isize)) == (0x61 + root_slot + root_byte) as! u8, 251)
+                root_byte = root_byte + 1
+            }
+            root_slot = root_slot + 1
+        }
+        full_d_name = 0
+        while full_d_name < INPUT_LEN { check(DRIVE_DISK[(40960 + full_d_name as! usize)] == INPUT_BYTES[full_d_name as usize], 252); full_d_name = full_d_name + 1 }
+        fat_snapshot = 0
+        while fat_snapshot < 2048 {
+            check(DRIVE_FATMEDIA[(2048 + fat_snapshot as! usize)] == FULL_CD_FAT_BEFORE[fat_snapshot as usize], 254)
+            fat_snapshot = fat_snapshot + 1
+        }
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        var full_d_cache: u16 = 0
+        while full_d_cache < 512 {
+            std.ptr.write(FATIMG.as_mut_ptr().offset(full_d_cache as! isize), 0)
+            std.ptr.write(SECTBUF.as_mut_ptr().offset(full_d_cache as! isize), 0)
+            std.ptr.write(DIRSECT.as_mut_ptr().offset(full_d_cache as! isize), 0)
+            full_d_cache = full_d_cache + 1
+        }
+        READBACK_OPEN = 1
+        var deleted_c_hex: [u8; 37] = [0; 37]
+        deleted_c_hex[0] = 3
+        deleted_c_hex[1] = 77; deleted_c_hex[2] = 73; deleted_c_hex[3] = 88; deleted_c_hex[4] = 69; deleted_c_hex[5] = 68
+        deleted_c_hex[9] = 72; deleted_c_hex[10] = 69; deleted_c_hex[11] = 88
+        var absent_d_prn: [u8; 37] = [0; 37]
+        absent_d_prn[0] = 4
+        absent_d_prn[1] = 77; absent_d_prn[2] = 73; absent_d_prn[3] = 88; absent_d_prn[4] = 69; absent_d_prn[5] = 68
+        absent_d_prn[9] = 80; absent_d_prn[10] = 82; absent_d_prn[11] = 78
+        check(kernel_fcb_open(2, deleted_c_hex.as_mut_ptr()) != 0, 255)
+        check(kernel_fcb_open(3, absent_d_prn.as_mut_ptr()) != 0, 254)
+        READBACK_OPEN = 0
+        println("Full-D root failure: source close + C HEX delete only; failed D PRN never opened; occupied D root and both FAT mirrors unchanged; no payload writes; B source preserved")
+        KEEP_VOLUME = 0
+        MULTI_VOLUME = 0
+
         MULTI_VOLUME = 0
         MULTI_VOLUME = 0
 
@@ -1452,8 +1652,10 @@ fn main() {
 
             frag_i = frag_i + 1
         }
+        var reserved_cluster: u16 = 0
         reset()
         SOURCE_OVERRIDE = 1
+        DISK_FULL = 0
         INPUT_LEN = 0
         const large_header = "ORG 100H\r\n"
         var large_i: u16 = 0
