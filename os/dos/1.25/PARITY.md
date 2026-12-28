@@ -906,20 +906,23 @@ remain unchanged. The second input fixture splits CRLF at offsets 127/128,
 checks zero-filled DTA bytes and cursor state, and places Ctrl-Z before ignored
 source. It asserts exact HEX `:0101000001FD\r\n:0000000000\r\n` plus Ctrl-Z.
 The injected read failure and X/Y/P/Z, wildcard, missing-file and wrong-
-extension checks remain. Its full-volume case keeps source FAT entries 2 -> 5
--> 7 intact while marking other clusters occupied, then runs the production
-output path until the first PRN write returns status 1. The guest reports
+extension checks remain. The late disk-full case keeps source FAT entries
+2 -> 5 -> 7, leaves 3, 4, 6 and 8-15 free, and reserves 16 and up. Both
+output chains grow before the first HEX write returns status 1. A snapshot
+before cleanup asserts HEX `3 -> 9 -> 12 -> FFFh` and PRN
+`4 -> 6 -> 8 -> 10 -> 11 -> 13 -> 14 -> 15 -> FFFh`, plus unchanged source
+and unrelated packed entries in both FAT mirrors. The guest reports
 `Error writing output` once, issues no later output writes, closes both output
-FCBs before two cleanup deletes, and issues no pre-failure deletes. The AH=13
+FCBs before either cleanup delete, and issues no pre-failure deletes. The AH=13
 adapter calls extracted production `fcb_delete`, `fcb_search`, `load_fat` and
 `write_fat` against synthetic in-memory sectors. Both output directory entries
-are marked `E5h`; clusters 3 and 4 are free in both FAT mirrors. After cache
-clearing, production open rejects both removed outputs, while production
-FCB open/read rereads and compares all 935 source bytes. The source chain
-`2 -> 5 -> 7 -> FFFh` remains unchanged. This matches the deletion and chain
-release paths in pinned `MSDOS.ASM:704-742,2452-2474`; it is synthetic I/O
-evidence, not ASM.COM execution, physical DOS deletion, a fresh link or runtime
-stack-fit evidence.
+are marked `E5h`; every allocated output cluster is free in both FAT mirrors.
+After cache clearing, production open rejects both removed outputs, while
+production FCB open/read rereads and compares all 935 source bytes. The source
+chain `2 -> 5 -> 7 -> FFFh` remains unchanged. This matches the deletion and
+chain release paths in pinned `MSDOS.ASM:704-742,2452-2474`; it is synthetic
+I/O evidence, not ASM.COM execution, physical DOS deletion, a fresh link or
+runtime stack-fit evidence.
 
 
 
