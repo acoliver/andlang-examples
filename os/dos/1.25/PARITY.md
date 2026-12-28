@@ -876,14 +876,23 @@ endpoints are adapted. The production loader reads synthetic sectors through
 the kernel read functions, then both ASM passes run on that DTA data. The
 success case checks exact HEX `:020100000102FA\r\n:0000000000\r\n` plus
 Ctrl-Z, exact PRN summary bytes, the completion summary, two output creates and
-three closes. The second input fixture splits CRLF between offsets 127 and
-128, uses a partial final 128-byte FCB record, checks zero-filled DTA bytes and
-sequential cursor state, and places Ctrl-Z before ignored source. It asserts
-exact HEX `:0101000001FD\r\n:0000000000\r\n` plus Ctrl-Z. The injected
-read failure still checks that output creation and writes do not begin and
-that the opened input is closed once. The X/Y/P/Z, wildcard, missing-file and
-wrong-extension checks remain. This host test does not execute ASM.COM, perform
-real DOS disk I/O, establish a fresh link, or measure runtime stack fit.
+three closes. The harness now extracts production `fcb_close`, `write_fat`,
+`find_file`, `open_ent` and the sequential read/write engines. A synthetic root
+directory sector persists both output entries; close commits their first
+clusters and 32-bit sizes after flushing data and FAT. The test checks the
+11-byte names, directory cluster/size fields, clears each output FCB, reopens
+HEX and PRN through kernel lookup/open, and reads the saved bytes back for
+comparison with the independent output captures. HEX returns the expected
+partial-record status; PRN is checked across its complete 128-byte record and
+partial final record. The observed close path writes nine sectors across the
+data, FAT and directory updates. The second input fixture splits CRLF between
+offsets 127 and 128, uses a partial final 128-byte FCB record, checks zero-
+filled DTA bytes and sequential cursor state, and places Ctrl-Z before ignored
+source. It asserts exact HEX `:0101000001FD\r\n:0000000000\r\n` plus Ctrl-Z.
+The injected read failure still checks that output creation and writes do not
+begin and that the opened input is closed once. The X/Y/P/Z, wildcard, missing-
+file and wrong-extension checks remain. This host test does not execute ASM.COM,
+perform real DOS disk I/O, establish a fresh link, or measure runtime stack fit.
 
 
 
