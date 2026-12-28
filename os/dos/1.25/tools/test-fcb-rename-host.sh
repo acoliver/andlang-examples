@@ -37,6 +37,7 @@ cat >"$work/harness.and" <<'EOF'
 struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
 static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 0, fatcnt: 2, maxent: 16, firrec: 20, maxclus: 20, fatsiz: 1, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 0 }
 static mut DIRSECT: [u8; 512] = [0; 512]
+static mut FAT: [u8; 64] = [0; 64]
 static mut WRITES: u16 = 0
 static mut FAIL_CODE: u8 = 0
 @unchecked
@@ -85,8 +86,11 @@ fn main() {
         entry(1, beta.as_mut_ptr(), 2, 0x87654321, 0x1234, 8)
         entry(2, gamma.as_mut_ptr(), 0x10, 0x10203040, 0x5678, 9)
         std.ptr.write(DIRSECT.as_mut_ptr().offset(96), 0)
-        source[0] = 0
+        var fat_before: [u8; 64] = [0; 64]
         var i: u16 = 0
+        while i < 64 { const value = (i * 37 + 11) as! u8; std.ptr.write(FAT.as_mut_ptr().offset(i as! isize), value); fat_before[i as usize] = value; i = i + 1 }
+        source[0] = 0
+        i = 0
         while i < 11 { source[(i + 1) as usize] = alpha[i as usize]; i = i + 1 }
         i = 0
         while i < 11 { dest[(i + 1) as usize] = delta[i as usize]; i = i + 1 }
@@ -116,12 +120,17 @@ fn main() {
         check(DIRSECT[75] == 0x10 && DIRSECT[86] == 0x78 && DIRSECT[87] == 0x56 && DIRSECT[90] == 9 && DIRSECT[91] == 0 && DIRSECT[92] == 0x40 && DIRSECT[93] == 0x30 && DIRSECT[94] == 0x20 && DIRSECT[95] == 0x10, 10)
         check(WRITES == 5, 11)
 
-        // Existing destination and no matching source both fail without writes or byte changes.
+        // A matching source cannot be renamed onto an existing hidden entry.
         i = 0
-        while i < 11 { source[(i + 1) as usize] = 0x3F; dest[(i + 1) as usize] = 0x3F; i = i + 1 }
-        source[1] = 90
-        i = 0
-        while i < 11 { dest[(i + 1) as usize] = beta[i as usize]; i = i + 1 }
+        while i < 11 { source[(i + 1) as usize] = 0x3F; dest[(i + 1) as usize] = beta[i as usize]; i = i + 1 }
+        source[1] = 88
+        source[2] = 69
+        source[3] = 76
+        source[4] = 84
+        source[5] = 65
+        source[9] = 68
+        source[10] = 65
+        source[11] = 84
         var before: [u8; 512] = [0; 512]
         i = 0
         while i < 512 { before[i as usize] = DIRSECT[i as usize]; i = i + 1 }
@@ -129,9 +138,13 @@ fn main() {
         check(WRITES == 5, 13)
         i = 0
         while i < 512 { check(DIRSECT[i as usize] == before[i as usize], 14); i = i + 1 }
+
+        // A missing source also fails without writes; rename never changes FAT bytes.
         source[1] = 81
         check(fcb_rename(0, source.as_mut_ptr(), dest.as_mut_ptr()) == 0xFF, 15)
         check(WRITES == 5, 16)
+        i = 0
+        while i < 64 { check(FAT[i as usize] == fat_before[i as usize], 17); i = i + 1 }
         print("PASS: FCB RENAME exact, wildcard substitution/multiple matches, attributes, collisions and metadata preservation")
     }
 }

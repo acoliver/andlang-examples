@@ -1086,12 +1086,13 @@ and directory attribute bits through this direct directory operation.
 compilation and drives a synthetic in-memory root directory. It checks an
 exact rename, `?` destination substitution across multiple source matches,
 hidden-entry skipping, a directory-attributed match, unchanged metadata,
-all-attribute collision detection, no-match status and no writes on failure.
-The reference pattern is `MOVNAME`/`FINDNAME`/`RENFIL`/`NEWNAM` at the ranges
-above. The complete parent guest source from `2922573` fails the wildcard
-fixture at assertion 6 because its `(attr & 18h) == 0` test omits the
-reference directory-attributed match. Synthetic directory adapters do not
-exercise physical media, device-name recognition, multi-sector I/O, fresh
-linking, guest execution or runtime stack fit. FAT is not touched by rename;
-the harness's production rename path contains no FAT call. Fresh linking,
-runtime stack fit and C01 remain open.
+all-attribute collision detection against a matching source, no-match status,
+unchanged directory bytes on collision, and unchanged FAT bytes. The reference
+pattern is `MOVNAME`/`FINDNAME`/`RENFIL`/`NEWNAM` at the ranges above. The
+complete parent guest source from `2922573` fails the wildcard fixture at
+assertion 6 because its `(attr & 18h) == 0` test omits the reference
+directory-attributed match. Synthetic directory adapters do not exercise
+physical media, device-name recognition, multi-sector I/O, fresh linking,
+guest execution or runtime stack fit. FAT is not touched by rename; the
+harness's production rename path contains no FAT call. Fresh linking, runtime
+stack fit and C01 remain open.

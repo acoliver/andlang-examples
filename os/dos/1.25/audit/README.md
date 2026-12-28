@@ -992,8 +992,9 @@ execution or runtime stack fit.
 `tools/test-fcb-rename-host.sh` extracts production `fcb_rename` before
 compilation and checks exact and wildcard source matching, per-byte destination
 `?` substitution, multiple matches, hidden/system filtering, volume/directory
-attribute bits, collision and no-match status, directory byte changes and
-preserved metadata. Its pinned reference path is `MSDOS.ASM:580-628,744-802`:
+attribute bits, all-attribute collision against a matching source, no-match
+status, unchanged directory bytes on collision, preserved metadata and
+unchanged FAT bytes. Its pinned reference path is `MSDOS.ASM:580-628,744-802`:
 ordinary `MOVNAME` uses attribute mask zero, `FOUND` checks only hidden and
 system bits, and `RENFIL` performs `NEWNAM` substitution then searches for a
 duplicate with mask 6. The parent guest source from `2922573` fails the
