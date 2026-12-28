@@ -306,16 +306,16 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
             i = 0
             while i < 11 { std.ptr.write(DIRSECT.as_mut_ptr().offset((entry + i as u16) as! isize), std.ptr.read(fcb.offset((i + 1) as! isize))); i = i + 1 }
             std.ptr.write(DIRSECT.as_mut_ptr().offset((entry + 11) as! isize), 0x20)
-            std.ptr.write(DIRSECT.as_mut_ptr().offset((entry + 26) as! isize), (8 + slot) as! u8)
-            std.ptr.write(DIRSECT.as_mut_ptr().offset((entry + 27) as! isize), 0)
-            std.ptr.write(fcb.offset(25), (8 + slot) as! u8)
+            const cluster = alloc_cluster(0)
+            if cluster == 0 { return 0xFF }
+            std.ptr.write(DIRSECT.as_mut_ptr().offset((entry + 26) as! isize), cluster as! u8)
+            std.ptr.write(DIRSECT.as_mut_ptr().offset((entry + 27) as! isize), (cluster >> 8) as! u8)
+            std.ptr.write(fcb.offset(25), cluster as! u8)
             std.ptr.write(fcb.offset(26), 0)
             std.ptr.write(fcb.offset(16), 0)
             std.ptr.write(fcb.offset(17), 0)
             std.ptr.write(fcb.offset(18), 0)
             std.ptr.write(fcb.offset(19), 0)
-            fat_set(FATIMG.as_mut_ptr(), (8 + slot) as! u16, 0xFFF)
-            FATDRV = 0
             return 0
         }
         if ah == 0x15 {
@@ -503,13 +503,17 @@ fn main() {
         check(CREATE_EXTS[0] == 72 && CREATE_EXTS[1] == 69 && CREATE_EXTS[2] == 88 && CREATE_EXTS[3] == 80 && CREATE_EXTS[4] == 82 && CREATE_EXTS[5] == 78, 9)
         check(HEX_FCB[16] == HEX_LEN as! u8 && HEX_FCB[17] == (HEX_LEN >> 8) as! u8, 63)
         check(PRN_FCB[16] == PRN_LEN as! u8 && PRN_FCB[17] == (PRN_LEN >> 8) as! u8, 64)
-        check(HEX_FCB[25] == 8 && PRN_FCB[25] == 9, 65)
+        check(HEX_FCB[25] == 3 && PRN_FCB[25] == 4, 65)
         check(HEX_FCB[25] != PRN_FCB[25], 66)
+        check(fat_get(FATIMG.as_mut_ptr(), 2) == 5 && fat_get(FATIMG.as_mut_ptr(), 5) == 7 && fat_get(FATIMG.as_mut_ptr(), 7) == 0xFFF, 70)
+        check(fat_get(FATIMG.as_mut_ptr(), 3) == 0xFFF && fat_get(FATIMG.as_mut_ptr(), 4) == 0xFFF && fat_get(FATIMG.as_mut_ptr(), 6) == 0, 71)
         check(WRITE_COUNT == 5 && BUFDIRTY == 0, 67)
+        var hex_sector = cluster_sector(std.ptr.addr_of_mut(mut TEST_DPB), HEX_FCB[25] as! u16)
         i = 0
-        while i < HEX_LEN { check(DISK[(6 * 512 + i) as usize] == HEX_OUT[i as usize], 68); i = i + 1 }
+        while i < HEX_LEN { check(DISK[((hex_sector - 20) * 512 + i) as usize] == HEX_OUT[i as usize], 68); i = i + 1 }
+        var prn_sector = cluster_sector(std.ptr.addr_of_mut(mut TEST_DPB), PRN_FCB[25] as! u16)
         i = 0
-        while i < PRN_LEN { check(DISK[(7 * 512 + i) as usize] == PRN_OUT[i as usize], 69); i = i + 1 }
+        while i < PRN_LEN { check(DISK[((prn_sector - 20) * 512 + i) as usize] == PRN_OUT[i as usize], 69); i = i + 1 }
         println("Persisted HEX bytes: {HEX_LEN}; PRN bytes: {PRN_LEN}; clusters: {HEX_FCB[25]}, {PRN_FCB[25]}; sector writes: {WRITE_COUNT}")
 
         reset()

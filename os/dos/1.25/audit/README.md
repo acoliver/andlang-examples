@@ -802,12 +802,20 @@ provide the PSP/FCB memory used by that parser. DOS FCB open/create and DTA
 reads remain in-memory shims. The ordinary `TEST.ASM` case joins source
 and finalization. The kernel's production `find_file`, `fcb_open`,
 `fcb_read_seq_far` and `fcb_read_seq_piece` routines provide directory lookup,
-open and source-record reads. Directory metadata, FAT lookup, synthetic sector
-reads and output/device endpoints are adapters. Source bytes enter ASM through
-the production loader and DTA before both production passes. The ordinary
-`TEST.ASM` case checks exact HEX bytes and Ctrl-Z, PRN summary and Ctrl-Z,
-completion state and close counts. `TEST.BDE` checks source drive B, output
-drives D and E, and exact FCB names/extensions. `TEST.AZZ` checks suppressed
+open and source-record reads. Directory metadata, synthetic sector reads and
+output/device endpoints remain adapters; output creation calls production
+`alloc_cluster` against the FAT12 image populated by the source fixture.
+Source bytes enter ASM through the production loader and DTA before both
+production passes. The ordinary `TEST.ASM` case starts empty output FCBs and
+checks exact HEX bytes and Ctrl-Z, PRN summary and Ctrl-Z, completion state
+and close counts. Production allocation assigns clusters 3 and 4 to HEX and
+PRN; both entries read back as FFFh while the fragmented source chain remains
+2 -> 5 -> 7 -> FFFh and neighboring cluster 6 stays free. It compares all 31
+persisted HEX bytes and 155 PRN bytes with their output-boundary captures,
+checks both FCB sizes, five sector writes and a clean dirty flag. Directory
+sector and FAT-sector persistence, physical disk I/O and DOS device endpoints
+remain in-memory adapters. `TEST.BDE` checks source drive B, output drives D
+and E, and exact FCB names/extensions. `TEST.AZZ` checks suppressed
 outputs; `TEST.AQA` and source-read failure stop before output creation.
 `TEST.AAX`, `TEST.AAY` and `TEST.AAP` send X, Y and P through production
 `main` and `select_io`. A dedicated source fixture places CR at offset 127 and

@@ -206,18 +206,21 @@ One-byte records exercise the size used by ASM's HEX output writes. This is
 host-extracted guest source with synthetic I/O, not guest-kernel or real disk
 I/O evidence, and does not establish linking or runtime stack fit.
 
-`tools/test-asm-main-host.sh` additionally sends ASM's actual HEX and PRN byte
-writes through those production FCB write routines and flushes into synthetic
-sectors. It compares the persisted bytes with separate captures at ASM's
-output boundary, checks the FCB sizes, requires distinct assigned output
-clusters and confirms no dirty sector remains. The fixture persisted 31 HEX
-bytes in cluster 8 and 155 PRN bytes in cluster 9, with five successful sector
-writes. The adapter creates each output entry, chooses its cluster and writes
-the EOC marker; production FAT allocation is not exercised for these small
-files. Fragmented-input assertions compare the assembled source buffer with
-the original fixture bytes. This adds host harness evidence only. It does not
-validate guest allocation, directory-size persistence, physical disk writes
-or stack fit.
+`tools/test-asm-main-host.sh` sends ASM's actual HEX and PRN byte writes
+through the production `fcb_write_seq_far`/`fcb_write_seq_piece` routines and
+flushes them into synthetic sectors. Its create shim starts each output FCB
+with cluster zero, then calls production `alloc_cluster` against the same FAT12
+image used by the fragmented source fixture. The first free clusters are 3 and
+4: HEX and PRN each receive a distinct cluster, and both entries read back as
+FFFh. The source chain remains 2 -> 5 -> 7 -> FFFh, while neighboring packed
+entry 6 remains free, checking preservation of shared FAT nibbles. The fixture
+compares every persisted HEX and PRN byte with separate output-boundary
+captures, verifies FCB sizes of 31 and 155 bytes, requires five successful
+sector writes and checks that no dirty sector remains. Fragmented-input
+assertions still compare the assembled source buffer with the original fixture
+bytes. Directory-sector persistence, FAT-sector writes, physical disk I/O and
+DOS device endpoints remain in-memory adapters; this does not run ASM.COM,
+validate a linked build or measure runtime stack fit.
 
 ### Open keeps the caller's record position
 
