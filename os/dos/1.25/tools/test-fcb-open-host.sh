@@ -112,6 +112,9 @@ fn set_entry(slot: u16, first: u8, name: *mut u8, len: u8) {
         while i < 11 { std.ptr.write(DIRSECT.as_mut_ptr().offset((base + i) as! isize), 32); i = i + 1 }
     }
 }
+fn set_attr(slot: u16, attr: u8) {
+    unsafe { std.ptr.write(DIRSECT.as_mut_ptr().offset((slot * 32 + 11) as! isize), attr) }
+}
 fn check_open(text: *mut u8, expected: u16, result: u8) {
     unsafe {
         var fcb: [u8; 16] = [0; 16]
@@ -145,21 +148,37 @@ fn main() {
         var next: [u8; 11] = [84,69,83,84,49,50,51,52,65,83,77]
         var other_ext: [u8; 11] = [84,69,83,84,32,32,32,32,66,73,78]
         var other: [u8; 11] = [79,84,72,69,82,32,32,32,65,83,77]
+        var hidden_name: [u8; 11] = [72,73,68,68,69,78,32,32,65,83,77]
+        var system_name: [u8; 11] = [83,89,83,84,69,77,32,32,65,83,77]
         var after_end: [u8; 11] = [65,70,84,69,82,32,32,32,65,83,77]
         set_entry(0, 0xE5, first.as_mut_ptr(), 11)
         set_entry(1, 0x54, first.as_mut_ptr(), 11)
+        set_attr(1, 2)
         set_entry(2, 0x54, first.as_mut_ptr(), 11)
-        set_entry(3, 0x54, next.as_mut_ptr(), 11)
-        set_entry(4, 0x54, other_ext.as_mut_ptr(), 11)
-        set_entry(5, 0x4F, other.as_mut_ptr(), 11)
-        set_entry(6, 0, first.as_mut_ptr(), 11)
-        set_entry(7, 0x41, after_end.as_mut_ptr(), 11)
+        set_attr(2, 4)
+        set_entry(3, 0x54, first.as_mut_ptr(), 11)
+        set_entry(4, 0x54, next.as_mut_ptr(), 11)
+        set_attr(4, 1)
+        set_entry(5, 0x54, other_ext.as_mut_ptr(), 11)
+        set_entry(6, 0x48, hidden_name.as_mut_ptr(), 11)
+        set_attr(6, 2)
+        set_entry(7, 0x53, system_name.as_mut_ptr(), 11)
+        set_attr(7, 4)
+        set_entry(8, 0x4F, other.as_mut_ptr(), 11)
+        set_entry(9, 0, first.as_mut_ptr(), 11)
+        set_entry(10, 0x41, after_end.as_mut_ptr(), 11)
         var exact: [u8; 9] = [84,69,83,84,46,65,83,77,0]
-        check_open(exact.as_mut_ptr(), 1, 0)
+        check_open(exact.as_mut_ptr(), 3, 0)
         var wildcard: [u8; 10] = [84,69,83,84,42,46,65,83,77,0]
-        check_open(wildcard.as_mut_ptr(), 1, 0)
-        var all: [u8; 3] = [42,46,42]
-        check_open(all.as_mut_ptr(), 1, 0)
+        check_open(wildcard.as_mut_ptr(), 3, 0)
+        var all: [u8; 4] = [42,46,42,0]
+        check_open(all.as_mut_ptr(), 3, 0)
+        var hidden: [u8; 11] = [72,73,68,68,69,78,46,65,83,77,0]
+        check_open(hidden.as_mut_ptr(), 0xFFFF, 0xFF)
+        var system: [u8; 11] = [83,89,83,84,69,77,46,65,83,77,0]
+        check_open(system.as_mut_ptr(), 0xFFFF, 0xFF)
+        var readonly: [u8; 13] = [84,69,83,84,49,50,51,52,46,65,83,77,0]
+        check_open(readonly.as_mut_ptr(), 4, 0)
         var missing: [u8; 8] = [77,73,83,83,73,78,71,0]
         check_open(missing.as_mut_ptr(), 0xFFFF, 0xFF)
         var blank: [u8; 1] = [0]
@@ -169,7 +188,7 @@ fn main() {
         var wildcard_after_end: [u8; 11] = [65,70,84,69,82,42,46,65,83,77,0]
         check_open(wildcard_after_end.as_mut_ptr(), 0xFFFF, 0xFF)
         var selector: [u8; 9] = [84,69,83,84,46,66,68,69,0]
-        check_selector_open(selector.as_mut_ptr(), 1)
+        check_selector_open(selector.as_mut_ptr(), 3)
         print("FCB open directory host test passed")
     }
 }
@@ -177,7 +196,7 @@ EOF
 
 # Extract the actual kernel parser and directory-open routines.
 awk '/^fn parse29\(/ { copy=1 } copy { print } copy && /^}$/ { exit }' "$kernel_source" | sed 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' >>"$work/harness.and"
-extract_functions "$kernel_source" parse29_field is_parse_skip_delim is_parse_delim is_parse_ctrl upper_parse find_file fcb_open >>"$work/harness.and"
+extract_functions "$kernel_source" parse29_field is_parse_skip_delim is_parse_delim is_parse_ctrl upper_parse find_file find_file_matching fcb_open >>"$work/harness.and"
 extract_functions "$asm_source" set_ext >>"$work/harness.and"
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"

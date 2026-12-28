@@ -1595,6 +1595,7 @@ fn main() {
             }
             attr_case = attr_case + 1
         }
+        std.ptr.write(DRIVE_DIRMEDIA.as_mut_ptr().offset(1024 + 5 * 32 + 11), 0)
         FATDRV = 0xFF
         BUFDIRTY = 0
         READBACK_OPEN = 1
@@ -2402,7 +2403,7 @@ fn main() {
 EOF
 
 extract_functions "$kernel_source" fat_get fat_set cluster_sector alloc_cluster >>"$work/harness.and"
-extract_functions "$kernel_source" find_file fcb_open | sed 's/^fn fcb_open(/fn kernel_fcb_open(/' >>"$work/harness.and"
+extract_functions "$kernel_source" find_file find_file_matching fcb_open | sed 's/^fn fcb_open(/fn kernel_fcb_open(/' >>"$work/harness.and"
 extract_functions "$kernel_source" open_ent | sed 's/^fn open_ent(/fn kernel_open_ent(/' >>"$work/harness.and"
 extract_functions "$kernel_source" read_fat load_fat write_fat fcb_close fcb_search fcb_delete fcb_create \
     | sed -e 's/disk_write_lba(drv, lba, fatsiz, img)/disk_write_lba(drv, lba, fatsiz as! u16, img)/' -e 's/^fn fcb_delete(/fn kernel_fcb_delete(/' -e 's/^fn fcb_create(/fn kernel_fcb_create(/' -e 's/open_ent(drv, fcb, target)/kernel_open_ent(drv, fcb, target)/' >>"$work/harness.and"

@@ -58,7 +58,7 @@ fn open_device(_fcb: *mut u8, _id: u8) {}
 @unchecked
 fn read_device(_id: u8, _dta: *mut u8, _len: u16) -> u8 { 1 }
 @unchecked
-fn find_file(_drv: u8, _name: *mut u8) -> u16 { 3 }
+fn find_file_matching(_drv: u8, _name: *mut u8, _attr: u8) -> u16 { 3 }
 @unchecked
 fn load_fat(drv: u8) -> u8 { unsafe { LOAD_COUNT = LOAD_COUNT + 1; FATDRV = drv }; 0 }
 @unchecked

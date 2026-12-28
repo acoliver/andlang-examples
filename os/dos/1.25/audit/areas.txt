@@ -21,7 +21,7 @@
 448 K05 fat_get,critical_error fat-recovery FAT12 extraction, invalid link and bad FAT interrupt
 484 K05 fat_set rndwrt Neighbour nibble and dirty state
 516 K03 device_id devices Name lookup, aliases, COM1 case
-545 K06 find_file,fcb_search fcb-open-host,xfcb Match, 11-byte FCB wildcard, deleted entries, first match and 00 end marker
+545 K06 find_file_matching,find_file,fcb_search fcb-open-host,xfcb Match, 11-byte FCB wildcard, attribute mismatch skip, deleted entries and 00 end marker
 632 K06 read_dir_sector,fcb_search dir Directory sector stepping and bounds
 704 K06 fcb_delete mutate,xfcb All-files guard, release, next and failure
 744 K06 fcb_rename mutate,xfcb Wildcard rename, conflict and partial completion

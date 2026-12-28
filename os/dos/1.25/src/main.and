@@ -2140,7 +2140,7 @@ fn read_dir_sector(drv: u8, sec: u16) -> u8 {
 // Search the root directory for a file name. The original's GETFILE calls
 // FNDDIR then NEXTENT. Returns the entry index (0-based) or 0xFFFF if not found.
 @unchecked
-fn find_file(drv: u8, name: *mut u8) -> u16 {
+fn find_file_matching(drv: u8, name: *mut u8, attr: u8) -> u16 {
     unsafe {
         const dpb = get_dpb(drv)
         if dpb.is_null() {
@@ -2181,7 +2181,9 @@ fn find_file(drv: u8, name: *mut u8) -> u16 {
                         }
                         i = i + 1
                     }
-                    if name_match {
+                    const file_attr = std.ptr.read(base.offset(entoff + 11)) as! u8
+                    // GETNAME skips hidden/system mismatches for ordinary OPEN.
+                    if name_match && (((file_attr & 6) & (attr ^ 0xFF)) == 0) {
                         LASTENT = sec * ents_per_sec + ent
                         return LASTENT
                     }
@@ -2192,6 +2194,11 @@ fn find_file(drv: u8, name: *mut u8) -> u16 {
         }
         0xFFFF
     }
+}
+
+@unchecked
+fn find_file(drv: u8, name: *mut u8) -> u16 {
+    find_file_matching(drv, name, 0xFF)
 }
 
 // DOS 1.25 FCB search (INT 21h functions 11h/12h, 17/18 decimal).
@@ -2664,7 +2671,7 @@ fn fcb_open(drv: u8, fcb: *mut u8) -> u8 {
             open_device(fcb, id)
             return 0
         }
-        const ent = find_file(drv, fcb.offset(1))
+        const ent = find_file_matching(drv, fcb.offset(1), 0)
         if ent == 0xFFFF { return 0xFF }
         const st = open_ent(drv, fcb, ent)
         if st != 0 { return st }
