@@ -2550,7 +2550,7 @@ fn fcb_create(drv: u8, fcb: *mut u8, create_attr: u8) -> u8 {
             if read_status != 0 { return read_status }
             const entry = DIRSECT.as_mut_ptr().offset((existing_slot * 32) as! isize)
             const attr = std.ptr.read(entry.offset(11))
-            if (attr & 0x1F) != 0 { return 0xFF }
+            if (attr & 0x06) != 0 { return 0xFF }
             var cluster = (std.ptr.read(entry.offset(26)) as! u16) | ((std.ptr.read(entry.offset(27)) as! u16) << 8)
             if cluster != 0 {
                 var walked: u16 = 0

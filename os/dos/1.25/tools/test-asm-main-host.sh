@@ -15,7 +15,7 @@ mkdir -p "$work"
 export ANDLANG_CACHE_DIR="$work/cache"
 printf 'Guest ASM main host evidence: %s\n' "$work"
 source="${ASM_SOURCE:-$script_dir/../asm/src/main.and}"
-kernel_source="$script_dir/../src/main.and"
+kernel_source="${KERNEL_SOURCE:-$script_dir/../src/main.and}"
 
 awk '
     entry {
@@ -1468,7 +1468,7 @@ fn main() {
         std.ptr.write(old_hex, 77); std.ptr.write(old_hex.offset(1), 73); std.ptr.write(old_hex.offset(2), 88); std.ptr.write(old_hex.offset(3), 69); std.ptr.write(old_hex.offset(4), 68)
         std.ptr.write(old_hex.offset(5), 32); std.ptr.write(old_hex.offset(6), 32); std.ptr.write(old_hex.offset(7), 32)
         std.ptr.write(old_hex.offset(8), 72); std.ptr.write(old_hex.offset(9), 69); std.ptr.write(old_hex.offset(10), 88)
-        std.ptr.write(old_hex.offset(11), 0x20); std.ptr.write(old_hex.offset(26), 20); std.ptr.write(old_hex.offset(27), 0)
+        std.ptr.write(old_hex.offset(11), 0x21); std.ptr.write(old_hex.offset(26), 20); std.ptr.write(old_hex.offset(27), 0)
         std.ptr.write(old_hex.offset(28), 0); std.ptr.write(old_hex.offset(29), 16)
         const replace_source = DRIVE_DIRMEDIA.as_mut_ptr().offset(512)
         std.ptr.write(replace_source, 77); std.ptr.write(replace_source.offset(1), 73); std.ptr.write(replace_source.offset(2), 88); std.ptr.write(replace_source.offset(3), 69); std.ptr.write(replace_source.offset(4), 68)
@@ -1525,6 +1525,75 @@ fn main() {
                 }
             }
             replace_slot = replace_slot + 1
+        }
+        var attr_test_fcb: [u8; 37] = [0; 37]
+        attr_test_fcb[0] = 3
+        attr_test_fcb[1] = 77; attr_test_fcb[2] = 73; attr_test_fcb[3] = 88; attr_test_fcb[4] = 69; attr_test_fcb[5] = 68
+        attr_test_fcb[6] = 32; attr_test_fcb[7] = 32; attr_test_fcb[8] = 32
+        attr_test_fcb[9] = 72; attr_test_fcb[10] = 69; attr_test_fcb[11] = 88
+        var attr_test_entry: [u8; 32] = [0; 32]
+        var attr_test_fat: [u8; 1024] = [0; 1024]
+        var attr_test_payload: [u8; 1619] = [0; 1619]
+        var attr_case: u8 = 0
+        while attr_case < 2 {
+            const protected_entry = DRIVE_DIRMEDIA.as_mut_ptr().offset(1024 + 5 * 32)
+            std.ptr.write(protected_entry.offset(11), if attr_case == 0 { 0x22 } else { 0x24 })
+            var attr_byte: u16 = 0
+            while attr_byte < 32 {
+                attr_test_entry[attr_byte as usize] = std.ptr.read(protected_entry.offset(attr_byte as! isize))
+                attr_byte = attr_byte + 1
+            }
+            attr_byte = 0
+            while attr_byte < 1024 {
+                attr_test_fat[attr_byte as usize] = DRIVE_FATMEDIA[(2048 + attr_byte as! usize)]
+                attr_byte = attr_byte + 1
+            }
+            attr_byte = 0
+            while attr_byte < 1619 {
+                attr_test_payload[attr_byte as usize] = DRIVE_DISK[(81920 + attr_byte as! usize)]
+                attr_byte = attr_byte + 1
+            }
+            if attr_case == 0 {
+                CREATE_COUNT = 0
+                CLOSE_COUNT = 0
+                DELETE_COUNT = 0
+                CREATE_ERROR_SEEN = 0
+                OUTPUT_WRITE_CALLS = 0
+                CONSOLE_LEN = 0
+                FATDRV = 0xFF
+                BUFDIRTY = 0
+                KEEP_VOLUME = 1
+                SOURCE_OVERRIDE = 1
+                guest_main()
+                check(CREATE_COUNT == 1 && CREATE_STATUSES[0] == 0xFF, 247)
+                check(CREATE_ERROR_SEEN == 1 && OUTPUT_WRITE_CALLS == 0, 248)
+                const attr_diagnostic = "Cannot create output file"
+                check(CONSOLE_LEN >= 27, 249)
+                var diagnostic_byte: u16 = 0
+                while diagnostic_byte < 25 {
+                    check(CONSOLE[(CONSOLE_LEN - 27 + diagnostic_byte) as usize] == std.ptr.read(attr_diagnostic.as_ptr().offset(diagnostic_byte as! isize)), 250)
+                    diagnostic_byte = diagnostic_byte + 1
+                }
+                check(CONSOLE[(CONSOLE_LEN - 2) as usize] == 13 && CONSOLE[(CONSOLE_LEN - 1) as usize] == 10, 251)
+            } else {
+                check(kernel_fcb_create(2, attr_test_fcb.as_mut_ptr(), 0x20) == 0xFF, 252)
+            }
+            attr_byte = 0
+            while attr_byte < 32 {
+                check(std.ptr.read(protected_entry.offset(attr_byte as! isize)) == attr_test_entry[attr_byte as usize], 248)
+                attr_byte = attr_byte + 1
+            }
+            attr_byte = 0
+            while attr_byte < 1024 {
+                check(DRIVE_FATMEDIA[(2048 + attr_byte as! usize)] == attr_test_fat[attr_byte as usize], 249)
+                attr_byte = attr_byte + 1
+            }
+            attr_byte = 0
+            while attr_byte < 1619 {
+                check(DRIVE_DISK[(81920 + attr_byte as! usize)] == attr_test_payload[attr_byte as usize], 250)
+                attr_byte = attr_byte + 1
+            }
+            attr_case = attr_case + 1
         }
         FATDRV = 0xFF
         BUFDIRTY = 0

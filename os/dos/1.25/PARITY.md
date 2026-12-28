@@ -1,5 +1,21 @@
 ### ASM production main host harness
 
+For replacement attributes, pinned `MSDOS.ASM:619-628` compares only bits
+1 and 2 (hidden and system) against the FCB search attributes. Normal FCB
+creation has search attributes zero, so an existing hidden (`02h`) or system
+(`04h`) file is rejected. Read-only (`01h`), directory (`10h`) and archive
+(`20h`) bits do not block `CREATE`; if accepted, the directory attribute is
+replaced with the requested create attributes. `MSDOS.ASM:1123-1168` returns
+`FFh` on the hidden/system mismatch before `RELEASE`, and otherwise releases
+the old chain and reuses the matching directory slot. `fcb_create` now masks
+only `06h`. The full-root ASM-main harness replaces a read-only-plus-archive
+`MIXED.HEX` in place, then runs ASM main against a hidden version of that entry
+and checks the create status, `Cannot create output file` diagnostic and no
+output writes. A system-attribute direct FCB-create probe also checks `FFh`.
+Both rejection cases preserve directory bytes, both FAT mirrors and the
+original payload bytes. It runs on synthetic sectors and does not establish
+physical-media behavior or runtime stack fit.
+
 
 The full-root control now also covers replacement of an existing output. A
 full synthetic C: root has `MIXED.HEX` in slot 5 with an eight-cluster chain
