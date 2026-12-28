@@ -150,6 +150,7 @@ static mut OPEN_ENTRY: u16 = 0xFFFF
 static mut OPEN_ENT: [u8; 32] = [0; 32]
 static mut SOURCE_OVERRIDE: u8 = 0
 static mut READBACK_OPEN: u8 = 0
+static mut KEEP_VOLUME: u8 = 0
 static mut LASTENT: u16 = 0
 struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
 static mut TEST_DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 10, fatcnt: 2, maxent: 16, firrec: 20, maxclus: 80, fatsiz: 1, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 0 }
@@ -221,6 +222,11 @@ fn read_device(_id: u8, _dta: *mut u8, _len: u16) -> u8 { 1 }
 fn open_ent(drv: u8, fcb: *mut u8, ent: u16) -> u8 {
     unsafe {
         if READBACK_OPEN != 0 { return kernel_open_ent(drv, fcb, ent) }
+        if KEEP_VOLUME != 0 {
+            const status = kernel_open_ent(drv, fcb, ent)
+            if status == 0 { INPUT_LEN = (std.ptr.read(fcb.offset(16)) as! u16) | ((std.ptr.read(fcb.offset(17)) as! u16) << 8) }
+            return status
+        }
         OPEN_ENTRY = ent
         OPEN_DRIVE = std.ptr.read(fcb)
         var i: u8 = 0
@@ -262,6 +268,17 @@ fn open_ent(drv: u8, fcb: *mut u8, ent: u16) -> u8 {
         while i < 256 { std.ptr.write(FATMEDIA.as_mut_ptr().offset(i as! isize), FATIMG[i as usize]); i = i + 1 }
         i = 0
         while i < 512 { std.ptr.write(FATMEDIA.as_mut_ptr().offset((512 + i) as! isize), FATIMG[i as usize]); i = i + 1 }
+        const source_entry = DIRMEDIA.as_mut_ptr().offset(32)
+        std.ptr.write(source_entry.offset(11), 0x20)
+        std.ptr.write(source_entry.offset(26), 2); std.ptr.write(source_entry.offset(27), 0)
+        std.ptr.write(source_entry.offset(28), INPUT_LEN as! u8); std.ptr.write(source_entry.offset(29), (INPUT_LEN >> 8) as! u8)
+        if DISK_FULL != 0 {
+            const unrelated = DIRMEDIA.as_mut_ptr()
+            std.ptr.write(unrelated, 85); std.ptr.write(unrelated.offset(1), 78); std.ptr.write(unrelated.offset(2), 82); std.ptr.write(unrelated.offset(3), 76); std.ptr.write(unrelated.offset(4), 84); std.ptr.write(unrelated.offset(5), 32); std.ptr.write(unrelated.offset(6), 32); std.ptr.write(unrelated.offset(7), 32); std.ptr.write(unrelated.offset(8), 84); std.ptr.write(unrelated.offset(9), 88); std.ptr.write(unrelated.offset(10), 84)
+            std.ptr.write(unrelated.offset(11), 0x20)
+            std.ptr.write(unrelated.offset(26), 18); std.ptr.write(unrelated.offset(27), 0)
+            std.ptr.write(unrelated.offset(28), 1); std.ptr.write(unrelated.offset(29), 0)
+        }
         var cluster: u16 = 2
         var offset: u16 = 0
         i = 0
@@ -406,6 +423,7 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
             i = 0
             while i < 3 { std.ptr.write(CREATE_EXTS.as_mut_ptr().offset((slot * 3 + i as u16) as! isize), std.ptr.read(fcb.offset((9 + i) as! isize))); i = i + 1 }
             CREATE_COUNT = CREATE_COUNT + 1
+            if KEEP_VOLUME != 0 { return kernel_fcb_create(0, fcb, 0) }
             const entry = (6 + slot) * 32
             i = 0
             while i < 11 { std.ptr.write(DIRMEDIA.as_mut_ptr().offset((entry + i as u16) as! isize), std.ptr.read(fcb.offset((i + 1) as! isize))); i = i + 1 }
@@ -462,6 +480,7 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
                 CLEANUP_ORDER_LEN = CLEANUP_ORDER_LEN + 1
             }
             if FAIL_CLOSE != 0 { return 0xFF }
+            if KEEP_VOLUME != 0 { return fcb_close(0, fcb) }
             if std.ptr.read(fcb) != 0 { return flush_dirty() }
             return fcb_close(0, fcb)
         }
@@ -1285,6 +1304,92 @@ fn main() {
         }
         check(source_read_status == 3, 150)
         READBACK_OPEN = 0
+        // Run again on the same sectors: only process state and volatile caches reset.
+        KEEP_VOLUME = 1
+        SOURCE_OVERRIDE = 1
+        FATDRV = 0xFF
+        FATDIRTY0 = 0
+        BUFDIRTY = 0
+        READ_COUNT = 0
+        FAT_READ_COUNT = 0
+        FAT_WRITE_COUNT = 0
+        WRITE_COUNT = 0
+        FAILED_WRITE_COUNT = 0
+        POST_FAILURE_WRITE_COUNT = 0
+        OUTPUT_WRITE_CALLS = 0
+        FIRST_FAILURE_STATUS = 0
+        FIRST_FAILURE_FILE = 0
+        WRITE_ERROR_SEEN = 0
+        CREATE_COUNT = 0
+        CLOSE_COUNT = 0
+        OPEN_COUNT = 0
+        DELETE_COUNT = 0
+        HEX_LEN = 0
+        PRN_LEN = 0
+        PRINTER_LEN = 0
+        SUMMARY = 0
+        ERR_COUNT = 0
+        CONSOLE_LEN = 0
+        READBACK_OPEN = 0
+        full_i = 0
+        while full_i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(full_i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(full_i as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(full_i as! isize), 0); full_i = full_i + 1 }
+        full_i = 0
+        while full_i < 37 { std.ptr.write(IN_FCB.as_mut_ptr().offset(full_i as! isize), 0); std.ptr.write(HEX_FCB.as_mut_ptr().offset(full_i as! isize), 0); std.ptr.write(PRN_FCB.as_mut_ptr().offset(full_i as! isize), 0); full_i = full_i + 1 }
+        var suppressed_tail: [u8; 8] = [84,69,83,84,46,65,65,90]
+        set_tail(suppressed_tail.as_mut_ptr(), 8)
+        guest_main()
+        check(FAILED_WRITE_COUNT == 0 && WRITE_ERROR_SEEN == 0, 173)
+        check(CREATE_COUNT == 1 && CLOSE_COUNT == 2 && DELETE_COUNT == 0, 174)
+        check(HEX_LEN == 1619 && PRN_LEN == 0 && PRINTER_LEN == 0, 175)
+        check(DIRMEDIA[0] == 85 && DIRMEDIA[1] == 78 && DIRMEDIA[2] == 82 && DIRMEDIA[8] == 84, 176)
+        check(DIRMEDIA[32] == 84 && DIRMEDIA[33] == 69 && DIRMEDIA[34] == 83 && DIRMEDIA[35] == 84 && DIRMEDIA[58] == 2 && DIRMEDIA[60] == (INPUT_LEN as! u8), 177)
+        const reused_hex_entry = DIRMEDIA.as_mut_ptr().offset(6 * 32)
+        check(std.ptr.read(reused_hex_entry) == 84 && std.ptr.read(reused_hex_entry.offset(8)) == 72 && std.ptr.read(reused_hex_entry.offset(9)) == 69 && std.ptr.read(reused_hex_entry.offset(10)) == 88, 178)
+        check(DIRMEDIA[(7 * 32) as usize] == 0xE5, 179)
+        check(fat_get(FATIMG.as_mut_ptr(), 18) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr(), 18) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr().offset(512), 18) == 0xFFF, 180)
+        check(fat_get(FATIMG.as_mut_ptr(), 2) == 5 && fat_get(FATIMG.as_mut_ptr(), 5) == 7 && fat_get(FATIMG.as_mut_ptr(), 7) == 0xFFF, 181)
+        check(fat_get(FATMEDIA.as_mut_ptr(), 2) == 5 && fat_get(FATMEDIA.as_mut_ptr(), 5) == 7 && fat_get(FATMEDIA.as_mut_ptr(), 7) == 0xFFF, 182)
+        check(fat_get(FATMEDIA.as_mut_ptr().offset(512), 2) == 5 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 5) == 7 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 7) == 0xFFF, 183)
+        check(fat_get(FATIMG.as_mut_ptr(), 3) != 0 && fat_get(FATIMG.as_mut_ptr(), 4) != 0, 184)
+        check(fat_get(FATMEDIA.as_mut_ptr(), 3) == fat_get(FATIMG.as_mut_ptr(), 3) && fat_get(FATMEDIA.as_mut_ptr().offset(512), 3) == fat_get(FATIMG.as_mut_ptr(), 3), 185)
+        full_i = 0
+        while full_i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(full_i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(full_i as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(full_i as! isize), 0); full_i = full_i + 1 }
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        READBACK_OPEN = 1
+        full_i = 0
+        while full_i < 37 { std.ptr.write(HEX_FCB.as_mut_ptr().offset(full_i as! isize), 0); full_i = full_i + 1 }
+        std.ptr.write(HEX_FCB.as_mut_ptr().offset(1), 84); std.ptr.write(HEX_FCB.as_mut_ptr().offset(2), 69); std.ptr.write(HEX_FCB.as_mut_ptr().offset(3), 83); std.ptr.write(HEX_FCB.as_mut_ptr().offset(4), 84)
+        full_i = 5
+        while full_i < 9 { std.ptr.write(HEX_FCB.as_mut_ptr().offset(full_i as! isize), 32); full_i = full_i + 1 }
+        std.ptr.write(HEX_FCB.as_mut_ptr().offset(9), 72); std.ptr.write(HEX_FCB.as_mut_ptr().offset(10), 69); std.ptr.write(HEX_FCB.as_mut_ptr().offset(11), 88)
+        check(kernel_fcb_open(0, HEX_FCB.as_mut_ptr()) == 0, 186)
+        var reused_cluster: u16 = 3
+        var reused_clusters: u16 = 0
+        while reused_cluster < 0xFF8 {
+            const next0 = fat_get(FATIMG.as_mut_ptr(), reused_cluster)
+            check(fat_get(FATMEDIA.as_mut_ptr(), reused_cluster) == next0 && fat_get(FATMEDIA.as_mut_ptr().offset(512), reused_cluster) == next0, 190)
+            check(reused_cluster != 2 && reused_cluster != 5 && reused_cluster != 7 && reused_cluster != 18, 191)
+            reused_clusters = reused_clusters + 1
+            reused_cluster = next0
+        }
+        check(reused_clusters == 4 && reused_cluster == 0xFFF, 192)
+        full_i = 0
+        var reuse_status: u8 = 0
+        while full_i < 1619 {
+            reuse_status = fcb_read_seq_far(0, HEX_FCB.as_mut_ptr(), 0, 0)
+            var reuse_byte: u16 = 0
+            const reuse_chunk = if 1619 - full_i < 128 { 1619 - full_i } else { 128 }
+            while reuse_byte < reuse_chunk {
+                check(DTA[reuse_byte as usize] == EXPECTED_HEX[(full_i + reuse_byte) as usize], 187)
+                reuse_byte = reuse_byte + 1
+            }
+            full_i = full_i + reuse_chunk
+            check(reuse_status == 0 || reuse_status == 3, 188)
+        }
+        check(reuse_status == 3, 189)
+        READBACK_OPEN = 0
+        println("Same-volume ASM reuse: production fcb_create reused deleted directory entry 6; HEX 1619 bytes reopened against the independent oracle; PRN suppressed; source, unrelated cluster 18 and both FAT mirrors preserved")
         println("Disk-full ASM output: one failed HEX write/status 1, no later writes; both outputs closed before deletion; every allocated output cluster free in both FAT mirrors; deleted outputs fail production open after cache-cleared reload; source FCB readback {INPUT_LEN} bytes; source chain 2 -> 5 -> 7 retained")
         READBACK_OPEN = 0
     }
@@ -1295,8 +1400,8 @@ EOF
 extract_functions "$kernel_source" fat_get fat_set cluster_sector alloc_cluster >>"$work/harness.and"
 extract_functions "$kernel_source" find_file fcb_open | sed 's/^fn fcb_open(/fn kernel_fcb_open(/' >>"$work/harness.and"
 extract_functions "$kernel_source" open_ent | sed 's/^fn open_ent(/fn kernel_open_ent(/' >>"$work/harness.and"
-extract_functions "$kernel_source" read_fat load_fat write_fat fcb_close fcb_search fcb_delete \
-    | sed -e 's/disk_write_lba(drv, lba, fatsiz, img)/disk_write_lba(drv, lba, fatsiz as! u16, img)/' -e 's/^fn fcb_delete(/fn kernel_fcb_delete(/' >>"$work/harness.and"
+extract_functions "$kernel_source" read_fat load_fat write_fat fcb_close fcb_search fcb_delete fcb_create \
+    | sed -e 's/disk_write_lba(drv, lba, fatsiz, img)/disk_write_lba(drv, lba, fatsiz as! u16, img)/' -e 's/^fn fcb_delete(/fn kernel_fcb_delete(/' -e 's/^fn fcb_create(/fn kernel_fcb_create(/' -e 's/open_ent(drv, fcb, target)/kernel_open_ent(drv, fcb, target)/' >>"$work/harness.and"
 extract_functions "$kernel_source" fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_in fcb_write_seq_far fcb_write_seq_piece fcb_piece_out fcb_read_seq_far fcb_read_seq_piece \
     | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
 

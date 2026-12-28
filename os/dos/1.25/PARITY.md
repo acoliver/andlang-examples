@@ -18,8 +18,18 @@ It checks the exact original Intel HEX and PRN stream. A second source places
 CR at byte 127 and LF at byte 128, ends on a partial 128-byte FCB record, includes
 Ctrl-Z followed by ignored assembly, and checks zero padding, FCB cursor
 advance and exact HEX `:0101000001FD\r\n:0000000000\r\n` followed by Ctrl-Z.
-Only low-level directory, FAT and sector endpoints are host adapters. This is
-not ASM.COM or real DOS file I/O, and it does not establish fresh linking or
+The late disk-full case now runs a second `TEST.AAZ` assembly on the same
+synthetic sectors after the production cleanup deletes both partial outputs.
+It does not reseed the directory, FAT or data sectors. The second run uses
+production `fcb_create`, `find_file`, `fcb_open`, FAT allocation, sequential
+writes, close, reopen and readback. It reuses deleted root entry 6, allocates
+four reclaimed clusters, suppresses PRN, and compares all 1,619 HEX bytes
+after clearing caches against the independent HEX expectation. The source
+chain `2 -> 5 -> 7` and unrelated cluster 18 remain allocated, and each output
+FAT entry matches both mirrors. Directory-sector and physical sector I/O
+remain in-memory adapters; source seeding and the first failure's output
+creation are harness setup paths, not DOS media execution. This is not
+ASM.COM or real DOS file I/O, and it does not establish fresh linking or
 runtime stack fit.
 
 

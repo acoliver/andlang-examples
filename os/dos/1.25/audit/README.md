@@ -227,8 +227,18 @@ reject both deleted names. The source chain remains `2 -> 5 -> 7 -> FFFh`;
 production FCB open/read then rereads all 935 source bytes from the synthetic
 sectors and compares them with the original. `MSDOS.ASM:704-742` marks
 matching entries deleted and writes FAT/directory state; `RELEASE` at
-`2452-2474` unlinks each cluster in its chain. This does not exercise physical
-media or cold-boot persistence. The fixture retains deleted,
+`2452-2474` unlinks each cluster in its chain. After the late disk-full
+cleanup, the harness now runs `TEST.AAZ` again on those same directory, FAT and
+data sectors. It resets per-process state and volatile caches only. The second
+run uses production `fcb_create`, `find_file`, `fcb_open`, FAT allocation,
+sequential write, close and reopen/read paths. The creator reuses deleted root
+entry 6 and allocates four reclaimed clusters for HEX; PRN remains suppressed
+and its deleted entry stays unused. After cache-cleared reopen, all 1,619 HEX
+bytes match the independent oracle. Source chain `2 -> 5 -> 7` and unrelated
+cluster 18 remain allocated, and each new output FAT link agrees in both FAT
+mirrors. The setup for the first disk-full run and source sectors, plus
+root-directory and physical sector I/O, remain harness adapters. This does not
+exercise physical media or cold-boot persistence. The fixture retains deleted,
 wildcard-first, exact-second, wrong-extension and end-marker entries, device
 routes and source/output failures. A second input splits CRLF at byte offsets 127/128,
 ends with a partial record, verifies DTA zero padding and cursor advance, and
