@@ -189,16 +189,27 @@ tracks lookup presence separately from its 16-bit value because `FFFFh` is a
 valid symbol value. These checks do not run ASM.COM.
 
 `test-asm-main-host.sh` exercises the production kernel AH=29h parser,
-`find_file`, `fcb_open`, `fcb_read_seq_far` and `fcb_read_seq_piece` with ASM's
-production `load_source`, both passes and output formatting. Synthetic sector
-bytes back sequential DTA reads; directory metadata, FAT lookup, sector reads
-and DOS device/output boundaries are adapters. The fixture retains deleted,
-wildcard-first, exact-second, wrong-extension and end-marker entries, device
-routes and source/output failures. A second input splits CRLF at byte offsets
-127/128, ends with a partial record, verifies DTA zero padding and cursor
-advance, and places Ctrl-Z before ignored source. Exact HEX bytes are checked
-for both regular and boundary cases. This does not run ASM.COM or real DOS
-disk I/O, and does not establish fresh linking or runtime stack fit.
+`find_file`, `fcb_open`, `fcb_read_seq_far`, `fcb_read_seq_piece`,
+`fcb_write_seq_far` and `fcb_write_seq_piece` with ASM's production
+`load_source`, both passes and output formatting. Synthetic source sectors
+back sequential DTA reads; source directory metadata, FAT lookup, sector I/O
+and DOS device boundaries are adapters. For HEX and PRN, the host FCB-create
+adapter assigns separate clusters and marks each FAT entry EOC. ASM's byte
+writes then go through the extracted production FCB writer and dirty-sector
+flush into synthetic disk sectors. The test compares persisted sector bytes
+with the separate output-boundary captures, checks final FCB sizes, distinct
+clusters and a clean dirty flag, and verifies the fragmented source copy is
+unchanged. The current fixture persists 31 HEX bytes in cluster 8 and 155 PRN
+bytes in cluster 9 using five sector writes. It does not call production
+`alloc_cluster` for the short outputs, update a persisted directory entry's
+size, or model disk/FAT write failures.
+The fixture retains deleted, wildcard-first, exact-second, wrong-extension
+and end-marker entries, device routes and source/output failures. A second
+input splits CRLF at byte offsets 127/128, ends with a partial record,
+verifies DTA zero padding and cursor advance, and places Ctrl-Z before ignored
+source. Exact HEX bytes are checked for regular and boundary cases. This does
+not run ASM.COM or a guest kernel, and does not establish real DOS disk I/O,
+fresh linking or runtime stack fit.
 
 
 `tools/test-fcb-sequential-host.sh` extracts production `fcb_open`,

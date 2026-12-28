@@ -206,6 +206,19 @@ One-byte records exercise the size used by ASM's HEX output writes. This is
 host-extracted guest source with synthetic I/O, not guest-kernel or real disk
 I/O evidence, and does not establish linking or runtime stack fit.
 
+`tools/test-asm-main-host.sh` additionally sends ASM's actual HEX and PRN byte
+writes through those production FCB write routines and flushes into synthetic
+sectors. It compares the persisted bytes with separate captures at ASM's
+output boundary, checks the FCB sizes, requires distinct assigned output
+clusters and confirms no dirty sector remains. The fixture persisted 31 HEX
+bytes in cluster 8 and 155 PRN bytes in cluster 9, with five successful sector
+writes. The adapter creates each output entry, chooses its cluster and writes
+the EOC marker; production FAT allocation is not exercised for these small
+files. Fragmented-input assertions compare the assembled source buffer with
+the original fixture bytes. This adds host harness evidence only. It does not
+validate guest allocation, directory-size persistence, physical disk writes
+or stack fit.
+
 ### Open keeps the caller's record position
 
 `open_ent` follows the `MSVER` `DOOPEN` path. It keeps the low byte of the

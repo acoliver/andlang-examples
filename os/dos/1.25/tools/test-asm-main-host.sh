@@ -99,9 +99,15 @@ static mut READ_COUNT: u16 = 0
 static mut LAST_RECORD: u8 = 0
 static mut FATIMG: [u8; 256] = [0; 256]
 static mut FATDRV: u8 = 0
+static mut FATDIRTY0: u8 = 0
+static mut FATDIRTY1: u8 = 0
+static mut FATDIRTY2: u8 = 0
+static mut FATDIRTY3: u8 = 0
 static mut BUFDIRTY: u8 = 0
 static mut BUFSECDRV: u8 = 0
 static mut BUFSECNUM: u16 = 0
+static mut WRITE_COUNT: u16 = 0
+static mut OUTPUT_WRITE_ACTIVE: u8 = 0
 static mut CREATE_COUNT: u16 = 0
 static mut CLOSE_COUNT: u16 = 0
 static mut OPEN_COUNT: u16 = 0
@@ -222,18 +228,44 @@ fn open_ent(_drv: u8, fcb: *mut u8, ent: u16) -> u8 {
 @unchecked
 fn load_fat(_drv: u8) -> u8 { 0 }
 @unchecked
-fn flush_dirty() -> u8 { 0 }
+fn date16() -> u32 { 0 }
+@unchecked
+fn write_device(_id: u8, _buf: *mut u8, _count: u16) -> u8 { 0 }
+@unchecked
+fn flush_dirty() -> u8 {
+    unsafe {
+        if BUFDIRTY == 0 { return 0 }
+        const status = disk_write_lba(BUFSECDRV, BUFSECNUM, 1, SECTBUF.as_mut_ptr())
+        if status == 0 { BUFDIRTY = 0 }
+        status
+    }
+}
 @unchecked
 fn disk_read_lba(_drv: u8, lba: u16, count: u16, dst: *mut u8) -> u8 {
     unsafe {
         if count != 1 || lba < 20 || lba >= 100 { return 1 }
-        std.ptr.write(READ_SECTORS.as_mut_ptr().offset(READ_COUNT as! isize), lba)
-        READ_COUNT = READ_COUNT + 1
+        if OUTPUT_WRITE_ACTIVE == 0 {
+            std.ptr.write(READ_SECTORS.as_mut_ptr().offset(READ_COUNT as! isize), lba)
+            READ_COUNT = READ_COUNT + 1
+        }
         var i: u16 = 0
         while i < 512 {
             std.ptr.write(dst.offset(i as! isize), DISK[((lba - 20) * 512 + i) as usize])
             i = i + 1
         }
+    }
+    0
+}
+@unchecked
+fn disk_write_lba(drv: u8, lba: u16, count: u16, src: *mut u8) -> u8 {
+    unsafe {
+        if drv != 0 || count != 1 || lba < 20 || lba >= 100 { return 1 }
+        var i: u16 = 0
+        while i < 512 {
+            std.ptr.write(DISK.as_mut_ptr().offset(((lba - 20) * 512 + i) as! isize), std.ptr.read(src.offset(i as! isize)))
+            i = i + 1
+        }
+        WRITE_COUNT = WRITE_COUNT + 1
     }
     0
 }
@@ -270,9 +302,28 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
             i = 0
             while i < 3 { std.ptr.write(CREATE_EXTS.as_mut_ptr().offset((slot * 3 + i as u16) as! isize), std.ptr.read(fcb.offset((9 + i) as! isize))); i = i + 1 }
             CREATE_COUNT = CREATE_COUNT + 1
+            const entry = (6 + slot) * 32
+            i = 0
+            while i < 11 { std.ptr.write(DIRSECT.as_mut_ptr().offset((entry + i as u16) as! isize), std.ptr.read(fcb.offset((i + 1) as! isize))); i = i + 1 }
+            std.ptr.write(DIRSECT.as_mut_ptr().offset((entry + 11) as! isize), 0x20)
+            std.ptr.write(DIRSECT.as_mut_ptr().offset((entry + 26) as! isize), (8 + slot) as! u8)
+            std.ptr.write(DIRSECT.as_mut_ptr().offset((entry + 27) as! isize), 0)
+            std.ptr.write(fcb.offset(25), (8 + slot) as! u8)
+            std.ptr.write(fcb.offset(26), 0)
+            std.ptr.write(fcb.offset(16), 0)
+            std.ptr.write(fcb.offset(17), 0)
+            std.ptr.write(fcb.offset(18), 0)
+            std.ptr.write(fcb.offset(19), 0)
+            fat_set(FATIMG.as_mut_ptr(), (8 + slot) as! u16, 0xFFF)
+            FATDRV = 0
             return 0
         }
         if ah == 0x15 {
+            std.ptr.write(DTA.as_mut_ptr(), OUTB[0])
+            OUTPUT_WRITE_ACTIVE = 1
+            const status = fcb_write_seq_far(0, fcb, 0, 0)
+            OUTPUT_WRITE_ACTIVE = 0
+            if status != 0 { return status }
             if fcb == HEX_FCB.as_mut_ptr() {
                 std.ptr.write(HEX_OUT.as_mut_ptr().offset(HEX_LEN as! isize), OUTB[0])
                 HEX_LEN = HEX_LEN + 1
@@ -282,7 +333,7 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
             }
             return 0
         }
-        if ah == 0x10 { CLOSE_COUNT = CLOSE_COUNT + 1; if FAIL_CLOSE != 0 { return 0xFF }; return 0 }
+        if ah == 0x10 { CLOSE_COUNT = CLOSE_COUNT + 1; if FAIL_CLOSE != 0 { return 0xFF }; return flush_dirty() }
         if ah == 0x13 { return 0 }
     }
     0
@@ -303,7 +354,10 @@ fn drive_count() -> u8 { unsafe { NUMDRV } }
 fn far_copy_from_seg(_seg: u16, off: u16, dst: *mut u8, len: u16) {
     var i: u16 = 0
     while i < len {
-        unsafe { std.ptr.write(dst.offset(i as! isize), PSP[(off + i) as usize]) }
+        unsafe {
+            const byte = if off == 0 { DTA[(off + i) as usize] } else { PSP[(off + i) as usize] }
+            std.ptr.write(dst.offset(i as! isize), byte)
+        }
         i = i + 1
     }
 }
@@ -379,6 +433,9 @@ fn reset() {
         INPUT_FAIL = 0
         CREATE_COUNT = 0
         CLOSE_COUNT = 0
+        WRITE_COUNT = 0
+        OUTPUT_WRITE_ACTIVE = 0
+        BUFDIRTY = 0
         OPEN_COUNT = 0
         OPEN_DRIVE = 0
         FAIL_CLOSE = 0
@@ -444,6 +501,16 @@ fn main() {
         check(CREATE_NAMES[0] == 84 && CREATE_NAMES[1] == 69 && CREATE_NAMES[2] == 83 && CREATE_NAMES[3] == 84 && CREATE_NAMES[8] == 84 && CREATE_NAMES[9] == 69 && CREATE_NAMES[10] == 83 && CREATE_NAMES[11] == 84, 8)
 
         check(CREATE_EXTS[0] == 72 && CREATE_EXTS[1] == 69 && CREATE_EXTS[2] == 88 && CREATE_EXTS[3] == 80 && CREATE_EXTS[4] == 82 && CREATE_EXTS[5] == 78, 9)
+        check(HEX_FCB[16] == HEX_LEN as! u8 && HEX_FCB[17] == (HEX_LEN >> 8) as! u8, 63)
+        check(PRN_FCB[16] == PRN_LEN as! u8 && PRN_FCB[17] == (PRN_LEN >> 8) as! u8, 64)
+        check(HEX_FCB[25] == 8 && PRN_FCB[25] == 9, 65)
+        check(HEX_FCB[25] != PRN_FCB[25], 66)
+        check(WRITE_COUNT == 5 && BUFDIRTY == 0, 67)
+        i = 0
+        while i < HEX_LEN { check(DISK[(6 * 512 + i) as usize] == HEX_OUT[i as usize], 68); i = i + 1 }
+        i = 0
+        while i < PRN_LEN { check(DISK[(7 * 512 + i) as usize] == PRN_OUT[i as usize], 69); i = i + 1 }
+        println("Persisted HEX bytes: {HEX_LEN}; PRN bytes: {PRN_LEN}; clusters: {HEX_FCB[25]}, {PRN_FCB[25]}; sector writes: {WRITE_COUNT}")
 
         reset()
         SOURCE_OVERRIDE = 1
@@ -680,10 +747,10 @@ fn main() {
 }
 EOF
 
-extract_functions "$kernel_source" fat_get cluster_sector >>"$work/harness.and"
+extract_functions "$kernel_source" fat_get fat_set cluster_sector alloc_cluster >>"$work/harness.and"
 extract_functions "$kernel_source" find_file fcb_open | sed 's/^fn fcb_open(/fn kernel_fcb_open(/' >>"$work/harness.and"
-extract_functions "$kernel_source" fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_out fcb_read_seq_far fcb_read_seq_piece \
-    | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
+extract_functions "$kernel_source" fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_in fcb_write_seq_far fcb_write_seq_piece fcb_piece_out fcb_read_seq_far fcb_read_seq_piece \
+    | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
 
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"
