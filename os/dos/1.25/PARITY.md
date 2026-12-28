@@ -191,6 +191,21 @@ linked-size or runtime stack behavior. The kernel read path was compared with
 pinned `MSDOS.ASM` `SETUP`/`PARTSEG` and `LOAD` (`1471-1590,1865-1930`);
 no production discrepancy was found.
 
+### Sequential FCB writes on synthetic disk sectors
+
+`tools/test-fcb-sequential-write-host.sh` extracts the production
+`fcb_write_seq_far`, `fcb_write_seq_piece`, FAT12 allocation and sector
+mapping code before compiling the host harness. In-memory sector read/write,
+directory lookup, date/time and FAT-load endpoints are adapters. The fixture
+starts at byte 511 of a 511-byte file with a one-byte FCB record size, writes
+three records across sectors, and checks the actual FCB next-record/extent
+cursor and file size after each call. It checks preservation of the original
+bytes on the partially overwritten first sector, untouched trailing bytes on
+the next sector, FAT allocation, dirty-sector flush, and sector read-back.
+One-byte records exercise the size used by ASM's HEX output writes. This is
+host-extracted guest source with synthetic I/O, not guest-kernel or real disk
+I/O evidence, and does not establish linking or runtime stack fit.
+
 ### Open keeps the caller's record position
 
 `open_ent` follows the `MSVER` `DOOPEN` path. It keeps the low byte of the
