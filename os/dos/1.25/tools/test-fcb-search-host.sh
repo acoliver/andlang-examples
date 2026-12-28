@@ -237,6 +237,18 @@ fn main() {
         fcb_search1112()
         check(SEARCH1112_STATUS == 0xFF && INPUT_FCB[23] == 0xFF && INPUT_FCB[24] == 0xFF, 39)
         check(READS == reads_before_invalid, 49)
+        std.ptr.write(input, 5)
+        std.ptr.write(input.offset(16), 0x34)
+        std.ptr.write(input.offset(17), 0x12)
+        fcb_search1112()
+        check(SEARCH1112_STATUS == 0xFF && INPUT_FCB[16] == 0xFF && INPUT_FCB[17] == 0xFF, 60)
+        check(READS == reads_before_invalid, 61)
+        std.ptr.write(input, 0x11)
+        std.ptr.write(input.offset(16), 0x78)
+        std.ptr.write(input.offset(17), 0x56)
+        fcb_search1112()
+        check(SEARCH1112_STATUS == 0xFF && INPUT_FCB[16] == 0xFF && INPUT_FCB[17] == 0xFF, 62)
+        check(READS == reads_before_invalid, 63)
         print("PASS: FCB exact/wildcard and extended AH=11h/12h searches, attributes, cross-sector continuation, 40-byte DTA, no match, exhausted cursor and invalid-drive rejection")
     }
 }
