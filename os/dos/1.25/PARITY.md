@@ -1181,3 +1181,31 @@ device-name recognition, multi-sector I/O, fresh linking, guest execution or
 runtime stack fit. FAT is not touched by rename; the harness's production
 rename path contains no FAT call. Fresh linking, runtime stack fit and C01
 remain open.
+
+### AH=21h FCB single-record random read
+
+Pinned `MSDOS.ASM:1410-1412` implements RNDRD as `GETRRPOS1`, `LOAD`, then
+`FINRND`. `GETRRPOS1` sets `CX=1` and `GETRRPOS` reads RR from the normal FCB
+or skips the seven-byte extended-FCB header (`1453-1463`). Unlike the
+sequential path at `1396-1404` and block path at `1420-1436`, RNDRD does not
+increment AX:DX before `FINRND`. `FINRND` writes that unchanged position back
+to RR, derives NR from its low seven bits, and derives EXTENT from the
+remaining record-position bits (`1434-1451`). `SETUP` defaults a zero RECSIZ
+to 128 (`1471-1495`); its record-position and partial-transfer logic feeds
+`LOAD` and its EOF/padding result back through `DSKERR`.
+
+The guest AH=21h dispatch at `src/main.and:4397-4404` routes through
+`rnd_work` (`4790-4832`) to `fcb_read_random_far` (`3084-3150`),
+`fcb_read_random_piece` (`2764-2825`) and the sequential piece reader. The
+single-record bridge preserves the requested RR, maps the 127/128 boundary
+through NR/EXTENT, publishes a partial final record with zero padding, and
+leaves DTA and RR unchanged when the next request is at EOF. Unlike the block
+path, a successful single read does not advance RR. `tools/test-fcb-random-read-host.sh`
+extracts the production random-read bridge and piece helper before compiling
+them. Its in-memory read adapter supplies deterministic bytes and partial/EOF
+statuses. It checks repeated full reads at RR 127 and a full read at RR 128
+with RECSIZ 2, a 5-byte partial record with default RECSIZ 128, zero padding,
+unchanged RR for single reads, and DTA/RR preservation at EOF. The adapter does
+not execute the complete INT 21h dispatch, production sector/FAT lookup,
+physical media, linked kernel or runtime stack fit. Source comparison found no
+AH=21h behavioral difference requiring a kernel change.

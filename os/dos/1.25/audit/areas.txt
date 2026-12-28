@@ -35,7 +35,7 @@
 1239 K02 critical_error,disk_abort critical,crit-media Failed sector offset, region bits, INT 24 stack and decisions
 1290 K05 disk_read_lba,disk_write_lba,verify_lba shell-critical Read, dirty directory flush, write and verify retry
 1356 K01 abort_to_shell,int22_handler interrupts Restore vectors, stack and terminate
-1396 K07 fcb_seq_work,rnd_work,fcb_read_random_block27,fcb_write_random_block28 rndwrt Entry families and post-transfer cursor rules
+1396 K07 fcb_seq_work,rnd_work,fcb_read_random_far,fcb_read_random_block27,fcb_write_random_block28 rndwrt,fcb-random-read-host Entry families and post-transfer cursor rules, including AH=21h single-read RR preservation, width default, partial padding and EOF
 1440 K07 fcb_advance_cursor,fcb_set_random_record,fcb_normalize boundary Extent carry, random position and invalid file
 1471 K07 fcb_fit_count,fcb_fit_trims,fcb_reset_cursor boundary SETUP defaults, segment equality, partial fit, EOF and no room
 1588 K07 fcb_read_seq_piece,fcb_write_seq_piece boundary Decompose first, middle and last sectors

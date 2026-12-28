@@ -1051,3 +1051,11 @@ status and RR/caller-field preservation. The guest branch line is recorded in
 hidden/system allow case because FILESIZE opens with attribute zero. This
 executes extracted guest code on the host; it does not invoke INT 21h or
 establish physical media behavior, linking or runtime stack fit.
+
+`tools/test-fcb-random-read-host.sh` extracts the production `fcb_read_random_far`,
+`fcb_read_random_piece` and cursor helpers before compilation. A deterministic
+in-memory adapter checks repeated AH=21h reads at RR 127 and a read at RR 128,
+RECSIZ 2 and default RECSIZ 128, no single-read RR increment, zero padding of
+a partial final record, and no DTA/RR change at EOF. It does not exercise the
+complete INT 21h dispatch or production FAT/sector I/O. The reference trace
+and test limits are in [PARITY.md](../PARITY.md#ah-21h-fcb-single-record-random-read).
