@@ -46,6 +46,7 @@ static mut FATDIRTY3: u8 = 0
 static mut FAT_WRITES: u16 = 0
 static mut DIR_WRITES: u16 = 0
 static mut LOADS: u16 = 0
+static mut SKIPPED_ENTRIES: [u8; 64] = [0; 64]
 static mut FAIL_CODE: u8 = 0
 
 @unchecked
@@ -175,9 +176,12 @@ fn main() {
         i = 0
         while i < 8 { attr_wild[(i + 1) as usize] = 0x3F; i = i + 1 }
         attr_wild[9] = 68; attr_wild[10] = 65; attr_wild[11] = 84
+        i = 0
+        while i < 64 { std.ptr.write(SKIPPED_ENTRIES.as_mut_ptr().offset(i as! isize), DIRSECT[64 + i as usize]); i = i + 1 }
         check(fcb_delete(0, attr_wild.as_mut_ptr(), 0) == 0, 25)
         check(DIRSECT[0] == 0xE5 && DIRSECT[32] == 0xE5 && DIRSECT[128] == 0xE5, 26)
-        check(DIRSECT[64] == 72 && DIRSECT[96] == 82, 27)
+        i = 0
+        while i < 64 { check(DIRSECT[64 + i as usize] == std.ptr.read(SKIPPED_ENTRIES.as_ptr().offset(i as! isize)), 35); i = i + 1 }
         check(fat_get(FATIMG.as_mut_ptr(), 11) == 0 && fat_get(FATIMG.as_mut_ptr(), 12) == 0, 28)
         check(fat_get(FATIMG.as_mut_ptr(), 13) == 0xFFF && fat_get(FATIMG.as_mut_ptr(), 14) == 0xFFF, 33)
         check(fat_get(FATIMG.as_mut_ptr(), 15) == 0 && fat_get(FATIMG.as_mut_ptr(), 16) == 0xFFF && fat_get(FATIMG.as_mut_ptr(), 6) == 0xFFF, 34)
