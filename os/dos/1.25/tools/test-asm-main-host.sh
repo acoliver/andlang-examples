@@ -125,6 +125,16 @@ static mut CREATE_DRIVES: [u8; 2] = [0; 2]
 static mut CREATE_NAMES: [u8; 16] = [0; 16]
 static mut CREATE_EXTS: [u8; 6] = [0; 6]
 static mut FAIL_CLOSE: u8 = 0
+static mut DISK_FULL: u8 = 0
+static mut FAILED_WRITE_COUNT: u16 = 0
+static mut WRITE_ERROR_SEEN: u8 = 0
+static mut OUTPUT_WRITE_CALLS: u16 = 0
+static mut POST_FAILURE_WRITE_COUNT: u16 = 0
+static mut FIRST_FAILURE_STATUS: u8 = 0
+static mut FIRST_FAILURE_FILE: u8 = 0
+static mut PREFAIL_DELETE_COUNT: u16 = 0
+static mut CLEANUP_DELETE_COUNT: u16 = 0
+static mut DELETE_COUNT: u16 = 0
 static mut CONSOLE: [u8; 4096] = [0; 4096]
 static mut CONSOLE_LEN: u16 = 0
 static mut SUMMARY: u8 = 0
@@ -185,6 +195,12 @@ fn print_str(p: *mut u8) {
             var i: u16 = 0
             while i < 15 { con_out(std.ptr.read(message.as_ptr().offset(i as! isize))); i = i + 1 }
         }
+        if p == MSG_WRITE.as_mut_ptr() {
+            WRITE_ERROR_SEEN = 1
+            const message = "Error writing output$"
+            var i: u16 = 0
+            while i < 20 { con_out(std.ptr.read(message.as_ptr().offset(i as! isize))); i = i + 1 }
+        }
     }
 }
 @unchecked
@@ -225,6 +241,13 @@ fn open_ent(drv: u8, fcb: *mut u8, ent: u16) -> u8 {
         std.ptr.write(FATIMG.as_mut_ptr().offset(8), 0)
         std.ptr.write(FATIMG.as_mut_ptr().offset(10), 0xF0)
         std.ptr.write(FATIMG.as_mut_ptr().offset(11), 0xFF)
+        if DISK_FULL != 0 {
+            var cluster: u16 = 6
+            while cluster <= 80 {
+                if cluster != 7 { fat_set(FATIMG.as_mut_ptr(), cluster, 0xFFF) }
+                cluster = cluster + 1
+            }
+        }
         i = 0
         while i < 256 { std.ptr.write(FATMEDIA.as_mut_ptr().offset(i as! isize), FATIMG[i as usize]); i = i + 1 }
         i = 0
@@ -390,11 +413,20 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
             return 0
         }
         if ah == 0x15 {
+            OUTPUT_WRITE_CALLS = OUTPUT_WRITE_CALLS + 1
+            if FAILED_WRITE_COUNT != 0 { POST_FAILURE_WRITE_COUNT = POST_FAILURE_WRITE_COUNT + 1 }
             std.ptr.write(DTA.as_mut_ptr(), OUTB[0])
             OUTPUT_WRITE_ACTIVE = 1
             const status = fcb_write_seq_far(0, fcb, 0, 0)
             OUTPUT_WRITE_ACTIVE = 0
-            if status != 0 { return status }
+            if status != 0 {
+                FAILED_WRITE_COUNT = FAILED_WRITE_COUNT + 1
+                if FAILED_WRITE_COUNT == 1 {
+                    FIRST_FAILURE_STATUS = status
+                    FIRST_FAILURE_FILE = if fcb == HEX_FCB.as_mut_ptr() { 1 } else { 2 }
+                }
+                return status
+            }
             if fcb == HEX_FCB.as_mut_ptr() {
                 std.ptr.write(HEX_OUT.as_mut_ptr().offset(HEX_LEN as! isize), OUTB[0])
                 HEX_LEN = HEX_LEN + 1
@@ -410,7 +442,12 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
             if std.ptr.read(fcb) != 0 { return flush_dirty() }
             return fcb_close(0, fcb)
         }
-        if ah == 0x13 { return 0 }
+        if ah == 0x13 {
+            DELETE_COUNT = DELETE_COUNT + 1
+            if FAILED_WRITE_COUNT == 0 { PREFAIL_DELETE_COUNT = PREFAIL_DELETE_COUNT + 1 }
+            else { CLEANUP_DELETE_COUNT = CLEANUP_DELETE_COUNT + 1 }
+            return 0
+        }
     }
     0
 }
@@ -510,6 +547,15 @@ fn reset() {
         CREATE_COUNT = 0
         CLOSE_COUNT = 0
         WRITE_COUNT = 0
+        FAILED_WRITE_COUNT = 0
+        OUTPUT_WRITE_CALLS = 0
+        POST_FAILURE_WRITE_COUNT = 0
+        FIRST_FAILURE_STATUS = 0
+        FIRST_FAILURE_FILE = 0
+        PREFAIL_DELETE_COUNT = 0
+        CLEANUP_DELETE_COUNT = 0
+        DELETE_COUNT = 0
+        WRITE_ERROR_SEEN = 0
         OUTPUT_WRITE_ACTIVE = 0
         BUFDIRTY = 0
         OPEN_COUNT = 0
@@ -1057,6 +1103,113 @@ fn main() {
             check(read_status == 0 || read_status == 3, 114)
         }
         check(read_status == 3, 115)
+        READBACK_OPEN = 0
+
+        // Reuse the 40-line input while exposing only the two initial output clusters.
+        reset()
+        DISK_FULL = 1
+        FAT_READ_COUNT = 0
+        FAT_WRITE_COUNT = 0
+        SOURCE_OVERRIDE = 1
+        INPUT_LEN = 0
+        const full_header = "ORG 100H\r\n"
+        var full_i: u16 = 0
+        while std.ptr.read(full_header.as_ptr().offset(full_i as! isize)) != 0 {
+            std.ptr.write(INPUT_BYTES.as_mut_ptr().offset(INPUT_LEN as! isize), std.ptr.read(full_header.as_ptr().offset(full_i as! isize)))
+            INPUT_LEN = INPUT_LEN + 1
+            full_i = full_i + 1
+        }
+        const full_line = "DB \"ABCDEFGHIJKLMNOP\"\r\n"
+        var full_line_no: u16 = 0
+        while full_line_no < 40 {
+            full_i = 0
+            while std.ptr.read(full_line.as_ptr().offset(full_i as! isize)) != 0 {
+                std.ptr.write(INPUT_BYTES.as_mut_ptr().offset(INPUT_LEN as! isize), std.ptr.read(full_line.as_ptr().offset(full_i as! isize)))
+                INPUT_LEN = INPUT_LEN + 1
+                full_i = full_i + 1
+            }
+            full_line_no = full_line_no + 1
+        }
+        const full_end = "END\r\n"
+        full_i = 0
+        while std.ptr.read(full_end.as_ptr().offset(full_i as! isize)) != 0 {
+            std.ptr.write(INPUT_BYTES.as_mut_ptr().offset(INPUT_LEN as! isize), std.ptr.read(full_end.as_ptr().offset(full_i as! isize)))
+            INPUT_LEN = INPUT_LEN + 1
+            full_i = full_i + 1
+        }
+        check(INPUT_LEN == 935, 128)
+        guest_main()
+        check(FAILED_WRITE_COUNT == 1 && WRITE_ERROR_SEEN == 1, 129)
+        println("Disk-full events observed: creates {CREATE_COUNT}; closes {CLOSE_COUNT}; output writes {OUTPUT_WRITE_CALLS}; post-failure writes {POST_FAILURE_WRITE_COUNT}; first failure file/status {FIRST_FAILURE_FILE}/{FIRST_FAILURE_STATUS}; delete calls pre-failure/cleanup {PREFAIL_DELETE_COUNT}/{CLEANUP_DELETE_COUNT}; console {CONSOLE_LEN}")
+        check(CREATE_COUNT == 2 && CLOSE_COUNT == 3 && DELETE_COUNT == 2, 130)
+        check(PREFAIL_DELETE_COUNT == 0 && CLEANUP_DELETE_COUNT == 2, 138)
+        check(POST_FAILURE_WRITE_COUNT == 0, 139)
+        check(FIRST_FAILURE_STATUS == 1 && FIRST_FAILURE_FILE == 2, 140)
+        const write_error = "Error writing output$"
+        check(CONSOLE_LEN >= 22 && CONSOLE[CONSOLE_LEN as usize - 22] == 69, 131)
+        full_i = 0
+        while full_i < 20 {
+            check(CONSOLE[(CONSOLE_LEN as usize - 22 + full_i as usize)] == std.ptr.read(write_error.as_ptr().offset(full_i as! isize)), 132)
+            full_i = full_i + 1
+        }
+        check(CONSOLE[CONSOLE_LEN as usize - 2] == 13 && CONSOLE[CONSOLE_LEN as usize - 1] == 10, 141)
+        check(fat_get(FATIMG.as_mut_ptr(), 2) == 5 && fat_get(FATIMG.as_mut_ptr(), 5) == 7 && fat_get(FATIMG.as_mut_ptr(), 7) == 0xFFF, 133)
+        println("Disk-full FAT values: image 3={fat_get(FATIMG.as_mut_ptr(), 3)} 4={fat_get(FATIMG.as_mut_ptr(), 4)}; mirror0 3={fat_get(FATMEDIA.as_mut_ptr(), 3)} 4={fat_get(FATMEDIA.as_mut_ptr(), 4)}; mirror1 3={fat_get(FATMEDIA.as_mut_ptr().offset(512), 3)} 4={fat_get(FATMEDIA.as_mut_ptr().offset(512), 4)}")
+        check(fat_get(FATIMG.as_mut_ptr(), 3) == 0xFFF && fat_get(FATIMG.as_mut_ptr(), 4) == 0xFFF, 134)
+        check(fat_get(FATMEDIA.as_mut_ptr(), 3) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr(), 4) == 0xFFF, 135)
+        check(fat_get(FATMEDIA.as_mut_ptr().offset(512), 3) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr().offset(512), 4) == 0xFFF, 136)
+        full_i = 0
+        while full_i < INPUT_LEN { check(SRCBUF[full_i as usize] == INPUT_BYTES[full_i as usize], 137); full_i = full_i + 1 }
+        full_i = 0
+        while full_i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(full_i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(full_i as! isize), 0); full_i = full_i + 1 }
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        FAT_READ_COUNT = 0
+        check(load_fat(0) == 0 && FAT_READ_COUNT == 1 && FAT_READ_SECTORS[0] == 10, 142)
+        check(fat_get(FATIMG.as_mut_ptr(), 2) == 5 && fat_get(FATIMG.as_mut_ptr(), 5) == 7 && fat_get(FATIMG.as_mut_ptr(), 7) == 0xFFF, 143)
+        check(fat_get(FATIMG.as_mut_ptr(), 3) == 0xFFF && fat_get(FATIMG.as_mut_ptr(), 4) == 0xFFF, 144)
+        check(fat_get(FATMEDIA.as_mut_ptr(), 2) == 5 && fat_get(FATMEDIA.as_mut_ptr(), 5) == 7 && fat_get(FATMEDIA.as_mut_ptr(), 7) == 0xFFF, 145)
+        check(fat_get(FATMEDIA.as_mut_ptr(), 3) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr(), 4) == 0xFFF, 146)
+        check(fat_get(FATMEDIA.as_mut_ptr().offset(512), 2) == 5 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 5) == 7 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 7) == 0xFFF, 147)
+        check(fat_get(FATMEDIA.as_mut_ptr().offset(512), 3) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr().offset(512), 4) == 0xFFF, 148)
+        const source_entry = DIRMEDIA.as_mut_ptr().offset(32)
+        std.ptr.write(source_entry.offset(26), 2)
+        std.ptr.write(source_entry.offset(27), 0)
+        std.ptr.write(source_entry.offset(28), INPUT_LEN as! u8)
+        std.ptr.write(source_entry.offset(29), (INPUT_LEN >> 8) as! u8)
+        std.ptr.write(source_entry.offset(30), 0)
+        std.ptr.write(source_entry.offset(31), 0)
+        full_i = 0
+        while full_i < 37 { std.ptr.write(IN_FCB.as_mut_ptr().offset(full_i as! isize), 0); full_i = full_i + 1 }
+        std.ptr.write(IN_FCB.as_mut_ptr().offset(1), 84)
+        std.ptr.write(IN_FCB.as_mut_ptr().offset(2), 69)
+        std.ptr.write(IN_FCB.as_mut_ptr().offset(3), 83)
+        std.ptr.write(IN_FCB.as_mut_ptr().offset(4), 84)
+        full_i = 5
+        while full_i < 9 { std.ptr.write(IN_FCB.as_mut_ptr().offset(full_i as! isize), 32); full_i = full_i + 1 }
+        std.ptr.write(IN_FCB.as_mut_ptr().offset(9), 65)
+        std.ptr.write(IN_FCB.as_mut_ptr().offset(10), 83)
+        std.ptr.write(IN_FCB.as_mut_ptr().offset(11), 77)
+        READBACK_OPEN = 1
+        check(kernel_fcb_open(0, IN_FCB.as_mut_ptr()) == 0, 149)
+        full_i = 0
+        var source_read_status: u8 = 0
+        while full_i < INPUT_LEN {
+            source_read_status = fcb_read_seq_far(0, IN_FCB.as_mut_ptr(), 0, 0)
+            var source_byte: u16 = 0
+            while source_byte < 128 && full_i + source_byte < INPUT_LEN {
+                check(DTA[source_byte as usize] == INPUT_BYTES[(full_i + source_byte) as usize], 151)
+                source_byte = source_byte + 1
+            }
+            while source_byte < 128 {
+                check(DTA[source_byte as usize] == 0, 152)
+                source_byte = source_byte + 1
+            }
+            full_i = full_i + source_byte
+        }
+        check(source_read_status == 3, 150)
+        READBACK_OPEN = 0
+        println("Disk-full ASM output: one failed write, no later writes; source FCB readback {INPUT_LEN} bytes after FAT reload; close calls {CLOSE_COUNT}; pre-failure deletes {PREFAIL_DELETE_COUNT}; stubbed cleanup deletes {CLEANUP_DELETE_COUNT}; both FAT mirrors retain source chain 2 -> 5 -> 7")
         READBACK_OPEN = 0
     }
     println("Guest ASM main host test passed")

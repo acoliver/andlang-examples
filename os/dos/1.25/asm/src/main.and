@@ -1605,7 +1605,7 @@ fn parse_one() -> bool {
 @unchecked
 fn hex_putc(c: u8) {
     unsafe {
-        if HEX_ENABLED == 0 { return }
+        if HEX_ENABLED == 0 || OUT_ERROR != 0 { return }
         wr(OUTB.as_mut_ptr(), 0, c)
         set_dta(OUTB.as_mut_ptr())
         if fcb_call(0x15, HEX_FCB.as_mut_ptr()) != 0 { OUT_ERROR = 1 }
@@ -1615,6 +1615,7 @@ fn hex_putc(c: u8) {
 @unchecked
 fn prn_putc(c: u8) {
     unsafe {
+        if OUT_ERROR != 0 { return }
         if PRN_MODE == 2 {
             con_out(c)
             return
@@ -4348,10 +4349,12 @@ fn prepare_output_fcbs(source: *mut u8) {
 @unchecked
 fn finalize_outputs() {
     unsafe {
-        write_symbol_table()
-        flush_rec()
-        report_error_count()
-        write_eof()
+        if OUT_ERROR == 0 {
+            write_symbol_table()
+            flush_rec()
+            report_error_count()
+            write_eof()
+        }
         if HEX_ENABLED != 0 && fcb_call(0x10, HEX_FCB.as_mut_ptr()) != 0 { OUT_ERROR = 1 }
         if PRN_MODE == 1 {
             prn_putc(0x1A)

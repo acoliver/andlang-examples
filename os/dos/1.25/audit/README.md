@@ -210,15 +210,23 @@ reconstruct the addresses, seven-byte rows, source text, summary and Ctrl-Z.
 The HEX comparison is against the oracle rather than the earlier output
 capture, and PRN is checked against both. Negative controls alter only the
 expected first HEX checksum byte or first PRN byte and fail at readback after
-compilation. Ten sector writes are observed in the small case. This uses
-in-memory I/O and does not model disk/FAT write failures or execute ASM.COM.
-The fixture retains deleted, wildcard-first, exact-second, wrong-extension
-and end-marker entries, device routes and source/output failures. A second
-input splits CRLF at byte offsets 127/128, ends with a partial record,
-verifies DTA zero padding and cursor advance, and places Ctrl-Z before ignored
-source. Exact HEX bytes are checked for regular and boundary cases. This does
-not run ASM.COM or a guest kernel, and does not establish real DOS disk I/O,
-fresh linking or runtime stack fit.
+compilation. Ten sector writes are observed in the small case. The full-volume
+case preserves source FAT entries 2 -> 5 -> 7, fills other free clusters, and
+runs production ASM output until its first PRN write returns status 1. It
+checks one failed write, no later output writes, the exact `Error writing
+output` message, closure of both output FCBs, zero pre-failure deletes and two
+stubbed cleanup deletes. The delete adapter does not reclaim clusters. After
+clearing the FAT cache, production `load_fat` reloads the first mirror; both
+recorded mirrors retain the source chain and output clusters 3 and 4.
+Production FCB open/read then rereads all 935 source bytes from the synthetic
+sectors and compares them with the original. The fixture retains deleted,
+wildcard-first, exact-second, wrong-extension and end-marker entries, device
+routes and source/output failures. A second input splits CRLF at byte offsets 127/128,
+ends with a partial record, verifies DTA zero padding and cursor advance, and
+places Ctrl-Z before ignored source. Exact HEX bytes are checked for regular
+and boundary cases. This remains synthetic I/O: it does not execute ASM.COM,
+exercise real DOS disk/deletion behavior, establish fresh linking or measure
+runtime stack fit.
 
 
 `tools/test-fcb-sequential-host.sh` extracts production `fcb_open`,

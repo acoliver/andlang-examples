@@ -906,8 +906,18 @@ remain unchanged. The second input fixture splits CRLF at offsets 127/128,
 checks zero-filled DTA bytes and cursor state, and places Ctrl-Z before ignored
 source. It asserts exact HEX `:0101000001FD\r\n:0000000000\r\n` plus Ctrl-Z.
 The injected read failure and X/Y/P/Z, wildcard, missing-file and wrong-
-extension checks remain. The harness uses synthetic I/O and does not execute
-ASM.COM, establish a fresh link or measure runtime stack fit.
+extension checks remain. Its full-volume case keeps source FAT entries 2 -> 5
+-> 7 intact while marking other clusters occupied, then runs the production
+output path until the first PRN write returns status 1. The guest reports
+`Error writing output` once, issues no later output writes, closes both output
+FCBs, and invokes two cleanup deletes. There are no pre-failure deletes. The
+delete endpoint is stubbed and does not reclaim clusters. After clearing the
+FAT cache, production `load_fat` reloads the first FAT mirror; both recorded
+copies retain source chain 2 -> 5 -> 7 -> FFFh and output clusters 3 and 4.
+Production FCB
+open/read then rereads and compares all 935 source bytes from the synthetic
+sectors. This is synthetic I/O evidence, not ASM.COM execution, a fresh link,
+real DOS deletion behavior or runtime stack-fit evidence.
 
 
 
