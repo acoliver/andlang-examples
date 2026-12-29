@@ -2158,3 +2158,30 @@ bytes between the old EOF and the appended records. Pinned `SETUP`/`PARTSEG`
 (`1013-1098`) define the path. This exercises extracted production guest
 routines with synthetic DMA, caller memory and disk sectors, not guest
 execution, physical media or runtime stack fit.
+
+### DIR parser bytes at the synthetic first-search boundary
+
+`tools/test-command-dir-host.sh` runs the extracted kernel AH=29h parser from
+production `src/main.and` through production `do_dir` in `command/src/main.and`.
+It records the exact 12 drive/name/extension bytes presented to its synthetic
+AH=11h first-search endpoint for an empty argument, `B:`, `foo`, `foo.`,
+`foo.txt`, `*.TXT` and `ab?c.??t`. The cases check default wildcards,
+explicit drive, uppercase conversion, padded name/extension fields, and
+`*`/`?` expansion. Existing exact-byte name/size/date/time rows, normal mode,
+`/W`, and `/P` boundary controls remain in the same test. The fixture's
+search endpoint records the FCB and returns synthetic DTA records; this test
+does not establish real directory matching or guest COM execution, linking,
+or runtime stack fit.
+
+The trailing-dot result follows the pinned source rather than a special-case
+assumption. `COMMAND.ASM:1031-1040` seeds all eleven name/extension bytes with
+`?` and calls INT 33h function 41h with `AL=0Dh`. In `MSDOS.ASM:3190-3228`,
+`NAMBIT` and `EXTBIT` select preserved defaults; both bits are set in `0Dh`.
+For `foo`, no dot means MAKEFCB never replaces the seeded extension, so first
+search receives `???`. For `foo.`, MAKEFCB consumes the dot and calls
+`MUSTGETWORD`; `GETLET` sees the terminator and `FILLNAM` writes three spaces.
+The AndLang parser now clears the extension to spaces when the explicit dot
+opens an empty extension field. The exact first-search bytes therefore differ:
+`foo` has drive 0, name `FOO` plus five spaces, extension `???`; `foo.` has
+drive 0, the same name, and extension three spaces. The source path is
+`MSDOS.ASM:3249-3279` (`GETWORD`, `MUSTGETWORD`, `FILLNAM`).

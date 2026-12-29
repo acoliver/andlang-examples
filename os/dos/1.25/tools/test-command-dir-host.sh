@@ -9,6 +9,7 @@ if [[ ! -x $ANDLANG ]]; then
     exit 1
 fi
 source=${COMMAND_SOURCE:-$script_dir/../command/src/main.and}
+kernel_source=${KERNEL_SOURCE:-$script_dir/../src/main.and}
 work="${COMMAND_DIR_HOST_WORK:-${TMPDIR:?}/dos125/command-dir-host-20261229}"
 mkdir -p "$work"
 export ANDLANG_CACHE_DIR="$work/cache"
@@ -154,6 +155,9 @@ static mut DIR_SIZE_SEP: [u8; 2] = [32,36]
 static mut PAUSE_MSG: [u8; 31] = [83,116,114,105,107,101,32,97,32,107,101,121,32,119,104,101,110,32,114,101,97,100,121,32,46,32,46,32,46,32,36]
 struct Regs { ax: u16, bx: u16, cx: u16, dx: u16, si: u16, di: u16, bp: u16, sp: u16 }
 struct Parse29Result { code: u8, si: u16 }
+static mut PARSE29_SOURCE: [u8; 128] = [0; 128]
+static mut PARSE29_DEST: [u8; 16] = [0; 16]
+static mut SEARCH_PATTERN: [u8; 12] = [0; 12]
 
 @unchecked
 fn con_out(c: u8) {
@@ -176,7 +180,27 @@ fn print_msg(p: *mut u8) { print_str(p); print_crlf() }
 fn print_crlf() { con_out(13); con_out(10) }
 @unchecked
 fn parse29_dir(input: *mut u8, fcb: *mut u8) -> Parse29Result {
-    unsafe { PARSE_CALLS = PARSE_CALLS + 1; Parse29Result { code: 0, si: 0 } }
+    unsafe {
+        PARSE_CALLS = PARSE_CALLS + 1
+        var i: u16 = 0
+        while i < 128 {
+            const c = std.ptr.read(input.offset(i as! isize))
+            std.ptr.write(PARSE29_SOURCE.as_mut_ptr().offset(i as! isize), c)
+            if c == 0 || c == 13 { break }
+            i = i + 1
+        }
+        i = 0
+        while i < 16 { std.ptr.write(PARSE29_DEST.as_mut_ptr().offset(i as! isize), std.ptr.read(fcb.offset(i as! isize))); i = i + 1 }
+        PARSE29_DS = 0
+        PARSE29_SI = 0x1000
+        PARSE29_ES = 0
+        PARSE29_DI = 0x2000
+        PARSE29_AL = 0x0D
+        kernel_parse29()
+        i = 0
+        while i < 16 { std.ptr.write(fcb.offset(i as! isize), PARSE29_FCB[i as usize]); i = i + 1 }
+        Parse29Result { code: PARSE29_RESULT, si: PARSE29_POS - 0x1000 }
+    }
 }
 @unchecked
 fn set_dta(p: *mut u8) { unsafe { DTA_CALLS = DTA_CALLS + 1 } }
@@ -186,6 +210,8 @@ fn find_call(ah: u16, fcb: *mut u8) -> u8 {
     unsafe {
         if ah == 0x11 {
             FIRST_CALLS = FIRST_CALLS + 1
+            var pattern_i: u8 = 0
+            while pattern_i < 12 { std.ptr.write(SEARCH_PATTERN.as_mut_ptr().offset(pattern_i as! isize), std.ptr.read(fcb.offset(pattern_i as! isize))); pattern_i = pattern_i + 1 }
             RESULT_INDEX = 0
             if RESULT_COUNT == 0 { return 0xFF }
             var i: u8 = 0
@@ -213,6 +239,23 @@ EOF
 extract_functions "$source" scan_dir_switches print_u32 print_dta_name print_dta_name_wide print_dir_size print_dir_num print_2digit do_dir >>"$work/production.and"
 # Keep do_dir's production control flow; replace only its BIOS keyboard boundary.
 sed -i '' 's/var r: Regs = Regs { ax: 0x0C08, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }/pause_key()/; /std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r))/d' "$work/production.and"
+
+awk '/^static mut PARSE29_DS:/ { copy=1 } copy { print } /^static mut PARSE29_FCB:/ { exit }' "$kernel_source" >>"$work/production.and"
+extract_functions "$kernel_source" parse29 parse29_field is_parse_skip_delim is_parse_delim is_parse_ctrl upper_parse \
+    | sed 's/^fn parse29(/fn kernel_parse29(/; s/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' >>"$work/production.and"
+cat >>"$work/production.and" <<'EOF'
+@unchecked
+fn far_copy_from_seg(_seg: u16, off: u16, dst: *mut u8, len: u16) {
+    var i: u16 = 0
+    while i < len {
+        const value = unsafe { if off >= 0x2000 { PARSE29_DEST[(off - 0x2000 + i) as usize] } else { PARSE29_SOURCE[(off - 0x1000 + i) as usize] } }
+        unsafe { std.ptr.write(dst.offset(i as! isize), value) }
+        i = i + 1
+    }
+}
+@unchecked
+fn drive_count() -> u8 { 4 }
+EOF
 
 cat >>"$work/production.and" <<'EOF'
 fn check_prefix(expected: *u8, expected_len: u16, code: u8) {
@@ -277,6 +320,18 @@ fn check_wide_rows(entries: u8, expected_len: u16, expected_crlf: u16, expected_
     unsafe {
         if OUTPUT_LEN != expected_len || count_byte(13) != expected_crlf || count_byte(9) != expected_tabs { std.process.exit(code as! i32) }
         if OUTPUT[(OUTPUT_LEN - 17) as usize] != 32 || OUTPUT[(OUTPUT_LEN - 9) as usize] != entries + 48 { std.process.exit((code + 1) as! i32) }
+    }
+}
+fn check_pattern(expected: *u8, code: u8) {
+    unsafe {
+        var i: u8 = 0
+        while i < 12 {
+            if SEARCH_PATTERN[i as usize] != std.ptr.read(expected.offset(i as! isize)) {
+                print("FAIL parser case {code} byte {i}: got {SEARCH_PATTERN[i as usize]}, expected {std.ptr.read(expected.offset(i as! isize))}")
+                std.process.exit(code as! i32)
+            }
+            i = i + 1
+        }
     }
 }
 fn main() {
@@ -359,6 +414,34 @@ fn main() {
     unsafe { RESULT_COUNT = 116 }
     do_dir("/W /P\\r".as_ptr() as *mut u8)
     unsafe { if PAUSE_CALLS != 1 { std.process.exit(39) } }
+    reset()
+    do_dir([13].as_ptr() as *mut u8)
+    check_pattern([0,63,63,63,63,63,63,63,63,63,63,63].as_ptr(), 41)
+
+    reset()
+    do_dir("B:\r".as_ptr() as *mut u8)
+    check_pattern([2,63,63,63,63,63,63,63,63,63,63,63].as_ptr(), 42)
+
+    reset()
+    do_dir("foo\r".as_ptr() as *mut u8)
+    check_pattern([0,70,79,79,32,32,32,32,32,63,63,63].as_ptr(), 43)
+
+    reset()
+    do_dir("foo.\r".as_ptr() as *mut u8)
+    check_pattern([0,70,79,79,32,32,32,32,32,32,32,32].as_ptr(), 44)
+
+    reset()
+    do_dir("*.TXT\r".as_ptr() as *mut u8)
+    check_pattern([0,63,63,63,63,63,63,63,63,84,88,84].as_ptr(), 45)
+
+    reset()
+    do_dir("ab?c.??t\r".as_ptr() as *mut u8)
+    check_pattern([0,65,66,63,67,32,32,32,32,63,63,84].as_ptr(), 46)
+
+    reset()
+    do_dir("foo.txt\r".as_ptr() as *mut u8)
+    check_pattern([0,70,79,79,32,32,32,32,32,84,88,84].as_ptr(), 47)
+    println("DIR AH=29h first-search drive/name/extension bytes passed: empty, B:, name, trailing dot, *.TXT, question marks, lowercase")
     println("DIR production do_dir exact /W 4/5/6-entry rows and normal/combined /P pause boundaries passed")
 }
 

@@ -5166,6 +5166,11 @@ fn parse29() {
         if PARSE29_POS < PARSE29_LEN && PARSE29_INBUF[PARSE29_POS as usize] == 0x2E {
             PARSE29_POS = PARSE29_POS + 1
             PARSE29_FPOS = 9
+            var ext_i: u16 = 0
+            while ext_i < 3 {
+                std.ptr.write(PARSE29_FCB.as_mut_ptr().offset((9 + ext_i) as! isize), 0x20)
+                ext_i = ext_i + 1
+            }
             parse29_field(3)
         }
         if PARSE29_RESULT != 0xFF {

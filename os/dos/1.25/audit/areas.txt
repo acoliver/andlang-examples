@@ -110,7 +110,7 @@
 498 C01 main,tsr_handler,ctrlc_handler startup Vector setup, relocation, drive and AUTOEXEC startup
 637 C02 prompt_loop,select_drive drive Prompt, drive, reset and command buffer
 661 C03 batch_line,batch_byte batch,batch-args Parameter expansion, reopen prompt, RR and EOF
-749 C02 prompt_loop,matches_word,parse29 dir,dir-switches Command tail, switch errors, internal dispatch and drive check
+749 C02 prompt_loop,matches_word,parse29 dir,dir-switches,command-dir-host Command tail, switch errors, internal dispatch and drive check
 884 C01 do_launch loader,exe External extension search
 905 C03 start_batch,batch_line batch-args BAT parameter setup and replacement
 953 C01 do_launch,setbase26 hello,loader COM sizing, PSP, tail, two FCBs, stack and errors
