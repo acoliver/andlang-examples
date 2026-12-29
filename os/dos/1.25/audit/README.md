@@ -1516,3 +1516,17 @@ EOF read with no cursor/buffer changes or media writes. The reference route is
 pinned `MSDOS.ASM:1420-1451` (`BLKRD`, `LOAD`, `FINBLK`). The production
 dispatch is extracted; caller memory, DMA and sectors are synthetic adapters.
 Linking and runtime stack fit remain open.
+
+The same persisted file checks `RECSIZ=2`, `CX=2` at offsets `FFFBh`,
+`FFFCh`, `FFFDh` and `FFFFh`. Pinned `SETUP` applies `PARTSEG` before `LOAD`
+(`MSDOS.ASM:1540-1582,1865-1930`): the transfer counts become 2, 2, 1 and
+0. At the first two positions, `LOAD` sees a three-byte remainder, copies a
+one-byte partial second record, and returns status 3/CX=2, which takes
+precedence over the segment trim. At `FFFDh`, `LOAD` completes one record and
+`FINBLK` returns segment status 2/CX=1. At `FFFFh`, the zero-count `SETUP`
+return reaches `FINBLK`, which retains RR=0 and reports status 2/CX=0. The
+production dispatcher measures `(AL,CX)` as `(3,2)`, `(3,2)`, `(2,1)` and
+`(2,0)`. Assertions check exact payload/padding, bytes at the segment end,
+no writes to offset zero, RR/NR/extent and unchanged media-write counters.
+Caller segmented memory and media remain adapters; physical I/O, fresh linking
+and runtime stack fit are not established.

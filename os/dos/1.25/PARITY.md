@@ -1949,3 +1949,19 @@ This runs the extracted production AH=27h dispatch against the same
 `MSDOS.ASM:1420-1451` (`BLKRD`, `LOAD`, `FINBLK`); caller memory, DMA and
 sectors remain synthetic adapters. This is not live DOS/media, linking or
 runtime stack-fit evidence.
+
+The same persisted three-byte file exercises the competing segment and EOF
+limits with `RECSIZ=2`, `CX=2`, and DMA offsets `FFFBh`, `FFFCh`, `FFFDh` and
+`FFFFh`. `SETUP` applies `PARTSEG` first, reducing the record count to two,
+two, one and zero (`MSDOS.ASM:1540-1582`). `LOAD` then sees three remaining
+file bytes: at the first two offsets it transfers the full first record and
+a one-byte partial second record, returning status 3 with `CX=2`; at `FFFDh`
+it transfers only the first two-byte record and `FINBLK` returns the earlier
+segment-trim status 2 with `CX=1`; at `FFFFh`, `SETUP` returns `CX=0`, and
+`FINBLK` preserves `RR=0`, returns status 2 and reports zero records. The
+measured `(AL,CX)` pairs are `(3,2)`, `(3,2)`, `(2,1)` and `(2,0)`. The test
+checks the exact payload and zero padding for transferred bytes, sentinels at
+the segment end and offset zero, RR/NR/extent, and unchanged media-write
+counters. This is extracted production code with synthetic segmented memory
+and media adapters; it does not establish physical-media behavior, fresh
+linking or runtime stack fit.

@@ -5418,6 +5418,53 @@ fn run_rename_dispatch_fixture() {
             check(WRITE_COUNT == request_writes && FAT_WRITE_COUNT == request_fat_writes, 999 + request_case * 20)
             request_case = request_case + 1
         }
+        var boundary_case: u16 = 0
+        while boundary_case < 4 {
+            var boundary_off: u16 = 0xFFFB
+            var expected_status: u8 = 3
+            var expected_records: u16 = 2
+            if boundary_case == 1 { boundary_off = 0xFFFC }
+            if boundary_case == 2 { boundary_off = 0xFFFD; expected_status = 2; expected_records = 1 }
+            if boundary_case == 3 { boundary_off = 0xFFFF; expected_status = 2; expected_records = 0 }
+            std.ptr.write(PSP.as_mut_ptr().offset(0xFFFB), 0x5A)
+            std.ptr.write(PSP.as_mut_ptr().offset(0xFFFC), 0x5A)
+            std.ptr.write(PSP.as_mut_ptr().offset(0xFFFD), 0x5A)
+            std.ptr.write(PSP.as_mut_ptr().offset(0xFFFE), 0x5A)
+            std.ptr.write(PSP.as_mut_ptr().offset(0xFFFF), 0x5A)
+            std.ptr.write(MEMORY.as_mut_ptr(), 0xC7)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(1), 0xD8)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(2), 0xE9)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(3), 0xFA)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), 2)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), 0)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x590C), 0)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x590D), 0)
+            i = 0
+            while i < 4 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5921 + i) as! isize), 0); i = i + 1 }
+            DMA_SEG = 0
+            DMA_OFF = boundary_off
+            BLOCK27_DS = 0
+            BLOCK27_DX = 0x5900
+            BLOCK27_CX = 2
+            const boundary_writes = WRITE_COUNT
+            const boundary_fat_writes = FAT_WRITE_COUNT
+            const boundary_status = dispatch21_27(Intpack { ds: 0, dx: 0x5900, di: boundary_off, cx: 2, ax: 0x2700, ..record_regs })
+            check(boundary_status == expected_status as! u16 && BLOCK27_STATUS == expected_status && BLOCK27_ACTUAL == expected_records, 1000 + boundary_case * 10)
+            if boundary_case == 0 {
+                check(PSP[0xFFFB] == 0xD1 && PSP[0xFFFC] == 0xE2 && PSP[0xFFFD] == 0xF3 && PSP[0xFFFE] == 0 && PSP[0xFFFF] == 0x5A, 1001)
+            } else if boundary_case == 1 {
+                check(PSP[0xFFFC] == 0xD1 && PSP[0xFFFD] == 0xE2 && PSP[0xFFFE] == 0xF3 && PSP[0xFFFF] == 0, 1011)
+            } else if boundary_case == 2 {
+                check(PSP[0xFFFD] == 0xD1 && PSP[0xFFFE] == 0xE2 && PSP[0xFFFF] == 0x5A, 1021)
+            } else {
+                check(PSP[0xFFFF] == 0x5A && MEMORY[0] == 0xC7 && MEMORY[1] == 0xD8 && MEMORY[2] == 0xE9 && MEMORY[3] == 0xFA, 1031)
+            }
+            const expected_rr = expected_records as! u8
+            check(MEMORY[0x5921] == expected_rr && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0 && MEMORY[0x5920] == expected_rr, 1003 + boundary_case * 10)
+            check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && WRITE_COUNT == boundary_writes && FAT_WRITE_COUNT == boundary_fat_writes, 1004 + boundary_case * 10)
+            boundary_case = boundary_case + 1
+        }
+        println("Persisted RENAMED.DAT AH=27h RECSIZ=2 CX=2 at DMA offsets FFFBh/FFFCh/FFFDh/FFFFh: AL/CX 3/2, 3/2, 2/1, 2/0; payload, padding, segment-end and offset-zero guards, RR/NR/extent, and no-write counters passed")
         BLOCK27_MEMORY_CALLER = 0
         println("Persisted RENAMED.DAT AH=27h exact/excess requests: RECSIZ=1 CX=3/4 and RECSIZ=3 CX=1/2 at RR=0 return exact AL=0/CX=3 or 1 and excess AL=1 with CX=3 or 1; RR bytes, NR/extent, D1 E2 F3, untouched surplus/guards and following EOF remain correct without writes")
         println("Persisted RENAMED.DAT RECSIZ=2 comparison: AH=23h reports RR=2; AH=27h RR=0 CX=3 returns AL=3/CX=2 and D1 E2 F3 00, leaves record three and guards intact, and sets RR=2/NR=2/extent=0; following EOF preserves the four-byte RR, cursor and poisoned buffer")
