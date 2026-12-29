@@ -322,6 +322,16 @@ The extension cases on the same source now cover `RR=1100` within the existing t
 
 The ASM-main harness also starts from an empty file with `FIRCLUS=0` and extends to byte 1,537 through the extracted production AH=28h dispatch with `CX=0`, `RECSIZ=1`. It checks success, zero completed records, unchanged DTA and requested FCB cursor, then production close persists the exact size and first cluster. The new chain is `3 -> 4 -> 6 -> 8 -> FFFh`; the independent existing chain `2 -> 5 -> 7 -> FFFh` remains intact in the cached image and both FAT mirrors, including the packed neighbors. After FCB/FAT/sector cache clearing, production open/read returns twelve full 128-byte records and a padded partial thirteenth record, followed by EOF with the DTA sentinel preserved. An all-clusters-occupied control starts at zero size and cluster, returns status 1/CX=0, and retains both directory fields and the two FAT mirrors after production close. The gap's contents are deliberately not asserted: pinned `WRTEOF` (`MSDOS.ASM:2189-2225`) allocates the destination chain but does not initialize those bytes. Sector and segmented-memory operations are adapters, not live guest I/O or runtime stack-fit evidence.
 The same ASM-main driver retains its small-volume insufficient-space controls at RR 512 and 513, and adds a separate 66,048-byte bounded backing store for the successful target. The extracted production AH=28h dispatch receives `CX=0`, `RR=513`, `RECSIZ=128`; production CLOSE stores size words `0001:0080h` and a 129-cluster FAT12 chain ending at `FFFh` in both mirrors. Cache-cleared production OPEN returns both size words, and sequential FCB reads verify the original 1,052-byte prefix, return the final record, then report EOF. The harness does not assert newly allocated gap bytes. This follows `STORE` (`MSDOS.ASM:2067-2090`), `WRTEOF` (`2189-2225`), `ALLOCATE` (`2362-2440`), `FINBLK` (`1425-1451`) and `CLOSE` (`1013-1098`); it remains host-extracted guest code with synthetic sector and segment adapters.
+The same two-record fixture now enters extracted production AH=27h dispatch
+at RR=511 after clearing FCB/FAT/sector caches and reopening. The 65,664-byte
+file returns AL=0/CX=2 and exactly matches both independent write records,
+then advances RR to 513 (NR/EXTENT 1/2). After production AH=28h `CX=0`
+truncations, the identical AH=27h request returns AL=1/CX=1 at 65,536 bytes
+and AL=1/CX=0 at 65,408 bytes. It checks RR, NR and current-block fields, exact returned data,
+untouched DTA suffixes and full DTA preservation at EOF. The source trace is
+pinned `MSDOS.ASM:1420-1451` (`BLKRD`, `LOAD`, `FINBLK`). Production FCB
+read/write paths are exercised with synthetic media and segmented-memory
+adapters; this does not establish physical I/O or runtime stack fit.
 
 A failed-extension control now targets `RR=2049` with `RECSIZ=1`, beyond the
 same file's three-cluster chain. With zero or one free cluster, extracted

@@ -1286,6 +1286,21 @@ boundary. This is extracted host evidence, not full interrupt-handler,
 physical-media, linked-kernel or runtime stack-fit evidence.
 
 
+`tools/test-asm-main-host.sh` now carries its existing two-record AH=28h
+write at `RR=511` through the extracted production AH=27h dispatcher after
+clearing FCB, FAT and sector caches and reopening the file. The two records
+start at byte 65,408 and are compared byte-for-byte with the independent DMA
+write fixture; AL=0, CX=2, RR becomes 513, and NR/current-block are 1/4. Production
+AH=28h `CX=0` truncation then creates 65,536-byte and 65,408-byte variants.
+With the same two-record AH=27h request at RR=511, the 65,536-byte file
+returns AL=1/CX=1, advances RR to 512, and leaves the second DTA record
+untouched; the 65,408-byte file returns AL=1/CX=0, preserves RR=511 and leaves
+both DTA records untouched. All transferred bytes match the independent
+fixture and no EOF transfer alters caller memory. This traces `BLKRD` through
+`GETRRPOS`, `LOAD` and `FINBLK` at pinned `MSDOS.ASM:1420-1451`; it is
+extracted guest code with in-memory sector and segmented-memory adapters, not
+full guest execution, physical I/O, linking or runtime stack-fit evidence.
+
 ### AH=22h FCB single-record random write
 
 Pinned `MSDOS.ASM:1415-1418` implements RNDWRT as `GETRRPOS1`, `STORE`, then

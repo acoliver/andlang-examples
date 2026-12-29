@@ -101,6 +101,11 @@ static mut DTASTAGE: [u8; 2048] = [0; 2048]
 static mut BLOCK28_DS: u16 = 0
 static mut BLOCK28_DX: u16 = 0
 static mut BLOCK28_CX: u16 = 0
+static mut BLOCK27_DS: u16 = 0
+static mut BLOCK27_DX: u16 = 0
+static mut BLOCK27_CX: u16 = 0
+static mut BLOCK27_STATUS: u8 = 0
+static mut BLOCK27_ACTUAL: u16 = 0
 static mut DMA_SEG: u16 = 0
 static mut DMA_OFF: u16 = 0
 static mut USER_SS: u16 = 0
@@ -3288,6 +3293,27 @@ fn main() {
             large_reopen[9] = 65; large_reopen[10] = 83; large_reopen[11] = 77
             check(kernel_fcb_open_prod(0, large_reopen.as_mut_ptr(), 0) == 0, 449)
             check(large_reopen[16] == 0x80 && large_reopen[17] == 0 && large_reopen[18] == 1 && large_reopen[19] == 0, 450)
+            var verify_fcb: [u8; 37] = [0; 37]
+            verify_fcb[1] = 84; verify_fcb[2] = 69; verify_fcb[3] = 83; verify_fcb[4] = 84
+            verify_fcb[5] = 32; verify_fcb[6] = 32; verify_fcb[7] = 32; verify_fcb[8] = 32
+            verify_fcb[9] = 65; verify_fcb[10] = 83; verify_fcb[11] = 77
+            check(kernel_fcb_open_prod(0, verify_fcb.as_mut_ptr(), 0) == 0, 497)
+            verify_fcb[14] = 128; verify_fcb[33] = 0xFF; verify_fcb[34] = 1; verify_fcb[36] = 0xA5
+            init = 0
+            while init < 37 { std.ptr.write(PSP.as_mut_ptr().offset((0x4000 + init) as! isize), verify_fcb[init]); init = init + 1 }
+            init = 0; while init < 256 { std.ptr.write(PSP.as_mut_ptr().offset((0x8000 + init) as! isize), 0xCC); init = init + 1 }
+            BLOCK27_DS = 0; BLOCK27_DX = 0x4000; BLOCK27_CX = 2
+            DMA_SEG = 0; DMA_OFF = 0x8000
+            const read_status = dispatch21_27(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4000, cx: 2, ax: 0x2700, ip: 0, cs: 0, flags: 0 })
+            check(read_status == 0 && BLOCK27_STATUS == 0 && BLOCK27_ACTUAL == 2 && PSP[0x7000 + 20] == 2, 493)
+            init = 0
+            while init < 256 {
+                const expected: u8 = if init < 128 { (0x31 + init * 3) as! u8 } else { ((0xC7 + 256 - (((init - 128) * 5) % 256)) & 0xFF) as! u8 }
+                check(PSP[(0x8000 + init) as! usize] == expected, 494)
+                init = init + 1
+            }
+            check(PSP[0x4000 + 12] == 4 && PSP[0x4000 + 13] == 0 && PSP[0x4000 + 32] == 1 && PSP[0x4000 + 33] == 1 && PSP[0x4000 + 34] == 2 && PSP[0x4000 + 35] == 0 && PSP[0x4000 + 36] == 0xA5, 495)
+            check(fcb_close(0, verify_fcb.as_mut_ptr()) == 0, 496)
             OUTPUT_WRITE_ACTIVE = 1
             var verify_pos: u16 = 0
             while verify_pos < 1052 {
@@ -3391,6 +3417,28 @@ fn main() {
                 truncate_reopen[9] = 65; truncate_reopen[10] = 83; truncate_reopen[11] = 77
                 check(kernel_fcb_open_prod(0, truncate_reopen.as_mut_ptr(), 0) == 0, 469)
                 check(truncate_reopen[16] == target_low && truncate_reopen[17] == target_high && truncate_reopen[18] == target_word1 && truncate_reopen[19] == 0, 470)
+                var eof_fcb: [u8; 37] = [0; 37]
+                eof_fcb[1] = 84; eof_fcb[2] = 69; eof_fcb[3] = 83; eof_fcb[4] = 84
+                eof_fcb[5] = 32; eof_fcb[6] = 32; eof_fcb[7] = 32; eof_fcb[8] = 32
+                eof_fcb[9] = 65; eof_fcb[10] = 83; eof_fcb[11] = 77
+                check(kernel_fcb_open_prod(0, eof_fcb.as_mut_ptr(), 0) == 0, 504)
+                eof_fcb[14] = 128; eof_fcb[33] = 0xFF; eof_fcb[34] = 1; eof_fcb[36] = 0xA5
+                init = 0; while init < 37 { std.ptr.write(PSP.as_mut_ptr().offset((0x4000 + init as! u16) as! isize), eof_fcb[init]); init = init + 1 }
+                init = 0; while init < 256 { std.ptr.write(PSP.as_mut_ptr().offset((0x8000 + init as! u16) as! isize), 0xCC); init = init + 1 }
+                BLOCK27_DS = 0; BLOCK27_DX = 0x4000; BLOCK27_CX = 2
+                DMA_SEG = 0; DMA_OFF = 0x8000
+                const block_eof_status = dispatch21_27(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4000, cx: 2, ax: 0x2700, ip: 0, cs: 0, flags: 0 })
+                const expected_records: u16 = if truncate_case == 0 { 1 } else { 0 }
+                check(block_eof_status == 1 && BLOCK27_STATUS == 1 && BLOCK27_ACTUAL == expected_records && PSP[0x7000 + 20] == expected_records as! u8, 498)
+                const expected_rr: u16 = if truncate_case == 0 { 512 } else { 511 }
+                check(PSP[0x4000 + 12] == (if truncate_case == 0 { 4 } else { 3 }) && PSP[0x4000 + 13] == 0 && PSP[0x4000 + 32] == (if truncate_case == 0 { 0 } else { 127 }) && PSP[0x4000 + 33] == expected_rr as! u8 && PSP[0x4000 + 34] == (expected_rr >> 8) as! u8 && PSP[0x4000 + 35] == 0 && PSP[0x4000 + 36] == 0xA5, 499)
+                var eof_byte: u16 = 0
+                while eof_byte < 256 {
+                    if truncate_case == 0 && eof_byte < 128 { check(PSP[(0x8000 + eof_byte) as! usize] == (0x31 + eof_byte * 3) as! u8, 500) }
+                    else { check(PSP[(0x8000 + eof_byte) as! usize] == 0xCC, 501) }
+                    eof_byte = eof_byte + 1
+                }
+                check(fcb_close(0, eof_fcb.as_mut_ptr()) == 0, 502)
                 var read_record: u16 = 0
                 while read_record < 9 {
                     check(fcb_read_seq_far(0, truncate_reopen.as_mut_ptr(), 0, 0) == 0, 471)
@@ -3429,6 +3477,18 @@ extract_functions "$kernel_source" fcb_fit_count fcb_fit_trims fcb_reset_cursor 
     | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
 extract_functions "$kernel_source" fcb_stage_in fcb_stage_out fcb_normalize fcb_drive fcb_trim_count fcb_write_random_piece fcb_write_block_eof fcb_write_random_block fcb_write_random_block28 fcb_store_rr \
     | sed -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' >>"$work/harness.and"
+extract_functions "$kernel_source" fcb_read_random_piece fcb_read_random_block fcb_read_random_block27 \
+    | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
+# Extract the guest AH=27h dispatch branch so the host case enters through its real register/FCB staging path.
+{
+    printf '\n@unchecked\nfn dispatch21_27(r: Intpack) -> u16 {\n    unsafe {\n'
+    awk '
+        /^        } else if fn_num == 0x27 \{/ { active=1; next }
+        /^        } else if fn_num == 0x28 \{/ { exit }
+        active { print }
+    ' "$kernel_source"
+    printf '    }\n}\n'
+} >>"$work/harness.and"
 # Extract the guest AH=28h dispatch branch so the host case enters through its real register/FCB staging path.
 {
     printf '\n@unchecked\nfn dispatch21_28(r: Intpack) -> u16 {\n    unsafe {\n'
