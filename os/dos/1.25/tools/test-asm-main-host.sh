@@ -4678,7 +4678,122 @@ fn test_default_drive_random_block_cross_volume() {
             else { check(fat_get(fats_ptr.offset(1024), i) == 0, 795) }
             i = i + 1
         }
+        run_rename_dispatch_fixture()
         println("AH=0Fh A: OPEN then switch to B:, AH=27h/AH=28h CX=2 RR=3 RECSIZ=128: 384..639 cross-sector read/write, cursor/count, guards, close, cache-cleared reopen, and unchanged B data/metadata passed")
+    }
+}
+EOF
+cat >>"$work/harness.and" <<'EOF'
+static mut USER_CHAR: u8 = 0
+EOF
+extract_functions "$kernel_source" fcb_rename mutate_fcb dispatch_fcb_mutation \
+    | sed -e 's/std.x86.far_copy_from_seg(/fcb_memory_from_seg(/g' -e 's/fcb_delete(drv,/kernel_fcb_delete(drv,/' >>"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
+
+@unchecked
+fn run_rename_dispatch_fixture() {
+    unsafe {
+        MULTI_VOLUME = 1
+        CURRENT_DRIVE = 0
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        const fat_media = DRIVE_FATMEDIA.as_mut_ptr()
+        const directories = DRIVE_DIRMEDIA.as_mut_ptr()
+        const data_media = DRIVE_DISK.as_mut_ptr()
+        const caller_memory = PSP.as_mut_ptr()
+        var i: u16 = 0
+        while i < 2048 { std.ptr.write(fat_media.offset(i as! isize), 0); i = i + 1 }
+        var source_name: [u8; 11] = [83,79,85,82,67,69,32,32,68,65,84]
+        var destination_name: [u8; 11] = [82,69,78,65,77,69,68,32,68,65,84]
+        var neighbor_name: [u8; 11] = [78,69,73,71,72,66,79,82,68,65,84]
+        var source_fcb: [u8; 37] = [0; 37]
+        source_fcb[0] = 0
+        i = 0
+        while i < 11 { source_fcb[(i + 1) as usize] = source_name[i as usize]; source_fcb[(i + 17) as usize] = destination_name[i as usize]; i = i + 1 }
+        var drive: u8 = 0
+        while drive < 2 {
+            var entry: u16 = 0
+            while entry < 512 { std.ptr.write(directories.offset((drive as! usize * 512 + entry as! usize) as! isize), 0); entry = entry + 1 }
+            drive = drive + 1
+        }
+        // The same source and destination names exist on B:, but AH=17h's drive-zero FCB is bound to current A:.
+        i = 0
+        while i < 11 {
+            std.ptr.write(directories.offset(i as! isize), source_name[i as usize])
+            std.ptr.write(directories.offset((32 + i) as! isize), neighbor_name[i as usize])
+            std.ptr.write(directories.offset((512 + i) as! isize), destination_name[i as usize])
+            std.ptr.write(directories.offset((512 + 32 + i) as! isize), source_name[i as usize])
+            i = i + 1
+        }
+        std.ptr.write(directories.offset(11), 0)
+        std.ptr.write(directories.offset(43), 0)
+        std.ptr.write(directories.offset(512 + 11), 0)
+        std.ptr.write(directories.offset(512 + 43), 0)
+        std.ptr.write(directories.offset(512 + 64), 0)
+        var fat_a = fat_media
+        var fat_b = fat_media.offset(1024)
+        fat_set(fat_a, 2, 0xFFF)
+        fat_set(fat_b, 2, 0xFFF)
+        i = 0
+        while i < 512 { std.ptr.write(fat_media.offset((512 + i) as! isize), std.ptr.read(fat_media.offset(i as! isize))); std.ptr.write(fat_media.offset((1536 + i) as! isize), std.ptr.read(fat_media.offset((1024 + i) as! isize))); i = i + 1 }
+        var fat_snapshot: [u8; 2048] = [0; 2048]
+        i = 0
+        while i < 2048 { fat_snapshot[i as usize] = std.ptr.read(fat_media.offset(i as! isize)); i = i + 1 }
+        var dirs_snapshot: [u8; 1024] = [0; 1024]
+        i = 0
+        while i < 1024 { dirs_snapshot[i as usize] = std.ptr.read(directories.offset(i as! isize)); i = i + 1 }
+        var payload: [u8; 19] = [0; 19]
+        i = 0
+        while i < 19 { payload[i as usize] = (0x51 + (i % 83)) as! u8; std.ptr.write(data_media.offset(i as! isize), payload[i as usize]); i = i + 1 }
+        i = 0
+        while i < 19 { std.ptr.write(data_media.offset((40960 + i as! u16) as! isize), (0xA1 + (i % 47)) as! u8); i = i + 1 }
+        std.ptr.write(directories.offset(26), 2); std.ptr.write(directories.offset(28), 19)
+        std.ptr.write(directories.offset(512 + 26), 3); std.ptr.write(directories.offset(512 + 28), 7)
+        i = 0
+        while i < 1024 { dirs_snapshot[i as usize] = std.ptr.read(directories.offset(i as! isize)); i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(caller_memory.offset((0x5000 + i) as! isize), source_fcb[i as usize]); i = i + 1 }
+        const rename_ax = dispatch_fcb_mutation(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5000, cx: 0, ax: 0x1700, ip: 0, cs: 0, flags: 0 })
+        println("AH=17h dispatch trace: AX {rename_ax:04X}; FCB drive byte {FCBDATA[0]}, current drive {CURRENT_DRIVE}; source bytes @+1..+11 {FCBDATA[1]},{FCBDATA[2]},{FCBDATA[3]},{FCBDATA[4]},{FCBDATA[5]},{FCBDATA[6]},{FCBDATA[7]},{FCBDATA[8]},{FCBDATA[9]},{FCBDATA[10]},{FCBDATA[11]}; destination bytes @+17..+27 {FCBDATA[17]},{FCBDATA[18]},{FCBDATA[19]},{FCBDATA[20]},{FCBDATA[21]},{FCBDATA[22]},{FCBDATA[23]},{FCBDATA[24]},{FCBDATA[25]},{FCBDATA[26]},{FCBDATA[27]}; B: has same-name source/destination, A: source has no destination collision")
+        check(rename_ax == 0x1700, 810)
+        check(std.ptr.read(directories) == destination_name[0] && std.ptr.read(directories.offset(32)) == neighbor_name[0], 811)
+        check(std.ptr.read(directories.offset(512)) == destination_name[0] && std.ptr.read(directories.offset(512 + 32)) == source_name[0], 812)
+        i = 0
+        while i < 32 { check(std.ptr.read(directories.offset((32 + i) as! isize)) == dirs_snapshot[(32 + i) as usize], 813); check(std.ptr.read(directories.offset((512 + i) as! isize)) == dirs_snapshot[(512 + i) as usize], 814); check(std.ptr.read(directories.offset((512 + 32 + i) as! isize)) == dirs_snapshot[(512 + 32 + i) as usize], 815); i = i + 1 }
+        i = 0
+        while i < 2048 { check(std.ptr.read(fat_media.offset(i as! isize)) == fat_snapshot[i as usize], 816); i = i + 1 }
+        i = 11
+        while i < 32 { check(std.ptr.read(directories.offset(i as! isize)) == dirs_snapshot[i as usize], 817); i = i + 1 }
+        var source_found = false
+        var slot: u16 = 0
+        while slot < 16 {
+            var same_source = true
+            i = 0
+            while i < 11 { if std.ptr.read(directories.offset((slot * 32 + i) as! isize)) != source_name[i as usize] { same_source = false }; i = i + 1 }
+            if same_source { source_found = true }
+            slot = slot + 1
+        }
+        check(!source_found, 818)
+        i = 0
+        while i < 19 { check(std.ptr.read(data_media.offset(i as! isize)) == payload[i as usize], 819); check(std.ptr.read(data_media.offset((40960 + i as! u16) as! isize)) == (0xA1 + (i % 47)) as! u8, 820); i = i + 1 }
+        READBACK_OPEN = 1
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        i = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        var reopened: [u8; 37] = [0; 37]
+        i = 0
+        while i < 11 { reopened[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        check(kernel_fcb_open(0, reopened.as_mut_ptr()) == 0, 821)
+        check(reopened[25] == 2 && reopened[16] == 19 && reopened[17] == 0, 822)
+        check(fcb_read_seq_far(0, reopened.as_mut_ptr(), 0, 0) == 3, 823)
+        i = 0
+        while i < 19 { check(DTA[i as usize] == payload[i as usize], 824); i = i + 1 }
+        std.ptr.write(DTA.as_mut_ptr(), 0xCC)
+        check(fcb_read_seq_far(0, reopened.as_mut_ptr(), 0, 0) == 1, 825)
+        check(std.ptr.read(DTA.as_mut_ptr()) == 0xCC, 826)
+        READBACK_OPEN = 0
+        println("AH=17h default-drive FCB RENAME: A: source renamed despite B: same-name destination; cache-cleared metadata/payload reopen and EOF, B: and neighboring entries/FAT mirrors unchanged")
     }
 }
 EOF

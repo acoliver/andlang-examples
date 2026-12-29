@@ -398,6 +398,17 @@ This test calls the extracted helper, not `dispatch21` or a guest INT 21h
 handler. It does not establish caller-memory staging, guest execution, linking
 or runtime stack fit.
 
+The ASM-main harness also extracts production `dispatch_fcb_mutation`,
+`mutate_fcb` and `fcb_rename` for an AH=17h integration fixture on independent
+synthetic A:/B: roots. With the caller's drive byte zero and A: current, the
+source is renamed on A: even though B: has the same destination name and a
+same-name source. The fixture asserts `AX=1700h`, source absence on A:,
+preserved destination metadata and all 19 payload bytes after directory/FAT/
+sector-cache clearing, reopen and EOF, plus unchanged neighboring entries,
+all A: FAT copies and B: directory/FAT/data. Its DS:DX caller-memory copy,
+DPBs and all volume sectors are adapters; it does not run a live INT 21h
+handler or physical disk I/O and does not establish runtime stack fit.
+
 The ASM-main harness also calls the extracted production AH=0Fh OPEN and
 AH=14h sequential-read dispatch branches. It creates distinct `SAME.DAT`
 entries on synthetic A: and B: volumes: A: has 131 payload bytes `10h..92h`,

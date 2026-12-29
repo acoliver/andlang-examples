@@ -1291,6 +1291,20 @@ runtime stack fit. FAT is not touched by rename; the harness's production
 rename path contains no FAT call. Fresh linking, runtime stack fit and C01
 remain open.
 
+`test-asm-main-host.sh` adds an independent two-volume integration fixture
+around extracted production `dispatch_fcb_mutation`, `mutate_fcb` and
+`fcb_rename`. Its normal 37-byte caller FCB has drive byte zero, so AH=17h
+resolves against the current A: DPB. The same destination name exists on B:,
+along with a same-name source entry there; neither blocks A:'s rename. The
+fixture checks `AX=1700h`, that A:'s source name is gone, and that destination
+metadata and all 19 payload bytes remain available after clearing directory,
+FAT and sector caches, reopening and reading to EOF. Neighboring A: records,
+all four A: FAT copies, B:'s entries, FAT copies and payload are compared with
+snapshots. This adds dispatch and independent-volume coverage to the focused
+rename helper test, but still uses synthetic directory/FAT/data sectors and a
+segmented-memory adapter. It does not execute a live INT 21h handler, physical
+disk I/O or a linked guest; runtime stack fit remains open.
+
 ### AH=21h FCB single-record random read
 
 Pinned `MSDOS.ASM:1410-1412` implements RNDRD as `GETRRPOS1`, `LOAD`, then
