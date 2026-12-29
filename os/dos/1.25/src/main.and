@@ -3650,7 +3650,7 @@ fn fcb_write_block_eof(drv: u8, fcb: *mut u8, bytepos: u32) -> u8 {
                     if fat_get(fat, clus) == 0 { free_count = free_count + 1 }
                     clus = clus + 1
                 }
-                if free_count < keep - chain_len as u32 { return 0xFF }
+                if free_count < keep - chain_len as u32 { return 1 }
                 var prev = first
                 if chain_len == 0 { prev = 0 }
                 else {

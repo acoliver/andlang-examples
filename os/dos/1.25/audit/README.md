@@ -319,6 +319,18 @@ read code are extracted production routines; sector and segmented-memory
 operations remain synthetic adapters. This is not the live interrupt handler,
 physical media, or linking/runtime stack-fit evidence.
 The extension cases on the same source now cover `RR=1100` within the existing three-cluster chain and `RR=1537` beyond it. Both use extracted production AH=28h dispatch with `CX=0`, verify success, zero count, unchanged DTA and requested FCB cursor, then close and check exact directory size. The second case allocates a fourth cluster after `2 -> 5 -> 7`; the allocation and EOC match in both FAT mirrors. After clearing FCB/FAT/sector caches, production open/read compares the original 1,052-byte prefix and requires EOF at the new size. Gap bytes are not asserted because pinned `WRTEOF` (`MSDOS.ASM:2189-2225`) allocates through the target cluster using `ALLOCATE` (`2362-2440`) but does not initialize the gap. `STORE`'s `CX=0` route is at `2067-2090`; `CLOSE` persists metadata/FAT state at `1013-1098`. Synthetic sectors and segmented-memory adapters remain; this is not live guest I/O or stack-fit evidence.
+A failed-extension control now targets `RR=2049` with `RECSIZ=1`, beyond the
+same file's three-cluster chain. With zero or one free cluster, extracted
+production AH=28h returns AL=1 and CX=0; the caller's RR/NR/EXTENT, DTA,
+source FCB and directory size remain unchanged. After close and cache-cleared
+reopen, all 1,052 original bytes and EOF position match, and all FAT entries
+in both mirrors match the seeded state, including the one free cluster. The
+pinned `WRTEOF` carry from `ALLOCATE` reaches `WRTERRJ` (`MSDOS.ASM:2189-2225`);
+`FINBLK` returns `DSKERR` after saving the completed count and deriving the
+cursor (`1425-1451`). The port's former `FFh` response differed from this
+disk-full status; it now returns 1 for insufficient extension space. These
+are synthetic sectors and host-extracted code, not live DOS media or runtime
+stack-fit evidence.
 
 
 

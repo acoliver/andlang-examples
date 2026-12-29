@@ -2257,6 +2257,93 @@ fn main() {
             println("WRTEOF extension passed: target {extension_target}, production AH=28 dispatch, close, mirrored allocation, cache-cleared prefix and EOF")
             extension_case = extension_case + 1
         }
+        var failed_extension_case: u8 = 0
+        while failed_extension_case < 2 {
+            var full_cluster: u16 = 2
+            while full_cluster <= 80 {
+                fat_set(FATIMG.as_mut_ptr(), full_cluster, 0xFFF)
+                fat_set(FATMEDIA.as_mut_ptr(), full_cluster, 0xFFF)
+                fat_set(FATMEDIA.as_mut_ptr().offset(512), full_cluster, 0xFFF)
+                full_cluster = full_cluster + 1
+            }
+            fat_set(FATIMG.as_mut_ptr(), 2, 5); fat_set(FATIMG.as_mut_ptr(), 5, 7); fat_set(FATIMG.as_mut_ptr(), 7, 0xFFF)
+            fat_set(FATMEDIA.as_mut_ptr(), 2, 5); fat_set(FATMEDIA.as_mut_ptr(), 5, 7); fat_set(FATMEDIA.as_mut_ptr(), 7, 0xFFF)
+            fat_set(FATMEDIA.as_mut_ptr().offset(512), 2, 5); fat_set(FATMEDIA.as_mut_ptr().offset(512), 5, 7); fat_set(FATMEDIA.as_mut_ptr().offset(512), 7, 0xFFF)
+            if failed_extension_case == 1 {
+                fat_set(FATIMG.as_mut_ptr(), 8, 0)
+                fat_set(FATMEDIA.as_mut_ptr(), 8, 0)
+                fat_set(FATMEDIA.as_mut_ptr().offset(512), 8, 0)
+            }
+            std.ptr.write(DIRMEDIA.as_mut_ptr().offset(58), 2)
+            std.ptr.write(DIRMEDIA.as_mut_ptr().offset(59), 0)
+            std.ptr.write(DIRMEDIA.as_mut_ptr().offset(60), INPUT_LEN as! u8)
+            std.ptr.write(DIRMEDIA.as_mut_ptr().offset(61), (INPUT_LEN >> 8) as! u8)
+            std.ptr.write(DIRMEDIA.as_mut_ptr().offset(62), 0)
+            std.ptr.write(DIRMEDIA.as_mut_ptr().offset(63), 0)
+            eof_cache = 0
+            while eof_cache < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
+            eof_cache = 0
+            while eof_cache < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            var failed_extension_fcb: [u8; 37] = [0; 37]
+            failed_extension_fcb[1] = 84; failed_extension_fcb[2] = 69; failed_extension_fcb[3] = 83; failed_extension_fcb[4] = 84
+            failed_extension_fcb[5] = 32; failed_extension_fcb[6] = 32; failed_extension_fcb[7] = 32; failed_extension_fcb[8] = 32
+            failed_extension_fcb[9] = 65; failed_extension_fcb[10] = 83; failed_extension_fcb[11] = 77
+            check(kernel_fcb_open_prod(0, failed_extension_fcb.as_mut_ptr(), 0) == 0, 333)
+            failed_extension_fcb[14] = 1; failed_extension_fcb[15] = 0
+            failed_extension_fcb[33] = 0x01; failed_extension_fcb[34] = 0x08
+            failed_extension_fcb[35] = 0; failed_extension_fcb[36] = 0
+            eof_stage = 0
+            while eof_stage < 37 { std.ptr.write(PSP.as_mut_ptr().offset((0x4000 + eof_stage) as! isize), failed_extension_fcb[eof_stage as usize]); eof_stage = eof_stage + 1 }
+            BLOCK28_DS = 0; BLOCK28_DX = 0x4000; BLOCK28_CX = 0
+            DMA_SEG = 0; DMA_OFF = 0x8000; USER_SS = 0; USER_BP = 0x7000
+            std.ptr.write(DTA.as_mut_ptr(), 0xB9)
+            const failed_extension_status = dispatch21_28(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4000, cx: 0, ax: 0x2800, ip: 0, cs: 0, flags: 0 })
+            println("WRTEOF failed extension free clusters {failed_extension_case}: AL {failed_extension_status}; CX {(PSP[0x7000 + 20] as! u16) + ((PSP[0x7000 + 21] as! u16) << 8)}")
+            check(failed_extension_status == 1 && BLOCK28_STATUS == 1, 334)
+            check(BLOCK28_ACTUAL == 0 && PSP[0x7000 + 20] == 0 && PSP[0x7000 + 21] == 0 && DTA[0] == 0xB9, 335)
+            check(PSP[0x4000 + 12] == 16 && PSP[0x4000 + 13] == 0 && PSP[0x4000 + 32] == 1, 336)
+            check(PSP[0x4000 + 33] == 1 && PSP[0x4000 + 34] == 8 && PSP[0x4000 + 35] == 0 && PSP[0x4000 + 36] == 0, 347)
+            eof_stage = 0
+            while eof_stage < 37 { failed_extension_fcb[eof_stage as! usize] = PSP[(0x4000 + eof_stage) as! usize]; eof_stage = eof_stage + 1 }
+            check(fcb_close(0, failed_extension_fcb.as_mut_ptr()) == 0, 337)
+            const failed_extension_entry = DIRMEDIA.as_mut_ptr().offset(32)
+            check(std.ptr.read(failed_extension_entry.offset(26)) == 2 && std.ptr.read(failed_extension_entry.offset(27)) == 0, 338)
+            check(std.ptr.read(failed_extension_entry.offset(28)) == INPUT_LEN as! u8 && std.ptr.read(failed_extension_entry.offset(29)) == (INPUT_LEN >> 8) as! u8 && std.ptr.read(failed_extension_entry.offset(30)) == 0 && std.ptr.read(failed_extension_entry.offset(31)) == 0, 339)
+            full_cluster = 2
+            while full_cluster <= 80 {
+                const expected = if full_cluster == 2 { 5 } else if full_cluster == 5 { 7 } else if full_cluster == 7 { 0xFFF } else if full_cluster == 8 && failed_extension_case == 1 { 0 } else { 0xFFF }
+                check(fat_get(FATIMG.as_mut_ptr(), full_cluster) == expected, 340)
+                check(fat_get(FATMEDIA.as_mut_ptr(), full_cluster) == expected && fat_get(FATMEDIA.as_mut_ptr().offset(512), full_cluster) == expected, 341)
+                full_cluster = full_cluster + 1
+            }
+            eof_cache = 0
+            while eof_cache < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
+            eof_cache = 0
+            while eof_cache < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            var failed_extension_reopen: [u8; 37] = [0; 37]
+            failed_extension_reopen[1] = 84; failed_extension_reopen[2] = 69; failed_extension_reopen[3] = 83; failed_extension_reopen[4] = 84
+            failed_extension_reopen[5] = 32; failed_extension_reopen[6] = 32; failed_extension_reopen[7] = 32; failed_extension_reopen[8] = 32
+            failed_extension_reopen[9] = 65; failed_extension_reopen[10] = 83; failed_extension_reopen[11] = 77
+            check(kernel_fcb_open_prod(0, failed_extension_reopen.as_mut_ptr(), 0) == 0, 342)
+            check(failed_extension_reopen[16] == INPUT_LEN as! u8 && failed_extension_reopen[17] == (INPUT_LEN >> 8) as! u8 && failed_extension_reopen[18] == 0 && failed_extension_reopen[19] == 0, 343)
+            eof_read = 0
+            while eof_read < INPUT_LEN {
+                const failed_read_status = fcb_read_seq_far(0, failed_extension_reopen.as_mut_ptr(), 0, 0)
+                var failed_read_byte: u16 = 0
+                while failed_read_byte < 128 && eof_read + failed_read_byte < INPUT_LEN {
+                    check(DTA[failed_read_byte as! usize] == INPUT_BYTES[(eof_read + failed_read_byte) as! usize], 344)
+                    failed_read_byte = failed_read_byte + 1
+                }
+                eof_read = eof_read + 128
+                if eof_read < INPUT_LEN { check(failed_read_status == 0, 345) }
+            }
+            std.ptr.write(DTA.as_mut_ptr(), 0xB9)
+            check(fcb_read_seq_far(0, failed_extension_reopen.as_mut_ptr(), 0, 0) == 1 && DTA[0] == 0xB9, 346)
+            println("WRTEOF failed extension passed: insufficient space with {failed_extension_case} available clusters, cursor and original 1052-byte file retained after cache-cleared reopen")
+            failed_extension_case = failed_extension_case + 1
+        }
         frag_i = 0
         while frag_i < INPUT_LEN {
             check(SRCBUF[frag_i as usize] == INPUT_BYTES[frag_i as usize], 60)
