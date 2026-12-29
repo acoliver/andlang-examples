@@ -407,8 +407,18 @@ write/preservation, and byte-for-byte preservation of every other FCB byte.
 The pinned route is `MSDOS.ASM:2688-2695`, with `GETREC` at 2335-2356;
 `GETREC` derives the 24-bit record from the 16-bit extent and NR, and
 SETRNDREC writes RR3 only below 64. No production discrepancy was found.
-This test calls the extracted helper, not `dispatch21` or a guest INT 21h
-handler. It does not establish caller-memory staging, guest execution, linking
+The ASM-main host integration now extracts the production AH=24h branch and
+conversion helper, then uses the returned caller FCB for AH=21h reads at RR
+256 and 257 on the same persisted 516-byte synthetic `RENAMED.DAT`. It checks
+`A1 B2` and `C3 D4`, preserves the random-read cursor, follows with AH=14h
+sequential reads that advance twice and return EOF at RR 258, and asserts RR,
+caller-FCB fields, DTA suffix/guards and no media writes. In the pinned source,
+`RNDRD` (`MSDOS.ASM:1410-1413`) calls `GETRRPOS1` and `LOAD`, then reaches
+`FINRND` without the block-read increment; `FINRND` writes RR and derives
+NR/EXTENT. The FCB-to-memory bridge and dispatcher shell are extracted from
+guest source; segmented caller memory, DMA and directory/FAT/sector operations
+are adapters. This integration does not run the complete live interrupt
+handler, guest COM or physical media, and it does not establish fresh linking
 or runtime stack fit.
 
 The ASM-main harness also extracts production `dispatch_fcb_mutation`,

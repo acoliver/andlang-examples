@@ -469,9 +469,21 @@ and applies the same RR3 threshold in `SETRNDREC`.
 `tools/test-fcb-set-random-record-host.sh` extracts the production conversion
 helper and checks record sizes 63, 64, 127 and 128, the highest extent/NR
 cursor, normal and extended FCB offsets, an RR3 sentinel and byte-for-byte
-preservation of the other fields. No conversion discrepancy was found. The
-test does not call the INT 21h dispatcher or validate its far-copy bridge,
-guest execution, linking or runtime stack fit.
+preservation of the other fields. No conversion discrepancy was found.
+`tools/test-asm-main-host.sh` also extracts the production AH=24h branch and
+`fcb_set_random_record`, then uses the returned caller FCB for AH=21h and AH=14h
+on the same persisted 516-byte synthetic `RENAMED.DAT`. It checks RR 256/257
+return `A1 B2`/`C3 D4` without cursor advance, AH=14h advances to RR 258 and
+then returns EOF, and checks RR, caller-FCB, DTA and guard bytes plus unchanged
+write count. The pinned `MSDOS.ASM:2335-2356,2688-2695` uses `GETREC` to derive
+the same 24-bit record and preserves RR3 for record sizes at least 64.
+`RNDRD` at 1410-1413 calls `GETRRPOS1` and `LOAD`, then enters `FINRND`
+without the block-read increment; `FINRND` writes RR and derives NR/EXTENT.
+The fixture's AH=21h results therefore retain RR 256/257, while AH=14h
+sequential reads advance through the caller FCB. The integration extracts guest
+service branches; directory/FAT/sector storage, segmented caller memory and
+DMA are host adapters. It does not execute a live INT 21h handler, guest COM,
+physical media, or establish fresh linking or runtime stack fit.
 
 ### INT 21h AH=23h FILESIZE
 
