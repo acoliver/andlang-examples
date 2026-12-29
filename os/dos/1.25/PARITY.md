@@ -2060,3 +2060,25 @@ suffix; and `CLOSE` (`1013-1098`) commits directory and FAT state. This is
 still host-extracted guest logic with synthetic caller memory, DMA and disk
 sectors, not guest or physical-media execution. Fresh linking and runtime
 stack fit remain open.
+
+
+The same persisted 512-byte `RENAMED.DAT` now exercises a nonzero AH=28h
+append without reseeding. With `RECSIZ=2`, `RR=256`, `CX=2` and DMA
+`0000:FFFDh`, `SETUP`/`PARTSEG` permits one record and reports `AL=2/CX=1`.
+`FINBLK` returns `RR=257`, `NR=1`, `EXTENT=1`; the FCB size becomes 514
+bytes. The test checks the in-segment payload and guards at `FFFC`, `FFFF` and
+wrapped offset zero. It retries the remaining record at safe DMA using the
+staged-out caller FCB cursor, without resetting RR. That call returns
+`AL=0/CX=1`, advances the cursor to `RR=258`, and grows the FCB size to 516.
+Production CLOSE persists the directory size and chain `2 -> 3 -> FFFh`;
+cluster 3, freed by the preceding truncation, is reallocated in both FAT
+copies, and packed neighboring entries remain unchanged. After clearing FAT,
+FCB and sector caches, production OPEN verifies the `D1 D2` prefix, then AH=27h
+reads exactly the four distinct appended bytes at offsets 512-515 and the next
+read returns EOF with a poisoned DTA unchanged. No contents are assumed for
+bytes between the old EOF and the appended records. Pinned `SETUP`/`PARTSEG`
+(`MSDOS.ASM:1471-1590`), `BLKWRT`/`STORE` (`1420-1451,2067-2184`),
+`FINBLK` (`1428-1451`), `ALLOCATE` (`2362-2440`) and `CLOSE`
+(`1013-1098`) define the path. This exercises extracted production guest
+routines with synthetic DMA, caller memory and disk sectors, not guest
+execution, physical media or runtime stack fit.

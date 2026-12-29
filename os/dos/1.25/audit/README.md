@@ -1560,3 +1560,20 @@ force a flush. The pinned paths are `SETUP`/`PARTSEG`/`NOROOM`
 `WRTEOF` (`2189-2225`), and `CLOSE` (`1013-1098`). Sector, FCB and DMA
 storage are synthetic adapters; fresh linking and runtime stack fit remain
 open.
+
+
+The ASM-main host fixture also checks a two-record AH=28h append on the
+persisted 512-byte `RENAMED.DAT`, after the earlier truncation and without
+reseeding. At `RR=256`, `RECSIZ=2`, `CX=2` and DMA `FFFDh`, one whole record
+fits; the call returns `AL=2/CX=1`, with `RR=257`, `NR=1`, `EXTENT=1` and
+size 514. A safe-DMA retry uses the returned caller FCB cursor, not a restored
+RR, and writes the second distinct record, returning `AL=0/CX=1` and size
+516. Production CLOSE persists the size and cluster 3 allocation in both FAT
+copies; packed neighbors are unchanged. Cache-cleared OPEN verifies `D1 D2`,
+AH=27h reads the four appended bytes at offsets 512-515, and the next read is
+EOF without changing a poisoned DTA. Gap bytes remain unchecked. The pinned
+`SETUP`/`PARTSEG`, `BLKWRT`/`STORE`, `FINBLK`, `ALLOCATE` and `CLOSE` paths are
+`MSDOS.ASM:1471-1590,1420-1451,2067-2184,1428-1451,2362-2440,1013-1098`.
+Caller memory, DMA, FAT and sector I/O are synthetic adapters; this is not
+live guest or physical-media evidence, and it does not establish runtime stack
+fit.
