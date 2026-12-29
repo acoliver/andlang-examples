@@ -1920,3 +1920,19 @@ change kernel code or weaken the assertion. The reference flow is
 (`1865-1930`). These are host-extracted production routines with synthetic
 caller/sector adapters, not live DOS or physical-media evidence. Linking and
 runtime stack fit remain open.
+
+### AH=23h FILESIZE and AH=27h block read at RECSIZ=2
+
+On the same persisted three-byte `RENAMED.DAT`, the extracted AH=23h dispatch
+reports RR=2 at RECSIZ=2. Without reseeding or writing, extracted AH=27h starts
+at RR=0 with CX=3 and returns AL=3/CX=2. The caller buffer is `D1 E2 F3 00`;
+the third two-byte record remains untouched, and both guards remain intact.
+The FCB returns the exact four-byte RR value 2, NR=2 and extent zero. A
+following block read returns EOF with CX=0 and preserves RR, cursor and the
+poisoned buffer. No media writes occur. This exercises extracted guest
+routines with synthetic caller-memory, DMA and sector adapters. Pinned
+`MSDOS.ASM:1420-1451` routes BLKRD through GETRRPOS, LOAD and FINBLK;
+`LOAD` (`1865-1930`) distinguishes full, short and absent records, while
+`FILESIZE` (`2573-2604`) divides the persisted byte size by RECSIZ and rounds
+up. This is host evidence, not live DOS or physical-media behavior; linking
+and runtime stack fit remain open.

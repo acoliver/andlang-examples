@@ -1496,3 +1496,13 @@ unchanged. Reference paths are `DOOPEN` (`MSDOS.ASM:867-906`),
 FCB routines and close are extracted production code; sectors, caller memory
 and DMA are adapters. It is not ASM.COM, a live guest, physical-media, fresh
 link or runtime stack-fit evidence.
+
+The same persisted three-byte `RENAMED.DAT` now compares AH=23h and AH=27h
+with `RECSIZ=2`: FILESIZE returns two records; BLKRD starts at `RR=0`,
+`CX=3`, and returns `AL=3/CX=2` with `D1 E2 F3 00`. The third record and
+caller guards stay unchanged. The four-byte RR becomes 2, with `NR=2` and
+extent zero; the following block call returns EOF without changing RR,
+cursor or buffer. The pinned flow is `BLKRD` -> `GETRRPOS` -> `LOAD` ->
+`FINBLK` (`MSDOS.ASM:1420-1451`), with record and EOF handling in
+`LOAD` (`1865-1930`) and record rounding in `FILESIZE` (`2573-2604`). The
+host fixture does not seed between the prior write/close and these reads.

@@ -5302,6 +5302,70 @@ fn run_rename_dispatch_fixture() {
             filesize_case = filesize_case + 1
         }
         println("Persisted RENAMED.DAT AH=23h FILESIZE: real guest dispatch on the unchanged three-byte file returned RR counts 3/2/1/1/1/1 for RECSIZ 1/2/3/63/64/128; RR4 overwritten below 64 and preserved at/above 64; caller fields/guards and no-write counters passed")
+        var compare_fcb: [u8; 37] = [0; 37]
+        compare_fcb[0] = 1
+        i = 0
+        while i < 11 { compare_fcb[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5900 + i as u16) as! isize), compare_fcb[i as usize]); i = i + 1 }
+        check(dispatch21_open(Intpack { ax: 0x0F00, ..record_regs }) == 0, 971)
+        check(MEMORY[0x590E] == 128 && MEMORY[0x590F] == 0, 972)
+        i = 0
+        while i < 37 { compare_fcb[i as usize] = MEMORY[(0x5900 + i) as usize]; i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(PSP.as_mut_ptr().offset((0x5900 + i as u16) as! isize), compare_fcb[i as usize]); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), 2)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590C), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590D), 0)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x590E), 2)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x590F), 0)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x58FF), 0xB6)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x5925), 0x6B)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5922), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5923), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5924), 0)
+        i = 0
+        while i < 258 { std.ptr.write(PSP.as_mut_ptr().offset((0x64FF + i as u16) as! isize), 0xA6); i = i + 1 }
+        std.ptr.write(PSP.as_mut_ptr().offset(0x64FF), 0xB1)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6506), 0x1B)
+        BLOCK27_MEMORY_CALLER = 1
+        BLOCK27_DS = 0
+        BLOCK27_DX = 0x5900
+        BLOCK27_CX = 3
+        DMA_SEG = 0
+        DMA_OFF = 0x6500
+        const compare_writes = WRITE_COUNT
+        const compare_fat_writes = FAT_WRITE_COUNT
+        const compare_size_status = dispatch21_23(Intpack { ds: 0, dx: 0x5900, ax: 0x2300, ..record_regs })
+        check(compare_size_status == 0 && PSP[0x5921] == 2 && PSP[0x5922] == 0 && PSP[0x5923] == 0 && PSP[0x5924] == 0, 973)
+        check(PSP[0x590E] == 2 && PSP[0x590F] == 0 && PSP[0x58FF] == 0xB6 && PSP[0x5925] == 0x6B, 974)
+        check(PSP[0x64FF] == 0xB1 && PSP[0x6500] == 0xA6 && PSP[0x6503] == 0xA6 && PSP[0x6504] == 0xA6 && PSP[0x6505] == 0xA6 && PSP[0x6506] == 0x1B, 975)
+        const compare_block_status = dispatch21_27(Intpack { ds: 0, dx: 0x5900, di: 0x6500, cx: 3, ax: 0x2700, ..record_regs })
+        check(compare_block_status == 3 && BLOCK27_STATUS == 3 && BLOCK27_ACTUAL == 2, 976)
+        check(PSP[0x64FF] == 0xB1 && PSP[0x6500] == 0xD1 && PSP[0x6501] == 0xE2 && PSP[0x6502] == 0xF3 && PSP[0x6503] == 0 && PSP[0x6504] == 0xA6 && PSP[0x6505] == 0xA6 && PSP[0x6506] == 0x1B, 977)
+        check(MEMORY[0x5921] == 2 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 978)
+        check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 2, 979)
+        i = 0
+        while i < 37 {
+            if i != 12 && i != 13 && i != 14 && i != 15 && i != 32 && i != 33 && i != 34 && i != 35 && i != 36 { check(MEMORY[(0x5900 + i) as usize] == compare_fcb[i as usize], 980) }
+            i = i + 1
+        }
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x6500 + i as u16) as! isize), 0x5A); i = i + 1 }
+        std.ptr.write(PSP.as_mut_ptr().offset(0x64FF), 0xB1)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6580), 0x8C)
+        const compare_eof = dispatch21_27(Intpack { ds: 0, dx: 0x5900, di: 0x6500, cx: 1, ax: 0x2700, ..record_regs })
+        check(compare_eof == 1 && BLOCK27_STATUS == 1 && BLOCK27_ACTUAL == 0, 981)
+        i = 0
+        while i < 128 { check(PSP[(0x6500 + i as u16) as usize] == 0x5A, 982); i = i + 1 }
+        check(PSP[0x64FF] == 0xB1 && PSP[0x6580] == 0x8C, 983)
+        check(MEMORY[0x5921] == 2 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0 && MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 2, 984)
+        check(WRITE_COUNT == compare_writes && FAT_WRITE_COUNT == compare_fat_writes, 985)
+        BLOCK27_MEMORY_CALLER = 0
+        println("Persisted RENAMED.DAT RECSIZ=2 comparison: AH=23h reports RR=2; AH=27h RR=0 CX=3 returns AL=3/CX=2 and D1 E2 F3 00, leaves record three and guards intact, and sets RR=2/NR=2/extent=0; following EOF preserves the four-byte RR, cursor and poisoned buffer")
         println("Persisted RENAMED.DAT random reads: two AH=21h RR=0 reads return the padded D1 E2 F3 record without cursor advance; AH=27h RR=0 CX=2 returns status 3/CX=1, leaves record two and guards unchanged; subsequent AH=21h and AH=27h EOF preserve RR, cursor, DTA and media-write count")
         READBACK_OPEN = 0
         println("AH=13h then AH=16h/15h/10h: deleted A: slot 0 and freed cluster 2 were reused; AH=16h replaced the 128-byte file with an empty entry and freed both FAT copies; cache-cleared reopen reached EOF without changing the 128-byte DTA; B: same-name file stayed unchanged")
