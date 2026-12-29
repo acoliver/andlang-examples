@@ -1043,7 +1043,12 @@ saved entry cursor after each hit. The caller wildcard pattern remains
 unchanged. Guard bytes at both DTA boundaries are checked on successful
 results, exhaustion and a repeated exhausted NEXT; after exhaustion the saved
 cursor is `FFFFh` and all 33 DTA bytes remain intact. The directory, FAT and
-data sectors are not reseeded across the size changes. Pinned
+data sectors are not reseeded across the size changes. The integrated ASM-main
+harness also starts a separate exact `TEST1234.ASM` search through a second
+caller FCB while the wildcard caller is paused after `TEST.ASM`. The second
+search exhausts, leaves its own `FFFFh` cursor and DTA guards intact, and does
+not alter the first caller's pattern, cursor or DTA. The first caller then
+resumes through AH=12h and returns `TEST1234.ASM`. Pinned
 `MSDOS.ASM:2494-2570` traces `SRCHFRST` through `GETFILE` to `SAVPLCE`, which
 saves `FILDIRENT`/`DRVBP` and copies the drive byte plus raw entry to DTA.
 `SRCHNEXT` restores those fields and continues at the next entry;

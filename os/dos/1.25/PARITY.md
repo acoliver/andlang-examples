@@ -101,6 +101,11 @@ the wildcard pattern remains unchanged, and the two guard bytes bracketing the
 DTA result. Once NEXT exhausts the search, the returned `FFh`, saved `FFFFh`
 cursor, untouched DTA and repeat-exhaustion behavior are checked. The backing
 entries, FAT and data volume are not reseeded between the four size changes.
+On that same volume, a separate `TEST????.ASM` caller starts at `TEST.ASM`,
+then a second FCB starts exact `TEST1234.ASM` search and exhausts independently.
+The first caller's pattern, cursor and DTA remain unchanged during the second
+search; its NEXT then resumes at `TEST1234.ASM`. Both DTA buffers retain their
+guard bytes, and the second caller's exhausted cursor is `FFFFh`.
 Pinned `MSDOS.ASM:2494-2570` traces `SRCHFRST` through `GETFILE` to `SAVPLCE`,
 which saves `FILDIRENT`/`DRVBP` and copies the drive and raw directory entry
 to the DTA. `SRCHNEXT` restores the cursor and resumes through `CONTSRCH`;

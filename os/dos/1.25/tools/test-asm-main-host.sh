@@ -3746,6 +3746,54 @@ fn verify_filesize(width: u16, records: u32, code: u16) {
             check(wild_repeat == 0xFF && PSP[off as! usize + 16] == 0xFF && PSP[off as! usize + 17] == 0xFF, code + 31)
             guard = 0
             while guard < 35 { check(PSP[0x5000 + guard as! usize] == SEARCH_DTA_SNAPSHOT[guard as! usize], code + 32); guard = guard + 1 }
+            // Two caller FCBs own independent saved cursors on this unchanged volume.
+            std.ptr.write(p.offset((off + 16) as! isize), 0xFF); std.ptr.write(p.offset((off + 17) as! isize), 0xFF)
+            guard = 0
+            while guard < 35 { std.ptr.write(p.offset((0x5000 + guard) as! isize), 0xD3); guard = guard + 1 }
+            DMA_SEG = 0; DMA_OFF = 0x5001
+            const interleave_first = dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: off, cx: 0, ax: 0x1100, ip: 0, cs: 0, flags: 0 })
+            check(interleave_first == 0 && PSP[off as! usize + 16] == 1 && PSP[off as! usize + 17] == 0, code + 35)
+            check(PSP[0x5000] == 0xD3 && PSP[0x5001] == 1 && PSP[0x5002] == 84 && PSP[0x5003] == 69 && PSP[0x5004] == 83 && PSP[0x5005] == 84 && PSP[0x5022] == 0xD3, code + 36)
+            std.ptr.write(p.offset(0x4100 as! isize), 0)
+            var fcb_index: u16 = 0
+            while fcb_index < 11 { std.ptr.write(p.offset((0x4101 + fcb_index) as! isize), 32); fcb_index = fcb_index + 1 }
+            std.ptr.write(p.offset(0x4101 as! isize), 84); std.ptr.write(p.offset(0x4102 as! isize), 69); std.ptr.write(p.offset(0x4103 as! isize), 83); std.ptr.write(p.offset(0x4104 as! isize), 84)
+            std.ptr.write(p.offset(0x4105 as! isize), 49); std.ptr.write(p.offset(0x4106 as! isize), 50); std.ptr.write(p.offset(0x4107 as! isize), 51); std.ptr.write(p.offset(0x4108 as! isize), 52)
+            std.ptr.write(p.offset(0x4109 as! isize), 65); std.ptr.write(p.offset(0x410A as! isize), 83); std.ptr.write(p.offset(0x410B as! isize), 77)
+            std.ptr.write(p.offset(0x4110 as! isize), 0xFF); std.ptr.write(p.offset(0x4111 as! isize), 0xFF)
+            guard = 0
+            while guard < 35 { std.ptr.write(p.offset((0x5100 + guard) as! isize), 0xC7); guard = guard + 1 }
+            var first_state: u16 = 0
+            while first_state < 20 { std.ptr.write(p.offset((0x5200 + first_state) as! isize), PSP[(off + first_state) as! usize]); first_state = first_state + 1 }
+            guard = 0
+            while guard < 35 { std.ptr.write(SEARCH_DTA_SNAPSHOT.as_mut_ptr().offset(guard as! isize), PSP[(0x5001 + guard) as! usize]); guard = guard + 1 }
+            DMA_SEG = 0; DMA_OFF = 0x5101; SEARCH1112_DS = 0; SEARCH1112_DX = 0x4100; SEARCH1112_FIRST = 1
+            const exact_second = dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4100, cx: 0, ax: 0x1100, ip: 0, cs: 0, flags: 0 })
+            check(exact_second == 0 && PSP[0x4110] == 2 && PSP[0x4111] == 0, code + 35)
+            check(PSP[0x5101] == 1 && PSP[0x5102] == 84 && PSP[0x5103] == 69 && PSP[0x5104] == 83 && PSP[0x5105] == 84 && PSP[0x5106] == 49 && PSP[0x5107] == 50 && PSP[0x5108] == 51 && PSP[0x5109] == 52 && PSP[0x510A] == 65 && PSP[0x510B] == 83 && PSP[0x510C] == 77, code + 36)
+            check(PSP[0x5100] == 0xC7 && PSP[0x5122] == 0xC7, code + 47)
+            check(PSP[0x5200] == 0 && PSP[0x5201] == 84 && PSP[0x5205] == 63 && PSP[0x5208] == 63 && PSP[0x5210] == 1 && PSP[0x5211] == 0, code + 37)
+            guard = 0
+            while guard < 35 { check(PSP[(0x5001 + guard) as! usize] == SEARCH_DTA_SNAPSHOT[guard as! usize], code + 38); guard = guard + 1 }
+            guard = 0
+            while guard < 35 { std.ptr.write(p.offset((0x5300 + guard) as! isize), PSP[(0x5101 + guard) as! usize]); guard = guard + 1 }
+            SEARCH1112_FIRST = 0
+            const exact_exhausted = dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4100, cx: 0, ax: 0x1200, ip: 0, cs: 0, flags: 0 })
+            check(exact_exhausted == 0xFF && PSP[0x4110] == 0xFF && PSP[0x4111] == 0xFF, code + 39)
+            guard = 0
+            while guard < 35 { check(PSP[(0x5101 + guard) as! usize] == PSP[(0x5300 + guard) as! usize], code + 40); guard = guard + 1 }
+            guard = 0
+            while guard < 35 { check(PSP[(0x5001 + guard) as! usize] == SEARCH_DTA_SNAPSHOT[guard as! usize], code + 42); guard = guard + 1 }
+            first_state = 0
+            while first_state < 20 { check(PSP[(0x5200 + first_state) as! usize] == PSP[(off + first_state) as! usize], code + 41); first_state = first_state + 1 }
+            DMA_OFF = 0x5001; SEARCH1112_DX = off; SEARCH1112_FIRST = 0
+            const wildcard_resumed = dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: off, cx: 0, ax: 0x1200, ip: 0, cs: 0, flags: 0 })
+            check(wildcard_resumed == 0 && PSP[off as! usize + 16] == 2 && PSP[off as! usize + 17] == 0, code + 43)
+            check(PSP[0x5001] == 1 && PSP[0x5002] == 84 && PSP[0x5003] == 69 && PSP[0x5004] == 83 && PSP[0x5005] == 84 && PSP[0x5006] == 49 && PSP[0x5007] == 50 && PSP[0x5008] == 51 && PSP[0x5009] == 52 && PSP[0x500A] == 65 && PSP[0x500B] == 83 && PSP[0x500C] == 77, code + 44)
+            first_state = 0
+            while first_state < 16 { check(PSP[(0x5200 + first_state) as! usize] == PSP[(off + first_state) as! usize], code + 45); first_state = first_state + 1 }
+            check(PSP[(off + 16) as! usize] == 2 && PSP[(off + 17) as! usize] == 0, code + 46)
+            println("AH=11h/12h interleaved caller FCBs: exact second search exhausted without changing wildcard state; first resumed at TEST1234.ASM")
             println("AH=11h/12h wildcard: TEST*.ASM matched persisted TEST.ASM and TEST1234.ASM across decoys; metadata, cursor, pattern, guards and exhaustion passed")
         }
     }
