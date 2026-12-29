@@ -1610,3 +1610,19 @@ record 105 EOF, bytes at 512 and 520..524, both FAT mirrors, and unchanged B:
 state. Caller-segment copies, drive geometry, sector I/O and disk persistence
 are synthetic adapters; the test is not live interrupt or guest COM coverage.
 See the matching FILESIZE/random-write trace and limits in [PARITY.md](../PARITY.md).
+
+
+The ASM-main K07 fixture now continues the persisted 525-byte `RENAMED.DAT`
+through extracted AH=23h FILESIZE and AH=28h `CX=0` calls without reseeding.
+With `RECSIZ=4`, FILESIZE returns RR=132. The fixture snapshots the returned
+FCB and passes it unchanged to WRTEOF; production CLOSE persists 528 bytes,
+and cache-cleared OPEN/read verifies `C1 C2 C3 C4 C5` at bytes 520..524 and
+EOF at 528. A following `RR=131`, `CX=0` call truncates to 524; CLOSE and
+cache-cleared OPEN/read verify `C1 C2 C3 C4` and EOF. It checks status, zero
+completed records, FCB fields and surrounding guards, both FAT mirrors, and
+unchanged B: state. Bytes 516..519 and extension-gap contents are not asserted.
+The pinned paths are `FILESIZE` (`MSDOS.ASM:2573-2604`), `BLKWRT`/`FINBLK`/
+`WRTEOF` (`1425-1451,2189-2225`) and `CLOSE` (`1013-1098`). Dispatch, FCB,
+allocation and close logic are extracted production code. Caller memory, DMA,
+directory and FAT metadata, and sector I/O remain in-memory adapters; physical
+media, a fresh link and runtime stack fit remain open.

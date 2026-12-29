@@ -1905,6 +1905,21 @@ rounds byte size by RECSIZ; `RNDWRT`/`GETRRPOS1`/`STORE`/`FINRND` and `CLOSE`
 This is extracted guest code with synthetic caller-memory, sector and drive
 adapters, not complete INT 21h or guest COM execution; fresh linking and
 runtime stack fit remain open.
+The same persisted file now continues through AH=23h FILESIZE and AH=28h
+WRTEOF without reseeding. After production CLOSE and cache-cleared OPEN at 525
+bytes, `RECSIZ=4` FILESIZE returns RR=132. A snapshot of the returned caller
+FCB is passed unchanged to AH=28h with `CX=0`; CLOSE persists size 528, and
+cache-cleared OPEN plus sequential reads verify the existing `C1 C2 C3 C4 C5`
+at bytes 520..524 and EOF at 528. Then `RR=131`, `CX=0` truncates to 524;
+production CLOSE and cache-cleared OPEN verify `C1 C2 C3 C4` and EOF at 524.
+The fixture checks status, zero completed records, returned/current FCB fields,
+bytes surrounding the FCB, both FAT mirrors, and unchanged B: state. It makes
+no assertion about bytes 516..519 or any extension gap. Pinned `FILESIZE`
+(`MSDOS.ASM:2573-2604`), `BLKWRT`/`FINBLK`/`WRTEOF` (`1425-1451,2189-2225`)
+and `CLOSE` (`1013-1098`) are the comparison paths. Dispatch and FCB routines
+are extracted production code; caller-memory, DMA, directory, FAT and sector
+operations remain synthetic adapters. Fresh linking and runtime stack fit
+remain open.
 
 
 
