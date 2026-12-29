@@ -1380,6 +1380,22 @@ next read reports EOF. Sector I/O and segmented memory are synthetic adapters.
 This does not execute the complete interrupt handler or real media, and does
 not establish fresh linking or runtime stack fit.
 The adapter boundary remains explicit.
+The same extracted AH=28h dispatch branch truncates the original 1,052-byte
+fragmented source to exactly 512 bytes with `CX=0`, `RR=512` and
+`RECSIZ=1`. The returned status and cursor remain successful and at RR 512;
+the DTA sentinel remains unchanged. Production close persists first cluster 2
+and directory size 512. Both FAT mirrors retain cluster 2 as EOC and release
+clusters 5 and 7; neighboring packed entries 3, 4 and 6 match their pre-write
+values. After clearing the FCB, FAT and sector caches, production open reads
+the first 512 bytes against the independent source fixture in four 128-byte
+records, then returns immediate EOF without changing the DTA sentinel. This
+checks the exact cluster boundary separately from the preserved 513-byte
+partial-record case and the RR=0 release case. Pinned `MSDOS.ASM:2189-2225`
+computes the last retained cluster from the requested byte position and calls
+`RELEASE` (`2452-2474`); `CLOSE` (`1013-1098`) persists directory fields and
+dirty FAT copies. Sector I/O and segmented memory remain synthetic adapters.
+This does not execute the complete interrupt handler or physical media, and
+does not establish linking or runtime stack fit.
 The same extracted AH=28h dispatch case now also truncates the original
 1,052-byte fragmented source to RR=0 at one-byte record size. It checks AL=0,
 CX=0, DTA preservation and the returned FCB cursor derived from RR zero.

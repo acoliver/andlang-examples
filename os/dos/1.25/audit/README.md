@@ -291,6 +291,20 @@ bytes match, byte 512 is retained as the partial record, its padding byte is
 zero, and the following read returns EOF. Sector I/O and segmented memory
 remain synthetic adapters; this is not a live guest/media run or runtime
 stack-fit result.
+The same original fixture now has a separate exact-boundary case through the
+extracted AH=28h dispatch branch: `CX=0`, `RR=512`, and `RECSIZ=1`. The caller
+gets success with zero completed records, RR remains 512, and the DTA sentinel
+is unchanged. Production CLOSE persists size 512 and first cluster 2; both
+FAT mirrors retain cluster 2 as EOC and free 5 and 7. Entries 3, 4 and 6 are
+compared with values captured before truncation to verify packed neighbors.
+After FCB/FAT/sector cache clearing, production open/read matches the first
+512 bytes against the unchanged fixture in four full records, then returns
+immediate EOF with the DTA sentinel intact. Pinned `WRTEOF` at
+`MSDOS.ASM:2189-2225` retains the cluster containing the last requested byte
+and releases its suffix through `RELEASE` (`2452-2474`); `CLOSE`
+(`1013-1098`) persists metadata and FAT state. The 513-byte partial record and
+zero-byte whole-chain release remain separate cases. I/O remains synthetic;
+linking and runtime stack fit remain open.
 The same ASM-main harness also runs the extracted dispatch branch with
 `CX=0` and `RR=0` on the 1,052-byte fixture. The call returns AL=0 and CX=0,
 preserves the DTA sentinel, and derives the caller's extent/NR cursor from RR

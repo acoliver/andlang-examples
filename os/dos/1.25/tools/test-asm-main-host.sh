@@ -1995,6 +1995,111 @@ fn main() {
         check(DTA[0] == INPUT_BYTES[512] && DTA[1] == 0, 276)
         println("WRTEOF 513-byte truncate passed: production random-block write, close, FAT mirrors, cache-cleared reopen and EOF")
 
+        // Restore the original fragmented file and truncate exactly at one
+        // cluster boundary through the extracted AH=28h dispatch branch.
+        fat_set(FATIMG.as_mut_ptr(), 2, 5)
+        fat_set(FATIMG.as_mut_ptr(), 5, 7)
+        fat_set(FATIMG.as_mut_ptr(), 7, 0xFFF)
+        fat_set(FATMEDIA.as_mut_ptr(), 2, 5)
+        fat_set(FATMEDIA.as_mut_ptr(), 5, 7)
+        fat_set(FATMEDIA.as_mut_ptr(), 7, 0xFFF)
+        fat_set(FATMEDIA.as_mut_ptr().offset(512), 2, 5)
+        fat_set(FATMEDIA.as_mut_ptr().offset(512), 5, 7)
+        fat_set(FATMEDIA.as_mut_ptr().offset(512), 7, 0xFFF)
+        std.ptr.write(DIRMEDIA.as_mut_ptr().offset(32 + 26), 2)
+        std.ptr.write(DIRMEDIA.as_mut_ptr().offset(32 + 27), 0)
+        std.ptr.write(DIRMEDIA.as_mut_ptr().offset(32 + 28), 28)
+        std.ptr.write(DIRMEDIA.as_mut_ptr().offset(32 + 29), 4)
+        std.ptr.write(DIRMEDIA.as_mut_ptr().offset(32 + 30), 0)
+        std.ptr.write(DIRMEDIA.as_mut_ptr().offset(32 + 31), 0)
+        eof_cache = 0
+        while eof_cache < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
+        eof_cache = 0
+        while eof_cache < 512 {
+            std.ptr.write(FATIMG.as_mut_ptr().offset(eof_cache as! isize), 0)
+            std.ptr.write(SECTBUF.as_mut_ptr().offset(eof_cache as! isize), 0)
+            std.ptr.write(DIRSECT.as_mut_ptr().offset(eof_cache as! isize), 0)
+            eof_cache = eof_cache + 1
+        }
+        FATDRV = 0xFF
+        FATDIRTY0 = 0
+        BUFDIRTY = 0
+        var boundary_fcb: [u8; 37] = [0; 37]
+        boundary_fcb[1] = 84; boundary_fcb[2] = 69; boundary_fcb[3] = 83; boundary_fcb[4] = 84
+        boundary_fcb[5] = 32; boundary_fcb[6] = 32; boundary_fcb[7] = 32; boundary_fcb[8] = 32
+        boundary_fcb[9] = 65; boundary_fcb[10] = 83; boundary_fcb[11] = 77
+        check(kernel_fcb_open_prod(0, boundary_fcb.as_mut_ptr(), 0) == 0, 296)
+        const boundary_neighbor3_before = fat_get(FATIMG.as_mut_ptr(), 3)
+        const boundary_neighbor4_before = fat_get(FATIMG.as_mut_ptr(), 4)
+        const boundary_neighbor6_before = fat_get(FATIMG.as_mut_ptr(), 6)
+        boundary_fcb[14] = 1; boundary_fcb[15] = 0
+        boundary_fcb[33] = 0; boundary_fcb[34] = 2; boundary_fcb[35] = 0; boundary_fcb[36] = 0
+        eof_stage = 0
+        while eof_stage < 37 {
+            std.ptr.write(PSP.as_mut_ptr().offset((0x4000 + eof_stage) as! isize), boundary_fcb[eof_stage as usize])
+            eof_stage = eof_stage + 1
+        }
+        BLOCK28_DS = 0
+        BLOCK28_DX = 0x4000
+        BLOCK28_CX = 0
+        DMA_SEG = 0
+        DMA_OFF = 0x8000
+        USER_SS = 0
+        USER_BP = 0x7000
+        std.ptr.write(DTA.as_mut_ptr(), 0xB6)
+        const boundary_dispatch_status = dispatch21_28(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4000, cx: 0, ax: 0x2800, ip: 0, cs: 0, flags: 0 })
+        check(boundary_dispatch_status == 0 && BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 0, 297)
+        check(PSP[0x7000 + 20] == 0 && PSP[0x7000 + 21] == 0 && DTA[0] == 0xB6, 298)
+        check(PSP[0x4000 + 12] == 4 && PSP[0x4000 + 13] == 0 && PSP[0x4000 + 32] == 0, 299)
+        check(PSP[0x4000 + 33] == 0 && PSP[0x4000 + 34] == 2 && PSP[0x4000 + 35] == 0 && PSP[0x4000 + 36] == 0, 300)
+        eof_stage = 0
+        while eof_stage < 37 {
+            boundary_fcb[eof_stage as usize] = PSP[(0x4000 + eof_stage) as usize]
+            eof_stage = eof_stage + 1
+        }
+        check(fcb_close(0, boundary_fcb.as_mut_ptr()) == 0, 301)
+        const boundary_entry = DIRMEDIA.as_mut_ptr().offset(32)
+        check(std.ptr.read(boundary_entry.offset(26)) == 2 && std.ptr.read(boundary_entry.offset(27)) == 0, 302)
+        check(std.ptr.read(boundary_entry.offset(28)) == 0 && std.ptr.read(boundary_entry.offset(29)) == 2 && std.ptr.read(boundary_entry.offset(30)) == 0 && std.ptr.read(boundary_entry.offset(31)) == 0, 303)
+        check(fat_get(FATIMG.as_mut_ptr(), 2) == 0xFFF && fat_get(FATIMG.as_mut_ptr(), 5) == 0 && fat_get(FATIMG.as_mut_ptr(), 7) == 0, 304)
+        check(fat_get(FATMEDIA.as_mut_ptr(), 2) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr(), 5) == 0 && fat_get(FATMEDIA.as_mut_ptr(), 7) == 0, 305)
+        check(fat_get(FATMEDIA.as_mut_ptr().offset(512), 2) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr().offset(512), 5) == 0 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 7) == 0, 306)
+        check(fat_get(FATIMG.as_mut_ptr(), 3) == boundary_neighbor3_before && fat_get(FATIMG.as_mut_ptr(), 4) == boundary_neighbor4_before && fat_get(FATIMG.as_mut_ptr(), 6) == boundary_neighbor6_before, 307)
+        check(fat_get(FATMEDIA.as_mut_ptr(), 3) == boundary_neighbor3_before && fat_get(FATMEDIA.as_mut_ptr(), 4) == boundary_neighbor4_before && fat_get(FATMEDIA.as_mut_ptr(), 6) == boundary_neighbor6_before, 308)
+        check(fat_get(FATMEDIA.as_mut_ptr().offset(512), 3) == boundary_neighbor3_before && fat_get(FATMEDIA.as_mut_ptr().offset(512), 4) == boundary_neighbor4_before && fat_get(FATMEDIA.as_mut_ptr().offset(512), 6) == boundary_neighbor6_before, 314)
+        eof_cache = 0
+        while eof_cache < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
+        eof_cache = 0
+        while eof_cache < 512 {
+            std.ptr.write(FATIMG.as_mut_ptr().offset(eof_cache as! isize), 0)
+            std.ptr.write(SECTBUF.as_mut_ptr().offset(eof_cache as! isize), 0)
+            std.ptr.write(DIRSECT.as_mut_ptr().offset(eof_cache as! isize), 0)
+            eof_cache = eof_cache + 1
+        }
+        FATDRV = 0xFF
+        FATDIRTY0 = 0
+        BUFDIRTY = 0
+        var boundary_reopen: [u8; 37] = [0; 37]
+        boundary_reopen[1] = 84; boundary_reopen[2] = 69; boundary_reopen[3] = 83; boundary_reopen[4] = 84
+        boundary_reopen[5] = 32; boundary_reopen[6] = 32; boundary_reopen[7] = 32; boundary_reopen[8] = 32
+        boundary_reopen[9] = 65; boundary_reopen[10] = 83; boundary_reopen[11] = 77
+        check(kernel_fcb_open_prod(0, boundary_reopen.as_mut_ptr(), 0) == 0, 309)
+        check(boundary_reopen[16] == 0 && boundary_reopen[17] == 2 && boundary_reopen[18] == 0 && boundary_reopen[19] == 0, 310)
+        eof_read = 0
+        while eof_read < 4 {
+            std.ptr.write(DTA.as_mut_ptr(), 0xE9)
+            check(fcb_read_seq_far(0, boundary_reopen.as_mut_ptr(), 0, 0) == 0, 311)
+            var boundary_byte: u16 = 0
+            while boundary_byte < 128 {
+                check(DTA[boundary_byte as usize] == INPUT_BYTES[(eof_read * 128 + boundary_byte) as usize], 312)
+                boundary_byte = boundary_byte + 1
+            }
+            eof_read = eof_read + 1
+        }
+        std.ptr.write(DTA.as_mut_ptr(), 0xE9)
+        check(fcb_read_seq_far(0, boundary_reopen.as_mut_ptr(), 0, 0) == 1 && DTA[0] == 0xE9, 313)
+        println("WRTEOF 512-byte truncate passed: production AH=28 dispatch, close, both FAT mirrors, packed neighbors, cache-cleared independent readback and immediate EOF")
+
         // Restore the original fragmented file, then exercise WRTEOF at RR=0.
         // The earlier 513-byte case remains an independent regression fixture.
         fat_set(FATIMG.as_mut_ptr(), 2, 5)
