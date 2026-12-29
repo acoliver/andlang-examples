@@ -1875,6 +1875,21 @@ ASM.COM runtime test.
 
 The read-only reference trace is `RNDRD`/`RNDWRT` -> `GETRRPOS1` -> `LOAD`/`STORE` -> `FINRND` (`MSDOS.ASM:1410-1418,1434-1463`); both services use `CX=1`, and `FINRND` writes back the unadvanced RR while deriving NR and EXTENT. `CLOSE` resolves the drive from the FCB and persists the file metadata (`MSDOS.ASM:1013-1101`). No production discrepancy was found, so the kernel source was not changed. The harness invokes extracted dispatch and production FCB code, not a live INT 21h handler. Caller-segment copies, DTA backing memory, DPBs, directory/FAT routing and physical sector I/O remain host adapters; this does not establish physical-media behavior, fresh linking, guest execution or runtime stack fit.
 
+The persisted 516-byte `RENAMED.DAT` case also uses the production AH=24h
+SETRNDREC result unchanged as the caller FCB for AH=22h. With EXTENT=2 and
+NR=1, SETRNDREC creates RR=257 (`01 01 00 00`); AH=22h writes `E7 F8` to that
+record and preserves the caller cursor. Production CLOSE then persists the
+existing 516-byte file without changing its chain or either FAT mirror. After
+clearing caches and reopening, the fixture confirms RR=256 still reads `A1 B2`,
+RR=257 reads `E7 F8`, and RR=258 is EOF. On this reopened path, SETRNDREC with
+NR=2 makes RR=258 (`02 01 00 00`); the EOF read leaves that RR, NR=2 and
+EXTENT=2 intact. DTA and adjacent guards and the same-name B: file remain
+unchanged. The read-only `GETREC`/`SETRNDREC`/`GETRRPOS1`/`RNDWRT`/`FINRND`/
+`CLOSE` trace is in `MSDOS.ASM:1013-1101,1415-1463,2335-2356,2688-2696`.
+These assertions use extracted production code and host memory/sector adapters,
+not complete INT 21h execution, physical media, a fresh link or runtime stack-fit
+evidence.
+
 
 The replacement case now follows the complete prior delete/reuse/write/reopen
 assertions, including comparison of all 128 deterministic payload bytes and

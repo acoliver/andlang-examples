@@ -1434,6 +1434,20 @@ stack-fit result.
 
 The ASM-main host fixture additionally extracts the AH=21h/AH=22h dispatch branch and `rnd_work`. It opens a same-name file on default A:, switches the default to B:, repeats AH=21h at RR=1 and verifies the caller stays bound to A:, the read trace selects A: sector 20, RR/NR do not advance, and the 128-byte DTA is bounded by intact guards. AH=22h overwrites the complete RR=1 record; production CLOSE and cache-cleared reopen/readback verify the persisted record, original prefix and unchanged B: directory/data. The pinned route is RNDRD/RNDWRT -> GETRRPOS1 -> LOAD/STORE -> FINRND (`MSDOS.ASM:1410-1418,1434-1463`), with CLOSE at 1013-1101. This confirms host-extracted behavior; it found no production discrepancy. The test uses synthetic caller memory and media adapters and is not a live interrupt, physical-media, fresh-link or runtime-stack-fit check.
 
+The same fixture now carries the persisted 516-byte A: `RENAMED.DAT` through
+AH=24h, AH=22h, production CLOSE, cache clear and reopen. It passes the FCB
+returned by SETRNDREC directly to AH=22h: EXTENT=2/NR=1 yields RR=257 and
+`E7 F8` replaces only that record. The caller cursor is unchanged, the file
+remains 516 bytes, both FAT copies and the chain stay unchanged, and B:'s
+same-name file is untouched. After reopening, RR=256 returns `A1 B2`, RR=257
+returns `E7 F8`, and RR=258 returns EOF. The reopened SETRNDREC result is
+`02 01 00 00`; the EOF path preserves it. Guards and the poisoned EOF buffer
+remain unchanged. This remains extracted host evidence with synthetic caller,
+directory, FAT and sector adapters, not physical-media, live-handler or
+runtime-stack-fit evidence. The reference trace is SETRNDREC/GETREC, RNDWRT,
+FINRND and CLOSE at `MSDOS.ASM:1013-1101,1415-1463,2335-2356,2688-2696` and
+the parity details are in `PARITY.md`.
+
 
 The ASM-main fixture now continues its AH=17h rename volume into production
 AH=13h DELETE without reseeding. It checks `AX=1300h`, caller FCB preservation
