@@ -101,6 +101,11 @@ stack headroom. It does not measure dynamic stack use or establish a safe
 high-water mark; that remains unverified until a guest runtime check measures
 stack consumption.
 
+For a NASM-independent check of the boot source's FAT12 and MZ arithmetic,
+run `python3 tools/test-boot-arithmetic.py boot/boot.asm` from this directory.
+`sh tools/test-boot-8086.sh` runs that check first, then assembles and validates
+the 512-byte sector when NASM is available.
+
 `sh tools/test-asm-footprint-host.sh` exercises the linked-map checker with
 synthetic OpenWatcom layouts, including the exact 28,672-byte file cap,
 overflow, malformed and truncated maps, overlap, wrong origin, and BSS

@@ -14,8 +14,8 @@ fi
 
 scratch_root=$TMPDIR/dos125
 mkdir -p "$scratch_root"
-out=$scratch_root/boot8086-regression.$$
-mkdir "$out"
+python3 tools/test-boot-arithmetic.py "$boot_source"
+out=$(mktemp -d "$scratch_root/boot8086-regression.XXXXXX")
 
 awk '
     {
@@ -48,6 +48,6 @@ fi
 nasm -f bin -o "$out/boot.bin" "$boot_source"
 bytes=$(wc -c < "$out/boot.bin" | tr -d ' ')
 [ "$bytes" = 512 ] || { echo "boot sector is $bytes bytes, expected 512" >&2; exit 1; }
-signature=$(od -An -tx1 -j 510 -N 2 "$out/boot.bin" | tr -d ' \\n')
+signature=$(od -An -tx1 -j 510 -N 2 "$out/boot.bin" | tr -d '[:space:]')
 [ "$signature" = 55aa ] || { echo "boot sector signature is $signature, expected 55aa" >&2; exit 1; }
 echo "NASM 8086 boot sector passed: $bytes bytes, signature $signature"
