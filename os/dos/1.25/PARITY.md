@@ -1993,3 +1993,30 @@ production dispatch and FCB routines on the host. DMA segment backing, caller
 segment copies, DPBs, directory/FAT routing and physical sector operations are
 adapters; it does not execute the complete interrupt handler, physical media,
 a newly linked kernel, or establish runtime stack fit.
+
+### AH=28h segment-trim versus explicit zero-count WRTEOF
+
+On the same un-reseeded four-byte `RENAMED.DAT` fixture, `RECSIZ=2` and
+`RR=1`, AH=28h with `CX=1` and DMA `0000:FFFFh` returns `AL=2`, `CX=0`.
+`SETUP`/`PARTSEG` cannot fit one full two-byte record; this is a segment trim,
+not a request to truncate. The test checks the saved cursor and RR bytes,
+offset `FFFFh` and offset-zero guards, and unchanged media-write counters.
+Production CLOSE leaves size four and cluster two; both A: FAT copies keep
+cluster two at EOC. After clearing FCB, directory, FAT and sector caches, a
+production OPEN and sequential reads return the original `D1 D2 D3 D4` bytes
+without reseeding. A subsequent explicit `CX=0` call at the same `RR=1`
+returns `AL=0`, `CX=0`, the distinct `WRTEOF` case. Production CLOSE records
+size two, retains cluster two as EOC in both FAT copies, and cache-cleared
+reopen returns `D1 D2`, zero-pads the rest of the record, then returns EOF
+without changing the DTA or cursor; boundary guards remain intact.
+
+The pinned source trace is `BLKWRT` -> `GETRRPOS` -> `STORE` -> `SETUP` /
+`PARTSEG` -> `NOROOM` / `FINBLK` (`MSDOS.ASM:1425-1451,1471-1585,
+2067-2184`), then `WRTEOF` (`2189-2225`) and `CLOSE` (`1013-1098`).
+`PARTSEG` sets `DSKERR=2` and zeroes CX when no complete record fits;
+`FINBLK` reports that status and derives the caller cursor. By contrast,
+`STORE` reaches `WRTEOF` only when the requested CX itself is zero. This is
+host execution of extracted production dispatch and FCB routines. Caller
+memory, DMA, DPBs, FAT/directory caches and sector I/O are synthetic adapters;
+the test does not run the complete interrupt handler or physical media, and
+does not establish a fresh link or runtime stack fit.
