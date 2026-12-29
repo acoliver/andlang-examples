@@ -1197,3 +1197,16 @@ for zero, and preservation of adjacent packed entry 3. This maps to pinned
 and FAT12 accessors with synthetic memory. It does not yet exercise CLOSE,
 write both persistent FAT mirrors or clear caches and reopen the truncated
 file; those remain unverified.
+
+The failed-extension fixture retries the one-free-cluster case on the same
+file after the failed `RR=2049` write is closed and FCB/FAT/sector caches are
+cleared. Production reopen is followed by an explicit `RECSIZ=1` reset, then
+`AH=28h`, `CX=0`, `RR=1537` through production dispatch without reseeding.
+Assertions require success, zero completed records, unchanged DTA and caller
+cursor, exactly one cluster consumed (`2 -> 5 -> 7 -> 8 -> FFFh`), persisted
+size 1,537, unchanged unrelated directory bytes, and matching FAT entries in
+the image and both mirrors. After another cache clear, production open/read
+checks each original byte of the 1,052-byte prefix and EOF at 1,537. The
+pinned reference routes are `WRTEOF` (`MSDOS.ASM:2189-2225`), `ALLOCATE`
+(`2362-2440`) and `CLOSE` (`1013-1098`). The test uses synthetic sectors and
+segment-memory adapters; linked runtime stack fit remains untested.

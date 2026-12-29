@@ -1429,3 +1429,17 @@ into `WRTERRJ` (`MSDOS.ASM:2189-2225`), then `BLKWRT`/`FINBLK` return the
 from this path; it now returns status 1 only when the requested extension
 cannot be allocated. The harness still uses synthetic sectors and memory, not
 live DOS I/O or runtime stack-fit evidence.
+
+The one-free-cluster case also retries the same synthetic file after the failed
+`RR=2049` extension has been closed and its FCB, FAT and sector caches cleared.
+After production reopen, the test sets `RECSIZ=1` explicitly and invokes the
+production INT 21h dispatch with `AH=28h`, `CX=0`, and `RR=1537`. It returns
+success with zero completed records, preserves caller CX=0 and the DTA
+sentinel, and leaves exactly one free cluster before the retry. Production
+close persists size 1,537 and chain `2 -> 5 -> 7 -> 8 -> FFFh`; all other
+cluster entries remain in their seeded state in both FAT mirrors, and all
+unrelated directory bytes remain unchanged. A second cache-cleared open
+independently reads the original 1,052-byte prefix and reaches EOF at 1,537.
+The pinned `WRTEOF`, `ALLOCATE`, and `CLOSE` paths are at
+`MSDOS.ASM:2189-2225,2362-2440,1013-1098`. This remains extracted production
+code with synthetic sectors and segment-memory adapters.
