@@ -180,6 +180,24 @@ fn main() {
         fcb_init(fcb.as_mut_ptr(), 1, 1300, 128)
         check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0xFF80) == 2, 18)
         check(fcb[33] == 1 && fcb[34] == 0 && fcb[35] == 0, 19)
+        // Random reads use one-record SETUP fitting. Exact and near-exact
+        // boundaries preserve the requested RR; no-fit must not reset it.
+        fcb_init(fcb.as_mut_ptr(), 4, 1300, 128)
+        std.ptr.write(MEMORY.as_mut_ptr(), 0xCC)
+        check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0xFF7F) == 0, 65)
+        check(fcb[33] == 4 && fcb[32] == 4 && MEMORY[0] == 0xCC, 66)
+        i = 0
+        while i < 128 { check(MEMORY[(0xFF7F + i) as usize] == byte_at(512 + i as u32), 67); i = i + 1 }
+        fcb_init(fcb.as_mut_ptr(), 5, 1300, 128)
+        check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0xFF80) == 2, 68)
+        check(fcb[33] == 5 && fcb[32] == 5 && MEMORY[0] == 0xCC, 69)
+        i = 0
+        while i < 128 { check(MEMORY[(0xFF80 + i) as usize] == byte_at(640 + i as u32), 70); i = i + 1 }
+        fcb_init(fcb.as_mut_ptr(), 6, 1300, 128)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0xFF81), 0xCC)
+        check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0xFF81) == 2, 71)
+        check(fcb[33] == 6 && fcb[32] == 6 && fcb[12] == 0, 72)
+        check(MEMORY[0xFF81] == 0xCC && MEMORY[0] == 0xCC, 73)
         // Actual rnd_work, stage bridges, extended FCB offset and AH=21 selector.
         var ext: [u8; 44] = [0; 44]
         ext[0] = 0xFF

@@ -200,6 +200,45 @@ fn main() {
         // Flush every dirty sector, then verify the exact stored bytes.
         check(DISK[0] == 0xD0 && DISK[1] == 0xD1 && DISK[2] == 0xD2 && DISK[3] == 0xD3, 18)
         check(DISK[127] == 0x7F && DISK[128] == 0x80, 19)
+        // Single-record random writes at DTA boundaries retain their input
+        // RR. FF80h transfers one whole record with trim status; FF81h does
+        // not alter the file, FAT, sector, or DTA.
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 14), 128)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 15), 0)
+        put32(MEMORY.as_mut_ptr().offset(0x4000), 33, 1)
+        i = 0
+        while i < 128 { std.ptr.write(MEMORY.as_mut_ptr().offset((0xFF7F + i) as! isize), payload(i)); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr(), 0xCC)
+        DMA_OFF = 0xFF7F
+        RND_DS = 0; RND_DX = 0x4000; RND_FN = 0x22
+        rnd_work()
+        check(RND_STATUS == 0 && get32(MEMORY.as_mut_ptr().offset(0x4000), 16) == 256, 69)
+        check(get32(MEMORY.as_mut_ptr().offset(0x4000), 33) == 1 && MEMORY[0x4000 + 12] == 0 && MEMORY[0x4000 + 13] == 0 && MEMORY[0x4000 + 32] == 1 && MEMORY[0] == 0xCC, 70)
+        check(flush_dirty() == 0 && fat_get(FATIMG.as_mut_ptr(), 2) == 0x0FFF, 71)
+        i = 0
+        while i < 128 { check(DISK[(128 + i) as usize] == payload(i), 72); i = i + 1 }
+        put32(MEMORY.as_mut_ptr().offset(0x4000), 33, 2)
+        i = 0
+        while i < 128 { std.ptr.write(MEMORY.as_mut_ptr().offset((0xFF80 + i) as! isize), (0x40 + i) as! u8); i = i + 1 }
+        DMA_OFF = 0xFF80
+        rnd_work()
+        check(RND_STATUS == 2 && get32(MEMORY.as_mut_ptr().offset(0x4000), 16) == 384, 73)
+        check(get32(MEMORY.as_mut_ptr().offset(0x4000), 33) == 2 && MEMORY[0x4000 + 12] == 0 && MEMORY[0x4000 + 13] == 0 && MEMORY[0x4000 + 32] == 2 && MEMORY[0] == 0xCC, 74)
+        check(flush_dirty() == 0 && fat_get(FATIMG.as_mut_ptr(), 2) == 0x0FFF, 75)
+        i = 0
+        while i < 128 { check(DISK[(256 + i) as usize] == (0x40 + i) as! u8, 76); i = i + 1 }
+        const writes_before_no_fit = FLUSHES
+        put32(MEMORY.as_mut_ptr().offset(0x4000), 33, 3)
+        i = 0
+        while i < 127 { std.ptr.write(MEMORY.as_mut_ptr().offset((0xFF81 + i) as! isize), 0x66); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0xFF81), 0xCC)
+        DMA_OFF = 0xFF81
+        rnd_work()
+        check(RND_STATUS == 2 && get32(MEMORY.as_mut_ptr().offset(0x4000), 16) == 384, 77)
+        check(get32(MEMORY.as_mut_ptr().offset(0x4000), 33) == 3 && MEMORY[0x4000 + 12] == 0 && MEMORY[0x4000 + 13] == 0 && MEMORY[0x4000 + 32] == 3 && MEMORY[0] == 0xCC, 78)
+        check(FLUSHES == writes_before_no_fit && BUFDIRTY == 0, 79)
+        check(fat_get(FATIMG.as_mut_ptr(), 2) == 0x0FFF && DISK[384] == 0xEE, 80)
+        check(MEMORY[0xFF81] == 0xCC, 81)
         // AH=28h CX=0 is WRTEOF, not an empty block transfer. It truncates
         // to RR*RECSIZ, reports zero completed records, and retains RR.
         init_fcb(MEMORY.as_mut_ptr().offset(0x4000), 0, 129, 2)

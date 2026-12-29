@@ -3090,9 +3090,13 @@ fn fcb_read_random_far(drv: u8, fcb: *mut u8, dta_seg: u16, dta_off: u16) -> u8 
             std.ptr.write(fcb.offset(15), 0)
         }
         // A record that does not fit whole in the segment is not
-        // transferred at all, and FINRND stores record zero as RR.
+        // transferred; FINRND still derives NR and EXTENT from the input RR.
         if fcb_fit_count(dta_off, size, 1) == 0 {
-            fcb_store_rr(fcb, 0, size as! u32)
+            const rr = (std.ptr.read(fcb.offset(33)) as! u32)
+                | ((std.ptr.read(fcb.offset(34)) as! u32) << 8)
+                | ((std.ptr.read(fcb.offset(35)) as! u32) << 16)
+                | (if size < 64 { (std.ptr.read(fcb.offset(36)) as! u32) << 24 } else { 0 })
+            fcb_store_rr(fcb, rr, size as! u32)
             return 2
         }
         // Publish each piece as it completes. A piece that hits EOF
@@ -3152,9 +3156,13 @@ fn fcb_write_random_far(drv: u8, fcb: *mut u8, dta_seg: u16, dta_off: u16) -> u8
             std.ptr.write(fcb.offset(15), 0)
         }
         // A record that does not fit whole in the segment is not
-        // transferred at all, and FINRND stores record zero as RR.
+        // transferred; FINRND still derives NR and EXTENT from the input RR.
         if fcb_fit_count(dta_off, size, 1) == 0 {
-            fcb_store_rr(fcb, 0, size as! u32)
+            const rr = (std.ptr.read(fcb.offset(33)) as! u32)
+                | ((std.ptr.read(fcb.offset(34)) as! u32) << 8)
+                | ((std.ptr.read(fcb.offset(35)) as! u32) << 16)
+                | (if size < 64 { (std.ptr.read(fcb.offset(36)) as! u32) << 24 } else { 0 })
+            fcb_store_rr(fcb, rr, size as! u32)
             return 2
         }
         // Write one piece at a time, fetching each piece from the

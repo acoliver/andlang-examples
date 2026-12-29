@@ -1226,12 +1226,19 @@ LBA from adjacent-sector reads. Assertions compare exact bytes and selected
 sectors, repeat RR 1 without advancing it, read RR 4 on cluster 5, cross NR
 127 to extent/NR 1/0 without changing RR, and cover a padded partial record,
 EOF preservation, and the AH=21h `rnd_work` path with a 7-byte extended-FCB
-header. This remains extracted host evidence: it does not run a full INT 21h
-handler, real media, a linked kernel or runtime stack-fit checks. The complete
-parent `src/main.and` from `c0b82a836c64595dceee32b957f5bec4cf5775c7` also
-passes this harness; no parent mismatch was reproduced. Therefore no
-kernel behavior change is made. The source trace remains pinned to
-`MSDOS.ASM` RNDRD/GETRRPOS1/FINRND.
+header. The expanded single-record controls also call the production bridge at DTA
+offsets `FF7Fh`, `FF80h` and `FF81h`, with initial RR values 4, 5 and 6.
+`FF7Fh` transfers 128 exact bytes through `FFFEh`, returns 0 and leaves RR/NR
+at 4. `FF80h` transfers 128 bytes through `FFFFh`, returns trim status 2,
+and leaves RR/NR at 5. `FF81h` has only 127 bytes available, returns 2,
+leaves the destination and offset-zero sentinel untouched, and preserves
+RR/NR=6 and EXTENT=0. The full parent guest source from
+`dd85e9e80e4b1bcfb03d47bd174d3aacc090bce7` failed the no-fit cursor assertion:
+it reset RR/NR to zero instead of letting `FINRND` derive them from the
+input RR. The guest now keeps RR and recalculates NR/EXTENT on that path.
+These are host-extracted AndLang routines with synthetic memory and sector
+adapters; they do not execute a full INT 21h handler, real media, a linked
+kernel or measure runtime stack fit.
 
 
 ### AH=27h FCB random block read
@@ -1315,7 +1322,17 @@ cursor and file size by one record, persists the exact payload, and leaves the
 offset-zero sentinel untouched. A one-record 64-byte request at FFC1h has 63
 bytes available, so it is trimmed to zero records: AL=2, CX=0, the RR/NR/
 extent cursor and file size remain zero, the DTA sentinels remain unchanged,
-and neither FAT nor sector data changes. These cases match `SETUP`/`PARTSEG`
-whole-record fitting and verify no segment wrap. The test does not execute the
-full interrupt handler or physical media, and does not establish fresh linking
-or runtime stack fit. The adapter boundary remains explicit.
+and neither FAT nor sector data changes. The AH=22h single-record controls
+now use initial RR 1, 2 and 3 at DTA offsets FF7Fh, FF80h and FF81h. They
+return AL=0, 2 and 2; RR/NR remain 1, 2 and 3 and EXTENT remains zero. The
+first two persist exact 128-byte payloads and extend file size to 256 and 384
+bytes. At FF81h, the
+127-byte available space is rejected without a sector write, dirty buffer,
+FAT change or file-size change, and the offset-zero DTA sentinel remains
+unchanged. This final cursor case failed against the full parent kernel source
+from `dd85e9e80e4b1bcfb03d47bd174d3aacc090bce7`, which reset RR/NR to zero.
+The guest now preserves the input RR while deriving NR and EXTENT as
+`FINRND` does. These cases match `SETUP`/`PARTSEG` whole-record fitting and
+verify no segment wrap. The test does not execute the full interrupt handler
+or physical media, and does not establish fresh linking or runtime stack fit.
+The adapter boundary remains explicit.

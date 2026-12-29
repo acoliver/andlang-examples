@@ -1077,16 +1077,19 @@ workhorse over fragmented FAT12 sectors. Checks cover exact bytes and LBAs,
 repeat-at-same-RR behavior, partial-record zero padding, untouched DTA suffix,
 EOF status and cursor, CX=0 with no disk reads, full-block returned count and
 status, and RR 127/128 advancement across NR/extent. AH=27h boundary cases
-request two records at FF80h with 128-byte records (exact fit through FFFFh)
-and at FF81h with 64-byte records (one byte beyond a record boundary). Each
-transfers one whole record, returns AL=2 and CX=1, verifies cursor and payload,
-and preserves offset zero against wrap. Caller-memory and physical-sector
-reads are adapters. This does not execute the complete
-interrupt handler, real disk I/O, linked kernel or stack-fit behavior. No
-production discrepancy was found, so the guest kernel is unchanged. The
-reference traces and limits are in
-[PARITY.md](../PARITY.md#ah-27h-fcb-random-block-read) and
-[PARITY.md](../PARITY.md#ah-21h-fcb-single-record-random-read).
+request two records at FF80h with 128-byte records and at FF81h with 64-byte
+records; each transfers one record, returns AL=2 and CX=1, verifies cursor and
+payload, and preserves offset zero against wrap. AH=21h single-record cases
+start at RR 4/5/6 and DTA offsets FF7Fh/FF80h/FF81h. They return AL=0/2/2,
+copy exact 128-byte payloads for the first two, preserve RR/NR as 4/5/6, and
+leave DTA sentinels unchanged on no-fit. The complete parent kernel at
+`dd85e9e80e4b1bcfb03d47bd174d3aacc090bce7` failed the FF81h cursor assertion;
+the corrected `fcb_read_random_far` leaves RR unchanged and derives NR/EXTENT
+from it, as FINRND does. Caller-memory and physical-sector reads are adapters.
+This does not execute the complete interrupt handler, real disk I/O, linked
+kernel or stack-fit behavior. The reference traces and limits are in
+[PARITY.md](../PARITY.md#ah-21h-fcb-single-record-random-read) and
+[PARITY.md](../PARITY.md#ah-27h-fcb-random-block-read).
 
 
 `tools/test-fcb-random-write-host.sh` extracts production `rnd_work`,
@@ -1095,13 +1098,23 @@ reference traces and limits are in
 It runs the actual AH=22h workhorse and write path against synthetic sectors
 and checks first allocation, exact flushed bytes, repeated overwrite without
 size growth, RR 127/128 cursor and file-size transitions, and a full-FAT
-failure that leaves size and cursor unchanged. AH=28h boundary checks transfer
-one 128-byte record exactly through FFFFh from FF80h, return AL=2 and CX=1,
-and preserve offset zero. A 64-byte record from FFC1h has only 63 bytes left,
-so complete-record trim returns AL=2 and CX=0 without changing cursor, size,
-DTA, FAT or sector data. Disk operations and segmented memory copies are
-adapters. The focused harness passed twice. It does not
-execute the full interrupt handler, physical media or a linked kernel, and
-does not establish runtime stack fit. The pinned RNDWRT/GETRRPOS1/STORE/FINRND
-comparison and limits are in
+failure that leaves size and cursor unchanged. The new single-record boundary
+controls start at RR 1/2/3 and DTA offsets FF7Fh/FF80h/FF81h. Returned AL is
+0/2/2; RR/NR remains 1/2/3 and EXTENT remains zero. The first two writes
+persist exact 128-byte payloads and grow file size to 256/384 bytes. At FF81h,
+no sector write or
+FAT change occurs, the file size remains 384, and the offset-zero sentinel
+survives. Running this assertion against the complete parent kernel from
+`dd85e9e80e4b1bcfb03d47bd174d3aacc090bce7` showed RR/NR reset to zero on the
+no-fit path. Production random read and write bridges now retain the input RR
+and derive NR/EXTENT as `FINRND` does.
+
+AH=28h boundary checks transfer one 128-byte record exactly through FFFFh
+from FF80h, return AL=2 and CX=1, and preserve offset zero. A 64-byte record
+from FFC1h has only 63 bytes left, so complete-record trim returns AL=2 and
+CX=0 without changing cursor, size, DTA, FAT or sector data. Disk operations
+and segmented memory copies are adapters. The focused harness passed after
+these additions. It does not execute the full interrupt handler, physical
+media or a linked kernel, and does not establish runtime stack fit. The pinned
+RNDWRT/GETRRPOS1/STORE/FINRND comparison and limits are in
 [PARITY.md](../PARITY.md#ah-22h-fcb-single-record-random-write).
