@@ -1841,3 +1841,16 @@ returns EOF while preserving all 128 DTA bytes. The pinned reference route is
 Assertions call extracted production dispatch and FCB routines; caller memory,
 segment copies, directory/FAT cache and sector I/O remain synthetic adapters.
 This does not test physical media, linked ASM.COM, or runtime stack fit.
+
+On the same synthetic A: volume and without reseeding, production AH=11h
+SEARCH FIRST and AH=23h FILESIZE now run immediately after the repeat AH=13h
+DELETE. Both return `FFh` for absent `RENAMED.DAT`; SEARCH FIRST leaves all
+35 DTA bytes intact, FILESIZE leaves all four RR bytes intact, and neither
+increments the media-write counter. After the no-write AH=16h replacement and
+AH=10h CLOSE, SEARCH FIRST succeeds and its raw DTA entry reports size zero
+and first cluster zero. FILESIZE succeeds with RR zero for record sizes 1 and
+128. The test checks the fourth RR byte remains unchanged at 128, plus the
+caller record-size/cursor fields, DTA guards and media-write count. Pinned
+`SRCHFRST`/`SAVPLCE`/`KILLSRCH` (`MSDOS.ASM:2494-2533`) and `FILESIZE`
+(`2573-2604`) define these success and failure results. This extends host
+dispatch evidence only; drive, DMA and physical sector I/O remain adapters.

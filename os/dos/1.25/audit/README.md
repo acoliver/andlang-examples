@@ -249,8 +249,21 @@ bytes match the independent oracle. Source chain `2 -> 5 -> 7` and unrelated
 cluster 18 remain allocated, and each new output FAT link agrees in both FAT
 mirrors. Focused test output prints the slot and chain. The setup for the
 first disk-full run and source sectors, plus root-directory and physical sector
-I/O, remain harness adapters. This does not
-exercise physical media or cold-boot persistence. The fixture retains deleted,
+I/O, remain harness adapters. This does not exercise physical media or cold-boot
+persistence.
+
+The same production-main fixture now distinguishes an absent deleted name from
+an empty replacement without reseeding A:. After repeat AH=13h DELETE, AH=11h
+SEARCH FIRST and AH=23h FILESIZE return `FFh`; all 35 DTA bytes and four RR
+bytes remain unchanged, and the media-write counter does not advance. After
+AH=16h replaces the live file and AH=10h CLOSE persists it, AH=11h finds the
+raw directory entry with zero size and cluster. AH=23h succeeds with zero RR
+for record sizes 1 and 128, preserving RR byte four for 128-byte records,
+caller record-size/cursor fields, DTA guards and the no-write count. The pinned
+`MSDOS.ASM:2494-2533` `SRCHFRST`/`SAVPLCE`/`KILLSRCH` and `2573-2604`
+`FILESIZE` paths define these outcomes. Search, FILESIZE, directory, DTA and
+sector adapters remain synthetic; no complete guest or physical-media behavior
+is claimed. The fixture retains deleted,
 wildcard-first, exact-second, wrong-extension and end-marker entries. With the
 adapter's matched-name mutation removed, wildcard open preserves `TEST????.ASM`
 in the FCB, as production `open_ent` and pinned `DOOPEN` do; ASM then attempts

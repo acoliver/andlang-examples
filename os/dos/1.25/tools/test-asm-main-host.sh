@@ -4877,6 +4877,29 @@ fn run_rename_dispatch_fixture() {
         while i < 1024 { check(std.ptr.read(directories.offset(i as! isize)) == after_dirs[i as usize], 844); i = i + 1 }
         i = 0
         while i < 19 { check(std.ptr.read(data_media.offset(i as! isize)) == payload[i as usize], 845); check(std.ptr.read(data_media.offset((40960 + i as! u16) as! isize)) == (0xA1 + (i % 47)) as! u8, 846); i = i + 1 }
+        var absent_probe: [u8; 37] = [0; 37]
+        i = 0
+        while i < 11 { absent_probe[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        absent_probe[14] = 1
+        absent_probe[33] = 0x34
+        absent_probe[34] = 0x12
+        i = 0
+        while i < 37 { std.ptr.write(PSP.as_mut_ptr().offset((0x5400 + i as u16) as! isize), absent_probe[i as usize]); i = i + 1 }
+        i = 0
+        while i < 35 { std.ptr.write(PSP.as_mut_ptr().offset((0x5500 + i as u16) as! isize), (0xD0 + (i % 31)) as! u8); i = i + 1 }
+        DMA_SEG = 0
+        DMA_OFF = 0x5501
+        const absent_search_writes = WRITE_COUNT
+        check(dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5400, cx: 0, ax: 0x1100, ip: 0, cs: 0, flags: 0 }) == 0xFF, 883)
+        check(PSP[0x5410] == 0xFF && PSP[0x5411] == 0xFF && WRITE_COUNT == absent_search_writes, 884)
+        i = 0
+        while i < 35 { check(PSP[(0x5500 + i) as usize] == (0xD0 + (i % 31)) as! u8, 885); i = i + 1 }
+        const absent_size_writes = WRITE_COUNT
+        check(dispatch21_23(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5400, cx: 0, ax: 0x2300, ip: 0, cs: 0, flags: 0 }) == 0xFF, 886)
+        check(PSP[0x5410] == 0xFF && PSP[0x5411] == 0xFF && PSP[0x5421] == 0x34 && PSP[0x5422] == 0x12 && PSP[0x5423] == 0 && PSP[0x5424] == 0 && PSP[0x540E] == 1 && WRITE_COUNT == absent_size_writes, 887)
+        i = 0
+        while i < 35 { check(PSP[(0x5500 + i) as usize] == (0xD0 + (i % 31)) as! u8, 900); i = i + 1 }
+        println("AH=11h SEARCH FIRST and AH=23h FILESIZE after repeated AH=13h delete: absent RENAMED.DAT returns FFh, preserves DTA and all RR bytes, and performs no media writes")
 
         var reused_fcb: [u8; 37] = [0; 37]
         reused_fcb[0] = 1
@@ -4956,6 +4979,45 @@ fn run_rename_dispatch_fixture() {
         i = 512
         while i < 1024 { check(std.ptr.read(directories.offset(i as! isize)) == after_dirs[i as usize], 876); i = i + 1 }
         check(std.ptr.read(directories.offset(512)) == destination_name[0] && std.ptr.read(directories.offset(512 + 26)) == 3 && std.ptr.read(directories.offset(512 + 28)) == 7, 877)
+        var live_probe: [u8; 37] = [0; 37]
+        i = 0
+        while i < 11 { live_probe[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        live_probe[14] = 1
+        live_probe[33] = 0xA1
+        live_probe[34] = 0xB2
+        live_probe[35] = 0xC3
+        live_probe[36] = 0xD4
+        i = 0
+        while i < 37 { std.ptr.write(PSP.as_mut_ptr().offset((0x5600 + i as u16) as! isize), live_probe[i as usize]); i = i + 1 }
+        i = 0
+        while i < 35 { std.ptr.write(PSP.as_mut_ptr().offset((0x5700 + i as u16) as! isize), (0x80 + (i % 47)) as! u8); i = i + 1 }
+        DMA_SEG = 0
+        DMA_OFF = 0x5701
+        const live_search_writes = WRITE_COUNT
+        check(dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5600, cx: 0, ax: 0x1100, ip: 0, cs: 0, flags: 0 }) == 0, 888)
+        check(PSP[0x5701] == 1 && PSP[0x571B] == 0 && PSP[0x571C] == 0 && PSP[0x571D] == 0 && PSP[0x571E] == 0, 889)
+        check(PSP[0x571A] == 0 && PSP[0x5719] == 0 && PSP[0x560E] == 1 && PSP[0x5610] == 0 && PSP[0x5611] == 0, 890)
+        check(PSP[0x571E] == 0 && PSP[0x571F] == 0 && PSP[0x5720] == 0 && PSP[0x5721] == 0, 891)
+        check(WRITE_COUNT == live_search_writes && PSP[0x5700] == 0x80 && PSP[0x5722] == (0x80 + (34 % 47)) as! u8, 899)
+        i = 0
+        while i < 35 { std.ptr.write(SEARCH_DTA_SNAPSHOT.as_mut_ptr().offset(i as! isize), PSP[(0x5700 + i) as usize]); i = i + 1 }
+        const live_size1_writes = WRITE_COUNT
+        check(dispatch21_23(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5600, cx: 0, ax: 0x2300, ip: 0, cs: 0, flags: 0 }) == 0, 892)
+        check(PSP[0x5621] == 0 && PSP[0x5622] == 0 && PSP[0x5623] == 0 && PSP[0x5624] == 0, 893)
+        check(PSP[0x560E] == 1 && PSP[0x560F] == 0 && PSP[0x5610] == 0 && PSP[0x5611] == 0 && PSP[0x5624] == 0 && WRITE_COUNT == live_size1_writes, 894)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x560E), 128)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x560F), 0)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x5621), 0x11)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x5622), 0x22)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x5623), 0x33)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x5624), 0x44)
+        const live_size128_writes = WRITE_COUNT
+        check(dispatch21_23(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5600, cx: 0, ax: 0x2300, ip: 0, cs: 0, flags: 0 }) == 0, 895)
+        check(PSP[0x5621] == 0 && PSP[0x5622] == 0 && PSP[0x5623] == 0 && PSP[0x5624] == 0x44, 896)
+        check(PSP[0x560E] == 128 && PSP[0x560F] == 0 && PSP[0x5610] == 0 && PSP[0x5611] == 0 && WRITE_COUNT == live_size128_writes, 897)
+        i = 0
+        while i < 35 { check(PSP[(0x5700 + i) as usize] == SEARCH_DTA_SNAPSHOT[i as usize], 898); i = i + 1 }
+        println("AH=11h SEARCH FIRST after no-write replacement: live empty RENAMED.DAT returns raw size/cluster zero; AH=23h FILESIZE succeeds with RR zero at sizes 1 and 128, preserving record size, caller sentinels and DTA without media writes")
         READBACK_OPEN = 1
         FATDRV = 0xFF
         BUFDIRTY = 0
