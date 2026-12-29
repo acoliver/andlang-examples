@@ -115,6 +115,7 @@ static mut BLOCK28_ACTUAL: u16 = 0
 static mut SECTBUF: [u8; 512] = [0; 512]
 static mut DIRMEDIA: [u8; 512] = [0; 512]
 static mut READ_SECTORS: [u16; 256] = [0; 256]
+static mut READ_DRIVES: [u8; 256] = [0; 256]
 static mut READ_COUNT: u16 = 0
 static mut FAT_READ_SECTORS: [u16; 64] = [0; 64]
 static mut FAT_READ_COUNT: u16 = 0
@@ -460,6 +461,7 @@ fn disk_read_lba(drv: u8, lba: u16, count: u16, dst: *mut u8) -> u8 {
         if OUTPUT_WRITE_ACTIVE == 0 {
             if READ_COUNT >= 256 { print("FAIL data read trace overflow"); std.process.exit(250) }
             std.ptr.write(READ_SECTORS.as_mut_ptr().offset(READ_COUNT as! isize), lba)
+            std.ptr.write(READ_DRIVES.as_mut_ptr().offset(READ_COUNT as! isize), drv)
             READ_COUNT = READ_COUNT + 1
         }
         var i: u16 = 0
@@ -3597,6 +3599,7 @@ fn main() {
             }
             LARGE_VOLUME = 0
         }
+    test_default_drive_open_sequential_read()
     test_default_drive_close()
     test_default_drive_create_extend_close()
     test_default_drive_create_sequential_write_close()
@@ -3605,6 +3608,92 @@ fn main() {
 }
 EOF
 
+# Extract the production AH=0Fh and AH=14h branch bodies with caller staging.
+{
+    printf '\n@unchecked\nfn dispatch21_open_seq(r: Intpack) -> u16 {\n    unsafe {\n        const fn_num = ((r.ax >> 8) & 0xFF) as! u8\n'
+    awk '
+        /^        } else if fn_num == 0x0F \{/ { print "        if fn_num == 0x0F {"; active=1; next }
+        active && /^        } else if fn_num == 0x13/ { active=0; next }
+        active { print }
+    ' "$kernel_source"
+    awk '
+        /^        } else if fn_num == 0x10 \|\| fn_num == 0x14 \|\| fn_num == 0x15 \|\| fn_num == 0x16 \{/ { print "        } else if fn_num == 0x10 || fn_num == 0x14 || fn_num == 0x15 || fn_num == 0x16 {"; active=1; next }
+        active && /^        } else if fn_num == 0x21/ { active=0; next }
+        active { sub(/FCBSEQ_FN = fn_num$/, "FCBSEQ_FN = fn_num as! u16"); print }
+    ' "$kernel_source"
+    printf '        } else { return 0xFFFF }\n    }\n}\n'
+} >>"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
+fn test_default_drive_open_sequential_read() {
+    unsafe {
+        MULTI_VOLUME = 1; CURRENT_DRIVE = 0; FATDRV = 0xFF; BUFDIRTY = 0; KEEP_VOLUME = 1
+        const fats_ptr = DRIVE_FATMEDIA.as_mut_ptr()
+        const dirs_ptr = DRIVE_DIRMEDIA.as_mut_ptr()
+        const data_ptr = DRIVE_DISK.as_mut_ptr()
+        const mem = MEMORY.as_mut_ptr()
+        const psp = PSP.as_mut_ptr()
+        var i: u16 = 0
+        while i < 4096 { std.ptr.write(fats_ptr.offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 1536 { std.ptr.write(dirs_ptr.offset(i as! isize), 0); i = i + 1 }
+        const name = [83,65,77,69,32,32,32,32,68,65,84]
+        i = 0
+        while i < 11 { std.ptr.write(dirs_ptr.offset(i as! isize), name[i as usize]); std.ptr.write(dirs_ptr.offset((512 + i) as! isize), name[i as usize]); i = i + 1 }
+        std.ptr.write(dirs_ptr.offset(11), 0x20); std.ptr.write(dirs_ptr.offset(26), 2); std.ptr.write(dirs_ptr.offset(28), 131)
+        std.ptr.write(dirs_ptr.offset(523), 0x20); std.ptr.write(dirs_ptr.offset(538), 2); std.ptr.write(dirs_ptr.offset(540), 129)
+        fat_set(fats_ptr, 2, 0xFFF); fat_set(fats_ptr.offset(1024), 2, 0xFFF)
+        fat_set(fats_ptr.offset(2048), 2, 0xFFF); fat_set(fats_ptr.offset(3072), 2, 0xFFF)
+        i = 0
+        while i < 131 { std.ptr.write(data_ptr.offset(i as! isize), (0x10 + i) as! u8); i = i + 1 }
+        i = 0
+        while i < 129 { std.ptr.write(data_ptr.offset((40960 + i) as! isize), (0x80 + i) as! u8); i = i + 1 }
+        var roots: [u8; 64] = [0; 64]
+        i = 0
+        while i < 32 { roots[i as usize] = std.ptr.read(dirs_ptr.offset(i as! isize)); roots[(32 + i) as usize] = std.ptr.read(dirs_ptr.offset((512 + i) as! isize)); i = i + 1 }
+        var fats: [u8; 4096] = [0; 4096]
+        i = 0
+        while i < 4096 { fats[i as usize] = std.ptr.read(fats_ptr.offset(i as! isize)); i = i + 1 }
+        std.ptr.write(mem.offset(0x4FFF), 0xA7); std.ptr.write(mem.offset(0x5025), 0xA7); std.ptr.write(mem.offset(0x5000), 0)
+        i = 0
+        while i < 11 { std.ptr.write(mem.offset((0x5001 + i) as! isize), name[i as usize]); i = i + 1 }
+        i = 0
+        while i < 260 { std.ptr.write(psp.offset((0x5FFF + i) as! isize), 0xD6); i = i + 1 }
+        const regs = Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0x6000, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5000, cx: 0, ax: 0x0F00, ip: 0, cs: 0, flags: 0 }
+        check(dispatch21_open_seq(regs) == 0, 710)
+        check(std.ptr.read(mem.offset(0x5000)) == 1 && std.ptr.read(mem.offset(0x5010)) == 131 && std.ptr.read(mem.offset(0x5011)) == 0, 711)
+        check(std.ptr.read(mem.offset(0x4FFF)) == 0xA7 && std.ptr.read(mem.offset(0x5025)) == 0xA7, 712)
+        CURRENT_DRIVE = 1
+        DMA_SEG = 0; DMA_OFF = 0x6000; READ_COUNT = 0
+        check(dispatch21_open_seq(Intpack { ax: 0x1400, ..regs }) == 0, 713)
+        check(READ_COUNT == 1 && READ_DRIVES[0] == 0 && READ_SECTORS[0] == 20 && std.ptr.read(mem.offset(0x5000)) == 1, 726)
+        i = 0
+        while i < 128 { check(std.ptr.read(psp.offset((0x6000 + i) as! isize)) == (0x10 + i) as! u8, 714); i = i + 1 }
+        check(std.ptr.read(mem.offset(0x5020)) == 1 && std.ptr.read(mem.offset(0x5021)) == 0, 715)
+        i = 0
+        while i < 128 { std.ptr.write(psp.offset((0x6000 + i) as! isize), 0xD6); i = i + 1 }
+        check(dispatch21_open_seq(Intpack { ax: 0x1400, ..regs }) == 3, 716)
+        check(READ_COUNT == 2 && READ_DRIVES[1] == 0 && READ_SECTORS[1] == 20, 727)
+        i = 0
+        while i < 3 { check(std.ptr.read(psp.offset((0x6000 + i) as! isize)) == (0x90 + i) as! u8, 717); i = i + 1 }
+        i = 3
+        while i < 128 { check(std.ptr.read(psp.offset((0x6000 + i) as! isize)) == 0, 718); i = i + 1 }
+        check(std.ptr.read(mem.offset(0x5020)) == 2 && std.ptr.read(mem.offset(0x5021)) == 0, 719)
+        i = 0
+        while i < 128 { std.ptr.write(psp.offset((0x6000 + i) as! isize), 0xD6); i = i + 1 }
+        check(dispatch21_open_seq(Intpack { ax: 0x1400, ..regs }) == 1, 720)
+        check(READ_COUNT == 2 && READ_COUNT > 0 && DRIVE_WRITE0 == 0 && DRIVE_WRITE1 == 0 && DRIVE_WRITE2 == 0 && DRIVE_WRITE3 == 0, 728)
+        i = 0
+        while i < 128 { check(std.ptr.read(psp.offset((0x6000 + i) as! isize)) == 0xD6, 721); i = i + 1 }
+        check(std.ptr.read(mem.offset(0x5020)) == 2 && std.ptr.read(mem.offset(0x5021)) == 0 && std.ptr.read(psp.offset(0x5FFF)) == 0xD6 && std.ptr.read(psp.offset(0x6080)) == 0xD6, 722)
+        i = 0
+        while i < 32 { check(std.ptr.read(dirs_ptr.offset(i as! isize)) == roots[i as usize] && std.ptr.read(dirs_ptr.offset((512 + i) as! isize)) == roots[(32 + i) as usize], 723); i = i + 1 }
+        i = 0
+        while i < 4096 { check(std.ptr.read(fats_ptr.offset(i as! isize)) == fats[i as usize], 724); i = i + 1 }
+        check(DRIVE_WRITE0 == 0 && DRIVE_WRITE1 == 0 && DRIVE_WRITE2 == 0 && DRIVE_WRITE3 == 0, 725)
+        println("AH=0Fh OPEN on default A:, then default B:, AH=14h reads: A binding, exact full and padded partial records, EOF, guards and unchanged volumes passed")
+    }
+}
+EOF
 extract_functions "$kernel_source" fat_get fat_set cluster_sector alloc_cluster >>"$work/harness.and"
 extract_functions "$kernel_source" find_file find_file_matching fcb_open fcb_open_matching | sed 's/^fn fcb_open(/fn kernel_fcb_open(/' >>"$work/harness.and"
 extract_functions "$kernel_source" fcb_open_matching | sed -e 's/^fn fcb_open_matching(/fn kernel_fcb_open_prod(/' -e 's/open_ent(drv, fcb, ent)/kernel_open_ent(drv, fcb, ent)/' >>"$work/harness.and"

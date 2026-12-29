@@ -415,6 +415,29 @@ synthetic directory, sector and segmented-memory adapters remain. It does not
 execute the full interrupt handler or physical media, or establish linking
 and runtime stack fit.
 
+
+The same ASM-main harness now calls the extracted production AH=0Fh OPEN and
+AH=14h sequential-read dispatch branches. It creates distinct `SAME.DAT`
+entries on synthetic A: and B: volumes, with payload bytes `10h..92h` (131
+bytes) on A: and `80h..00h` (129 bytes) on B:. The normal FCB starts with
+drive byte zero and is opened while A: is current; production OPEN returns
+drive byte 1 and the A: size and first cluster. The harness then switches the
+current drive to B:, sets DMA to `0000:6000`, and issues AH=14h. The first
+128-byte record returns status 0, copies A:'s `10h..8Fh`, and advances NR to
+1. The second call returns status 3, copies the final `90h,91h,92h` bytes,
+zero-pads through byte 127, and advances NR to 2. The next call returns EOF
+status 1 without changing the DTA or cursor. It checks guards at `5FFFh` and
+`6080h`, unchanged directory and FAT snapshots for both volumes, and zero
+sector writes. Instrumented sector reads show both reads used drive A: and
+sector 20 despite B: becoming current. The extracted branches and production
+FCB routines are exercised; volume geometry, directory lookup, FAT loading,
+sector storage, caller memory and DMA are host adapters. This does not run a
+live guest or physical disk driver and does not establish linking or runtime
+stack fit. The pinned comparison follows `DOOPEN` (`MSDOS.ASM:867-906`),
+`SEQRD`/`FINSEQ` (`1396-1451`), `LOAD` (`1865-1930`), and `GETREC`
+(`2335-2356`): OPEN resolves and retains the selected drive in the FCB, while
+SEQRD uses the FCB cursor and LOAD obtains the requested record before
+FINSEQ updates the cursor and returns status.
 ### INT 21h AH=24h SETRNDREC
 
 The guest derives the random record as `extent * 128 + NR`, writes RR0-RR2,

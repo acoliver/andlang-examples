@@ -380,6 +380,24 @@ This test calls the extracted helper, not `dispatch21` or a guest INT 21h
 handler. It does not establish caller-memory staging, guest execution, linking
 or runtime stack fit.
 
+The ASM-main harness also calls the extracted production AH=0Fh OPEN and
+AH=14h sequential-read dispatch branches. It creates distinct `SAME.DAT`
+entries on synthetic A: and B: volumes: A: has 131 payload bytes `10h..92h`,
+and B: has 129 bytes beginning at `80h`. A zero-drive FCB opens while A: is
+current. After switching current drive to B:, the test sets DMA to `0000:6000`
+and calls AH=14h. It reads A:'s full record (`10h..8Fh`, status 0, NR=1),
+then the three-byte partial record (`90h..92h`, zero-padded to 128, status 3,
+NR=2), then EOF (status 1) without changing DTA or cursor. Guards at `5FFFh`
+and `6080h`, both root-directory snapshots and FAT images remain unchanged;
+both sector reads are traced to drive A:, sector 20, and no sector writes
+occur. Production OPEN/read dispatch, FCB staging, sequential reader, FAT
+access and cluster mapping are extracted; DPB geometry, directory lookup and
+metadata, disk sectors, current drive, segmented memory and DMA are synthetic
+adapters. This is not linked guest execution or physical media. The pinned
+trace is `DOOPEN` (`MSDOS.ASM:867-906`), `SEQRD`/`FINSEQ` (`1396-1451`),
+`LOAD` (`1865-1930`) and `GETREC` (`2335-2356`); see [PARITY.md](../PARITY.md)
+for detailed results and limits.
+
 `tools/test-fcb-sequential-write-host.sh` extracts the production
 `fcb_write_seq_far`, `fcb_write_seq_piece`, FAT12 allocation and cluster
 mapping code before compilation. Synthetic in-memory sector reads/writes,
