@@ -239,10 +239,13 @@ fn get_dpb(drv: u8) -> *mut Dpb {
         dpb
     }
 }
+static mut CURRENT_DRIVE: u8 = 0
 @unchecked
-fn get_current_drive() -> u8 { 0 }
+fn get_current_drive() -> u8 { unsafe { CURRENT_DRIVE } }
 @unchecked
-fn off(_p: *mut u8) -> u16 { 1 }
+fn off(p: *mut u8) -> u16 {
+    if p == std.ptr.addr_of_mut(mut TEST_DPB0) as *mut u8 { 0x1000 } else if p == std.ptr.addr_of_mut(mut TEST_DPB1) as *mut u8 { 0x1020 } else if p == std.ptr.addr_of_mut(mut TEST_DPB2) as *mut u8 { 0x1040 } else { 0x1060 }
+}
 @unchecked
 fn read_dir_sector(drv: u8, sec: u16) -> u8 {
     if sec != 4 { return 1 }
@@ -3694,7 +3697,7 @@ fn verify_filesize(width: u16, records: u32, code: u16) {
             check(PSP[0x5002] == 84 && PSP[0x5003] == 69 && PSP[0x5004] == 83 && PSP[0x5005] == 84 && PSP[0x5006] == 32 && PSP[0x5007] == 32 && PSP[0x5008] == 32 && PSP[0x5009] == 32 && PSP[0x500A] == 65 && PSP[0x500B] == 83 && PSP[0x500C] == 77, code + 7)
             check(PSP[0x501C] == 2 && PSP[0x501D] == 0, code + 8)
             check(PSP[0x501E] == records as! u8 && PSP[0x501F] == (records >> 8) as! u8 && PSP[0x5020] == (records >> 16) as! u8 && PSP[0x5021] == (records >> 24) as! u8, code + 9)
-            check(PSP[(off + 16) as! usize] == 1 && PSP[(off + 17) as! usize] == 0 && PSP[(off + 18) as! usize] == 1 && PSP[(off + 19) as! usize] == 0, code + 10)
+            check(PSP[(off + 16) as! usize] == 1 && PSP[(off + 17) as! usize] == 0 && PSP[(off + 18) as! usize] == 0 && PSP[(off + 19) as! usize] == 0x10, code + 10)
             guard = 0
             while guard < 35 { std.ptr.write(SEARCH_DTA_SNAPSHOT.as_mut_ptr().offset(guard as! isize), PSP[(0x5000 + guard) as! usize]); guard = guard + 1 }
             const next_status = dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: off, cx: 0, ax: 0x1200, ip: 0, cs: 0, flags: 0 })
@@ -3723,7 +3726,7 @@ fn verify_filesize(width: u16, records: u32, code: u16) {
             check(wild_first == 0 && PSP[off as! usize + 16] == 1 && PSP[off as! usize + 17] == 0, code + 20)
             check(PSP[0x5000] == 0xB7 && PSP[0x5001] == 1 && PSP[0x5002] == 84 && PSP[0x5003] == 69 && PSP[0x5004] == 83 && PSP[0x5005] == 84, code + 21)
             check(PSP[0x501C] == 2 && PSP[0x501D] == 0 && PSP[0x501E] == records as! u8 && PSP[0x501F] == (records >> 8) as! u8 && PSP[0x5020] == (records >> 16) as! u8 && PSP[0x5021] == (records >> 24) as! u8 && PSP[0x5022] == 0xB7, code + 22)
-            check(PSP[(off + 18) as! usize] == 1 && PSP[(off + 19) as! usize] == 0, code + 23)
+            check(PSP[(off + 18) as! usize] == 0 && PSP[(off + 19) as! usize] == 0x10, code + 23)
             var raw_index: u16 = 0
             while raw_index < 32 { check(PSP[(0x5002 + raw_index) as! usize] == DIRMEDIA[(32 + raw_index) as! usize], code + 33); raw_index = raw_index + 1 }
             check(PSP[off as! usize + 1] == 84 && PSP[off as! usize + 2] == 69 && PSP[off as! usize + 3] == 83 && PSP[off as! usize + 4] == 84 && PSP[off as! usize + 5] == 63 && PSP[off as! usize + 6] == 63 && PSP[off as! usize + 7] == 63 && PSP[off as! usize + 8] == 63 && PSP[off as! usize + 9] == 65 && PSP[off as! usize + 10] == 83 && PSP[off as! usize + 11] == 77, code + 23)
@@ -3731,7 +3734,7 @@ fn verify_filesize(width: u16, records: u32, code: u16) {
             check(wild_next == 0 && PSP[off as! usize + 16] == 2 && PSP[off as! usize + 17] == 0, code + 24)
             check(PSP[0x5000] == 0xB7 && PSP[0x5001] == 1 && PSP[0x5002] == 84 && PSP[0x5003] == 69 && PSP[0x5004] == 83 && PSP[0x5005] == 84 && PSP[0x5006] == 49 && PSP[0x5007] == 50 && PSP[0x5008] == 51 && PSP[0x5009] == 52 && PSP[0x500A] == 65 && PSP[0x500B] == 83 && PSP[0x500C] == 77, code + 25)
             check(PSP[0x501C] == 42 && PSP[0x501D] == 0 && PSP[0x501E] == 0x21 && PSP[0x501F] == 0x43 && PSP[0x5020] == 0x65 && PSP[0x5021] == 0x87 && PSP[0x5022] == 0xB7, code + 26)
-            check(PSP[(off + 18) as! usize] == 1 && PSP[(off + 19) as! usize] == 0, code + 27)
+            check(PSP[(off + 18) as! usize] == 0 && PSP[(off + 19) as! usize] == 0x10, code + 27)
             raw_index = 0
             while raw_index < 32 { check(PSP[(0x5002 + raw_index) as! usize] == DIRMEDIA[(64 + raw_index) as! usize], code + 34); raw_index = raw_index + 1 }
             check(PSP[off as! usize + 1] == 84 && PSP[off as! usize + 2] == 69 && PSP[off as! usize + 3] == 83 && PSP[off as! usize + 4] == 84 && PSP[off as! usize + 5] == 63 && PSP[off as! usize + 6] == 63 && PSP[off as! usize + 7] == 63 && PSP[off as! usize + 8] == 63 && PSP[off as! usize + 9] == 65 && PSP[off as! usize + 10] == 83 && PSP[off as! usize + 11] == 77, code + 27)
@@ -3794,6 +3797,56 @@ fn verify_filesize(width: u16, records: u32, code: u16) {
             while first_state < 16 { check(PSP[(0x5200 + first_state) as! usize] == PSP[(off + first_state) as! usize], code + 45); first_state = first_state + 1 }
             check(PSP[(off + 16) as! usize] == 2 && PSP[(off + 17) as! usize] == 0, code + 46)
             println("AH=11h/12h interleaved caller FCBs: exact second search exhausted without changing wildcard state; first resumed at TEST1234.ASM")
+            DRIVE_WRITE0 = 0; DRIVE_WRITE1 = 0; DRIVE_WRITE2 = 0; DRIVE_WRITE3 = 0
+            MULTI_VOLUME = 1
+            var media_i: u16 = 0
+            while media_i < 1536 { std.ptr.write(DRIVE_DIRMEDIA.as_mut_ptr().offset(media_i as! isize), 0); media_i = media_i + 1 }
+            const a0 = DRIVE_DIRMEDIA.as_mut_ptr()
+            const a1 = DRIVE_DIRMEDIA.as_mut_ptr().offset(512)
+            var name_i: u16 = 0
+            while name_i < 11 { std.ptr.write(a0.offset(name_i as! isize), 32); std.ptr.write(a0.offset((32 + name_i) as! isize), 32); std.ptr.write(a1.offset(name_i as! isize), 32); name_i = name_i + 1 }
+            std.ptr.write(a0, 77); std.ptr.write(a0.offset(1), 73); std.ptr.write(a0.offset(2), 88); std.ptr.write(a0.offset(8), 68); std.ptr.write(a0.offset(9), 65); std.ptr.write(a0.offset(10), 84); std.ptr.write(a0.offset(11), 0x20); std.ptr.write(a0.offset(26), 3); std.ptr.write(a0.offset(28), 0x11)
+            std.ptr.write(a0.offset(32), 77); std.ptr.write(a0.offset(33), 73); std.ptr.write(a0.offset(34), 88); std.ptr.write(a0.offset(35), 84); std.ptr.write(a0.offset(36), 87); std.ptr.write(a0.offset(37), 79); std.ptr.write(a0.offset(38), 68); std.ptr.write(a0.offset(40), 68); std.ptr.write(a0.offset(41), 65); std.ptr.write(a0.offset(42), 84); std.ptr.write(a0.offset(43), 0x20); std.ptr.write(a0.offset(58), 4); std.ptr.write(a0.offset(60), 0x22)
+            std.ptr.write(a1, 79); std.ptr.write(a1.offset(1), 84); std.ptr.write(a1.offset(2), 72); std.ptr.write(a1.offset(3), 69); std.ptr.write(a1.offset(4), 82); std.ptr.write(a1.offset(8), 68); std.ptr.write(a1.offset(9), 65); std.ptr.write(a1.offset(10), 84); std.ptr.write(a1.offset(11), 0x20); std.ptr.write(a1.offset(26), 9); std.ptr.write(a1.offset(28), 0x33)
+            const a_fcb = PSP.as_mut_ptr().offset(0x4400)
+            const b_fcb = PSP.as_mut_ptr().offset(0x4500)
+            var fcb_byte: u16 = 0
+            while fcb_byte < 20 { std.ptr.write(a_fcb.offset(fcb_byte as! isize), 0); std.ptr.write(b_fcb.offset(fcb_byte as! isize), 0); fcb_byte = fcb_byte + 1 }
+            fcb_byte = 1
+            while fcb_byte < 12 { std.ptr.write(a_fcb.offset(fcb_byte as! isize), 63); fcb_byte = fcb_byte + 1 }
+            std.ptr.write(a_fcb.offset(1), 77); std.ptr.write(a_fcb.offset(2), 73); std.ptr.write(a_fcb.offset(3), 88); std.ptr.write(a_fcb.offset(9), 68); std.ptr.write(a_fcb.offset(10), 65); std.ptr.write(a_fcb.offset(11), 84)
+            std.ptr.write(b_fcb, 2); std.ptr.write(b_fcb.offset(1), 79); std.ptr.write(b_fcb.offset(2), 84); std.ptr.write(b_fcb.offset(3), 72); std.ptr.write(b_fcb.offset(4), 69); std.ptr.write(b_fcb.offset(5), 82); std.ptr.write(b_fcb.offset(9), 68); std.ptr.write(b_fcb.offset(10), 65); std.ptr.write(b_fcb.offset(11), 84)
+            fcb_byte = 6
+            while fcb_byte < 9 { std.ptr.write(b_fcb.offset(fcb_byte as! isize), 32); fcb_byte = fcb_byte + 1 }
+            var guard_i: u16 = 0
+            while guard_i < 35 { std.ptr.write(PSP.as_mut_ptr().offset((0x6000 + guard_i) as! isize), 0xDA); std.ptr.write(PSP.as_mut_ptr().offset((0x6100 + guard_i) as! isize), 0xDB); guard_i = guard_i + 1 }
+            DMA_SEG = 0; DMA_OFF = 0x6001; CURRENT_DRIVE = 0
+            check(dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4400, cx: 0, ax: 0x1100, ip: 0, cs: 0, flags: 0 }) == 0, code + 48)
+            check(PSP[0x6001] == 1 && PSP[0x6002] == 77 && PSP[0x601C] == 3 && PSP[0x601E] == 0x11 && PSP[0x6000] == 0xDA && PSP[0x6022] == 0xDA, code + 49)
+            DMA_OFF = 0x6101
+            check(dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4500, cx: 0, ax: 0x1100, ip: 0, cs: 0, flags: 0 }) == 0, code + 50)
+            check(PSP[0x6101] == 2 && PSP[0x6102] == 79 && PSP[0x611C] == 9 && PSP[0x611E] == 0x33 && PSP[0x6100] == 0xDB && PSP[0x6122] == 0xDB, code + 51)
+            CURRENT_DRIVE = 1; DMA_OFF = 0x6001
+            check(dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4400, cx: 0, ax: 0x1200, ip: 0, cs: 0, flags: 0 }) == 0, code + 52)
+            check(PSP[0x6001] == 1 && PSP[0x6002] == 77 && PSP[0x6005] == 84 && PSP[0x6006] == 87 && PSP[0x601C] == 4 && PSP[0x601E] == 0x22, code + 53)
+            check(PSP[0x4400] == 0 && PSP[0x4401] == 77 && PSP[0x4402] == 73 && PSP[0x4403] == 88 && PSP[0x4404] == 63 && PSP[0x4410] == 1 && PSP[0x4411] == 0 && PSP[0x4412] == 0 && PSP[0x4413] == 0x10, code + 54)
+            check(DRIVE_WRITE0 == 0 && DRIVE_WRITE1 == 0 && DRIVE_WRITE2 == 0 && DRIVE_WRITE3 == 0, code + 55)
+            const invalid_fcb = p.offset(0x4600)
+            fcb_byte = 0
+            while fcb_byte < 20 { std.ptr.write(invalid_fcb.offset(fcb_byte as! isize), 0); fcb_byte = fcb_byte + 1 }
+            std.ptr.write(invalid_fcb.offset(1), 63)
+            std.ptr.write(invalid_fcb.offset(16), 1)
+            std.ptr.write(invalid_fcb.offset(18), 0xAD); std.ptr.write(invalid_fcb.offset(19), 0xDE)
+            guard_i = 0
+            while guard_i < 35 { std.ptr.write(p.offset((0x6200 + guard_i) as! isize), 0xDC); guard_i = guard_i + 1 }
+            DMA_OFF = 0x6201
+            const invalid_dpb_status = dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4600, cx: 0, ax: 0x1200, ip: 0, cs: 0, flags: 0 })
+            check(invalid_dpb_status == 0xFF && PSP[0x4610] == 0xFF && PSP[0x4611] == 0xFF, code + 56)
+            guard_i = 0
+            while guard_i < 35 { check(PSP[0x6200 + guard_i as! usize] == 0xDC, code + 57); guard_i = guard_i + 1 }
+            println("AH=11h/12h across independent A:/B: roots: default-drive wildcard resumed on saved A: after B: became current; invalid saved DPB rejected without touching DTA; guards and no-write counters passed")
+            MULTI_VOLUME = 0
+            CURRENT_DRIVE = 0
             println("AH=11h/12h wildcard: TEST*.ASM matched persisted TEST.ASM and TEST1234.ASM across decoys; metadata, cursor, pattern, guards and exhaustion passed")
         }
     }

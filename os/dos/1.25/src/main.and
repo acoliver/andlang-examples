@@ -5000,7 +5000,27 @@ fn fcb_search1112() {
             SEARCH1112_STATUS = 0xFF
             return
         }
-        const drv = if drive_byte == 0 { get_current_drive() } else { drive_byte - 1 }
+        var drv = if drive_byte == 0 { get_current_drive() } else { drive_byte - 1 }
+        if SEARCH1112_FIRST == 0 {
+            const saved_dpb = (std.ptr.read(fcb.offset(18)) as! u16) |
+                ((std.ptr.read(fcb.offset(19)) as! u16) << 8)
+            var candidate: u8 = 0
+            while candidate < drive_count() {
+                const candidate_dpb = get_dpb(candidate)
+                if !candidate_dpb.is_null() && off(candidate_dpb as *mut u8) == saved_dpb {
+                    drv = candidate
+                    break
+                }
+                candidate = candidate + 1
+            }
+            if candidate == drive_count() {
+                std.ptr.write(fcb.offset(16), 0xFF)
+                std.ptr.write(fcb.offset(17), 0xFF)
+                fcb_stage_out(regs)
+                SEARCH1112_STATUS = 0xFF
+                return
+            }
+        }
         const status = fcb_search(drv, fcb, SEARCH1112_DTA.as_mut_ptr(), 0, SEARCH1112_FIRST != 0)
         fcb_stage_out(regs)
         if status == 0 {

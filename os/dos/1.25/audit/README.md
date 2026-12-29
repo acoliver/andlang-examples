@@ -1030,6 +1030,21 @@ The kernel FCB open/close check compares the source's `GETFILE` path, not just A
 `tools/test-fcb-open-host.sh` extracts the production AH=29 parser, `find_file_matching`, `fcb_open` and `fcb_close`, plus ASM's `set_ext`; directory reads, open completion, FAT loading, flush and writes are adapters. Hidden and system duplicate `TEST.ASM` entries precede an ordinary entry. Exact `TEST.ASM`, wildcard `TEST*.ASM`, and `*.*` open ordinary slot 3; hidden-only and system-only exact names return not found; read-only `TEST1234.ASM` opens slot 4. The close fixture dirties the wildcard-opened FCB and asserts that only slot 3's metadata is updated, both skipped entries' bytes remain identical, and CLOSE returns success and sets the clean flag. Clean close succeeds without a write; wrong-drive and missing-name dirty close return `FFh`. Deleted, end-marker, empty-basename, missing-name, wrong-extension and selector cases remain. The full parent guest source at `47e134bb051db62112998b43c3400d563e01dc3d` fails the close assertion with exit 74 because unfiltered lookup picks the hidden entry; changed source passes. This host harness does not prove physical media behavior, guest execution, linking or runtime stack fit.
 
 
+The dispatch at `src/main.and:4394-4399,4957-5029` resolves an AH=12h call's
+saved `DRVBP` by comparing it with initialized DPB offsets before selecting
+the drive. A default-drive FCB resumes on the volume where AH=11h began even
+after the current drive changes. The saved numeric offset is compared without
+dereferencing the FCB-provided value. If no initialized DPB matches, the
+service returns `FFh`, stores `FFFFh` in the saved entry cursor and leaves DTA
+untouched. The ASM-main host harness uses distinct A:/B: DPB offsets and
+separate roots, starts wildcard searches on both drives, changes the default
+to B:, resumes A: to its second match, and checks invalid-DPB rejection, DTA
+guards, unchanged wildcard bytes and zero disk writes. The full parent at
+`127e8cb8ed90720a238d4ce6b8334bc20543bc02` fails the updated ASM-main harness
+at assertion 582; the changed source passes. This is extracted-host evidence
+with synthetic media, not a complete guest or physical-media run. Fresh
+linking and runtime stack fit remain open.
+
 ## Fragmented ASM source host fixture
 
 `tools/test-asm-main-host.sh` also extracts the actual AH=11h/AH=12h dispatch

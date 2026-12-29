@@ -16,8 +16,8 @@
 0E SELDSK 4457 K04 drive DL boundary, AL count, invalid preserves
 0F OPEN 4386 K06 boundary Cursor and extent, read-only and device
 10 CLOSE 4400 K06 xfcb Modified metadata, stale entry and failure
-11 SRCHFRST 4394 K06 xfcb,asm-main-host Extended mask, DTA and initial state; ASM-main extracts the actual AH=11h dispatch branch and fcb_search1112, then checks persisted TEST.ASM metadata after close/cache clear at 65664, 65537, 65536 and 65408 bytes, including raw size, first cluster, filename, DTA guards and saved search cursor; each successful first result immediately feeds the same caller FCB to AH=12h
-12 SRCHNXT 4394 K06 xfcb,asm-main-host Resume after mutation and end marker; same-FCB exhaustion returns FFh and FFFFh cursor without changing prior DTA or guards, repeated exhaustion is stable, and AH=11h restarts
+11 SRCHFRST 4394 K06 xfcb,asm-main-host Extended mask, DTA and initial state; ASM-main extracts the actual AH=11h dispatch branch and fcb_search1112 (4957), then checks persisted TEST.ASM metadata after close/cache clear at 65664, 65537, 65536 and 65408 bytes, including raw size, first cluster, filename, DTA guards and saved search cursor; each successful first result immediately feeds the same caller FCB to AH=12h
+12 SRCHNXT 4394 K06 xfcb,asm-main-host Resume after mutation and end marker; resolve saved DRVBP to an initialized DPB before NEXT, independent of a changed current drive; distinct synthetic A:/B: roots and interleaved searches verify saved-drive resume, while invalid DPB returns FFh/FFFFh without writing DTA; same-FCB exhaustion preserves prior DTA and guards, repeated exhaustion is stable, and AH=11h restarts
 13 DELETE 4391 K06 mutate Wildcards, readonly and freed links
 14 SEQRD 4400 K07 boundary Partial padding, NR carry and short chain
 15 SEQWRT 4400 K07 boundary Full disk, cursor and dirty state

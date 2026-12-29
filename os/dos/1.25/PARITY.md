@@ -115,6 +115,19 @@ from modifying the DTA. These are host-extracted production routines with
 synthetic I/O, not guest execution, physical disk I/O or runtime stack-fit
 proof.
 
+For AH=12h with an FCB drive byte of zero, `fcb_search1112` resolves the saved
+`DRVBP` against the initialized drive DPBs before choosing the directory for
+NEXT; it does not use a changed current-drive default. The integrated host
+harness uses separate A:/B: roots and distinct saved DPB offsets. It pauses an
+A: wildcard search, starts and interleaves a B: search, switches the current
+drive to B:, then verifies that A's next hit comes from A's root. A made-up
+saved DPB is rejected with `FFh`, cursor `FFFFh`, and an untouched guarded DTA;
+the wildcard, FCB pattern, no-write counters and earlier two-caller controls
+remain checked. The reference path is `SRCHNXT` restoring `DRVBP` before
+`CONTSRCH` (`MSDOS.ASM:2554-2570`), with `SAVPLCE` recording the pointer
+(`2507-2524`). The test is extracted host code with synthetic media and does
+not establish physical-media behavior, a fresh link or runtime stack fit.
+
 
 ### ASM loader-to-driver host integration
 
@@ -1117,7 +1130,7 @@ runtime stack fit remain open.
 
 Pinned `MSDOS.ASM:580-628` compares all 11 FCB name bytes, treats each `?` as a one-byte wildcard, skips deleted `E5h` entries, and stops at the zero end marker. `FOUND` filters only hidden and system attributes using `(~ATTRIB & entry.attribute) & 06h`; read-only entries remain searchable. `SRCHFRST` and `SRCHNXT` save the matched directory-entry index in `FILSIZ` and DPB base in `DRVBP` (`MSDOS.ASM:2494-2559`). On a match, `SAVPLCE` writes the drive byte followed by the raw 32-byte directory entry to the DTA; for an extended FCB it prefixes the 7-byte extended-FCB header (`MSDOS.ASM:2503-2530`). Exhaustion marks the saved entry index `FFFFh` and returns `FFh` (`MSDOS.ASM:2529-2533`).
 
-The guest `fcb_search` follows those rules with `fcb_find_first`/`fcb_find_next` wrappers at `src/main.and:2204-2303`; INT 21h dispatch reaches `fcb_search1112` at `src/main.and:4343-4348,4929-4977`. `tools/test-fcb-search-host.sh` extracts the actual guest search routines before compilation and supplies two in-memory 512-byte directory sectors. It checks exact lookup past deleted, hidden and system entries, a read-only match, wildcard continuation from entry 14 in sector 4 to entry 18 in sector 5, saved index/DPB bytes, the normal 33-byte DTA record including metadata, and `FFh` plus `FFFFh` cursor state on exhaustion and no match. Extended AH=11h/12h coverage checks the seven-byte `FFh,0,0,0,0,0,attribute` prefix plus all 33 result bytes, using a nonzero destination sentinel. Invalid normal and extended drive bytes 5 and 11h return `FFh`, set the saved normal-FCB index to `FFFFh`, and perform no directory reads. This follows `MOVNAME` drive rejection (`MSDOS.ASM:804-833`) and `KILLSRCH`/`KILLSRCH1` (`2527-2533,2554-2561`), which set the cursor to -1 on early rejection as well as exhaustion. Previously the INT 21h wrapper returned before updating that cursor; it now stores `FFFFh` for invalid normal and extended drives. The host test does not exercise INT dispatch, physical media, a fresh kernel link or runtime stack fit.
+The guest `fcb_search` follows those rules with `fcb_find_first`/`fcb_find_next` wrappers at `src/main.and:2204-2303`; INT 21h dispatch reaches `fcb_search1112` at `src/main.and:4394-4399,4957-5029`. `tools/test-fcb-search-host.sh` extracts the actual guest search routines before compilation and supplies two in-memory 512-byte directory sectors. It checks exact lookup past deleted, hidden and system entries, a read-only match, wildcard continuation from entry 14 in sector 4 to entry 18 in sector 5, saved index/DPB bytes, the normal 33-byte DTA record including metadata, and `FFh` plus `FFFFh` cursor state on exhaustion and no match. Extended AH=11h/12h coverage checks the seven-byte `FFh,0,0,0,0,0,attribute` prefix plus all 33 result bytes, using a nonzero destination sentinel. Invalid normal and extended drive bytes 5 and 11h return `FFh`, set the saved normal-FCB index to `FFFFh`, and perform no directory reads. This follows `MOVNAME` drive rejection (`MSDOS.ASM:804-833`) and `KILLSRCH`/`KILLSRCH1` (`2527-2533,2554-2561`), which set the cursor to -1 on early rejection as well as exhaustion. Previously the INT 21h wrapper returned before updating that cursor; it now stores `FFFFh` for invalid normal and extended drives. The host test does not exercise INT dispatch, physical media, a fresh kernel link or runtime stack fit.
 
 
 ### FCB directory matching and OPEN attributes
