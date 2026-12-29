@@ -1,4 +1,5 @@
 ; DOS 1.25 bare-metal boot sector (FAT12 floppy, 1.44 MB image).
+cpu 8086
 ;
 ; The kernel is a Watcom memory image loaded HIGH at 0x1000:0 (linear
 ; 0x10000). Loading straight onto 0:0 would overwrite the IVT while
@@ -128,7 +129,8 @@ engine:
     shr ax, 1                 ; ax = off = clus*3//2
     mov si, ax                ; keep off in SI across the call (read_sector
                               ; preserves SI); push/pop would pop the ret addr
-    shr ax, 9
+    mov cl, 9
+    shr ax, cl                ; ax = off >> 9
     inc ax                    ; + reserved(1) -> FAT sector LBA
     mov [D(lba_buf)], ax
     mov word [D(bufoff_buf)], 0B000h
@@ -143,7 +145,8 @@ engine:
     mov ah, [es:si + 1]       ; ax = word (low | high<<8)
     test byte [D(curclus_buf)], 1
     jz .fat_even
-    shr ax, 4                 ; odd: high 12 bits
+    mov cl, 4
+    shr ax, cl                ; odd: high 12 bits
 .fat_even:
     and ax, 0FFFh
     mov [D(curclus_buf)], ax
@@ -184,10 +187,11 @@ engine:
     ; File offset of the word = header_bytes + seg*16 + off.
     mov ax, [es:si]
     mov dx, [es:si + 2]
-    shl dx, 4
+    ; CX holds the live relocation count until LOOP below.
+    times 4 shl dx, 1
     add ax, dx
     mov bx, [D(hdr_paras_buf)]
-    shl bx, 4
+    times 4 shl bx, 1
     add ax, bx
     mov di, ax
     add word [es:di], 1000h   ; += load base
@@ -196,7 +200,8 @@ engine:
     .reloc_done:
     mov dx, [D(filesz_buf)]
     mov si, [D(hdr_paras_buf)]
-    shl si, 4                 ; SI = header bytes (source)
+    mov cl, 4
+    shl si, cl                ; SI = header bytes (source)
     sub dx, si                ; DX = load-module length
     mov cx, dx
     mov ax, 1000h
