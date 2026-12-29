@@ -1323,3 +1323,16 @@ metadata directly. At 65,537 bytes, production AH=27h with RR=511 and CX=2
 returns AL=3/CX=2, verifies retained C7h and 127 zero padding bytes, cursor
 and DTA boundaries, then immediate EOF. `PARITY.md` records the observed
 sequence and reference paths; `areas.txt` and `services.txt` map it to K07.
+
+
+The ASM-main host harness also checks extended 44-byte FCB CREATE using
+hidden (`02h`) and system (`04h`) masks. It calls the extracted production
+AH=16h, AH=28h `CX=0`, AH=10h and AH=0Fh paths; each run binds drive byte zero
+to A:, switches the default to B: before extension/close, checks the seven-
+byte header and external caller guards, and verifies A: attributes, directory
+size and both FAT mirrors while the same-name B: entry and FAT remain unchanged.
+Cache-cleared masked reopen finds the created A: entry. The reference flow is
+`MOVNAME` (`MSDOS.ASM:804-833`), `CREATE` (`1123-1175`), `WRTEOF`
+(`2189-2225`) and `CLOSE` (`1013-1054`). These are extracted host routines
+with synthetic memory and sector adapters, not guest interrupt execution,
+physical media, fresh linking or runtime stack-fit evidence.

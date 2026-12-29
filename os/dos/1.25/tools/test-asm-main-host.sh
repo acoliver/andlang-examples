@@ -3599,6 +3599,7 @@ fn main() {
         }
     test_default_drive_close()
     test_default_drive_create_extend_close()
+    test_extended_default_drive_create_masks()
     println("Guest ASM main host test passed")
 }
 EOF
@@ -3792,6 +3793,107 @@ fn test_default_drive_create_extend_close() {
         check(reopen_a[0] == 1 && reopen_a[16] == 1 && reopen_a[17] == 0 && reopen_a[25] == 2 && reopen_a[26] == 0, 622)
         println("AH=16h CREATE on default A:, AH=28h WRTEOF after switching to B:, then AH=10h CLOSE: FCB drive byte, guards, raw A: size/cluster and both FATs passed; same-name B: directory and FAT unchanged; cache-cleared A: reopen passed")
     }
+}
+
+fn run_extended_default_drive_create_mask(mask: u8, name: [u8; 11], base: u16, code: u16) {
+    unsafe {
+        MULTI_VOLUME = 1
+        KEEP_VOLUME = 1
+        CURRENT_DRIVE = 0
+        const dirs = DRIVE_DIRMEDIA.as_mut_ptr()
+        const fats = DRIVE_FATMEDIA.as_mut_ptr()
+        const memory = MEMORY.as_mut_ptr()
+        const psp = PSP.as_mut_ptr()
+        const fcbdata = FCBDATA.as_mut_ptr()
+        const sectors = SECTBUF.as_mut_ptr()
+        const dirsect = DIRSECT.as_mut_ptr()
+        var i: u16 = 0
+        while i < 2048 { std.ptr.write(dirs.offset(i as! isize), 0); i = i + 1 }
+        var b_i: u16 = 0
+        while b_i < 11 { std.ptr.write(dirs.offset((512 + b_i) as! isize), name[b_i as usize]); b_i = b_i + 1 }
+        std.ptr.write(dirs.offset(523), 0x20)
+        std.ptr.write(dirs.offset(538), 3)
+        std.ptr.write(dirs.offset(540), 0xB2)
+        std.ptr.write(dirs.offset(541), 0xB2)
+        i = 0
+        while i < 4096 { std.ptr.write(fats.offset(i as! isize), 0); i = i + 1 }
+        std.ptr.write(fats, 0xF8); std.ptr.write(fats.offset(1), 0xFF); std.ptr.write(fats.offset(2), 0xFF)
+        std.ptr.write(fats.offset(512), 0xF8); std.ptr.write(fats.offset(513), 0xFF); std.ptr.write(fats.offset(514), 0xFF)
+        std.ptr.write(fats.offset(1024), 0xF8); std.ptr.write(fats.offset(1025), 0xFF); std.ptr.write(fats.offset(1026), 0xFF)
+        std.ptr.write(fats.offset(1536), 0xF8); std.ptr.write(fats.offset(1537), 0xFF); std.ptr.write(fats.offset(1538), 0xFF)
+        var b_dir_before: [u8; 32] = [0; 32]
+        i = 0
+        while i < 32 { b_dir_before[i as usize] = DRIVE_DIRMEDIA[(512 + i as usize)]; i = i + 1 }
+        var b_fat_before: [u8; 1024] = [0; 1024]
+        i = 0
+        while i < 1024 { b_fat_before[i as usize] = DRIVE_FATMEDIA[(1024 + i as usize)]; i = i + 1 }
+        i = 0
+        while i < 48 { std.ptr.write(memory.offset((base + i) as! isize), 0xA5); i = i + 1 }
+        std.ptr.write(memory.offset(base as! isize), 0xFF)
+        std.ptr.write(memory.offset((base + 1) as! isize), 0x31); std.ptr.write(memory.offset((base + 2) as! isize), 0x42)
+        std.ptr.write(memory.offset((base + 3) as! isize), 0x53); std.ptr.write(memory.offset((base + 4) as! isize), 0x64)
+        std.ptr.write(memory.offset((base + 5) as! isize), 0x75); std.ptr.write(memory.offset((base + 6) as! isize), mask)
+        std.ptr.write(memory.offset((base + 7) as! isize), 0)
+        i = 0
+        while i < 11 { std.ptr.write(memory.offset((base + 8 + i) as! isize), name[i as usize]); i = i + 1 }
+        const regs = Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: base, cx: 0, ax: 0x1600, ip: 0, cs: 0, flags: 0 }
+        i = 0
+        while i < 44 { std.ptr.write(psp.offset((base + i) as! isize), MEMORY[(base + i) as usize]); i = i + 1 }
+        FATDRV = 0xFF; BUFDIRTY = 0; FATDIRTY0 = 0; FATDIRTY1 = 0
+        check(dispatch21_open(regs) == 0, code)
+        check(MEMORY[base as usize] == 0xFF && MEMORY[(base + 6) as usize] == mask, code + 1)
+        check(MEMORY[(base + 7) as usize] == 1, code + 2)
+        check(MEMORY[(base + 21) as usize] == 128 && MEMORY[(base + 22) as usize] == 0, code + 3)
+        i = 0
+        while i < 7 { check(MEMORY[(base + i) as usize] == [0xFF,0x31,0x42,0x53,0x64,0x75,mask][i as usize], code + 4); i = i + 1 }
+        i = 44
+        while i < 48 { check(MEMORY[(base + i) as usize] == 0xA5, code + 5); i = i + 1 }
+        std.ptr.write(memory.offset((base + 21) as! isize), 1); std.ptr.write(memory.offset((base + 22) as! isize), 0)
+        std.ptr.write(memory.offset((base + 40) as! isize), 1); std.ptr.write(memory.offset((base + 41) as! isize), 0)
+        std.ptr.write(memory.offset((base + 42) as! isize), 0); std.ptr.write(memory.offset((base + 43) as! isize), 0)
+        i = 0
+        while i < 44 { std.ptr.write(psp.offset((base + i) as! isize), MEMORY[(base + i) as usize]); i = i + 1 }
+        CURRENT_DRIVE = 1
+        check(dispatch21_28_create_case(Intpack { dx: base, cx: 0, di: 0x5500, es: 0, ax: 0x2800, ..regs }) == 0, code + 6)
+        i = 0
+        while i < 44 { std.ptr.write(memory.offset((base + i) as! isize), PSP[(base + i) as usize]); i = i + 1 }
+        check(dispatch21_open(Intpack { dx: base, ax: 0x1000, ..regs }) == 0, code + 7)
+        check(MEMORY[(base + 6) as usize] == mask && MEMORY[(base + 7) as usize] == 1, code + 8)
+        check(MEMORY[(base + 21) as usize] == 1 && MEMORY[(base + 22) as usize] == 0, code + 9)
+        i = 0
+        while i < 7 { check(MEMORY[(base + i) as usize] == [0xFF,0x31,0x42,0x53,0x64,0x75,mask][i as usize], code + 10); i = i + 1 }
+        i = 44
+        while i < 48 { check(MEMORY[(base + i) as usize] == 0xA5, code + 11); i = i + 1 }
+        var a_entry: *mut u8 = DRIVE_DIRMEDIA.as_mut_ptr()
+        check(std.ptr.read(a_entry.offset(11)) == mask, code + 12)
+        check(std.ptr.read(a_entry.offset(28)) == 1 && std.ptr.read(a_entry.offset(29)) == 0, code + 13)
+        check(std.ptr.read(a_entry.offset(26)) >= 2, code + 14)
+        check(DRIVE_FATMEDIA[3] == 0xFF && DRIVE_FATMEDIA[4] == 0x0F, code + 15)
+        check(DRIVE_FATMEDIA[515] == 0xFF && DRIVE_FATMEDIA[516] == 0x0F, code + 16)
+        i = 0
+        while i < 32 { check(DRIVE_DIRMEDIA[(512 + i as usize)] == b_dir_before[i as usize], code + 17); i = i + 1 }
+        i = 0
+        while i < 1024 { check(DRIVE_FATMEDIA[(1024 + i as usize)] == b_fat_before[i as usize], code + 18); i = i + 1 }
+        FATDRV = 0xFF; BUFDIRTY = 0; FATDIRTY0 = 0
+        i = 0
+        while i < 3002 { std.ptr.write(fcbdata.offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 512 { std.ptr.write(sectors.offset(i as! isize), 0); std.ptr.write(dirsect.offset(i as! isize), 0); i = i + 1 }
+        check(dispatch21_open(Intpack { dx: base, ax: 0x0F00, ..regs }) == 0, code + 19)
+        check(MEMORY[(base + 6) as usize] == mask && MEMORY[(base + 7) as usize] == 1, code + 20)
+        check(MEMORY[(base + 21) as usize] == 128 && MEMORY[(base + 22) as usize] == 0, code + 21)
+        check(MEMORY[(base + 23) as usize] == 1 && MEMORY[(base + 24) as usize] == 0 && MEMORY[(base + 25) as usize] == 0 && MEMORY[(base + 26) as usize] == 0, code + 24)
+        i = 0
+        while i < 7 { check(MEMORY[(base + i) as usize] == [0xFF,0x31,0x42,0x53,0x64,0x75,mask][i as usize], code + 22); i = i + 1 }
+        i = 44
+        while i < 48 { check(MEMORY[(base + i) as usize] == 0xA5, code + 23); i = i + 1 }
+        println("AH=16h/28h/10h extended CREATE mask {mask}: default A:, switched B:, attributes/size/FAT mirrors, B unchanged, header/guards and cache-cleared masked reopen passed")
+    }
+}
+
+fn test_extended_default_drive_create_masks() {
+    run_extended_default_drive_create_mask(0x02, [72,73,68,68,69,78,32,32,68,65,84], 0x5600, 630)
+    run_extended_default_drive_create_mask(0x04, [83,89,83,84,69,77,32,32,68,65,84], 0x5700, 660)
 }
 
 fn test_default_drive_close() {

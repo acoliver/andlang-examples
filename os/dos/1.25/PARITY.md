@@ -1681,3 +1681,19 @@ AH=16h/AH=28h/AH=10h dispatch boundaries; memory staging, disk sectors,
 directory routing and physical I/O are synthetic adapters. It does not run a
 live guest interrupt or ASM.COM and does not establish fresh linking or runtime
 stack fit.
+
+The same harness also exercises extended 44-byte FCBs through extracted AH=16h
+CREATE, AH=28h with `CX=0`, AH=10h CLOSE and cache-cleared AH=0Fh reopen. Two
+separate runs create `HIDDEN.DAT` with mask `02h` and `SYSTEM.DAT` with mask
+`04h` on default A:, then switch the current drive to B: before extending and
+closing. Each run checks drive byte 1, the exact seven-byte extended header,
+caller guard bytes, the created directory attribute and one-byte size, and
+both A: FAT mirrors. The same-name B: entry and its FAT bytes remain unchanged.
+After FAT and sector-cache clearing, production open finds the A: entry using
+the same hidden/system mask and returns the expected metadata. The reference
+route is `MOVNAME` reading the extended FCB's attribute and drive
+(`MSDOS.ASM:804-833`), `CREATE` filtering existing names and writing `ATTRIB`
+(`1123-1175`), `WRTEOF` (`2189-2225`) and `CLOSE` (`1013-1054`). This confirms
+host-extracted production behavior with synthetic adapters; it does not run a
+live guest interrupt or establish physical-media behavior, fresh linking or
+runtime stack fit.
