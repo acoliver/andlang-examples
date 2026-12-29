@@ -1741,3 +1741,10 @@ branches and production FCB/create/write/close/open/read routines. Caller
 segment staging, DMA backing memory, directory sectors, FAT and disk I/O are
 in-memory adapters; this does not execute a live INT 21h handler or establish
 physical-media behavior, fresh linking or runtime stack fit.
+
+
+### AH=21h/22h random FCB dispatch on the production ASM-main fixture
+
+`tools/test-asm-main-host.sh` now extracts the production AH=21h/22h dispatch branch and `rnd_work`, in addition to the random-read/write bridges. It opens `SAME.DAT` through AH=0Fh on default A:, verifies the caller FCB is bound to A:, changes the current drive to B:, and performs repeated AH=21h reads at RR=1. The test checks successful status, unchanged RR/NR, A: sector 20 in the instrumented read trace, the exact 128-byte DTA payload, and guards at `5FFFh` and `6010h`. AH=22h then overwrites exactly the record at RR=1 from the same DTA; production AH=10h CLOSE persists the entry and data. After clearing caches, production OPEN and random-read dispatch return the overwritten A: record, retain the original first 128 bytes and size, and leave the same-name B: entry and all 256 B: payload bytes unchanged.
+
+The read-only reference trace is `RNDRD`/`RNDWRT` -> `GETRRPOS1` -> `LOAD`/`STORE` -> `FINRND` (`MSDOS.ASM:1410-1418,1434-1463`); both services use `CX=1`, and `FINRND` writes back the unadvanced RR while deriving NR and EXTENT. `CLOSE` resolves the drive from the FCB and persists the file metadata (`MSDOS.ASM:1013-1101`). No production discrepancy was found, so the kernel source was not changed. The harness invokes extracted dispatch and production FCB code, not a live INT 21h handler. Caller-segment copies, DTA backing memory, DPBs, directory/FAT routing and physical sector I/O remain host adapters; this does not establish physical-media behavior, fresh linking, guest execution or runtime stack fit.

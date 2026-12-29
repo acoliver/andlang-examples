@@ -1369,3 +1369,6 @@ The route is traced to `CREATE`/`DOOPEN` (`MSDOS.ASM:1123-1193,867-906`),
 sectors, FAT and physical I/O are in-memory adapters. This is extracted guest
 code, not a live interrupt, physical-media test, fresh link or runtime
 stack-fit result.
+
+
+The ASM-main host fixture additionally extracts the AH=21h/AH=22h dispatch branch and `rnd_work`. It opens a same-name file on default A:, switches the default to B:, repeats AH=21h at RR=1 and verifies the caller stays bound to A:, the read trace selects A: sector 20, RR/NR do not advance, and the 128-byte DTA is bounded by intact guards. AH=22h overwrites the complete RR=1 record; production CLOSE and cache-cleared reopen/readback verify the persisted record, original prefix and unchanged B: directory/data. The pinned route is RNDRD/RNDWRT -> GETRRPOS1 -> LOAD/STORE -> FINRND (`MSDOS.ASM:1410-1418,1434-1463`), with CLOSE at 1013-1101. This confirms host-extracted behavior; it found no production discrepancy. The test uses synthetic caller memory and media adapters and is not a live interrupt, physical-media, fresh-link or runtime-stack-fit check.

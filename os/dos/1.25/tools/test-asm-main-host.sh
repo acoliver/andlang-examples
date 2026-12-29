@@ -3600,6 +3600,7 @@ fn main() {
             LARGE_VOLUME = 0
         }
     test_default_drive_open_sequential_read()
+    test_default_drive_random_read_write()
     test_default_drive_close()
     test_default_drive_create_extend_close()
     test_default_drive_create_sequential_write_close()
@@ -3712,7 +3713,16 @@ extract_functions "$kernel_source" fcb_stage_in fcb_stage_out \
     | sed -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' >>"$work/harness.and"
 extract_functions "$kernel_source" fcb_read_random_piece fcb_read_random_block fcb_read_random_block27 \
     | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
-# Extract the guest AH=27h dispatch branch so the host case enters through its real register/FCB staging path.
+extract_functions "$kernel_source" fcb_read_random_far fcb_write_random_far rnd_work \
+    | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' \
+          -e 's/fcb_stage_in(/dispatch_stage_in(/g' -e 's/fcb_stage_out(/dispatch_stage_out(/g' \
+          -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
+static mut RND_DS: u16 = 0
+static mut RND_DX: u16 = 0
+static mut RND_FN: u8 = 0
+static mut RND_STATUS: u8 = 0
+EOF
 {
     printf '\n@unchecked\nfn dispatch21_27(r: Intpack) -> u16 {\n    unsafe {\n'
     awk '
@@ -3732,8 +3742,6 @@ extract_functions "$kernel_source" fcb_read_random_piece fcb_read_random_block f
     ' "$kernel_source"
     printf '    }\n}\n'
 } >>"$work/harness.and"
-
-
 {
     printf '\n@unchecked\nfn dispatch21_23(r: Intpack) -> u16 {\n    unsafe {\n        const fn_num = ((r.ax >> 8) & 0xFF) as! u8\n'
     awk '/^            if fn_num == 0x23 \{ return fcb_file_size\(r\) as! u16 \}/ { print; exit }' "$kernel_source"
@@ -3748,6 +3756,17 @@ static mut SEARCH1112_STATUS: u8 = 0
 static mut SEARCH1112_DTA: [u8; 40] = [0; 40]
 static mut SEARCH_DTA_SNAPSHOT: [u8; 35] = [0; 35]
 EOF
+# Extract the guest AH=21h/AH=22h dispatch branch, including production rnd_work.
+{
+    printf '\n@unchecked\nfn dispatch21_random(r: Intpack) -> u16 {\n    unsafe {\n        const fn_num = ((r.ax >> 8) & 0xFF) as! u8\n'
+    awk '
+        /^        } else if fn_num == 0x21 \|\| fn_num == 0x22 \{/ { active=1; next }
+        /^        } else if fn_num == 0x23/ { if (active) exit }
+        active { print }
+    ' "$kernel_source"
+    printf '        0xFFFF\n    }\n}\n'
+} >>"$work/harness.and"
+
 extract_functions "$kernel_source" fcb_search1112 | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/SEARCH1112_DTA.as_ptr()/SEARCH1112_DTA.as_mut_ptr()/g' >>"$work/harness.and"
 {
     printf '
@@ -4485,6 +4504,82 @@ perl -e '
 ' >"$work/prn-oracle.and"
 cat "$work/prn-oracle.and" >>"$work/harness.and"
 
+cat >>"$work/harness.and" <<'EOF'
+fn test_default_drive_random_read_write() {
+    unsafe {
+        MULTI_VOLUME = 1; CURRENT_DRIVE = 0; FATDRV = 0xFF; BUFDIRTY = 0; KEEP_VOLUME = 1
+        const fats_ptr = DRIVE_FATMEDIA.as_mut_ptr()
+        const dirs_ptr = DRIVE_DIRMEDIA.as_mut_ptr()
+        const data_ptr = DRIVE_DISK.as_mut_ptr()
+        const mem = MEMORY.as_mut_ptr()
+        const psp = PSP.as_mut_ptr()
+        const name = [83,65,77,69,32,32,32,32,68,65,84]
+        var i: u16 = 0
+        while i < 4096 { std.ptr.write(fats_ptr.offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 1536 { std.ptr.write(dirs_ptr.offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 11 {
+            std.ptr.write(dirs_ptr.offset(i as! isize), name[i as usize])
+            std.ptr.write(dirs_ptr.offset((512 + i) as! isize), name[i as usize])
+            i = i + 1
+        }
+        std.ptr.write(dirs_ptr.offset(11), 0x20); std.ptr.write(dirs_ptr.offset(26), 2); std.ptr.write(dirs_ptr.offset(28), 0); std.ptr.write(dirs_ptr.offset(29), 1)
+        std.ptr.write(dirs_ptr.offset(523), 0x20); std.ptr.write(dirs_ptr.offset(538), 2); std.ptr.write(dirs_ptr.offset(540), 0); std.ptr.write(dirs_ptr.offset(541), 1)
+        i = 0
+        while i < 4 { fat_set(fats_ptr.offset((i * 1024) as! isize), 2, 0xFFF); i = i + 1 }
+        i = 0
+        while i < 256 {
+            std.ptr.write(data_ptr.offset(i as! isize), (0x20 + i) as! u8)
+            std.ptr.write(data_ptr.offset((40960 + i) as! isize), (0xA0 + i) as! u8)
+            i = i + 1
+        }
+        var fcb: [u8; 37] = [0; 37]
+        i = 0
+        while i < 11 { fcb[(i + 1) as usize] = name[i as usize]; i = i + 1 }
+        while i < 37 { std.ptr.write(mem.offset((0x5000 + i as! u16) as! isize), fcb[i as usize]); i = i + 1 }
+        i = 0
+        while i < 18 { std.ptr.write(psp.offset((0x5FFF + i as! u16) as! isize), 0xD6); i = i + 1 }
+        const regs = Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5000, cx: 0, ax: 0x0F00, ip: 0, cs: 0, flags: 0 }
+        check(dispatch21_open_seq(regs) == 0 && std.ptr.read(mem.offset(0x5000)) == 1, 730)
+        std.ptr.write(mem.offset(0x500E), 16); std.ptr.write(mem.offset(0x500F), 0)
+        std.ptr.write(mem.offset(0x5020), 0)
+        std.ptr.write(mem.offset(0x5021), 1); std.ptr.write(mem.offset(0x5022), 0); std.ptr.write(mem.offset(0x5023), 0); std.ptr.write(mem.offset(0x5024), 0)
+        CURRENT_DRIVE = 1
+        DMA_SEG = 0; DMA_OFF = 0x6000; READ_COUNT = 0
+        i = 0
+        while i < 16 { std.ptr.write(psp.offset((0x6000 + i as! u16) as! isize), 0xD6); i = i + 1 }
+        check(dispatch21_random(Intpack { ax: 0x2100, ..regs }) == 0 && READ_COUNT == 1 && READ_DRIVES[0] == 0 && READ_SECTORS[0] == 20, 731)
+        i = 0
+        while i < 16 { check(std.ptr.read(psp.offset((0x6000 + i as! u16) as! isize)) == (0x30 + i) as! u8, 732); i = i + 1 }
+        check(std.ptr.read(mem.offset(0x5020)) == 1 && std.ptr.read(mem.offset(0x5021)) == 1 && std.ptr.read(mem.offset(0x5022)) == 0 && std.ptr.read(psp.offset(0x5FFF)) == 0xD6 && std.ptr.read(psp.offset(0x6010)) == 0xD6, 733)
+        check(dispatch21_random(Intpack { ax: 0x2100, ..regs }) == 0 && READ_DRIVES[(READ_COUNT - 1) as! usize] == 0, 734)
+        check(READ_COUNT == 2 && READ_SECTORS[1] == 20 && std.ptr.read(mem.offset(0x5021)) == 1, 744)
+        std.ptr.write(mem.offset(0x500E), 128); std.ptr.write(mem.offset(0x500F), 0)
+        i = 0
+        while i < 128 { std.ptr.write(psp.offset((0x6000 + i as! u16) as! isize), (0xE0 + i) as! u8); i = i + 1 }
+        check(dispatch21_random(Intpack { ax: 0x2200, ..regs }) == 0, 735)
+        check(std.ptr.read(mem.offset(0x5020)) == 1 && std.ptr.read(mem.offset(0x5021)) == 1, 737)
+        check(dispatch21_open_seq(Intpack { ax: 0x1000, ..regs }) == 0, 738)
+        FATDRV = 0xFF; BUFDIRTY = 0
+        check(dispatch21_open_seq(Intpack { ax: 0x0F00, ..regs }) == 0, 739)
+        std.ptr.write(mem.offset(0x500E), 128); std.ptr.write(mem.offset(0x500F), 0)
+        std.ptr.write(mem.offset(0x5021), 1); std.ptr.write(mem.offset(0x5022), 0); std.ptr.write(mem.offset(0x5023), 0); std.ptr.write(mem.offset(0x5024), 0)
+        check(dispatch21_random(Intpack { ax: 0x2100, ..regs }) == 0, 740)
+        i = 0
+        while i < 128 { check(std.ptr.read(psp.offset((0x6000 + i as! u16) as! isize)) == (0xE0 + i) as! u8, 741); i = i + 1 }
+        i = 0
+        while i < 16 { check(std.ptr.read(data_ptr.offset(i as! isize)) == (0x20 + i) as! u8, 742); i = i + 1 }
+        i = 0
+        while i < 128 { check(std.ptr.read(data_ptr.offset((128 + i as! u16) as! isize)) == (0xE0 + i) as! u8, 745); i = i + 1 }
+        i = 0
+        while i < 256 { check(std.ptr.read(data_ptr.offset((40960 + i as! u16) as! isize)) == (0xA0 + i) as! u8, 746); i = i + 1 }
+        check(std.ptr.read(dirs_ptr.offset(512)) == name[0] && std.ptr.read(dirs_ptr.offset(540)) == 0 && std.ptr.read(dirs_ptr.offset(541)) == 1, 743)
+        println("AH=0Fh default A: OPEN, switch to B:, production AH=21h/22h repeated RR=1 access: A data binding, cursor, DTA guards, persisted overwrite after CLOSE/cache clear, and unchanged B: passed")
+        FAT_READ_COUNT = 0; FAT_WRITE_COUNT = 0; READ_COUNT = 0
+    }
+}
+EOF
 sed -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' \
     -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' "$work/harness.and" >"$work/harness-adapted.and"
 mv "$work/harness-adapted.and" "$work/harness.and"
