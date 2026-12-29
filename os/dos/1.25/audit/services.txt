@@ -16,7 +16,7 @@
 0E SELDSK 4457 K04 drive DL boundary, AL count, invalid preserves
 0F OPEN 4386 K06 boundary Cursor and extent, read-only and device
 10 CLOSE 4400 K06 xfcb Modified metadata, stale entry and failure
-11 SRCHFRST 4394 K06 xfcb Extended mask, DTA and initial state
+11 SRCHFRST 4394 K06 xfcb,asm-main-host Extended mask, DTA and initial state; ASM-main extracts the actual AH=11h dispatch branch and fcb_search1112, then checks persisted TEST.ASM metadata after close/cache clear at 65664, 65537, 65536 and 65408 bytes, including raw size, first cluster, filename, DTA guards and saved search cursor
 12 SRCHNXT 4394 K06 xfcb Resume after mutation and end marker
 13 DELETE 4391 K06 mutate Wildcards, readonly and freed links
 14 SEQRD 4400 K07 boundary Partial padding, NR carry and short chain

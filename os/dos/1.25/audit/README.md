@@ -1032,6 +1032,19 @@ The kernel FCB open/close check compares the source's `GETFILE` path, not just A
 
 ## Fragmented ASM source host fixture
 
+`tools/test-asm-main-host.sh` also extracts the actual AH=11h/AH=12h dispatch
+branch and `fcb_search1112` before compilation. Following each production
+close, it clears caches and runs SEARCH FIRST against the same persisted
+synthetic `TEST.ASM` at 65,664, 65,537, 65,536 and 65,408 bytes. It checks the
+33-byte DTA result, drive and name, first cluster, all raw size bytes,
+surrounding DTA guards and the saved FCB entry/DPB cursor against independent
+expectations. The directory, FAT and data sectors are not reseeded between
+lengths. This follows pinned `MSDOS.ASM:2494-2533`, where `SRCHFRST` calls
+`GETFILE`, `SAVPLCE` saves `FILDIRENT`/`DRVBP` and copies the drive byte plus
+raw directory entry, and `KILLSRCH` stores `FFFFh` on failure. The new cases
+are extracted-host evidence with synthetic I/O, not guest execution or stack
+fit evidence.
+
 `tools/test-asm-main-host.sh` now extracts the kernel `fat_get` and
 `cluster_sector` functions along with `fcb_read_seq_far` and
 `fcb_read_seq_piece`; FAT loading, directory metadata and sector storage remain

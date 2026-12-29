@@ -3615,6 +3615,31 @@ extract_functions "$kernel_source" fcb_read_random_piece fcb_read_random_block f
 } >>"$work/harness.and"
 extract_functions "$kernel_source" fcb_file_size >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
+static mut SEARCH1112_DS: u16 = 0
+static mut SEARCH1112_DX: u16 = 0
+static mut SEARCH1112_FIRST: u8 = 0
+static mut SEARCH1112_STATUS: u8 = 0
+static mut SEARCH1112_DTA: [u8; 40] = [0; 40]
+EOF
+extract_functions "$kernel_source" fcb_search1112 | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/SEARCH1112_DTA.as_ptr()/SEARCH1112_DTA.as_mut_ptr()/g' >>"$work/harness.and"
+{
+    printf '
+@unchecked
+fn dispatch21_search(r: Intpack) -> u16 {
+    unsafe {
+        const fn_num = ((r.ax >> 8) & 0xFF) as! u8
+'
+    awk '
+        /^        } else if fn_num == 0x11/ { active=1; next }
+        /^        } else if fn_num == 0x10 / { exit }
+        active { print }
+    ' "$kernel_source"
+    printf '        0xFFFF
+    }
+}
+'
+} >>"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
 @unchecked
 fn verify_filesize(width: u16, records: u32, code: u16) {
     unsafe {
@@ -3640,6 +3665,21 @@ fn verify_filesize(width: u16, records: u32, code: u16) {
         check(PSP[(off + 33) as! usize] == records as! u8 && PSP[(off + 34) as! usize] == (records >> 8) as! u8 && PSP[(off + 35) as! usize] == (records >> 16) as! u8, code + 1)
         if width < 64 { check(PSP[(off + 36) as! usize] == (records >> 24) as! u8, code + 2) } else { check(PSP[(off + 36) as! usize] == 0xD4, code + 2) }
         check(PSP[(off + 12) as! usize] == 0x5A && PSP[(off + 13) as! usize] == 0xC3 && PSP[(off + 14) as! usize] == width as! u8 && PSP[(off + 15) as! usize] == (width >> 8) as! u8 && PSP[(off + 32) as! usize] == 0x7E, code + 3)
+        if width == 1 {
+            var guard: u16 = 0
+            while guard < 35 { std.ptr.write(p.offset((0x5000 + guard) as! isize), 0xC9); guard = guard + 1 }
+            DMA_SEG = 0
+            DMA_OFF = 0x5001
+            const search_status = dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: off, cx: 0, ax: 0x1100, ip: 0, cs: 0, flags: 0 })
+            check(search_status == 0, code + 4)
+            check(PSP[0x5000] == 0xC9 && PSP[0x5022] == 0xC9, code + 5)
+            check(PSP[0x5001] == 1, code + 6)
+            check(PSP[0x5002] == 84 && PSP[0x5003] == 69 && PSP[0x5004] == 83 && PSP[0x5005] == 84 && PSP[0x5006] == 32 && PSP[0x5007] == 32 && PSP[0x5008] == 32 && PSP[0x5009] == 32 && PSP[0x500A] == 65 && PSP[0x500B] == 83 && PSP[0x500C] == 77, code + 7)
+            check(PSP[0x501C] == 2 && PSP[0x501D] == 0, code + 8)
+            check(PSP[0x501E] == records as! u8 && PSP[0x501F] == (records >> 8) as! u8 && PSP[0x5020] == (records >> 16) as! u8 && PSP[0x5021] == (records >> 24) as! u8, code + 9)
+            check(PSP[(off + 16) as! usize] == 1 && PSP[(off + 17) as! usize] == 0 && PSP[(off + 18) as! usize] == 1 && PSP[(off + 19) as! usize] == 0, code + 10)
+            println("AH=11h SEARCH FIRST after close/cache clear: {records} bytes, first cluster 2, raw directory size and cursor passed")
+        }
     }
 }
 EOF

@@ -89,6 +89,20 @@ The opposite disk-full case uses the same production ASM main with `b:MiXeD.bCd`
 This is host integration evidence, not physical disk I/O, ASM.COM execution,
 linking or runtime stack-fit evidence.
 
+The same host harness extracts the production AH=11h dispatch branch and
+`fcb_search1112`. It calls SEARCH FIRST after production close and cache
+clearing for one persisted synthetic `TEST.ASM`, at byte lengths 65,664,
+65,537, 65,536 and 65,408. The returned normal-FCB DTA is checked for drive,
+filename, first cluster and all four raw size bytes against independent
+expectations. Guard bytes around the 33-byte result and the saved directory
+entry/DPB cursor in the caller FCB are checked for every length. The fixture
+keeps the same backing directory, FAT and data sectors across the four cases;
+only production FCB writes/closes change its length. The reference path is
+pinned `MSDOS.ASM:2494-2533`: `SRCHFRST` enters `GETFILE` and `SAVPLCE`, which
+saves `FILDIRENT`/`DRVBP` and copies the drive plus raw 32-byte entry to DTA;
+`KILLSRCH` stores `FFFFh` on failure. This is host-extracted source and
+synthetic I/O, not guest execution, real disk I/O or runtime stack-fit proof.
+
 
 ### ASM loader-to-driver host integration
 
