@@ -132,8 +132,8 @@ perl -e 'alarm 5; exec @ARGV' -- "$work/check"
 cat >"$work/production.and" <<'EOF'
 static mut DTA: [u8; 64] = [0; 64]
 static mut DIR_FCB: [u8; 37] = [0; 37]
-static mut OUTPUT: [u8; 128] = [0; 128]
-static mut OUTPUT_LEN: u8 = 0
+static mut OUTPUT: [u8; 4096] = [0; 4096]
+static mut OUTPUT_LEN: u16 = 0
 static mut FIXTURE_DATE: u16 = 0
 static mut DT_DIGIT: u8 = 0
 static mut FIXTURE_TIME: u16 = 0
@@ -145,12 +145,13 @@ static mut FIRST_CALLS: u8 = 0
 static mut NEXT_CALLS: u8 = 0
 static mut RESULT_COUNT: u8 = 1
 static mut RESULT_INDEX: u8 = 0
+static mut PAUSE_CALLS: u8 = 0
 static mut NOT_FND: [u8; 16] = [70,105,108,101,32,110,111,116,32,102,111,117,110,100,36,0]
 static mut FILE_COUNT_TAIL: [u8; 10] = [32,70,105,108,101,40,115,41,36,0]
 static mut DIR_TWO_SP: [u8; 3] = [32,32,36]
 static mut DIR_NAME_SEP: [u8; 2] = [46,36]
 static mut DIR_SIZE_SEP: [u8; 2] = [32,36]
-static mut PAUSE_MSG: [u8; 2] = [36,0]
+static mut PAUSE_MSG: [u8; 31] = [83,116,114,105,107,101,32,97,32,107,101,121,32,119,104,101,110,32,114,101,97,100,121,32,46,32,46,32,46,32,36]
 struct Regs { ax: u16, bx: u16, cx: u16, dx: u16, si: u16, di: u16, bp: u16, sp: u16 }
 struct Parse29Result { code: u8, si: u16 }
 
@@ -179,6 +180,7 @@ fn parse29_dir(input: *mut u8, fcb: *mut u8) -> Parse29Result {
 }
 @unchecked
 fn set_dta(p: *mut u8) { unsafe { DTA_CALLS = DTA_CALLS + 1 } }
+fn pause_key() { unsafe { PAUSE_CALLS = PAUSE_CALLS + 1; con_out(75) } }
 @unchecked
 fn find_call(ah: u16, fcb: *mut u8) -> u8 {
     unsafe {
@@ -209,14 +211,14 @@ fn delim(c: u8) -> bool { c == 32 || c == 9 }
 EOF
 
 extract_functions "$source" scan_dir_switches print_u32 print_dta_name print_dta_name_wide print_dir_size print_dir_num print_2digit do_dir >>"$work/production.and"
-# Keep do_dir's production control flow; stub only its console-key BIOS boundary.
-sed -i '' '/var r: Regs = Regs { ax: 0x0C08/d; /std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r))/d' "$work/production.and"
+# Keep do_dir's production control flow; replace only its BIOS keyboard boundary.
+sed -i '' 's/var r: Regs = Regs { ax: 0x0C08, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }/pause_key()/; /std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r))/d' "$work/production.and"
 
 cat >>"$work/production.and" <<'EOF'
-fn check_prefix(expected: *u8, expected_len: u8, code: u8) {
+fn check_prefix(expected: *u8, expected_len: u16, code: u8) {
     unsafe {
-        if OUTPUT_LEN < expected_len { print("FAIL case {code}: length {OUTPUT_LEN}, expected at least {expected_len}"); std.process.exit(code as! i32) }
-        var i: u8 = 0
+        if OUTPUT_LEN < expected_len as! u16 { print("FAIL case {code}: length {OUTPUT_LEN}, expected at least {expected_len}"); std.process.exit(code as! i32) }
+        var i: u16 = 0
         while i < expected_len {
             if OUTPUT[i as usize] != std.ptr.read(expected.offset(i as! isize)) {
                 print("FAIL case {code} at {i}: got {OUTPUT[i as usize]}, expected {std.ptr.read(expected.offset(i as! isize))}")
@@ -226,10 +228,10 @@ fn check_prefix(expected: *u8, expected_len: u8, code: u8) {
         }
     }
 }
-fn check_exact(expected: *u8, expected_len: u8, code: u8) {
+fn check_exact(expected: *u8, expected_len: u16, code: u8) {
     unsafe {
         if OUTPUT_LEN != expected_len { print("FAIL case {code}: length {OUTPUT_LEN}, expected {expected_len}"); std.process.exit(code as! i32) }
-        var i: u8 = 0
+        var i: u16 = 0
         while i < expected_len {
             if OUTPUT[i as usize] != std.ptr.read(expected.offset(i as! isize)) { print("FAIL case {code} at {i}: got {OUTPUT[i as usize]}, expected {std.ptr.read(expected.offset(i as! isize))}"); std.process.exit(code as! i32) }
             i = i + 1
@@ -247,6 +249,34 @@ fn reset() {
         DTA_CALLS = 0
         FIRST_CALLS = 0
         NEXT_CALLS = 0
+        PAUSE_CALLS = 0
+    }
+}
+fn count_byte(value: u8) -> u16 {
+    unsafe {
+        var found: u16 = 0
+        var i: u16 = 0
+        while i < OUTPUT_LEN { if OUTPUT[i as usize] == value { found = found + 1 }; i = i + 1 }
+        found
+    }
+}
+fn check_pause(at: u16, code: u8) {
+    unsafe {
+        var i: u8 = 0
+        while i < 30 {
+            if OUTPUT[(at + i as u16) as usize] != PAUSE_MSG[i as usize] { std.process.exit(code as! i32) }
+            i = i + 1
+        }
+        if OUTPUT[(at + 30) as usize] != 75 || OUTPUT[(at + 31) as usize] != 13 || OUTPUT[(at + 32) as usize] != 10 { std.process.exit((code + 1) as! i32) }
+    }
+}
+fn check_wide_rows(entries: u8, expected_len: u16, expected_crlf: u16, expected_tabs: u16, code: u8) {
+    reset()
+    unsafe { RESULT_COUNT = entries }
+    do_dir("/W\\r".as_ptr() as *mut u8)
+    unsafe {
+        if OUTPUT_LEN != expected_len || count_byte(13) != expected_crlf || count_byte(9) != expected_tabs { std.process.exit(code as! i32) }
+        if OUTPUT[(OUTPUT_LEN - 17) as usize] != 32 || OUTPUT[(OUTPUT_LEN - 9) as usize] != entries + 48 { std.process.exit((code + 1) as! i32) }
     }
 }
 fn main() {
@@ -293,13 +323,45 @@ fn main() {
     unsafe { FIXTURE_DATE = (44 << 9) | (6 << 5) | 7; FIXTURE_TIME = (13 << 11) | (5 << 5) }
     do_dir([13].as_ptr() as *mut u8)
     check_exact([70,79,79,32,32,32,32,32,32,66,65,82,50,48,53,52,49,57,56,57,54,32,32,32,54,45,48,55,45,50,52,32,32,32,49,58,48,53,112,13,10,32,32,32,32,32,32,32,32,49,32,70,105,108,101,40,115,41].as_ptr(), 58, 23)
-
     reset()
     unsafe { FIXTURE_DATE = (44 << 9) | (6 << 5) | 7 }
     do_dir([13].as_ptr() as *mut u8)
     check_exact([70,79,79,32,32,32,32,32,32,66,65,82,50,48,53,52,49,57,56,57,54,32,32,32,54,45,48,55,45,50,52,13,10,32,32,32,32,32,32,32,32,49,32,70,105,108,101,40,115,41].as_ptr(), 50, 24)
-    println("DIR production do_dir exact zero-date, date-only, padded date/time, AM/PM and /W cases passed")
+
+
+    check_wide_rows(4, 71, 1, 4, 25)
+    check_wide_rows(5, 83, 1, 4, 27)
+    check_wide_rows(6, 98, 2, 5, 29)
+
+    reset()
+    unsafe { RESULT_COUNT = 22 }
+    do_dir("/P\\r".as_ptr() as *mut u8)
+    unsafe { if PAUSE_CALLS != 0 { std.process.exit(31) } }
+
+    reset()
+    unsafe { RESULT_COUNT = 23 }
+    do_dir("/P\\r".as_ptr() as *mut u8)
+    unsafe { if PAUSE_CALLS != 1 { std.process.exit(32) } }
+    check_pause(23 * 25, 33)
+
+    reset()
+    unsafe { RESULT_COUNT = 110 }
+    do_dir("/W /P\\r".as_ptr() as *mut u8)
+    unsafe { if PAUSE_CALLS != 0 { std.process.exit(35) } }
+
+    reset()
+    unsafe { RESULT_COUNT = 115 }
+    do_dir("/W /P\\r".as_ptr() as *mut u8)
+    unsafe { if PAUSE_CALLS != 1 { std.process.exit(36) } }
+    check_pause(23 * 66, 37)
+
+    reset()
+    unsafe { RESULT_COUNT = 116 }
+    do_dir("/W /P\\r".as_ptr() as *mut u8)
+    unsafe { if PAUSE_CALLS != 1 { std.process.exit(39) } }
+    println("DIR production do_dir exact /W 4/5/6-entry rows and normal/combined /P pause boundaries passed")
 }
+
 EOF
 
 "$ANDLANG" build "$work/production.and" -o "$work/production-check"
