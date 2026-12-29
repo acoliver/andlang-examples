@@ -40,6 +40,7 @@ const FILE_SIZE: u32 = 129 * 128 + 5
 static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 64, firrec: 20, maxclus: 80, fatsiz: 1, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 80 }
 static mut DISK: [u8; 40960] = [0; 40960]
 static mut DTA: [u8; 128] = [0; 128]
+static mut MEMORY: [u8; 65536] = [0; 65536]
 static mut DTASTAGE: [u8; 2048] = [0; 2048]
 static mut SECTBUF: [u8; 512] = [0; 512]
 static mut FATIMG: [u8; 256] = [0; 256]
@@ -100,7 +101,11 @@ fn disk_read_lba(_drv: u8, lba: u16, count: u16, dst: *mut u8) -> u8 {
 fn far_copy_to_seg(_seg: u16, off: u16, src: *mut u8, size: u16) {
     unsafe {
         var i: u16 = 0
-        while i < size { std.ptr.write(DTA.as_mut_ptr().offset((off + i) as! isize), std.ptr.read(src.offset(i as! isize))); i = i + 1 }
+        while i < size {
+            std.ptr.write(MEMORY.as_mut_ptr().offset((off + i) as! isize), std.ptr.read(src.offset(i as! isize)))
+            if off + i < 128 { std.ptr.write(DTA.as_mut_ptr().offset((off + i) as! isize), std.ptr.read(src.offset(i as! isize))) }
+            i = i + 1
+        }
     }
 }
 fn expected_byte(pos: u32) -> u8 { ((pos * 7 + 3) % 251) as! u8 }
@@ -156,7 +161,33 @@ fn main() {
         check(fcb[32] == 2 && fcb[12] == 1 && fcb[13] == 0, 11)
         check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0) == 1, 12)
         check(fcb[32] == 2 && fcb[12] == 1, 13)
-        print("PASS: production FCB open/read transfers complete and padded records, advances across record 127, then returns physical EOF")
+        check(fcb_open(0, fcb.as_mut_ptr()) == 0, 14)
+        fcb_reset_cursor(fcb.as_mut_ptr())
+        var offsets: [u16; 3] = [0xFF7F, 0xFF80, 0xFF81]
+        var boundary: u16 = 0
+        while boundary < 3 {
+            const off = offsets[boundary as usize]
+            i = 0
+            const init_len = if boundary == 2 { 127 } else { 128 }
+            while i < init_len { std.ptr.write(MEMORY.as_mut_ptr().offset((off + i) as! isize), 0xCC); i = i + 1 }
+            if boundary == 0 { std.ptr.write(MEMORY.as_mut_ptr().offset(0xFF7E), 0xCC) }
+            if boundary == 2 { std.ptr.write(MEMORY.as_mut_ptr(), 0xCC) }
+            fcb_reset_cursor(fcb.as_mut_ptr())
+            const status = fcb_read_seq_far(0, fcb.as_mut_ptr(), 0x1234, off)
+            if boundary < 2 {
+                check(status == if boundary == 0 { 0 } else { 2 }, 15)
+                i = 0
+                while i < 128 { check(MEMORY[(off + i) as usize] == expected_byte(i as u32), 16); i = i + 1 }
+                check(fcb[32] == 1 && fcb[12] == 0 && fcb[13] == 0, 17)
+                if boundary == 0 { check(MEMORY[0xFF7E] == 0xCC, 18) }
+            } else {
+                check(status == 2, 19)
+                check(fcb[32] == 0 && fcb[12] == 0 && fcb[13] == 0, 20)
+                check(MEMORY[0xFF81] == 0xCC && MEMORY[0xFFFF] == 0xCC && MEMORY[0] == 0xCC, 21)
+            }
+            boundary = boundary + 1
+        }
+        print("PASS: production FCB open/read transfers complete and padded records, advances across record 127, returns physical EOF, and enforces 128-byte DTA segment limits at FF7Fh/FF80h/FF81h")
     }
 }
 EOF

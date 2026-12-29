@@ -290,7 +290,15 @@ The open wrapper and read routines are production code; directory lookup,
 `MSDOS.ASM` comparison covers `SETUP`/`PARTSEG` and `LOAD`
 (`1471-1590,1865-1930`). No production discrepancy was found. The harness is
 not a guest-kernel or real disk-driver run, and does not establish linked size
-or runtime stack fit.
+or runtime stack fit. The same harness now checks 128-byte AH=14h transfers
+with DTA offsets `FF7Fh`, `FF80h` and `FF81h`. At `FF7Fh`, one record is copied
+through `FFFEh` with status 0; `FF7Eh` remains untouched and NR advances to 1.
+At `FF80h`, the record ends at `FFFFh`, status 2 reports that the two-record
+request was trimmed, and NR advances to 1. At `FF81h`, no whole record fits,
+status 2 leaves NR and EXTENT at zero, and sentinels at `FF81h`, `FFFFh` and
+offset zero remain unchanged. The data at each successful destination is
+checked against the synthetic file payload. This follows `SETUP`/`PARTSEG`
+whole-record fitting and does not exercise a complete INT 21h handler.
 
 `tools/test-fcb-set-random-record-host.sh` extracts the production
 `fcb_set_random_record` before compilation. It checks SETRNDREC's
@@ -315,7 +323,15 @@ sector flush and read-back. One-byte records cover the unit used by ASM's HEX
 output writes. The reference comparison follows `SETUP`/`PARTSEG` and the
 `STORE`/`WRTEOF` routes (`1471-1590,2067-2280`) in pinned `MSDOS.ASM`. This is
 not guest execution or real disk-driver evidence, and does not establish
-linking or runtime stack fit.
+linking or runtime stack fit. The same harness checks 128-byte AH=15h writes
+at DTA offsets `FF7Fh`, `FF80h` and `FF81h`. The first two copy all 128 bytes,
+advance NR to 1, grow the file from zero to 128 bytes and report status 0 and
+2 respectively; the latter is the `PARTSEG` trim indication. At `FF81h`, only
+127 bytes are available, so no record transfers: status 2 leaves cursor, file
+size, FAT and dirty-sector state unchanged. Successful cases check the full
+payload, the byte after the transfer, and an offset-zero sentinel. The cases
+follow `SETUP`/`PARTSEG`'s whole-record rule; disk and far-memory operations
+remain synthetic adapters.
 `test-command-asm-host.sh` compiles the production COMMAND COM-loader first/second FCB parse statements, the kernel's function-29 parser, and ASM's `command_requests_symbols` routine into one host harness. The raw command tail enters both extracted loader calls. Assertions check first-FCB drive, name and extension fields and the second FCB byte at PSP offset 6Dh, which must come from the second parser call. Cases cover bare `S`, `/S`, `/SX`, no selector, lowercase and whitespace variants, and a drive-qualified name with an extension. Bare `S` in the second argument produces `S` at 6Dh; slash switches leave that byte blank and are handled by ASM's raw-tail check. The `/SX` negative case therefore rejects. The ASM decision consumes the parsed FCB and the same raw tail; the test never writes the expected selector byte. An external scratch negative control replaces COMMAND's second parser call with a no-op result and fails on the missing 6Dh selector as expected. The same harness feeds three-letter drive selectors through COMMAND's real FCB parser, then calls the guest selector routine. It checks source, HEX and PRN drive values, exact output FCB names and extensions, rejects an invalid output selector and instruments the guest output functions to confirm that Z-suppressed HEX/PRN paths make no FCB writes. The harness stubs console and printer calls; it does not establish their guest device behavior. It does not run DOS, the guest COM or guest file I/O. Function extraction balances braces, and the COMMAND statements are selected from their second COM-loader occurrence before renaming the parser call for the harness.
 
 The source-line driver also checks direct near `JMP` and `CALL` fixups against `ASM.ASM:2002-2065` and the second-pass `FIXUP` path at 2391-2411. With resolved forward and backward labels, the two-pass case checks exact rel16 bytes and addresses; register-indirect `JMP BX` and `CALL BX` retain their ModR/M forms. `FIXUP` adds the symbol to the relative addend, then on an undefined symbol sets error 100 and zeroes AX, clearing the complete displacement. The guest emits `E9 00 00` and `E8 00 00` for unresolved near targets regardless of literal terms, including `MISSING+3` and `CALL 3+MISSING`. The data fixture checks unresolved DB/DW/DM fields, deferred DM range checks, exact bytes and one undefined-symbol diagnostic per source line despite repeated missing operands. The pass-2 Y listing checks the unresolved near rows. Invalid segment-register targets are rejected without output bytes. Guest COM behavior remains open.

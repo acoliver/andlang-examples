@@ -39,6 +39,7 @@ struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, fir
 static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 0, fatcnt: 1, maxent: 16, firrec: 20, maxclus: 5, fatsiz: 1, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 8 }
 static mut DISK: [u8; 4096] = [0; 4096]
 static mut DTA: [u8; 16] = [0; 16]
+static mut MEMORY: [u8; 65536] = [0; 65536]
 static mut DTASTAGE: [u8; 2048] = [0; 2048]
 static mut SECTBUF: [u8; 512] = [0; 512]
 static mut FATIMG: [u8; 256] = [0; 256]
@@ -104,7 +105,11 @@ fn flush_dirty() -> u8 {
 fn far_copy_from_seg(_seg: u16, off: u16, dst: *mut u8, count: u16) {
     unsafe {
         var i: u16 = 0
-        while i < count { std.ptr.write(dst.offset(i as! isize), DTA[(off + i) as usize]); i = i + 1 }
+        while i < count {
+            const value = if off + i < 16 { DTA[(off + i) as usize] } else { MEMORY[(off + i) as usize] }
+            std.ptr.write(dst.offset(i as! isize), value)
+            i = i + 1
+        }
     }
 }
 fn expected_old(pos: u16) -> u8 { ((pos * 13 + 37) % 251) as! u8 }
@@ -168,7 +173,54 @@ fn main() {
         }
         check(readback[0] == 0 && readback[1] == 0xA1 && readback[2] == 0xB2, 15)
         check(LOAD_COUNT == 1, 16)
-        print("PASS: sequential FCB writes preserve partial sectors, cross LBA 20/21, update size/cursor, and read back one-byte records")
+        var offsets: [u16; 3] = [0xFF7F, 0xFF80, 0xFF81]
+        var boundary: u16 = 0
+        while boundary < 3 {
+            const off = offsets[boundary as usize]
+            i = 0
+            while i < 256 { std.ptr.write(DISK.as_mut_ptr().offset(i as! isize), 0xD7); i = i + 1 }
+            i = 0
+            while i < 256 { std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+            BUFDIRTY = 0
+            var boundary_fcb: [u8; 37] = [0; 37]
+            boundary_fcb[1] = 70
+            boundary_fcb[2] = 73
+            boundary_fcb[3] = 76
+            boundary_fcb[4] = 69
+            boundary_fcb[9] = 68
+            boundary_fcb[10] = 65
+            boundary_fcb[11] = 84
+            boundary_fcb[14] = 128
+            i = 0
+            const input_len = if boundary == 2 { 127 } else { 128 }
+            while i < input_len {
+                const value = ((boundary as u32 * 53 + i as u32 * 11 + 7) % 251) as! u8
+                std.ptr.write(MEMORY.as_mut_ptr().offset((off + i) as! isize), value)
+                i = i + 1
+            }
+            std.ptr.write(MEMORY.as_mut_ptr(), 0xCC)
+            const status = fcb_write_seq_far(0, boundary_fcb.as_mut_ptr(), 0x2345, off)
+            check(status == if boundary == 0 { 0 } else { 2 }, 19)
+            if boundary < 2 {
+                check(boundary_fcb[32] == 1 && boundary_fcb[12] == 0 && boundary_fcb[13] == 0, 20)
+                check(boundary_fcb[16] == 128 && boundary_fcb[17] == 0 && boundary_fcb[25] == 2, 21)
+                check(flush_dirty() == 0, 22)
+                i = 0
+                while i < 128 {
+                    const value = ((boundary as u32 * 53 + i as u32 * 11 + 7) % 251) as! u8
+                    check(DISK[i as usize] == value, 23)
+                    i = i + 1
+                }
+                check(DISK[128] == 0xD7 && MEMORY[0] == 0xCC, 24)
+            } else {
+                check(boundary_fcb[32] == 0 && boundary_fcb[12] == 0 && boundary_fcb[13] == 0, 25)
+                check(boundary_fcb[16] == 0 && boundary_fcb[17] == 0 && boundary_fcb[25] == 0, 26)
+                check(fat_get(FATIMG.as_mut_ptr(), 2) == 0 && BUFDIRTY == 0, 27)
+                check(DISK[0] == 0xD7 && MEMORY[0] == 0xCC && MEMORY[0xFF81] != 0xCC, 28)
+            }
+            boundary = boundary + 1
+        }
+        print("PASS: sequential FCB writes preserve partial sectors, cross LBA 20/21, update size/cursor, and read back one-byte records; 128-byte DTA boundaries FF7Fh/FF80h/FF81h verified")
     }
 }
 EOF

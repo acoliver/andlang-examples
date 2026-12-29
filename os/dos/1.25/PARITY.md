@@ -256,7 +256,15 @@ and read paths run; directory lookup, `open_ent`, FAT lookup and sector reads
 are adapters. This does not execute the guest kernel or establish disk-driver,
 linked-size or runtime stack behavior. The kernel read path was compared with
 pinned `MSDOS.ASM` `SETUP`/`PARTSEG` and `LOAD` (`1471-1590,1865-1930`);
-no production discrepancy was found.
+no production discrepancy was found. The harness also checks 128-byte AH=14h
+transfers at DTA offsets `FF7Fh`, `FF80h` and `FF81h`. `FF7Fh` copies one
+record through `FFFEh` with status 0; the `FF7Eh` sentinel is preserved and
+NR advances to 1. `FF80h` ends exactly at `FFFFh`, returns status 2 because
+the two-record request was trimmed, and advances NR to 1. At `FF81h`, no
+record fits, status 2 leaves NR/EXTENT at zero and sentinels at `FF81h`,
+`FFFFh` and offset zero unchanged. Successful destinations match the
+synthetic payload. These cases follow pinned `SETUP`/`PARTSEG` whole-record
+fitting (`MSDOS.ASM:1471-1590`).
 
 ### Sequential FCB writes on synthetic disk sectors
 
@@ -271,7 +279,14 @@ bytes on the partially overwritten first sector, untouched trailing bytes on
 the next sector, FAT allocation, dirty-sector flush, and sector read-back.
 One-byte records exercise the size used by ASM's HEX output writes. This is
 host-extracted guest source with synthetic I/O, not guest-kernel or real disk
-I/O evidence, and does not establish linking or runtime stack fit.
+I/O evidence, and does not establish linking or runtime stack fit. The
+synthetic harness also checks 128-byte AH=15h writes at `FF7Fh`, `FF80h` and
+`FF81h`. The first two transfer full records, advance NR to 1 and grow file
+size to 128 bytes, with statuses 0 and 2 respectively. At `FF81h`, only 127
+bytes fit: status 2 leaves cursor, size, FAT and dirty-sector state unchanged.
+Successful cases compare all 128 bytes and preserve the byte after the record
+and the offset-zero sentinel. This follows pinned `SETUP`/`PARTSEG`
+(`MSDOS.ASM:1471-1590`); media and segmented-memory operations remain adapters.
 
 `tools/test-asm-main-host.sh` sends ASM's actual HEX and PRN byte writes
 through the production `fcb_write_seq_far`/`fcb_write_seq_piece` routines and
