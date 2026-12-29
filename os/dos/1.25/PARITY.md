@@ -1490,7 +1490,7 @@ Production CLOSE retains the original 1,052-byte directory size and chain
 matches the full original prefix and returns EOF at its original end.
 
 A separate bounded synthetic volume accepts the 65,664-byte target.
-Production AH=28h dispatch receives `CX=0`, `RR=513`, and `RECSIZ=128`, returns
+Production AH=28h dispatch with `CX=2`, `RR=511`, and `RECSIZ=128` writes two distinct deterministic records at bytes 65,408 through 65,663. It returns success with count two and cursor RR=513. CLOSE persists size 65,664 and a 129-cluster EOC chain in the image and both FAT mirrors. After clearing FCB, FAT and sector caches, OPEN recovers the stored size; production sequential reads verify the full original 1,052-byte prefix and all 256 new bytes without an offset-zero alias. The following record reports EOF. The same volume also accepts `CX=0`, `RR=513`, and `RECSIZ=128`, returns
 success with zero completed records, and leaves the requested cursor in the
 FCB. Production CLOSE persists both size words (`0001:0080h`) and a 129-cluster
 chain ending at `FFFh`, identical in the image and both FAT mirrors. Following

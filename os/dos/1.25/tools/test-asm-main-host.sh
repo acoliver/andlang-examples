@@ -3195,6 +3195,60 @@ fn main() {
                 prefix_i = prefix_i + 1
             }
             FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            var block_fcb: [u8; 37] = [0; 37]
+            block_fcb[1] = 84; block_fcb[2] = 69; block_fcb[3] = 83; block_fcb[4] = 84
+            block_fcb[5] = 32; block_fcb[6] = 32; block_fcb[7] = 32; block_fcb[8] = 32
+            block_fcb[9] = 65; block_fcb[10] = 83; block_fcb[11] = 77
+            check(kernel_fcb_open_prod(0, block_fcb.as_mut_ptr(), 0) == 0, 476)
+            block_fcb[14] = 128; block_fcb[15] = 0
+            block_fcb[33] = 0xFF; block_fcb[34] = 1; block_fcb[35] = 0; block_fcb[36] = 0xA5
+            var block_byte: u16 = 0
+            while block_byte < 256 {
+                const value: u8 = if block_byte < 128 { (0x31 + block_byte * 3) as! u8 } else { ((0xC7 + 256 - (((block_byte - 128) * 5) % 256)) & 0xFF) as! u8 }
+                std.ptr.write(PSP.as_mut_ptr().offset((0x8000 + block_byte) as! isize), value)
+                block_byte = block_byte + 1
+            }
+            var block_i: u16 = 0
+            while block_i < 37 { std.ptr.write(PSP.as_mut_ptr().offset((0x4000 + block_i) as! isize), block_fcb[block_i as! usize]); block_i = block_i + 1 }
+            BLOCK28_DS = 0; BLOCK28_DX = 0x4000; BLOCK28_CX = 2
+            DMA_SEG = 0; DMA_OFF = 0x8000; USER_SS = 0; USER_BP = 0x7000
+            const block_status = dispatch21_28(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4000, cx: 2, ax: 0x2800, ip: 0, cs: 0, flags: 0 })
+            check(block_status == 0 && BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 2, 477)
+            block_i = 0; while block_i < 37 { block_fcb[block_i as! usize] = PSP[(0x4000 + block_i) as! usize]; block_i = block_i + 1 }
+            check(block_fcb[33] == 1 && block_fcb[34] == 2 && block_fcb[35] == 0 && block_fcb[36] == 0xA5, 478)
+            check(fcb_close(0, block_fcb.as_mut_ptr()) == 0, 479)
+            check(std.ptr.read(large_entry.offset(28)) == 0x80 && std.ptr.read(large_entry.offset(29)) == 0 && std.ptr.read(large_entry.offset(30)) == 1 && std.ptr.read(large_entry.offset(31)) == 0, 480)
+            var block_chain_len: u16 = 0; var block_cluster: u16 = 2
+            while block_cluster < 0xFF8 && block_chain_len < 130 { block_chain_len = block_chain_len + 1; block_cluster = fat_get(FATIMG.as_mut_ptr(), block_cluster) }
+            check(block_chain_len == 129 && block_cluster == 0xFFF, 481)
+            block_i = 2
+            while block_i <= 130 { check(fat_get(FATIMG.as_mut_ptr(), block_i) == fat_get(FATMEDIA.as_mut_ptr(), block_i) && fat_get(FATIMG.as_mut_ptr(), block_i) == fat_get(FATMEDIA.as_mut_ptr().offset(512), block_i), 482); block_i = block_i + 1 }
+            init = 0; while init < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(init as! isize), 0); init = init + 1 }
+            init = 0; while init < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(init as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(init as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(init as! isize), 0); init = init + 1 }
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            var block_reopen: [u8; 37] = [0; 37]
+            block_reopen[1] = 84; block_reopen[2] = 69; block_reopen[3] = 83; block_reopen[4] = 84
+            block_reopen[5] = 32; block_reopen[6] = 32; block_reopen[7] = 32; block_reopen[8] = 32
+            block_reopen[9] = 65; block_reopen[10] = 83; block_reopen[11] = 77
+            check(kernel_fcb_open_prod(0, block_reopen.as_mut_ptr(), 0) == 0, 483)
+            check(block_reopen[16] == 0x80 && block_reopen[17] == 0 && block_reopen[18] == 1 && block_reopen[19] == 0, 484)
+            var block_pos: u16 = 0
+            while block_pos < 1052 {
+                const block_read_status = fcb_read_seq_far(0, block_reopen.as_mut_ptr(), 0, 0)
+                var block_off: u16 = 0
+                while block_off < 128 && block_pos + block_off < 1052 { check(DTA[block_off as! usize] == INPUT_BYTES[(block_pos + block_off) as! usize], 485); block_off = block_off + 1 }
+                block_pos = block_pos + 128
+                if block_pos < 1052 { check(block_read_status == 0, 486) }
+            }
+            block_reopen[12] = 3; block_reopen[13] = 0; block_reopen[32] = 127
+            check(fcb_read_seq_far(0, block_reopen.as_mut_ptr(), 0, 0) == 0, 487)
+            block_byte = 0; while block_byte < 128 { check(DTA[block_byte as! usize] == (0x31 + block_byte * 3) as! u8, 488); block_byte = block_byte + 1 }
+            check(fcb_read_seq_far(0, block_reopen.as_mut_ptr(), 0, 0) == 0, 489)
+            block_byte = 0; while block_byte < 128 { check(DTA[block_byte as! usize] == ((0xC7 + 256 - ((block_byte * 5) % 256)) & 0xFF) as! u8, 490); block_byte = block_byte + 1 }
+            std.ptr.write(DTA.as_mut_ptr(), 0xD9)
+            check(fcb_read_seq_far(0, block_reopen.as_mut_ptr(), 0, 0) == 1 && DTA[0] == 0xD9, 492)
+            check(fcb_close(0, block_reopen.as_mut_ptr()) == 0, 491)
+            println("AH=28h CX=2 RR=511 RECSIZ=128: distinct records persisted at 65408..65663; prefix, 129-cluster FAT mirrors and cache-cleared readback passed")
             var large_fcb: [u8; 37] = [0; 37]
             large_fcb[1] = 84; large_fcb[2] = 69; large_fcb[3] = 83; large_fcb[4] = 84
             large_fcb[5] = 32; large_fcb[6] = 32; large_fcb[7] = 32; large_fcb[8] = 32
