@@ -1892,3 +1892,29 @@ GETRRPOS -> LOAD -> FINBLK (`1420-1431`) with EOF handled by LOAD
 caller memory, DTA segment copies, synthetic sectors and DPBs remain adapters.
 No production source change was indicated. This is not a live DOS or physical
 media test, and linking/runtime stack fit remain open.
+
+
+### AH=21h and AH=27h read of the persisted short record
+
+After writing `D1 E2 F3` to `RENAMED.DAT`, production CLOSE persists size 3
+and cluster 2. Cache-cleared OPEN defaults `RECSIZ` to 128. Two extracted
+AH=21h calls at `RR=0` each return status 3 with the same padded record and
+retain RR. The subsequent AH=27h call uses `DS:DX=0000:5900`, DMA
+`0000:6500`, and `CX=2`. Its dispatch-entry FCB is staged from the harness's
+`MEMORY` caller backing, not `PSP`: drive byte 1 resolves to A:, `FILSIZ=3`,
+first cluster 2, `RECSIZ=128`, and `RR=0`. It returns `AL=3/CX=1`, copies
+`D1 E2 F3` followed by 125 zeroes, advances RR/NR to 1, leaves the second
+record and both DTA guards unchanged, and performs no writes. A later AH=21h
+and AH=27h each report EOF without changing the poisoned DTA or RR/cursor.
+
+The prior assertion failure was in the host adapter. This fixture stored its
+caller FCB in `MEMORY`, but the extracted AH=27h workhorse's generic staging
+shim read `PSP`; that shim therefore supplied an empty FCB and reported EOF
+(`AL=1/CX=0`). The test now selects the `MEMORY` caller adapter for this
+fixture while preserving the PSP adapter used by earlier tests. It does not
+change kernel code or weaken the assertion. The reference flow is
+`RNDRD`/`BLKRD` -> `GETRRPOS1`/`GETRRPOS` -> `LOAD` -> `FINRND`/`FINBLK`
+(`MSDOS.ASM:1410-1451`), with `LOAD` handling the short final record and EOF
+(`1865-1930`). These are host-extracted production routines with synthetic
+caller/sector adapters, not live DOS or physical-media evidence. Linking and
+runtime stack fit remain open.

@@ -3712,8 +3712,19 @@ extract_functions "$kernel_source" fcb_stage_in fcb_stage_out \
     | sed -e 's/^fn fcb_stage_in(/fn dispatch_stage_in(/' -e 's/^fn fcb_stage_out(/fn dispatch_stage_out(/' -e 's/std.x86.far_copy_from_seg(/fcb_memory_from_seg(/g' -e 's/std.x86.far_copy_to_seg(/fcb_memory_to_seg(/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' >>"$work/harness.and"
 extract_functions "$kernel_source" fcb_stage_in fcb_stage_out \
     | sed -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' >>"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
+static mut BLOCK27_MEMORY_CALLER: u8 = 0
+@unchecked
+fn block27_stage_in(r: Intpack) -> *mut u8 {
+    unsafe { if BLOCK27_MEMORY_CALLER != 0 { dispatch_stage_in(r) } else { fcb_stage_in(r) } }
+}
+@unchecked
+fn block27_stage_out(r: Intpack) {
+    unsafe { if BLOCK27_MEMORY_CALLER != 0 { dispatch_stage_out(r) } else { fcb_stage_out(r) } }
+}
+EOF
 extract_functions "$kernel_source" fcb_read_random_piece fcb_read_random_block fcb_read_random_block27 \
-    | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
+    | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/fcb_stage_in(/block27_stage_in(/g' -e 's/fcb_stage_out(/block27_stage_out(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
 extract_functions "$kernel_source" fcb_read_random_far fcb_write_random_far rnd_work \
     | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' \
           -e 's/fcb_stage_in(/dispatch_stage_in(/g' -e 's/fcb_stage_out(/dispatch_stage_out(/g' \
@@ -5152,6 +5163,90 @@ fn run_rename_dispatch_fixture() {
         check(PSP[0x63FF] == 0xB8 && PSP[0x6480] == 0x8B, 934)
         check(MEMORY[0x590C] == eof_extent && MEMORY[0x590D] == eof_extent_hi && MEMORY[0x5920] == eof_nr, 935)
         println("AH=15h writes one 3-byte record to empty RENAMED.DAT and AH=10h closes: size 3 and FAT/neighbor state persisted; cache-cleared AH=0Fh resets RECSIZ=128; extracted AH=14h returns D1 E2 F3 plus 125 zero padding with status 3 and guards intact, then EOF without DTA or cursor changes")
+
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        i = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        var random_fcb: [u8; 37] = [0; 37]
+        random_fcb[0] = 1
+        i = 0
+        while i < 11 { random_fcb[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5900 + i as u16) as! isize), random_fcb[i as usize]); i = i + 1 }
+        check(dispatch21_open(Intpack { ax: 0x0F00, ..record_regs }) == 0, 936)
+        check(MEMORY[0x590E] == 128 && MEMORY[0x590F] == 0 && MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 0, 937)
+        var random_byte: u16 = 0
+        while random_byte < 256 { std.ptr.write(PSP.as_mut_ptr().offset((0x6500 + random_byte) as! isize), 0xA6); random_byte = random_byte + 1 }
+        std.ptr.write(PSP.as_mut_ptr().offset(0x64FF), 0xB1)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6600), 0x1B)
+        const random_writes = WRITE_COUNT
+        DMA_SEG = 0
+        DMA_OFF = 0x6500
+        const random_first = dispatch21_random(Intpack { ds: 0, dx: 0x5900, di: 0x6500, ax: 0x2100, ..record_regs })
+        check(random_first == 3, 938)
+        check(MEMORY[0x5921] == 0 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 939)
+        check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 0, 940)
+        check(PSP[0x64FF] == 0xB1 && PSP[0x6500] == 0xD1 && PSP[0x6501] == 0xE2 && PSP[0x6502] == 0xF3 && PSP[0x6600] == 0x1B, 941)
+        random_byte = 3
+        while random_byte < 128 { check(PSP[(0x6500 + random_byte) as usize] == 0, 942); random_byte = random_byte + 1 }
+        random_byte = 128
+        while random_byte < 256 { check(PSP[(0x6500 + random_byte) as usize] == 0xA6, 943); random_byte = random_byte + 1 }
+        const random_repeat = dispatch21_random(Intpack { ds: 0, dx: 0x5900, di: 0x6500, ax: 0x2100, ..record_regs })
+        check(random_repeat == 3 && MEMORY[0x5921] == 0 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 944)
+        check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 0, 945)
+        check(PSP[0x6500] == 0xD1 && PSP[0x6501] == 0xE2 && PSP[0x6502] == 0xF3 && PSP[0x64FF] == 0xB1 && PSP[0x6600] == 0x1B, 946)
+        random_byte = 3
+        while random_byte < 128 { check(PSP[(0x6500 + random_byte) as usize] == 0, 947); random_byte = random_byte + 1 }
+        BLOCK27_MEMORY_CALLER = 1
+        BLOCK27_DS = 0
+        BLOCK27_DX = 0x5900
+        BLOCK27_CX = 2
+        DMA_SEG = 0
+        DMA_OFF = 0x6500
+        const staged_random = dispatch_stage_in(Intpack { ds: BLOCK27_DS, dx: BLOCK27_DX, ..record_regs })
+        const (random_drive_ok, random_drive) = fcb_drive(fcb_normalize(staged_random))
+        check(random_drive_ok && random_drive == 0, 948)
+        check(std.ptr.read(staged_random.offset(16)) == 3 && std.ptr.read(staged_random.offset(17)) == 0 && std.ptr.read(staged_random.offset(25)) == 2, 948)
+        check(std.ptr.read(staged_random.offset(14)) == 128 && std.ptr.read(staged_random.offset(15)) == 0 && std.ptr.read(staged_random.offset(33)) == 0 && std.ptr.read(staged_random.offset(34)) == 0 && std.ptr.read(staged_random.offset(35)) == 0, 948)
+        const random_block = dispatch21_27(Intpack { ds: 0, dx: 0x5900, di: 0x6500, cx: 2, ax: 0x2700, ..record_regs })
+        if random_block != 3 || BLOCK27_STATUS != 3 || BLOCK27_ACTUAL != 1 { println("RANDOM BLOCK TRACE staged DS:DX 0000:5900, DMA 0000:6500, drive {random_drive}, FILSIZ {std.ptr.read(staged_random.offset(16))}, cluster {std.ptr.read(staged_random.offset(25))}, RECSIZ {std.ptr.read(staged_random.offset(14))}, RR {std.ptr.read(staged_random.offset(35)):02X}{std.ptr.read(staged_random.offset(34)):02X}{std.ptr.read(staged_random.offset(33)):02X}, CX 2; return/status/count {random_block}/{BLOCK27_STATUS}/{BLOCK27_ACTUAL}; caller RR {MEMORY[0x5924]:02X}{MEMORY[0x5923]:02X}{MEMORY[0x5922]:02X}{MEMORY[0x5921]:02X}; NR {MEMORY[0x5920]}"); check(false, 948) }
+        check(MEMORY[0x5921] == 1 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 949)
+        check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 1, 950)
+        check(PSP[0x64FF] == 0xB1 && PSP[0x6500] == 0xD1 && PSP[0x6501] == 0xE2 && PSP[0x6502] == 0xF3 && PSP[0x6600] == 0x1B, 951)
+        random_byte = 3
+        while random_byte < 128 { check(PSP[(0x6500 + random_byte) as usize] == 0, 952); random_byte = random_byte + 1 }
+        random_byte = 128
+        while random_byte < 256 { check(PSP[(0x6500 + random_byte) as usize] == 0xA6, 953); random_byte = random_byte + 1 }
+        check(WRITE_COUNT == random_writes, 954)
+        var eof_random_buffer: [u8; 128] = [0x5A; 128]
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x6500 + i as u16) as! isize), eof_random_buffer[i as usize]); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921), 1)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5922), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5923), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5924), 0)
+        const random_eof_rr = dispatch21_random(Intpack { ds: 0, dx: 0x5900, di: 0x6500, ax: 0x2100, ..record_regs })
+        check(random_eof_rr == 1 && MEMORY[0x5921] == 1 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 955)
+        check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 1, 956)
+        i = 0
+        while i < 128 { check(PSP[(0x6500 + i as u16) as usize] == 0x5A, 957); i = i + 1 }
+        std.ptr.write(PSP.as_mut_ptr().offset(0x64FF), 0xB1)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6600), 0x1B)
+        BLOCK27_DS = 0
+        BLOCK27_DX = 0x5900
+        BLOCK27_CX = 2
+        DMA_SEG = 0
+        DMA_OFF = 0x6500
+        const random_block_eof = dispatch21_27(Intpack { ds: 0, dx: 0x5900, di: 0x6500, cx: 2, ax: 0x2700, ..record_regs })
+        check(random_block_eof == 1 && BLOCK27_STATUS == 1 && BLOCK27_ACTUAL == 0, 958)
+        check(MEMORY[0x5921] == 1 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 959)
+        check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 1, 960)
+        i = 0
+        while i < 128 { check(PSP[(0x6500 + i as u16) as usize] == 0x5A, 961); i = i + 1 }
+        check(PSP[0x64FF] == 0xB1 && PSP[0x6600] == 0x1B, 962)
+        check(WRITE_COUNT == random_writes, 963)
+        println("Persisted RENAMED.DAT random reads: two AH=21h RR=0 reads return the padded D1 E2 F3 record without cursor advance; AH=27h RR=0 CX=2 returns status 3/CX=1, leaves record two and guards unchanged; subsequent AH=21h and AH=27h EOF preserve RR, cursor, DTA and media-write count")
         READBACK_OPEN = 0
         println("AH=13h then AH=16h/15h/10h: deleted A: slot 0 and freed cluster 2 were reused; AH=16h replaced the 128-byte file with an empty entry and freed both FAT copies; cache-cleared reopen reached EOF without changing the 128-byte DTA; B: same-name file stayed unchanged")
         READBACK_OPEN = 0
