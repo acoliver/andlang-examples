@@ -44,8 +44,8 @@
 1797 K03 read_device,read_con_record devices Device EOF, AUX, console CR and residual line
 1865 K07 fcb_read_seq_piece,fcb_read_random_piece,fcb_read_random_block27 boundary,rndwrt,fcb-random-read-host Limit by size, fragmented-chain sectors, returned count/status, zero fill, actual records and last sector
 2011 K03 write_device devices Printer, punch, console and short records
-2048 K07 fcb_write_seq_piece,fcb_write_random_piece,fcb_write_random_block28 rndwrt,boundary Extension, no space, middle and tail writes, size and cursor
-2189 K07 fcb_write_block_eof rndwrt Zero-count truncate, growth, release and dirty flag
+2048 K07 fcb_write_seq_piece,fcb_write_random_piece,fcb_write_random_block28 rndwrt,boundary,fcb-random-write-host Extension, no space, middle and tail writes, size and cursor; AH=28h partial count and payload
+2189 K07 fcb_write_block_eof rndwrt,fcb-random-write-host Zero-count truncate, growth, release, dirty flag and RR*RECSIZ
 2228 K07 fcb_read_seq_piece,fcb_write_seq_piece loader Adjacent cluster coalescing and run limits
 2315 K07 fcb_set_random_record,fcb_normalize boundary Record and extent conversion
 2362 K05 alloc_cluster copy-full Free space search, partial capacity and link selection

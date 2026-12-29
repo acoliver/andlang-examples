@@ -61,6 +61,11 @@ static mut DMA_SEG: u16 = 0
 static mut DMA_OFF: u16 = 0
 static mut FLUSHES: u16 = 0
 static mut FLUSH_LBA: u16 = 0
+static mut BLOCK28_DS: u16 = 0
+static mut BLOCK28_DX: u16 = 0
+static mut BLOCK28_CX: u16 = 0
+static mut BLOCK28_STATUS: u8 = 0
+static mut BLOCK28_ACTUAL: u16 = 0
 
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
@@ -195,6 +200,73 @@ fn main() {
         // Flush every dirty sector, then verify the exact stored bytes.
         check(DISK[0] == 0xD0 && DISK[1] == 0xD1 && DISK[2] == 0xD2 && DISK[3] == 0xD3, 18)
         check(DISK[127] == 0x7F && DISK[128] == 0x80, 19)
+        // AH=28h CX=0 is WRTEOF, not an empty block transfer. It truncates
+        // to RR*RECSIZ, reports zero completed records, and retains RR.
+        init_fcb(MEMORY.as_mut_ptr().offset(0x4000), 0, 129, 2)
+        fat_set(FATIMG.as_mut_ptr(), 2, 0x0FFF)
+        put32(MEMORY.as_mut_ptr().offset(0x4000), 33, 0)
+        BLOCK28_DS = 0
+        BLOCK28_DX = 0x4000
+        BLOCK28_CX = 0
+        fcb_write_random_block28()
+        check(BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 0, 33)
+        check(get32(MEMORY.as_mut_ptr().offset(0x4000), 16) == 0, 34)
+        check(MEMORY[0x4000 + 25] == 0 && MEMORY[0x4000 + 26] == 0, 35)
+        check(get32(MEMORY.as_mut_ptr().offset(0x4000), 33) == 0, 36)
+        check(MEMORY[0x4000 + 12] == 0 && MEMORY[0x4000 + 13] == 0 && MEMORY[0x4000 + 32] == 0, 37)
+        check(fat_get(FATIMG.as_mut_ptr(), 2) == 0 && FATDIRTY0 == 1, 38)
+        // A successful three-record AH=28h call uses the production block
+        // helper, allocates a three-cluster chain, flushes all bytes, and
+        // advances RR and the FCB cursor by the completed record count.
+        init_fcb(MEMORY.as_mut_ptr().offset(0x4000), 0, 0, 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 14), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 15), 2)
+        i = 2
+        while i <= 40 { fat_set(FATIMG.as_mut_ptr(), i, 0x0FFF); i = i + 1 }
+        fat_set(FATIMG.as_mut_ptr(), 2, 0)
+        fat_set(FATIMG.as_mut_ptr(), 3, 0)
+        fat_set(FATIMG.as_mut_ptr(), 4, 0)
+        i = 0
+        while i < 1536 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x8600 + i) as! isize), (i & 0xFF) as! u8); i = i + 1 }
+        DMA_OFF = 0x8600
+        BLOCK28_CX = 3
+        fcb_write_random_block28()
+        check(BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 3, 51)
+        check(get32(MEMORY.as_mut_ptr().offset(0x4000), 16) == 1536, 52)
+        check(get32(MEMORY.as_mut_ptr().offset(0x4000), 33) == 3, 53)
+        check(MEMORY[0x4000 + 12] == 0 && MEMORY[0x4000 + 13] == 0 && MEMORY[0x4000 + 32] == 3, 54)
+        check(fat_get(FATIMG.as_mut_ptr(), 2) == 3 && fat_get(FATIMG.as_mut_ptr(), 3) == 4 && fat_get(FATIMG.as_mut_ptr(), 4) == 0x0FFF, 55)
+        check(flush_dirty() == 0, 56)
+        i = 0
+        while i < 1536 { check(DISK[i as usize] == (i & 0xFF) as! u8, 57); i = i + 1 }
+        // AH=28h writes as many records as fit before disk exhaustion. CX
+        // returns one, AL is disk-full, and FINBLK advances RR by that count.
+        init_fcb(MEMORY.as_mut_ptr().offset(0x4000), 0, 0, 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 14), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 15), 2)
+        i = 3
+        while i <= 40 { fat_set(FATIMG.as_mut_ptr(), i, 0x0FFF); i = i + 1 }
+        fat_set(FATIMG.as_mut_ptr(), 2, 0)
+        check(get32(MEMORY.as_mut_ptr().offset(0x4000), 16) == 0, 46)
+        check(get32(MEMORY.as_mut_ptr().offset(0x4000), 33) == 0, 47)
+        i = 0
+        while i < 512 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x8500 + i) as! isize), 0); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x8500), 0x5A)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x8501), 0xA5)
+        DMA_OFF = 0x8500
+        BLOCK28_CX = 2
+        fcb_write_random_block28()
+        check(BLOCK28_STATUS == 1, 39)
+        check(BLOCK28_ACTUAL == 1, 45)
+        check(get32(MEMORY.as_mut_ptr().offset(0x4000), 16) == 512, 40)
+        check(get32(MEMORY.as_mut_ptr().offset(0x4000), 33) == 1, 41)
+        check(MEMORY[0x4000 + 12] == 0 && MEMORY[0x4000 + 13] == 0 && MEMORY[0x4000 + 32] == 1, 42)
+        check(fat_get(FATIMG.as_mut_ptr(), 2) == 0x0FFF, 43)
+        check(fat_get(FATIMG.as_mut_ptr(), 3) == 0x0FFF && fat_get(FATIMG.as_mut_ptr(), 40) == 0x0FFF, 48)
+        check(flush_dirty() == 0, 44)
+        check(DISK[0] == 0x5A && DISK[1] == 0xA5, 49)
+        i = 2
+        while i < 512 { check(DISK[i as usize] == 0, 50); i = i + 1 }
         // With no free cluster, STORE reports disk full without extending
         // FILSIZ or advancing the random cursor.
         init_fcb(MEMORY.as_mut_ptr().offset(0x4000), 0, 0, 0)
@@ -208,12 +280,12 @@ fn main() {
         check(get32(MEMORY.as_mut_ptr().offset(0x4000), 33) == 0, 27)
         check(MEMORY[0x4000 + 12] == 0 && MEMORY[0x4000 + 13] == 0 && MEMORY[0x4000 + 32] == 0, 28)
         check(BUFDIRTY == 0 && FLUSHES >= 2, 29)
-        print("PASS: AH=22h random FCB write repeats RR, preserves RR/extent/NR, extends file size and flushes exact payload at RR 127/128; disk-full leaves size and cursor unchanged")
+        print("PASS: AH=22h and AH=28h random FCB writes verify exact payload, file size, FAT chain, partial disk-full count and zero-count truncate")
     }
 }
 EOF
 
-extract_functions "$kernel_source" fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_store_rr fcb_piece_in fcb_write_seq_piece fcb_write_random_far fcb_write_random_piece fcb_stage_in fcb_stage_out fcb_drive rnd_work fat_get fat_set cluster_sector alloc_cluster | \
+extract_functions "$kernel_source" fcb_fit_count fcb_fit_trims fcb_trim_count fcb_reset_cursor fcb_store_rr fcb_piece_in fcb_write_seq_piece fcb_write_block_eof fcb_write_random_block fcb_write_random_block28 fcb_write_random_far fcb_write_random_piece fcb_stage_in fcb_stage_out fcb_normalize fcb_drive rnd_work fat_get fat_set cluster_sector alloc_cluster | \
     sed -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' >>"$work/harness.and"
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"

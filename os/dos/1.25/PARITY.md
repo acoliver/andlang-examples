@@ -1267,8 +1267,25 @@ copies are adapters; the test runs the real AH=22h workhorse, random-write
 bridge, piece writer, allocation and FAT logic. It checks first allocation and
 flushed payload bytes, a repeated overwrite at the same RR without file-size
 growth, RR 127/128 cursor and file-size transitions, and full-FAT failure with
-unchanged size and cursor. The harness ran twice with identical PASS output.
-This host evidence does not execute the full interrupt handler or physical
-media, and does not establish fresh linking or runtime stack fit. The manual
-reference mapping is limited to the pinned RNDWRT, GETRRPOS1, STORE and FINRND
-paths; the adapter boundary remains explicit.
+unchanged size and cursor. The harness exercises AH=22h controls and AH=28h through the production
+`fcb_write_random_block28` helper. The block-write cases check three complete
+512-byte records across the allocated chain `2 -> 3 -> 4 -> FFFh`, the exact
+1,536-byte payload, file size, returned CX count, and RR/NR/extent. With only
+cluster 2 free, a two-record request returns AL=1 and CX=1, commits exactly
+one 512-byte record, leaves RR/NR at 1 and EXTENT at 0, and retains the
+occupied FAT links. The fixture starts with a zero-byte file at RR 0 and
+checks the entire flushed record, including the zero-filled tail. CX=0 checks
+WRTEOF truncation to RR*RECSIZ, release of the prior chain, zero completed
+records and unchanged RR.
+
+This matches pinned `MSDOS.ASM:1425-1451` (`BLKWRT`, `FINBLK`, `GETRRPOS`),
+`2067-2184` (`STORE`) and `2189-2225` (`WRTEOF`). `FINBLK` saves the actual
+record count in CX, advances RR only when CX is nonzero, then derives NR and
+EXTENT from the resulting RR. `STORE` uses byte positions, so the one-record
+partial-disk case has FILSIZ 512 bytes, not one record; RR is still one. The
+zero-count branch enters WRTEOF at RR*RECSIZ and is not an empty block transfer.
+
+The fixture also runs the full host-extracted harness twice with identical
+PASS output. It does not execute the full interrupt handler or physical media,
+and does not establish fresh linking or runtime stack fit. The adapter boundary
+remains explicit.
