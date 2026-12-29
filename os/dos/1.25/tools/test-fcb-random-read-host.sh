@@ -256,6 +256,30 @@ fn main() {
         check(MEMORY[0x4000 + 33] == 129 && MEMORY[0x4000 + 32] == 1 && MEMORY[0x4000 + 12] == 1, 47)
         check(MEMORY[0x8500] == byte_at(254) && MEMORY[0x8501] == byte_at(255) && MEMORY[0x8502] == byte_at(256) && MEMORY[0x8503] == byte_at(257), 48)
         while i < 128 { check(MEMORY[(0x8100 + i) as usize] == byte_at(512 + i as u32), 21); i = i + 1 }
+        // One record ending at FFFFh fits. A second requested record
+        // cannot wrap into offset zero and must remain untouched.
+        fcb_init(MEMORY.as_mut_ptr().offset(0x4000), 4, 1300, 128)
+        BLOCK27_CX = 2
+        DMA_OFF = 0xFF80
+        std.ptr.write(MEMORY.as_mut_ptr(), 0xCC)
+        i = 0
+        while i < 128 { std.ptr.write(MEMORY.as_mut_ptr().offset((0xFF80 + i) as! isize), 0xCC); i = i + 1 }
+        fcb_read_random_block27()
+        check(BLOCK27_STATUS == 2 && BLOCK27_ACTUAL == 1, 58)
+        check(MEMORY[0x4000 + 33] == 5 && MEMORY[0x4000 + 32] == 5, 59)
+        i = 0
+        while i < 128 { check(MEMORY[(0xFF80 + i) as usize] == byte_at(512 + i as u32), 60); i = i + 1 }
+        check(MEMORY[0] == 0xCC, 61)
+        // One byte short of a 64-byte record boundary still transfers
+        // exactly one full record, not a partial record.
+        fcb_init(MEMORY.as_mut_ptr().offset(0x4000), 4, 1300, 64)
+        BLOCK27_CX = 2
+        DMA_OFF = 0xFF81
+        fcb_read_random_block27()
+        check(BLOCK27_STATUS == 2 && BLOCK27_ACTUAL == 1, 62)
+        check(MEMORY[0x4000 + 33] == 5 && MEMORY[0x4000 + 32] == 5, 63)
+        i = 0
+        while i < 64 { check(MEMORY[(0xFF81 + i) as usize] == byte_at(256 + i as u32), 64); i = i + 1 }
         print("PASS: AH=27h exact count/status, fragmented FAT12, DTA suffix, partial EOF, zero count, RR 127/128; AH=21h regression also passes")
     }
 }

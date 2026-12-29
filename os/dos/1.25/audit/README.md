@@ -1060,8 +1060,12 @@ harness exercises the single-record AH=21h route and the AH=27h block
 workhorse over fragmented FAT12 sectors. Checks cover exact bytes and LBAs,
 repeat-at-same-RR behavior, partial-record zero padding, untouched DTA suffix,
 EOF status and cursor, CX=0 with no disk reads, full-block returned count and
-status, and RR 127/128 advancement across NR/extent. Caller-memory and
-physical-sector reads are adapters. This does not execute the complete
+status, and RR 127/128 advancement across NR/extent. AH=27h boundary cases
+request two records at FF80h with 128-byte records (exact fit through FFFFh)
+and at FF81h with 64-byte records (one byte beyond a record boundary). Each
+transfers one whole record, returns AL=2 and CX=1, verifies cursor and payload,
+and preserves offset zero against wrap. Caller-memory and physical-sector
+reads are adapters. This does not execute the complete
 interrupt handler, real disk I/O, linked kernel or stack-fit behavior. No
 production discrepancy was found, so the guest kernel is unchanged. The
 reference traces and limits are in
@@ -1075,8 +1079,12 @@ reference traces and limits are in
 It runs the actual AH=22h workhorse and write path against synthetic sectors
 and checks first allocation, exact flushed bytes, repeated overwrite without
 size growth, RR 127/128 cursor and file-size transitions, and a full-FAT
-failure that leaves size and cursor unchanged. Disk operations and segmented
-memory copies are adapters. The focused harness passed twice. It does not
+failure that leaves size and cursor unchanged. AH=28h boundary checks transfer
+one 128-byte record exactly through FFFFh from FF80h, return AL=2 and CX=1,
+and preserve offset zero. A 64-byte record from FFC1h has only 63 bytes left,
+so complete-record trim returns AL=2 and CX=0 without changing cursor, size,
+DTA, FAT or sector data. Disk operations and segmented memory copies are
+adapters. The focused harness passed twice. It does not
 execute the full interrupt handler, physical media or a linked kernel, and
 does not establish runtime stack fit. The pinned RNDWRT/GETRRPOS1/STORE/FINRND
 comparison and limits are in

@@ -280,6 +280,45 @@ fn main() {
         check(get32(MEMORY.as_mut_ptr().offset(0x4000), 33) == 0, 27)
         check(MEMORY[0x4000 + 12] == 0 && MEMORY[0x4000 + 13] == 0 && MEMORY[0x4000 + 32] == 0, 28)
         check(BUFDIRTY == 0 && FLUSHES >= 2, 29)
+        // AH=28h fits one 128-byte record exactly through FFFFh and
+        // rejects the second requested record without wrapping DTA reads.
+        i = 2
+        while i <= 40 { fat_set(FATIMG.as_mut_ptr(), i, 0); i = i + 1 }
+        init_fcb(MEMORY.as_mut_ptr().offset(0x4000), 0, 0, 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 14), 128)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 15), 0)
+        i = 0
+        while i < 128 { std.ptr.write(MEMORY.as_mut_ptr().offset((0xFF80 + i) as! isize), payload(i)); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr(), 0xCC)
+        DMA_OFF = 0xFF80
+        BLOCK28_DS = 0
+        BLOCK28_DX = 0x4000
+        BLOCK28_CX = 2
+        fcb_write_random_block28()
+        check(BLOCK28_STATUS == 2 && BLOCK28_ACTUAL == 1, 58)
+        check(get32(MEMORY.as_mut_ptr().offset(0x4000), 16) == 128 && get32(MEMORY.as_mut_ptr().offset(0x4000), 33) == 1, 59)
+        check(MEMORY[0x4000 + 12] == 0 && MEMORY[0x4000 + 13] == 0 && MEMORY[0x4000 + 32] == 1, 66)
+        check(MEMORY[0] == 0xCC && fat_get(FATIMG.as_mut_ptr(), 2) == 0x0FFF && fat_get(FATIMG.as_mut_ptr(), 3) == 0, 60)
+        check(flush_dirty() == 0, 61)
+        i = 0
+        while i < 128 { check(DISK[i as usize] == payload(i), 62); i = i + 1 }
+        // With 63 bytes available, one 64-byte record fits only as a
+        // whole-record trim to zero; data, FAT and cursor stay unchanged.
+        init_fcb(MEMORY.as_mut_ptr().offset(0x4000), 0, 0, 0)
+        DMA_OFF = 0xFFC1
+        BLOCK28_CX = 1
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 14), 64)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 15), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0xFFC1), 0xCC)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0xFFFF), 0xDD)
+        const fat_before_reject = fat_get(FATIMG.as_mut_ptr(), 2)
+        const data_before_reject = DISK[0]
+        fcb_write_random_block28()
+        check(BLOCK28_STATUS == 2 && BLOCK28_ACTUAL == 0, 63)
+        check(get32(MEMORY.as_mut_ptr().offset(0x4000), 16) == 0 && get32(MEMORY.as_mut_ptr().offset(0x4000), 33) == 0, 64)
+        check(MEMORY[0x4000 + 12] == 0 && MEMORY[0x4000 + 13] == 0 && MEMORY[0x4000 + 32] == 0, 67)
+        check(MEMORY[0xFFC1] == 0xCC && MEMORY[0xFFFF] == 0xDD, 68)
+        check(fat_get(FATIMG.as_mut_ptr(), 2) == fat_before_reject && DISK[0] == data_before_reject, 65)
         print("PASS: AH=22h and AH=28h random FCB writes verify exact payload, file size, FAT chain, partial disk-full count and zero-count truncate")
     }
 }

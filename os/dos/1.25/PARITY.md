@@ -1241,9 +1241,17 @@ the FCB/DTA and disk. It checks exact count/status on a full block, count zero
 without I/O, EOF without changing the DTA, the final full record followed by a
 zero-padded partial final record with following DTA bytes untouched, and RR/NR/EXTENT advancement across
 records 127/128. It also checks exact data from the fragmented chain. Existing
-AH=21h single-record controls remain in the harness. This is extracted host
-evidence, not full interrupt-handler, physical-media, linked-kernel or runtime
-stack-fit evidence.
+AH=21h single-record controls remain in the harness. The segment-boundary
+controls request two records at DTA offset FF80h with 128-byte records: one
+record ends exactly at FFFFh, AL is 2, CX is 1, and the cursor advances by one;
+the next record is not written at offset zero. A second case starts at FF81h
+with 64-byte records, leaving 127 bytes: one complete record transfers, AL is
+2, CX is 1, and the final 63 bytes are not written. Both cases compare the
+payload, RR-derived cursor and offset-zero sentinel. These exercise the
+reference `SETUP`/`PARTSEG` whole-record trim, including exact-fit and
+one-byte-over boundaries. This is extracted host evidence, not full
+interrupt-handler, physical-media, linked-kernel or runtime stack-fit
+evidence.
 
 
 ### AH=22h FCB single-record random write
@@ -1286,6 +1294,13 @@ partial-disk case has FILSIZ 512 bytes, not one record; RR is still one. The
 zero-count branch enters WRTEOF at RR*RECSIZ and is not an empty block transfer.
 
 The fixture also runs the full host-extracted harness twice with identical
-PASS output. It does not execute the full interrupt handler or physical media,
-and does not establish fresh linking or runtime stack fit. The adapter boundary
-remains explicit.
+PASS output. For AH=28h, a two-record 128-byte request at DTA offset FF80h
+transfers one record ending at FFFFh, reports AL=2 and CX=1, advances the
+cursor and file size by one record, persists the exact payload, and leaves the
+offset-zero sentinel untouched. A one-record 64-byte request at FFC1h has 63
+bytes available, so it is trimmed to zero records: AL=2, CX=0, the RR/NR/
+extent cursor and file size remain zero, the DTA sentinels remain unchanged,
+and neither FAT nor sector data changes. These cases match `SETUP`/`PARTSEG`
+whole-record fitting and verify no segment wrap. The test does not execute the
+full interrupt handler or physical media, and does not establish fresh linking
+or runtime stack fit. The adapter boundary remains explicit.
