@@ -3332,6 +3332,9 @@ fn main() {
             std.ptr.write(DTA.as_mut_ptr(), 0xD9)
             check(fcb_read_seq_far(0, large_reopen.as_mut_ptr(), 0, 0) == 1 && DTA[0] == 0xD9, 455)
             OUTPUT_WRITE_ACTIVE = 0
+            verify_filesize(1, 65664, 530)
+            verify_filesize(128, 513, 534)
+            println("AH=23h dispatch FILESIZE at 65,664 bytes: exact one-byte RR and 513 rounded 128-byte records passed")
             println("AH=28h CX=0 RR=513 RECSIZ=128 passed: 65664-byte size, 129-cluster mirrored chain, original prefix and final-record/EOF access")
             var original_chain: [u16; 129] = [0; 129]
             var original_chain_len: u16 = 0
@@ -3436,6 +3439,9 @@ fn main() {
             check(boundary_reopen[33] == 1 && boundary_reopen[34] == 2 && boundary_reopen[35] == 0 && boundary_reopen[36] == 0xA5, 526)
             check(boundary_reopen[32] == 1 && boundary_reopen[12] == 4 && boundary_reopen[13] == 0, 527)
             check(fcb_close(0, boundary_reopen.as_mut_ptr()) == 0, 528)
+            verify_filesize(1, 65537, 538)
+            verify_filesize(128, 513, 542)
+            println("AH=23h dispatch FILESIZE at 65,537 bytes: exact one-byte RR and 513 rounded 128-byte records passed")
             println("AH=28h RR=65537 RECSIZ=1 retained byte 65536 and cluster 129; cache-cleared AH=27h RR=511 returned one full and one padded partial record, then EOF")
             var truncate_case: u8 = 0
             while truncate_case < 2 {
@@ -3553,6 +3559,12 @@ fn main() {
                 dta_check = 0
                 while dta_check < 1024 { check(DTA[dta_check as! usize] == 0xC5, 473); dta_check = dta_check + 1 }
                 check(fcb_close(0, truncate_reopen.as_mut_ptr()) == 0, 474)
+                const exact_size: u32 = if truncate_case == 0 { 65536 } else { 65408 }
+                const rounded_records: u32 = if truncate_case == 0 { 512 } else { 511 }
+                const verify_code: u16 = 546 + truncate_case as! u16 * 8
+                verify_filesize(1, exact_size, verify_code)
+                verify_filesize(128, rounded_records, verify_code + 4)
+                println("AH=23h dispatch FILESIZE after same-volume truncation RR={truncate_rr}: exact one-byte RR, rounded count and caller preservation passed")
                 println("AH=28h same-volume truncate RR={truncate_rr}: size and {retained_clusters}-cluster chain, prefix, final record and cache-cleared EOF passed")
                 truncate_case = truncate_case + 1
             }
@@ -3596,6 +3608,41 @@ extract_functions "$kernel_source" fcb_read_random_piece fcb_read_random_block f
 } >>"$work/harness.and"
 
 
+{
+    printf '\n@unchecked\nfn dispatch21_23(r: Intpack) -> u16 {\n    unsafe {\n        const fn_num = ((r.ax >> 8) & 0xFF) as! u8\n'
+    awk '/^            if fn_num == 0x23 \{ return fcb_file_size\(r\) as! u16 \}/ { print; exit }' "$kernel_source"
+    printf '        0xFFFF\n    }\n}\n'
+} >>"$work/harness.and"
+extract_functions "$kernel_source" fcb_file_size >>"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
+@unchecked
+fn verify_filesize(width: u16, records: u32, code: u16) {
+    unsafe {
+        const off: u16 = 0x4000
+        const p = PSP.as_mut_ptr()
+        var i: u16 = 0
+        while i < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+        i = 0
+        while i < 37 { std.ptr.write(p.offset((off + i) as! isize), 0xA6); i = i + 1 }
+        std.ptr.write(p.offset(off as! isize), 0)
+        std.ptr.write(p.offset((off + 1) as! isize), 84); std.ptr.write(p.offset((off + 2) as! isize), 69); std.ptr.write(p.offset((off + 3) as! isize), 83); std.ptr.write(p.offset((off + 4) as! isize), 84)
+        std.ptr.write(p.offset((off + 5) as! isize), 32); std.ptr.write(p.offset((off + 6) as! isize), 32); std.ptr.write(p.offset((off + 7) as! isize), 32); std.ptr.write(p.offset((off + 8) as! isize), 32)
+        std.ptr.write(p.offset((off + 9) as! isize), 65); std.ptr.write(p.offset((off + 10) as! isize), 83); std.ptr.write(p.offset((off + 11) as! isize), 77)
+        std.ptr.write(p.offset((off + 14) as! isize), width as! u8); std.ptr.write(p.offset((off + 15) as! isize), (width >> 8) as! u8)
+        std.ptr.write(p.offset((off + 12) as! isize), 0x5A); std.ptr.write(p.offset((off + 13) as! isize), 0xC3); std.ptr.write(p.offset((off + 32) as! isize), 0x7E); std.ptr.write(p.offset((off + 36) as! isize), 0xD4)
+        READBACK_OPEN = 1
+        const status = dispatch21_23(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: off, cx: 0, ax: 0x2300, ip: 0, cs: 0, flags: 0 })
+        READBACK_OPEN = 0
+        check(status == 0, code)
+        check(PSP[(off + 33) as! usize] == records as! u8 && PSP[(off + 34) as! usize] == (records >> 8) as! u8 && PSP[(off + 35) as! usize] == (records >> 16) as! u8, code + 1)
+        if width < 64 { check(PSP[(off + 36) as! usize] == (records >> 24) as! u8, code + 2) } else { check(PSP[(off + 36) as! usize] == 0xD4, code + 2) }
+        check(PSP[(off + 12) as! usize] == 0x5A && PSP[(off + 13) as! usize] == 0xC3 && PSP[(off + 14) as! usize] == width as! u8 && PSP[(off + 15) as! usize] == (width >> 8) as! u8 && PSP[(off + 32) as! usize] == 0x7E, code + 3)
+    }
+}
+EOF
 perl -e '
     use strict;
     use warnings;

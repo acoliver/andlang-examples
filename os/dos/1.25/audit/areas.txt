@@ -51,7 +51,7 @@
 2362 K05 alloc_cluster copy-full Free space search, partial capacity and link selection
 2452 K05 fcb_delete,fcb_write_block_eof mutate Free suffix and EOF marker
 2494 K06 fcb_search1112,fcb_search fcb-search-host,xfcb,devices Exact/wildcard match, attributes, saved position, normal/extended DTA records, early invalid-drive rejection and exhaustion
-2573 K07 dispatch21,fcb_open devices File size rounding and device size
+2573 K07 dispatch21,fcb_open asm-main-host,devices AH=23 FILESIZE rounding and device size; same persisted synthetic volume checks 65664, 65537, 65536 and 65408 bytes through the extracted dispatch, exact four-byte RR at RECSIZ=1, rounded RECSIZ=128 results 513/513/512/511, fourth-byte preservation, caller cursor/record-size sentinels and status
 2611 K04 dispatch21,pack_dpb diskpt DMA, current or specified FAT and DPB pointers
 2656 K05 flush_all_fats,dispatch21 - Reset and write back all owners
 2683 K04 get_current_drive drive Default drive

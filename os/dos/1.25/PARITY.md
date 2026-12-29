@@ -1549,3 +1549,10 @@ through the destination cluster (`2189-2225,2362-2440`), while `FINBLK` returns
 size and FAT copies (`1013-1098`). The host harness extracts guest routines
 and uses bounded synthetic sectors and segment-memory adapters. It does not
 exercise live INT 21h, physical media, linked size or runtime stack fit.
+
+
+### AH=23h FILESIZE at the 64 KiB boundary
+
+The ASM-main host harness now extracts the production AH=23h dispatch branch and `fcb_file_size` before compiling its driver. It runs FILESIZE against the same persisted synthetic file and volume used by the AH=27h/28h controls, after close and cache clearing at each state in the sequence 65,664 -> 65,537 -> 65,536 -> 65,408 bytes. At `RECSIZ=1`, the four RR bytes are checked exactly against those byte sizes. At `RECSIZ=128`, the rounded record counts are 513, 513, 512 and 511. The 128-byte cases also require the caller's fourth RR byte to remain unchanged; every case checks the status and caller record-size and cursor sentinels. Existing AH=27h reads and AH=28h writes remain in the same fixture without reseeding the volume or assigning directory sizes directly.
+
+Pinned `MSDOS.ASM:2573-2595` `FILESIZE` calls `GETFILE`, returns `AL=FFh` on failure, defaults a zero RECSIZ to 128, and divides the full 32-bit directory size by the record size. The two DIV instructions preserve the high quotient in DX:AX; a nonzero low-word remainder increments the result, and the RR write begins at FCB offset 33. Named devices take `DEVSIZ`, which zeroes RR. This host test follows the production `dispatch21` AH=23 branch and FCB staging path but retains synthetic directory metadata, sectors and segmented-memory adapters. It does not execute a complete guest kernel, physical media, or establish fresh linking and runtime stack fit.

@@ -1502,27 +1502,27 @@ MSDOS.ASM	2567	2567	-	edge	-	CALL    CONTSRCH	2494	K06	fcb_search1112:4957,fcb_s
 MSDOS.ASM	2568	2569	-	code	-	POP,POP	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
 MSDOS.ASM	2570	2570	-	edge	-	JMP     SAVPLCE	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
 MSDOS.ASM	2571	2572	-	blank	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2573	2573	FILESIZE	label	-	-	2573	K07	dispatch21:4341,fcb_open:2676	devices
-MSDOS.ASM	2574	2574	-	edge	-	CALL    GETFILE	2573	K07	dispatch21:4341,fcb_open:2676	devices
-MSDOS.ASM	2575	2575	-	code	-	MOV	2573	K07	dispatch21:4341,fcb_open:2676	devices
-MSDOS.ASM	2576	2576	-	edge	-	JC      RET14	2573	K07	dispatch21:4341,fcb_open:2676	devices
-MSDOS.ASM	2577	2579	-	code	-	ADD,MOV,OR	2573	K07	dispatch21:4341,fcb_open:2676	devices
-MSDOS.ASM	2580	2580	-	edge	-	JNZ     RECOK	2573	K07	dispatch21:4341,fcb_open:2676	devices
-MSDOS.ASM	2581	2581	-	code	-	MOV	2573	K07	dispatch21:4341,fcb_open:2676	devices
-MSDOS.ASM	2582	2582	RECOK	label	-	-	2573	K07	dispatch21:4341,fcb_open:2676	devices
-MSDOS.ASM	2583	2585	-	code	-	XOR,XOR,OR	2573	K07	dispatch21:4341,fcb_open:2676	devices
-MSDOS.ASM	2586	2586	-	edge	-	JS      DEVSIZ	2573	K07	dispatch21:4341,fcb_open:2676	devices
-MSDOS.ASM	2587	2595	-	code	-	INC,INC,MOV,DIV,PUSH,LODSW,DIV,OR,POP	2573	K07	dispatch21:4341,fcb_open:2676	devices
-MSDOS.ASM	2596	2596	-	edge	-	JZ      DEVSIZ	2573	K07	dispatch21:4341,fcb_open:2676	devices
-MSDOS.ASM	2597	2597	-	code	-	INC	2573	K07	dispatch21:4341,fcb_open:2676	devices
-MSDOS.ASM	2598	2598	-	edge	-	JNZ     DEVSIZ	2573	K07	dispatch21:4341,fcb_open:2676	devices
-MSDOS.ASM	2599	2599	-	code	-	INC	2573	K07	dispatch21:4341,fcb_open:2676	devices
-MSDOS.ASM	2600	2600	DEVSIZ	label	-	-	2573	K07	dispatch21:4341,fcb_open:2676	devices
-MSDOS.ASM	2601	2605	-	code	-	STOSW,MOV,STOSB,MOV,CMP	2573	K07	dispatch21:4341,fcb_open:2676	devices
-MSDOS.ASM	2606	2606	-	edge	-	JAE     RET14	2573	K07	dispatch21:4341,fcb_open:2676	devices
-MSDOS.ASM	2607	2607	-	code	-	MOV	2573	K07	dispatch21:4341,fcb_open:2676	devices
-MSDOS.ASM	2608	2608	-	edge	-	RET	2573	K07	dispatch21:4341,fcb_open:2676	devices
-MSDOS.ASM	2609	2610	-	blank	-	-	2573	K07	dispatch21:4341,fcb_open:2676	devices
+MSDOS.ASM	2573	2573	FILESIZE	label	-	-	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
+MSDOS.ASM	2574	2574	-	edge	-	CALL    GETFILE	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
+MSDOS.ASM	2575	2575	-	code	-	MOV	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
+MSDOS.ASM	2576	2576	-	edge	-	JC      RET14	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
+MSDOS.ASM	2577	2579	-	code	-	ADD,MOV,OR	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
+MSDOS.ASM	2580	2580	-	edge	-	JNZ     RECOK	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
+MSDOS.ASM	2581	2581	-	code	-	MOV	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
+MSDOS.ASM	2582	2582	RECOK	label	-	-	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
+MSDOS.ASM	2583	2585	-	code	-	XOR,XOR,OR	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
+MSDOS.ASM	2586	2586	-	edge	-	JS      DEVSIZ	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
+MSDOS.ASM	2587	2595	-	code	-	INC,INC,MOV,DIV,PUSH,LODSW,DIV,OR,POP	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
+MSDOS.ASM	2596	2596	-	edge	-	JZ      DEVSIZ	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
+MSDOS.ASM	2597	2597	-	code	-	INC	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
+MSDOS.ASM	2598	2598	-	edge	-	JNZ     DEVSIZ	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
+MSDOS.ASM	2599	2599	-	code	-	INC	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
+MSDOS.ASM	2600	2600	DEVSIZ	label	-	-	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
+MSDOS.ASM	2601	2605	-	code	-	STOSW,MOV,STOSB,MOV,CMP	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
+MSDOS.ASM	2606	2606	-	edge	-	JAE     RET14	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
+MSDOS.ASM	2607	2607	-	code	-	MOV	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
+MSDOS.ASM	2608	2608	-	edge	-	RET	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
+MSDOS.ASM	2609	2610	-	blank	-	-	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
 MSDOS.ASM	2611	2611	SETDMA	label	-	-	2611	K04	dispatch21:4341,pack_dpb:4543	diskpt
 MSDOS.ASM	2612	2613	-	code	-	MOV,MOV	2611	K04	dispatch21:4341,pack_dpb:4543	diskpt
 MSDOS.ASM	2614	2614	-	edge	-	RET	2611	K04	dispatch21:4341,pack_dpb:4543	diskpt
