@@ -91,7 +91,8 @@ static mut PRINTER_LEN: u16 = 0
 static mut INPUT_BYTES: [u8; 2048] = [0; 2048]
 static mut INPUT_LEN: u16 = 0
 static mut INPUT_FAIL: u8 = 0
-static mut DISK: [u8; 40960] = [0; 40960]
+static mut DISK: [u8; 66048] = [0; 66048]
+static mut LARGE_VOLUME: u8 = 0
 static mut DRIVE_DISK: [u8; 245760] = [0; 245760]
 static mut DRIVE_FATMEDIA: [u8; 6144] = [0; 6144]
 static mut DRIVE_DIRMEDIA: [u8; 3072] = [0; 3072]
@@ -439,7 +440,7 @@ fn disk_read_lba(drv: u8, lba: u16, count: u16, dst: *mut u8) -> u8 {
             }
             return 0
         }
-        if count != 1 || lba < 20 || lba >= 100 { return 1 }
+        if count != 1 || lba < 20 || (LARGE_VOLUME == 0 && lba >= 100) || (LARGE_VOLUME != 0 && lba >= 149) { return 1 }
         if OUTPUT_WRITE_ACTIVE == 0 {
             if READ_COUNT >= 64 { print("FAIL data read trace overflow"); std.process.exit(250) }
             std.ptr.write(READ_SECTORS.as_mut_ptr().offset(READ_COUNT as! isize), lba)
@@ -447,7 +448,7 @@ fn disk_read_lba(drv: u8, lba: u16, count: u16, dst: *mut u8) -> u8 {
         }
         var i: u16 = 0
         while i < 512 {
-            const byte = if MULTI_VOLUME != 0 { DRIVE_DISK[(drv as! usize * 40960 + (lba - 20) as! usize * 512 + i as! usize) as usize] } else { DISK[((lba - 20) * 512 + i) as usize] }
+            const byte = if MULTI_VOLUME != 0 { DRIVE_DISK[(drv as! usize * 40960 + (lba - 20) as! usize * 512 + i as! usize) as usize] } else { DISK[(lba - 20) as! usize * 512 + i as! usize] }
             std.ptr.write(dst.offset(i as! isize), byte)
             i = i + 1
         }
@@ -483,11 +484,11 @@ fn disk_write_lba(drv: u8, lba: u16, count: u16, src: *mut u8) -> u8 {
             if drv == 0 { DRIVE_WRITE0 = DRIVE_WRITE0 + 1 } else if drv == 1 { DRIVE_WRITE1 = DRIVE_WRITE1 + 1 } else if drv == 2 { DRIVE_WRITE2 = DRIVE_WRITE2 + 1 } else if drv == 3 { DRIVE_WRITE3 = DRIVE_WRITE3 + 1 } else { DRIVE_WRITE4 = DRIVE_WRITE4 + 1 }
             return 0
         }
-        if lba < 20 || lba >= 100 { return 1 }
+        if lba < 20 || (LARGE_VOLUME == 0 && lba >= 100) || (LARGE_VOLUME != 0 && lba >= 149) { return 1 }
         var i: u16 = 0
         while i < 512 {
             if MULTI_VOLUME != 0 { std.ptr.write(DRIVE_DISK.as_mut_ptr().offset((drv as! usize * 40960 + (lba - 20) as! usize * 512 + i as! usize) as! isize), std.ptr.read(src.offset(i as! isize))) }
-            else { std.ptr.write(DISK.as_mut_ptr().offset(((lba - 20) * 512 + i) as! isize), std.ptr.read(src.offset(i as! isize))) }
+            else { std.ptr.write(DISK.as_mut_ptr().offset(((lba - 20) as! usize * 512 + i as! usize) as! isize), std.ptr.read(src.offset(i as! isize))) }
             i = i + 1
         }
         WRITE_COUNT = WRITE_COUNT + 1
@@ -3163,6 +3164,96 @@ fn main() {
             println("AH=28h RR {wide_rr} RECSIZ=128 target {(wide_rr as u32 * 128)}: insufficient-space status, prefix and EOF preserved")
             wide_case = wide_case + 1
         }
+        }
+        unsafe {
+            LARGE_VOLUME = 1
+            MULTI_VOLUME = 0
+            const large_dpb = std.ptr.addr_of_mut(mut TEST_DPB0)
+            (*large_dpb).maxclus = 130
+            var init: usize = 0
+            while init < 66048 { std.ptr.write(DISK.as_mut_ptr().offset(init as! isize), 0); init = init + 1 }
+            init = 0
+            while init < 512 { std.ptr.write(DIRMEDIA.as_mut_ptr().offset(init as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(init as! isize), 0); std.ptr.write(FATMEDIA.as_mut_ptr().offset(init as! isize), 0); std.ptr.write(FATMEDIA.as_mut_ptr().offset((512 + init) as! isize), 0); init = init + 1 }
+            std.ptr.write(DIRMEDIA.as_mut_ptr(), 0xE5)
+            const large_entry = DIRMEDIA.as_mut_ptr().offset(32)
+            std.ptr.write(large_entry, 84); std.ptr.write(large_entry.offset(1), 69); std.ptr.write(large_entry.offset(2), 83); std.ptr.write(large_entry.offset(3), 84)
+            std.ptr.write(large_entry.offset(4), 32); std.ptr.write(large_entry.offset(5), 32); std.ptr.write(large_entry.offset(6), 32); std.ptr.write(large_entry.offset(7), 32)
+            std.ptr.write(large_entry.offset(8), 65); std.ptr.write(large_entry.offset(9), 83); std.ptr.write(large_entry.offset(10), 77)
+            std.ptr.write(large_entry.offset(26), 2); std.ptr.write(large_entry.offset(27), 0)
+            std.ptr.write(large_entry.offset(28), 28); std.ptr.write(large_entry.offset(29), 4); std.ptr.write(large_entry.offset(30), 0); std.ptr.write(large_entry.offset(31), 0)
+            fat_set(FATIMG.as_mut_ptr(), 2, 5); fat_set(FATIMG.as_mut_ptr(), 5, 7); fat_set(FATIMG.as_mut_ptr(), 7, 0xFFF)
+            fat_set(FATMEDIA.as_mut_ptr(), 2, 5); fat_set(FATMEDIA.as_mut_ptr(), 5, 7); fat_set(FATMEDIA.as_mut_ptr().offset(512), 2, 5); fat_set(FATMEDIA.as_mut_ptr().offset(512), 5, 7)
+            fat_set(FATMEDIA.as_mut_ptr(), 7, 0xFFF); fat_set(FATMEDIA.as_mut_ptr().offset(512), 7, 0xFFF)
+            var prefix_i: u16 = 0
+            INPUT_LEN = 1052
+            while prefix_i < INPUT_LEN {
+                const value = ((prefix_i * 37 + 11) & 0xFF) as! u8
+                std.ptr.write(INPUT_BYTES.as_mut_ptr().offset(prefix_i as! isize), value)
+                if prefix_i < 512 { std.ptr.write(DISK.as_mut_ptr().offset(prefix_i as! isize), value) }
+                else if prefix_i < 1024 { std.ptr.write(DISK.as_mut_ptr().offset((1536 + (prefix_i - 512)) as! isize), value) }
+                else { std.ptr.write(DISK.as_mut_ptr().offset((2560 + (prefix_i - 1024)) as! isize), value) }
+                prefix_i = prefix_i + 1
+            }
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            var large_fcb: [u8; 37] = [0; 37]
+            large_fcb[1] = 84; large_fcb[2] = 69; large_fcb[3] = 83; large_fcb[4] = 84
+            large_fcb[5] = 32; large_fcb[6] = 32; large_fcb[7] = 32; large_fcb[8] = 32
+            large_fcb[9] = 65; large_fcb[10] = 83; large_fcb[11] = 77
+            check(kernel_fcb_open_prod(0, large_fcb.as_mut_ptr(), 0) == 0, 441)
+            large_fcb[14] = 128; large_fcb[15] = 0
+            large_fcb[33] = 1; large_fcb[34] = 2; large_fcb[35] = 0; large_fcb[36] = 0xA5
+            init = 0
+            while init < 37 { std.ptr.write(PSP.as_mut_ptr().offset((0x4000 + init as! u16) as! isize), large_fcb[init]); init = init + 1 }
+            BLOCK28_DS = 0; BLOCK28_DX = 0x4000; BLOCK28_CX = 0
+            DMA_SEG = 0; DMA_OFF = 0x8000; USER_SS = 0; USER_BP = 0x7000
+            const large_status = dispatch21_28(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4000, cx: 0, ax: 0x2800, ip: 0, cs: 0, flags: 0 })
+            check(large_status == 0 && BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 0, 442)
+            init = 0
+            while init < 37 { large_fcb[init] = PSP[(0x4000 + init as! u16) as! usize]; init = init + 1 }
+            check(large_fcb[33] == 1 && large_fcb[34] == 2 && large_fcb[35] == 0 && large_fcb[36] == 0xA5, 443)
+            check(fcb_close(0, large_fcb.as_mut_ptr()) == 0, 444)
+            check(std.ptr.read(large_entry.offset(28)) == 0x80 && std.ptr.read(large_entry.offset(29)) == 0 && std.ptr.read(large_entry.offset(30)) == 1 && std.ptr.read(large_entry.offset(31)) == 0, 445)
+            var chain_len: u16 = 0
+            var chain_cluster: u16 = 2
+            while chain_cluster < 0xFF8 && chain_len < 130 { chain_len = chain_len + 1; chain_cluster = fat_get(FATIMG.as_mut_ptr(), chain_cluster) }
+            check(chain_len == 129 && chain_cluster == 0xFFF, 446)
+            var mirror_cluster: u16 = 2
+            while mirror_cluster <= 130 {
+                check(fat_get(FATIMG.as_mut_ptr(), mirror_cluster) == fat_get(FATMEDIA.as_mut_ptr(), mirror_cluster), 447)
+                check(fat_get(FATIMG.as_mut_ptr(), mirror_cluster) == fat_get(FATMEDIA.as_mut_ptr().offset(512), mirror_cluster), 448)
+                mirror_cluster = mirror_cluster + 1
+            }
+            init = 0
+            while init < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(init as! isize), 0); init = init + 1 }
+            init = 0
+            while init < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(init as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(init as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(init as! isize), 0); init = init + 1 }
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            var large_reopen: [u8; 37] = [0; 37]
+            large_reopen[1] = 84; large_reopen[2] = 69; large_reopen[3] = 83; large_reopen[4] = 84
+            large_reopen[5] = 32; large_reopen[6] = 32; large_reopen[7] = 32; large_reopen[8] = 32
+            large_reopen[9] = 65; large_reopen[10] = 83; large_reopen[11] = 77
+            check(kernel_fcb_open_prod(0, large_reopen.as_mut_ptr(), 0) == 0, 449)
+            check(large_reopen[16] == 0x80 && large_reopen[17] == 0 && large_reopen[18] == 1 && large_reopen[19] == 0, 450)
+            OUTPUT_WRITE_ACTIVE = 1
+            var verify_pos: u16 = 0
+            while verify_pos < 1052 {
+                const read_status = fcb_read_seq_far(0, large_reopen.as_mut_ptr(), 0, 0)
+                var verify_byte: u16 = 0
+                while verify_byte < 128 && verify_pos + verify_byte < 1052 {
+                    check(DTA[verify_byte as! usize] == INPUT_BYTES[(verify_pos + verify_byte) as! usize], 451)
+                    verify_byte = verify_byte + 1
+                }
+                verify_pos = verify_pos + 128
+                if verify_pos < 1052 { check(read_status == 0, 452) }
+            }
+            var final_record: u16 = 9
+            while final_record < 512 { check(fcb_read_seq_far(0, large_reopen.as_mut_ptr(), 0, 0) == 0, 453); final_record = final_record + 1 }
+            check(fcb_read_seq_far(0, large_reopen.as_mut_ptr(), 0, 0) == 0, 454)
+            std.ptr.write(DTA.as_mut_ptr(), 0xD9)
+            check(fcb_read_seq_far(0, large_reopen.as_mut_ptr(), 0, 0) == 1 && DTA[0] == 0xD9, 455)
+            OUTPUT_WRITE_ACTIVE = 0
+            println("AH=28h CX=0 RR=513 RECSIZ=128 passed: 65664-byte size, 129-cluster mirrored chain, original prefix and final-record/EOF access")
+            LARGE_VOLUME = 0
         }
     println("Guest ASM main host test passed")
 }
