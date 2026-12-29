@@ -38,7 +38,7 @@
 24 SETRNDREC 4403 K07 fcb-set-random-record-host RR conversion, widths 63/64 and 127/128, RR3 sentinel and FCB preservation
 25 SETVECT 4481 K01 critical AL vector, DS:DX install and restore, reject via CALL 5
 26 NEWBASE 4492 K01 hello DX target PSP, end, flags and copied vectors
-27 BLKRD 4413 K07 boundary CX actual, RR and padding at boundary
+27 BLKRD 4413 K07 fcb-random-read-host CX actual/status, EOF, zero count, DTA suffix and RR 127/128
 28 BLKWRT 4420 K07 rndwrt CX zero, truncate, extend, rollback and partial count
 29 MAKEFCB 4517 K06 dir-switches AL flags and result, DS:SI stop, ES:DI untouched fields
 2A GETDATE 4497 K08 clockset Weekday AL, CX year and DX month/day on rollover

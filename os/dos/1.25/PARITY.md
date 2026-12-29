@@ -1219,6 +1219,33 @@ kernel behavior change is made. The source trace remains pinned to
 `MSDOS.ASM` RNDRD/GETRRPOS1/FINRND.
 
 
+### AH=27h FCB random block read
+
+Pinned `MSDOS.ASM:1420-1436` implements BLKRD with `GETRRPOS`, `LOAD`, and
+`FINBLK`. Unlike RNDRD, `FINBLK` saves the completed record count in the
+caller's CX slot, skips RR advancement only for an input CX of zero, and
+otherwise adds the completed count to DX:AX before `FINRND` writes RR, NR and
+EXTENT (`1434-1451`). `SETUP` defaults RECSIZ to 128 and trims to whole records
+that fit the caller's segment, setting DSKERR=2 for a trim; `LOAD` can instead
+return EOF (1), a partial final record (3), or a transfer error. Transfer
+status takes precedence over the segment-trim status.
+
+The guest `fcb_read_random_block27` at `src/main.and:4569-4697` stages the FCB,
+applies whole-record segment fitting, transfers through the production
+random-read and sector/FAT routines, writes the completed count to
+`BLOCK27_ACTUAL`, and returns status in `BLOCK27_STATUS`. The expanded
+`tools/test-fcb-random-read-host.sh` compiles this production workhorse with
+the production random and sequential read helpers, FAT12 mapping and staging
+code. Synthetic caller memory and fragmented physical-sector adapters supply
+the FCB/DTA and disk. It checks exact count/status on a full block, count zero
+without I/O, EOF without changing the DTA, the final full record followed by a
+zero-padded partial final record with following DTA bytes untouched, and RR/NR/EXTENT advancement across
+records 127/128. It also checks exact data from the fragmented chain. Existing
+AH=21h single-record controls remain in the harness. This is extracted host
+evidence, not full interrupt-handler, physical-media, linked-kernel or runtime
+stack-fit evidence.
+
+
 ### AH=22h FCB single-record random write
 
 Pinned `MSDOS.ASM:1415-1418` implements RNDWRT as `GETRRPOS1`, `STORE`, then

@@ -1053,16 +1053,19 @@ executes extracted guest code on the host; it does not invoke INT 21h or
 establish physical media behavior, linking or runtime stack fit.
 
 `tools/test-fcb-random-read-host.sh` extracts production `rnd_work`,
-`fcb_read_random_far`, `fcb_read_random_piece`, `fcb_read_seq_piece`,
-`fat_get`, `fat_set`, `cluster_sector` and the FCB/DTA staging helpers before
-compilation. It runs those functions over a fragmented FAT12 chain and checks
-exact bytes, observed sector LBAs, repeat-at-same-RR behavior, the 127/128
-extent rollover, a zero-padded partial final record, EOF cursor/status, and
-the AH=21h workhorse with an extended-FCB header. Caller-memory and physical
-sector reads are adapters. The test does not execute the complete interrupt
-handler, real disk I/O, linked kernel or stack-fit behavior. The complete
-parent kernel source also passes the harness, so this comparison found no
-parent discrepancy to fix. The reference trace and limits are in
+`fcb_read_random_far`, `fcb_read_random_piece`, `fcb_read_random_block27`,
+`fcb_read_random_block`, `fcb_read_seq_piece`, `fat_get`, `fat_set`,
+`cluster_sector`, and the FCB/DTA staging helpers before compilation. The
+harness exercises the single-record AH=21h route and the AH=27h block
+workhorse over fragmented FAT12 sectors. Checks cover exact bytes and LBAs,
+repeat-at-same-RR behavior, partial-record zero padding, untouched DTA suffix,
+EOF status and cursor, CX=0 with no disk reads, full-block returned count and
+status, and RR 127/128 advancement across NR/extent. Caller-memory and
+physical-sector reads are adapters. This does not execute the complete
+interrupt handler, real disk I/O, linked kernel or stack-fit behavior. No
+production discrepancy was found, so the guest kernel is unchanged. The
+reference traces and limits are in
+[PARITY.md](../PARITY.md#ah-27h-fcb-random-block-read) and
 [PARITY.md](../PARITY.md#ah-21h-fcb-single-record-random-read).
 
 

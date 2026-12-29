@@ -54,6 +54,11 @@ static mut RND_FN: u8 = 0
 static mut RND_STATUS: u8 = 0
 static mut DMA_SEG: u16 = 0
 static mut DMA_OFF: u16 = 0
+static mut BLOCK27_DS: u16 = 0
+static mut BLOCK27_DX: u16 = 0
+static mut BLOCK27_CX: u16 = 0
+static mut BLOCK27_STATUS: u8 = 0
+static mut BLOCK27_ACTUAL: u16 = 0
 static mut READS: u16 = 0
 static mut LAST_LBA: u16 = 0
 static mut READ_LBAS: [u16; 64] = [0; 64]
@@ -185,13 +190,78 @@ fn main() {
         rnd_work()
         check(RND_STATUS == 0 && MEMORY[0x4000 + 7 + 33] == 4 && MEMORY[0x4000 + 7 + 32] == 4, 20)
         i = 0
+        // Exercise the extracted AH=27h workhorse over the same fragmented FAT12 fixture.
+        fcb_init(MEMORY.as_mut_ptr().offset(0x4000), 4, 1300, 128)
+        BLOCK27_DS = 0; BLOCK27_DX = 0x4000; BLOCK27_CX = 2
+        DMA_SEG = 0; DMA_OFF = 0x8200
+        i = 0
+        while i < 260 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x8200 + i) as! isize), 0xCC); i = i + 1 }
+        fcb_read_random_block27()
+        check(BLOCK27_STATUS == 0 && BLOCK27_ACTUAL == 2, 35)
+        check(MEMORY[0x4000 + 33] == 6 && MEMORY[0x4000 + 32] == 6, 36)
+        i = 0
+        while i < 256 { check(MEMORY[(0x8200 + i) as usize] == byte_at(512 + i as u32), 37); i = i + 1 }
+        check(MEMORY[0x8200 + 256] == 0xCC && MEMORY[0x8200 + 257] == 0xCC, 38)
+        // Partial last record counts, is zero-padded, and leaves later DTA bytes intact.
+        fcb_init(MEMORY.as_mut_ptr().offset(0x4000), 10, 1300, 128)
+        BLOCK27_CX = 2
+        i = 0
+        while i < 260 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x8300 + i) as! isize), 0xCC); i = i + 1 }
+        DMA_OFF = 0x8300
+        fcb_read_random_block27()
+        check(BLOCK27_STATUS == 3 && BLOCK27_ACTUAL == 1, 39)
+        check(MEMORY[0x4000 + 33] == 11 && MEMORY[0x4000 + 32] == 11, 40)
+        i = 0
+        while i < 20 { check(MEMORY[(0x8300 + i) as usize] == byte_at(1280 + i as u32), 41); i = i + 1 }
+        while i < 128 { check(MEMORY[(0x8300 + i) as usize] == 0, 42); i = i + 1 }
+        check(MEMORY[0x8300 + 128] == 0xCC && MEMORY[0x8300 + 255] == 0xCC, 43)
+        // The last complete record is full; the following partial record is padded.
+        fcb_init(MEMORY.as_mut_ptr().offset(0x4000), 9, 1300, 128)
+        BLOCK27_CX = 2
+        DMA_OFF = 0x8310
+        i = 0
+        while i < 256 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x8310 + i) as! isize), 0xCC); i = i + 1 }
+        fcb_read_random_block27()
+        check(BLOCK27_STATUS == 3 && BLOCK27_ACTUAL == 2, 52)
+        check(MEMORY[0x4000 + 33] == 11 && MEMORY[0x4000 + 32] == 11, 53)
+        i = 0
+        while i < 128 { check(MEMORY[(0x8310 + i) as usize] == byte_at(1152 + i as u32), 54); i = i + 1 }
+        while i < 148 { check(MEMORY[(0x8310 + i) as usize] == byte_at(1280 + (i - 128) as u32), 55); i = i + 1 }
+        while i < 256 { check(MEMORY[(0x8310 + i) as usize] == 0, 56); i = i + 1 }
+        // CX=0 does not touch disk, returns zero records, and derives the same cursor.
+        const reads_before_zero = READS
+        // Starting at EOF returns AL=1, CX=0, and leaves caller DTA untouched.
+        fcb_init(MEMORY.as_mut_ptr().offset(0x4000), 11, 1300, 128)
+        BLOCK27_CX = 2
+        DMA_OFF = 0x8350
+        i = 0
+        while i < 256 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x8350 + i) as! isize), 0xCC); i = i + 1 }
+        fcb_read_random_block27()
+        check(BLOCK27_STATUS == 1 && BLOCK27_ACTUAL == 0, 49)
+        check(MEMORY[0x4000 + 33] == 11 && MEMORY[0x4000 + 32] == 11, 50)
+        check(MEMORY[0x8350] == 0xCC && MEMORY[0x8350 + 255] == 0xCC, 51)
+        fcb_init(MEMORY.as_mut_ptr().offset(0x4000), 128, 257, 2)
+        BLOCK27_CX = 0
+        DMA_OFF = 0x8400
+        fcb_read_random_block27()
+        check(BLOCK27_STATUS == 0 && BLOCK27_ACTUAL == 0 && READS == reads_before_zero, 44)
+        check(MEMORY[0x4000 + 33] == 128 && MEMORY[0x4000 + 32] == 0 && MEMORY[0x4000 + 12] == 1, 45)
+        // Two records cross RR 127/128 and advance NR/extent by two.
+        fcb_init(MEMORY.as_mut_ptr().offset(0x4000), 127, 258, 2)
+        BLOCK27_CX = 2
+        DMA_OFF = 0x8500
+        i = 0
+        fcb_read_random_block27()
+        check(BLOCK27_STATUS == 0 && BLOCK27_ACTUAL == 2, 46)
+        check(MEMORY[0x4000 + 33] == 129 && MEMORY[0x4000 + 32] == 1 && MEMORY[0x4000 + 12] == 1, 47)
+        check(MEMORY[0x8500] == byte_at(254) && MEMORY[0x8501] == byte_at(255) && MEMORY[0x8502] == byte_at(256) && MEMORY[0x8503] == byte_at(257), 48)
         while i < 128 { check(MEMORY[(0x8100 + i) as usize] == byte_at(512 + i as u32), 21); i = i + 1 }
-        print("PASS: AH=21h rnd_work and production random/sequence engines read fragmented FAT12 sectors, repeat RR, preserve cursor, pad partial records and report EOF")
+        print("PASS: AH=27h exact count/status, fragmented FAT12, DTA suffix, partial EOF, zero count, RR 127/128; AH=21h regression also passes")
     }
 }
 EOF
 
-extract_functions "$kernel_source" fat_get fat_set cluster_sector fcb_fit_count fcb_fit_trims fcb_store_rr fcb_piece_out fcb_read_random_piece fcb_read_random_far fcb_read_seq_piece fcb_stage_in fcb_stage_out fcb_drive rnd_work | \
+extract_functions "$kernel_source" fat_get fat_set cluster_sector fcb_fit_count fcb_fit_trims fcb_store_rr fcb_piece_out fcb_read_random_piece fcb_read_random_far fcb_read_random_block fcb_read_random_block27 fcb_trim_count fcb_read_seq_piece fcb_stage_in fcb_stage_out fcb_normalize fcb_drive rnd_work | \
     sed -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' >>"$work/harness.and"
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"

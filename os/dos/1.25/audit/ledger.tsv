@@ -1121,90 +1121,90 @@ MSDOS.ASM	1861	1861	-	edge	-	JMP     WRTERR	1797	K03	read_device:3856,read_con_r
 MSDOS.ASM	1862	1862	-	blank	-	-	1797	K03	read_device:3856,read_con_record:3877	devices
 MSDOS.ASM	1863	1863	RDLASTJ	edge	-	JMP     RDLAST	1797	K03	read_device:3856,read_con_record:3877	devices
 MSDOS.ASM	1864	1864	-	blank	-	-	1797	K03	read_device:3856,read_con_record:3877	devices
-MSDOS.ASM	1865	1865	LOAD	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1866	1866	-	blank	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1867	1875	-	note	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1876	1876	-	blank	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1877	1877	-	edge	-	CALL    SETUP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1878	1878	-	code	-	OR	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1879	1879	-	edge	-	JS      READDEV	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1880	1883	-	code	-	MOV,MOV,SUB,SBB	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1884	1884	-	edge	-	JB      RDERR	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1885	1885	-	edge	-	JNZ     ENUF	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1886	1886	-	code	-	OR	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1887	1887	-	edge	-	JZ      RDERR	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1888	1888	-	code	-	CMP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1889	1889	-	edge	-	JAE     ENUF	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1890	1890	-	code	-	MOV	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1891	1891	ENUF	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1892	1892	-	edge	-	CALL    BREAKDOWN	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1893	1893	-	code	-	MOV	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1894	1894	-	edge	-	CALL    FNDCLUS	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1895	1895	-	code	-	OR	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1896	1896	-	edge	-	JNZ     RDERR	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1897	1899	-	code	-	MOV,MOV,CMP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1900	1900	-	edge	-	JZ      RDMID	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1901	1901	-	edge	-	CALL    BUFRD	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1902	1902	RDMID	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1903	1903	-	code	-	CMP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1904	1904	-	edge	-	JZ      RDLASTJ	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1905	1905	-	edge	-	CALL    NEXTSEC	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1906	1906	-	edge	-	JC      SETFCB	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1907	1907	-	code	-	MOV	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1908	1908	ONSEC	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1909	1911	-	code	-	MOV,MOV,MOV	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1912	1912	RDLP	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1913	1913	-	edge	-	CALL    OPTIMIZE	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1914	1920	-	code	-	PUSH,PUSH,PUSH,MOV,PUSH,PUSH,PUSHF	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1921	1921	-	edge	-	CALL DREAD	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1922	1925	-	code	-	POPF,POP,POP,POP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1926	1926	-	edge	-	JC      NOTBUFFED	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1927	1927	-	code	-	CMP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1928	1928	-	edge	-	JZ      NOTBUFFED	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1929	1930	-	note	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1931	1940	-	code	-	SUB,NEG,MOV,MUL,ADD,MOV,PUSH,MOV,SHR,REP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1941	1941	-	edge	-	JNC     EVENMOV	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1942	1942	-	code	-	MOVSB	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1943	1943	EVENMOV	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1944	1944	-	code	-	POP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1945	1945	NOTBUFFED	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1946	1947	-	code	-	POP,POP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1948	1948	-	edge	-	JCXZ    RDLAST	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1949	1949	-	code	-	CMP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1950	1950	-	edge	-	JAE     SETFCB	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1951	1952	-	code	-	MOV,INC	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1953	1953	-	edge	-	JMP     SHORT RDLP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1954	1954	-	blank	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1955	1955	SETFCB	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1956	1963	-	code	-	MOV,MOV,MOV,SUB,XOR,MOV,DIV,CMP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1964	1964	-	edge	-	JZ      FULLREC	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1965	1966	-	code	-	MOV,OR	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1967	1967	-	edge	-	JZ      FULLREC	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1968	1974	-	code	-	MOV,SUB,PUSH,MOV,XCHG,XOR,SHR	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1975	1975	-	edge	-	JNC     EVENFIL	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1976	1976	-	code	-	STOSB	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1977	1977	EVENFIL	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1978	1981	-	code	-	REP,XCHG,POP,INC	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1982	1982	FULLREC	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1983	1984	-	code	-	MOV,MOV	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1985	1985	SETCLUS	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1986	1989	-	code	-	MOV,MOV,MOV,MOV	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1990	1990	ADDREC	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1991	1992	-	code	-	MOV,MOV	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1993	1993	-	edge	-	JCXZ    RET28	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1994	1997	-	code	-	DEC,ADD,ADC,INC	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1998	1998	RET28	edge	-	RET	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	1999	1999	-	blank	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	2000	2000	RDLAST	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	2001	2002	-	code	-	MOV,OR	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	2003	2003	-	edge	-	JZ      SETFCB	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	2004	2004	-	code	-	MOV	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	2005	2005	-	edge	-	CALL    NEXTSEC	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	2006	2006	-	edge	-	JC      SETFCB	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	2007	2007	-	code	-	MOV	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	2008	2008	-	edge	-	CALL    BUFRD	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	2009	2009	-	edge	-	JMP     SHORT SETFCB	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
-MSDOS.ASM	2010	2010	-	blank	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt
+MSDOS.ASM	1865	1865	LOAD	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1866	1866	-	blank	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1867	1875	-	note	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1876	1876	-	blank	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1877	1877	-	edge	-	CALL    SETUP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1878	1878	-	code	-	OR	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1879	1879	-	edge	-	JS      READDEV	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1880	1883	-	code	-	MOV,MOV,SUB,SBB	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1884	1884	-	edge	-	JB      RDERR	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1885	1885	-	edge	-	JNZ     ENUF	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1886	1886	-	code	-	OR	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1887	1887	-	edge	-	JZ      RDERR	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1888	1888	-	code	-	CMP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1889	1889	-	edge	-	JAE     ENUF	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1890	1890	-	code	-	MOV	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1891	1891	ENUF	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1892	1892	-	edge	-	CALL    BREAKDOWN	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1893	1893	-	code	-	MOV	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1894	1894	-	edge	-	CALL    FNDCLUS	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1895	1895	-	code	-	OR	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1896	1896	-	edge	-	JNZ     RDERR	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1897	1899	-	code	-	MOV,MOV,CMP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1900	1900	-	edge	-	JZ      RDMID	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1901	1901	-	edge	-	CALL    BUFRD	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1902	1902	RDMID	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1903	1903	-	code	-	CMP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1904	1904	-	edge	-	JZ      RDLASTJ	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1905	1905	-	edge	-	CALL    NEXTSEC	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1906	1906	-	edge	-	JC      SETFCB	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1907	1907	-	code	-	MOV	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1908	1908	ONSEC	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1909	1911	-	code	-	MOV,MOV,MOV	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1912	1912	RDLP	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1913	1913	-	edge	-	CALL    OPTIMIZE	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1914	1920	-	code	-	PUSH,PUSH,PUSH,MOV,PUSH,PUSH,PUSHF	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1921	1921	-	edge	-	CALL DREAD	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1922	1925	-	code	-	POPF,POP,POP,POP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1926	1926	-	edge	-	JC      NOTBUFFED	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1927	1927	-	code	-	CMP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1928	1928	-	edge	-	JZ      NOTBUFFED	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1929	1930	-	note	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1931	1940	-	code	-	SUB,NEG,MOV,MUL,ADD,MOV,PUSH,MOV,SHR,REP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1941	1941	-	edge	-	JNC     EVENMOV	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1942	1942	-	code	-	MOVSB	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1943	1943	EVENMOV	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1944	1944	-	code	-	POP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1945	1945	NOTBUFFED	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1946	1947	-	code	-	POP,POP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1948	1948	-	edge	-	JCXZ    RDLAST	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1949	1949	-	code	-	CMP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1950	1950	-	edge	-	JAE     SETFCB	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1951	1952	-	code	-	MOV,INC	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1953	1953	-	edge	-	JMP     SHORT RDLP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1954	1954	-	blank	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1955	1955	SETFCB	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1956	1963	-	code	-	MOV,MOV,MOV,SUB,XOR,MOV,DIV,CMP	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1964	1964	-	edge	-	JZ      FULLREC	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1965	1966	-	code	-	MOV,OR	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1967	1967	-	edge	-	JZ      FULLREC	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1968	1974	-	code	-	MOV,SUB,PUSH,MOV,XCHG,XOR,SHR	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1975	1975	-	edge	-	JNC     EVENFIL	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1976	1976	-	code	-	STOSB	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1977	1977	EVENFIL	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1978	1981	-	code	-	REP,XCHG,POP,INC	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1982	1982	FULLREC	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1983	1984	-	code	-	MOV,MOV	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1985	1985	SETCLUS	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1986	1989	-	code	-	MOV,MOV,MOV,MOV	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1990	1990	ADDREC	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1991	1992	-	code	-	MOV,MOV	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1993	1993	-	edge	-	JCXZ    RET28	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1994	1997	-	code	-	DEC,ADD,ADC,INC	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1998	1998	RET28	edge	-	RET	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	1999	1999	-	blank	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	2000	2000	RDLAST	label	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	2001	2002	-	code	-	MOV,OR	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	2003	2003	-	edge	-	JZ      SETFCB	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	2004	2004	-	code	-	MOV	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	2005	2005	-	edge	-	CALL    NEXTSEC	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	2006	2006	-	edge	-	JC      SETFCB	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	2007	2007	-	code	-	MOV	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	2008	2008	-	edge	-	CALL    BUFRD	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	2009	2009	-	edge	-	JMP     SHORT SETFCB	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
+MSDOS.ASM	2010	2010	-	blank	-	-	1865	K07	fcb_read_seq_piece:3187,fcb_read_random_piece:2764,fcb_read_random_block27:4569	boundary,rndwrt,fcb-random-read-host
 MSDOS.ASM	2011	2011	WRTDEV	label	-	-	2011	K03	write_device:3967	devices
 MSDOS.ASM	2012	2015	-	code	-	PUSH,LDS,OR,INC	2011	K03	write_device:3967	devices
 MSDOS.ASM	2016	2016	-	edge	-	JZ      WRTCON	2011	K03	write_device:3967	devices

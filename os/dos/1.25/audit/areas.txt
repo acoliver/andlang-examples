@@ -42,7 +42,7 @@
 1621 K07 fcb_read_seq_piece,cluster_sector rndwrt Cluster walk, cached position and missing link
 1660 K05 disk_read_lba,disk_write_lba - Sector buffer ownership, dirty eviction, even transfers and next link
 1797 K03 read_device,read_con_record devices Device EOF, AUX, console CR and residual line
-1865 K07 fcb_read_seq_piece,fcb_read_random_piece,fcb_read_random_block27 boundary,rndwrt Limit by size, contiguous run, zero fill, actual records and last sector
+1865 K07 fcb_read_seq_piece,fcb_read_random_piece,fcb_read_random_block27 boundary,rndwrt,fcb-random-read-host Limit by size, fragmented-chain sectors, returned count/status, zero fill, actual records and last sector
 2011 K03 write_device devices Printer, punch, console and short records
 2048 K07 fcb_write_seq_piece,fcb_write_random_piece,fcb_write_random_block28 rndwrt,boundary Extension, no space, middle and tail writes, size and cursor
 2189 K07 fcb_write_block_eof rndwrt Zero-count truncate, growth, release and dirty flag
