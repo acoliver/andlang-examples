@@ -1800,6 +1800,23 @@ segment staging, DMA backing memory, directory sectors, FAT and disk I/O are
 in-memory adapters; this does not execute a live INT 21h handler or establish
 physical-media behavior, fresh linking or runtime stack fit.
 
+The same production-main fixture now follows AH=13h DELETE with an independent
+AH=16h CREATE of the deleted A: name. It stages the caller FCB at `MEMORY`
+address 5200h and passes the actual far pointer in DX; it does not pass the
+host-local FCB directly to dispatch. Before the first write, all 11 name bytes
+match in the reused slot 0 and its initial cluster and size are zero. It then
+writes one deterministic 128-byte record through AH=15h. The caller FCB's
+record count at offset 32 is 1 and the return status is zero. Production
+AH=10h CLOSE persists slot 0, size 128, first cluster 2, and EOC for cluster 2
+in both FAT mirrors. The packed neighboring FAT entry 3, surrounding directory
+bytes and B:'s same-name entry and FAT are unchanged. With no reseeding, and
+after clearing directory, FAT and sector caches, production OPEN and
+sequential READ return all 128 expected bytes and then EOF. No explicit flush
+substitutes for CLOSE. Pinned `CREATE`/`DOOPEN`, `SEQWRT`/`GETREC`/`STORE` and
+`CLOSE` references are above. The segment, directory, FAT and sector adapters
+remain synthetic; this is extracted host code, not real DOS I/O or a linked
+ASM.COM runtime test.
+
 
 ### AH=21h/22h random FCB dispatch on the production ASM-main fixture
 

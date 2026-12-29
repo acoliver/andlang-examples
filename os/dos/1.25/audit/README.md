@@ -1415,3 +1415,17 @@ pinned `MSDOS.ASM:704-742` (`DELETE`/`FINDNAME`), `580-628` (`FINDNAME`), and
 fixture setup. This is extracted host code with in-memory media and a caller
 segment adapter, not a live guest or physical-media check. Fresh linking,
 runtime stack fit and C01 remain open.
+
+
+The same fixture now follows DELETE with caller-memory AH=16h CREATE on A:,
+checks all 11 bytes in reused slot 0 and zero cluster/size metadata, then runs
+AH=15h for one 128-byte record. The actual caller FCB is staged at MEMORY
+5200h; the returned AH=15h NR at FCB offset 32 is 1. Production AH=10h CLOSE
+persists size 128 and cluster 2, which is EOC in both FAT mirrors. Packed FAT
+neighbors, surrounding directory bytes, and B:'s same-name entry and FAT stay
+unchanged. Without reseeding or an artificial flush, cache-cleared production
+OPEN/READ returns the exact payload and then EOF. Pinned CREATE/DOOPEN,
+ALLOCATE and CLOSE paths are `MSDOS.ASM:1123-1193,867-906,2362-2440,
+1013-1098`; sequential write follows `SEQWRT`/`GETREC`/`STORE`/`FINSEQ` at
+`1396-1408,2048-2184,2335-2356`. Caller memory, directories, FAT and sector I/O
+remain adapters, so this is not live INT 21h or physical-media evidence.

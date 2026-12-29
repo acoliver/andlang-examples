@@ -4877,6 +4877,61 @@ fn run_rename_dispatch_fixture() {
         while i < 1024 { check(std.ptr.read(directories.offset(i as! isize)) == after_dirs[i as usize], 844); i = i + 1 }
         i = 0
         while i < 19 { check(std.ptr.read(data_media.offset(i as! isize)) == payload[i as usize], 845); check(std.ptr.read(data_media.offset((40960 + i as! u16) as! isize)) == (0xA1 + (i % 47)) as! u8, 846); i = i + 1 }
+
+        var reused_fcb: [u8; 37] = [0; 37]
+        reused_fcb[0] = 1
+        i = 0
+        while i < 11 { reused_fcb[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        i = 0
+        while i < 44 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5200 + i as u16) as! isize), 0xA5); i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5200 + i as u16) as! isize), reused_fcb[i as usize]); i = i + 1 }
+        const create_regs = Intpack { gs: 0, fs: 0, es: 0x1234, ds: 0, di: 0x6000, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5200, cx: 0, ax: 0x1600, ip: 0, cs: 0, flags: 0 }
+        check(dispatch21_open(create_regs) == 0 && MEMORY[0x5200] == 1, 847)
+        i = 0
+        while i < 11 { check(std.ptr.read(directories.offset(i as! isize)) == destination_name[i as usize], 848); i = i + 1 }
+        check(std.ptr.read(directories.offset(26)) == 0 && std.ptr.read(directories.offset(27)) == 0, 849)
+        check(MEMORY[0x5220] == 0 && MEMORY[0x5221] == 0 && MEMORY[0x5222] == 0, 850)
+        i = 37
+        while i < 44 { check(MEMORY[(0x5200 + i) as usize] == 0xA5, 850); i = i + 1 }
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x6000 + i as u16) as! isize), (0x35 + ((i * 37 + 11) % 191)) as! u8); i = i + 1 }
+        check(dispatch21_open(Intpack { ax: 0x1500, ..create_regs }) == 0, 851)
+        check(MEMORY[0x5220] == 1 && MEMORY[0x5221] == 0 && MEMORY[0x5222] == 0, 852)
+        check(MEMORY[0x5210] == 128 && MEMORY[0x5211] == 0, 853)
+        check(dispatch21_open(Intpack { ax: 0x1000, ..create_regs }) == 0, 859)
+        check(MEMORY[0x5220] == 1, 859)
+        check(std.ptr.read(directories.offset(28)) == 128 && std.ptr.read(directories.offset(29)) == 0, 860)
+        check(std.ptr.read(directories.offset(26)) == 2 && std.ptr.read(directories.offset(27)) == 0, 861)
+        check(fat_get(fat_media, 2) == 0xFFF && fat_get(fat_media.offset(512), 2) == 0xFFF, 854)
+        i = 0
+        while i < 32 { check(std.ptr.read(directories.offset((32 + i) as! isize)) == after_dirs[(32 + i) as usize], 857); i = i + 1 }
+        check(fat_get(fat_media, 3) == fat_get(after_fat.as_mut_ptr(), 3) && fat_get(fat_media.offset(512), 3) == fat_get(after_fat.as_mut_ptr().offset(512), 3), 855)
+        check(fat_get(fat_media.offset(1024), 2) == 0xFFF && fat_get(fat_media.offset(1536), 2) == 0xFFF, 856)
+        check(std.ptr.read(directories.offset(512)) == destination_name[0] && std.ptr.read(directories.offset(512 + 8)) == destination_name[8] && std.ptr.read(directories.offset(512 + 26)) == 3 && std.ptr.read(directories.offset(512 + 28)) == 7, 857)
+        i = 0
+        while i < 128 { check(std.ptr.read(data_media.offset(((cluster_sector(get_dpb(0), 2) - 20) * 512 + i) as! isize)) == (0x35 + ((i * 37 + 11) % 191)) as! u8, 858); i = i + 1 }
+        check(std.ptr.read(directories.offset(28)) == 128 && std.ptr.read(directories.offset(29)) == 0, 860)
+        check(std.ptr.read(directories.offset(26)) == 2 && std.ptr.read(directories.offset(27)) == 0, 861)
+        READBACK_OPEN = 1
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        i = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        var created_reopen: [u8; 37] = [0; 37]
+        created_reopen[0] = 1
+        i = 0
+        while i < 11 { created_reopen[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        check(kernel_fcb_open(0, created_reopen.as_mut_ptr()) == 0, 862)
+        check(created_reopen[25] == 2 && created_reopen[16] == 128 && created_reopen[17] == 0, 863)
+        check(fcb_read_seq_far(0, created_reopen.as_mut_ptr(), 0, 0) == 0, 864)
+        i = 0
+        while i < 128 { check(DTA[i as usize] == (0x35 + ((i * 37 + 11) % 191)) as! u8, 865); i = i + 1 }
+        std.ptr.write(DTA.as_mut_ptr(), 0xCC)
+        check(fcb_read_seq_far(0, created_reopen.as_mut_ptr(), 0, 0) == 1 && DTA[0] == 0xCC, 866)
+        check(std.ptr.read(directories.offset(512)) == destination_name[0] && std.ptr.read(directories.offset(512 + 26)) == 3 && std.ptr.read(directories.offset(512 + 28)) == 7, 867)
+        READBACK_OPEN = 0
+        println("AH=13h then AH=16h/15h/10h: deleted A: slot 0 and freed cluster 2 were reused; exact 128-byte deterministic payload persisted, both FAT copies and packed neighbors checked; cache-cleared reopen returned bytes then EOF; B: same-name file stayed unchanged")
         READBACK_OPEN = 0
         println("AH=13h default-drive FCB DELETE: AX=1300h, caller fields/guards preserved, E5h entry, A: chain freed in both FAT mirrors with packed neighbors intact; B: same-name file/FAT and surrounding entries unchanged; cache-cleared A: open failed/B: open passed; repeat returned 13FFh without persistent changes")
         println("AH=17h default-drive FCB RENAME: A: source renamed despite B: same-name destination; cache-cleared metadata/payload reopen and EOF, B: and neighboring entries/FAT mirrors unchanged")
