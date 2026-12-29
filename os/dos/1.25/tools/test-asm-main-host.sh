@@ -124,6 +124,14 @@ static mut LAST_RECORD: u8 = 0
 static mut FATIMG: [u8; 512] = [0; 512]
 static mut FATMEDIA: [u8; 1024] = [0; 1024]
 static mut FCBDATA: [u8; 3002] = [0; 3002]
+static mut MEMORY: [u8; 65536] = [0; 65536]
+static mut OPEN15_DS: u16 = 0
+static mut OPEN15_DX: u16 = 0
+static mut OPEN15_STATUS: u8 = 0
+static mut FCBSEQ_DS: u16 = 0
+static mut FCBSEQ_DX: u16 = 0
+static mut FCBSEQ_FN: u16 = 0
+static mut FCBSEQ_STATUS: u8 = 0
 static mut FATDRV: u8 = 0
 static mut FATDIRTY0: u8 = 0
 static mut FATDIRTY1: u8 = 0
@@ -3602,7 +3610,13 @@ extract_functions "$kernel_source" read_fat load_fat write_fat fcb_close fcb_clo
     | sed -e 's/disk_write_lba(drv, lba, fatsiz, img)/disk_write_lba(drv, lba, fatsiz as! u16, img)/' -e 's/^fn fcb_delete(/fn kernel_fcb_delete(/' -e 's/^fn fcb_create(/fn kernel_fcb_create(/' -e 's/open_ent(drv, fcb, target)/kernel_open_ent(drv, fcb, target)/' >>"$work/harness.and"
 extract_functions "$kernel_source" fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_in fcb_write_seq_far fcb_write_seq_piece fcb_piece_out fcb_read_seq_far fcb_read_seq_piece \
     | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
-extract_functions "$kernel_source" fcb_stage_in fcb_stage_out fcb_normalize fcb_drive fcb_trim_count fcb_write_random_piece fcb_write_block_eof fcb_write_random_block fcb_write_random_block28 fcb_store_rr \
+extract_functions "$kernel_source" fcb_normalize fcb_drive fcb_trim_count fcb_write_random_piece fcb_write_block_eof fcb_write_random_block fcb_write_random_block28 fcb_store_rr \
+    | sed -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' >>"$work/harness.and"
+extract_functions "$kernel_source" fcb_open15 fcb_seq_work \
+    | sed -e 's/fcb_stage_in(/dispatch_stage_in(/g' -e 's/fcb_stage_out(/dispatch_stage_out(/g' -e 's/fcb_open(0, fcb)/kernel_fcb_open(0, fcb)/g' -e 's/fcb_create(drv, fcb,/kernel_fcb_create(drv, fcb,/g' >>"$work/harness.and"
+extract_functions "$kernel_source" fcb_stage_in fcb_stage_out \
+    | sed -e 's/^fn fcb_stage_in(/fn dispatch_stage_in(/' -e 's/^fn fcb_stage_out(/fn dispatch_stage_out(/' -e 's/std.x86.far_copy_from_seg(/fcb_memory_from_seg(/g' -e 's/std.x86.far_copy_to_seg(/fcb_memory_to_seg(/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' >>"$work/harness.and"
+extract_functions "$kernel_source" fcb_stage_in fcb_stage_out \
     | sed -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' >>"$work/harness.and"
 extract_functions "$kernel_source" fcb_read_random_piece fcb_read_random_block fcb_read_random_block27 \
     | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
@@ -3662,6 +3676,37 @@ fn dispatch21_search(r: Intpack) -> u16 {
 } >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
 @unchecked
+fn fcb_memory_from_seg(_seg: u16, off: u16, dst: *mut u8, len: u16) {
+    var i: u16 = 0
+    while i < len { unsafe { std.ptr.write(dst.offset(i as! isize), MEMORY[(off + i) as usize]) }; i = i + 1 }
+}
+@unchecked
+fn fcb_memory_to_seg(_seg: u16, off: u16, src: *mut u8, len: u16) {
+    var i: u16 = 0
+    while i < len { unsafe { std.ptr.write(MEMORY.as_mut_ptr().offset((off + i) as! isize), std.ptr.read(src.offset(i as! isize))) }; i = i + 1 }
+}
+
+@unchecked
+fn dispatch21_open(r: Intpack) -> u16 {
+    unsafe {
+        const fn_num = ((r.ax >> 8) & 0xFF) as! u8
+        if fn_num == 0x0F {
+            OPEN15_DS = r.ds
+            OPEN15_DX = r.dx
+            fcb_open15()
+            return OPEN15_STATUS as! u16
+        }
+        if fn_num == 0x10 {
+            FCBSEQ_DS = r.ds
+            FCBSEQ_DX = r.dx
+            FCBSEQ_FN = fn_num as! u16
+            fcb_seq_work()
+            return FCBSEQ_STATUS as! u16
+        }
+        0xFFFF
+    }
+}
+
 fn test_default_drive_close() {
     unsafe {
         MULTI_VOLUME = 1
@@ -3683,28 +3728,61 @@ fn test_default_drive_close() {
         std.ptr.write(b_root.offset(11), 0x20); std.ptr.write(b_root.offset(26), 3)
         std.ptr.write(b_root.offset(28), 0x22); std.ptr.write(b_root.offset(29), 0x22)
         FATDRV = 0xFF; BUFDIRTY = 0
-        var fcb: [u8; 37] = [0; 37]
+        var i: u16 = 0
+        while i < 44 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5000 + i) as! isize), 0xA5); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5000), 0)
         name_i = 0
-        while name_i < 11 { fcb[(name_i + 1) as usize] = [84,69,83,84,32,32,32,32,68,65,84][name_i as usize]; name_i = name_i + 1 }
-        check(kernel_fcb_open(0, fcb.as_mut_ptr()) == 0, 577)
-        check(fcb[0] == 1, 578)
-        check(fcb[16] == 0x11 && fcb[17] == 0x11 && fcb[18] == 0 && fcb[19] == 0, 579)
+        while name_i < 11 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5001 + name_i) as! isize), [84,69,83,84,32,32,32,32,68,65,84][name_i as usize]); name_i = name_i + 1 }
+        const open_regs = Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5000, cx: 0, ax: 0x0F00, ip: 0, cs: 0, flags: 0 }
+        check(dispatch21_open(open_regs) == 0, 577)
+        check(MEMORY[0x5000] == 1, 578)
+        check(MEMORY[0x5010] == 0x11 && MEMORY[0x5011] == 0x11 && MEMORY[0x5012] == 0 && MEMORY[0x5013] == 0, 579)
+        i = 37
+        while i < 44 { check(MEMORY[(0x5000 + i) as usize] == 0xA5, 587); i = i + 1 }
         CURRENT_DRIVE = 1
-        fcb[16] = 0xA5; fcb[17] = 0x5A; fcb[24] = 0
-        check(fcb_close(0, fcb.as_mut_ptr()) == 0, 580)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5010), 0xA5); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5011), 0x5A); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5018), 0)
+        check(dispatch21_open(Intpack { ax: 0x1000, ..open_regs }) == 0, 580)
         check(std.ptr.read(a_root.offset(28)) == 0xA5 && std.ptr.read(a_root.offset(29)) == 0x5A, 581)
         check(std.ptr.read(b_root.offset(28)) == 0x22 && std.ptr.read(b_root.offset(29)) == 0x22, 582)
         FATDRV = 0xFF; BUFDIRTY = 0
         var reopen_a: [u8; 37] = [0; 37]
         var reopen_b: [u8; 37] = [0; 37]
         name_i = 1
-        while name_i < 12 { reopen_a[name_i as usize] = fcb[name_i as usize]; reopen_b[name_i as usize] = fcb[name_i as usize]; name_i = name_i + 1 }
+        while name_i < 12 { reopen_a[name_i as usize] = MEMORY[(0x5000 + name_i) as usize]; reopen_b[name_i as usize] = MEMORY[(0x5000 + name_i) as usize]; name_i = name_i + 1 }
         reopen_a[0] = 1; reopen_b[0] = 2
         check(kernel_fcb_open(0, reopen_a.as_mut_ptr()) == 0, 583)
         check(kernel_fcb_open(1, reopen_b.as_mut_ptr()) == 0, 584)
         check(reopen_a[16] == 0xA5 && reopen_a[17] == 0x5A && reopen_a[18] == 0 && reopen_a[19] == 0, 585)
         check(reopen_b[16] == 0x22 && reopen_b[17] == 0x22 && reopen_b[18] == 0 && reopen_b[19] == 0, 586)
-        println("FCB open/close drive binding: default A: resolved to byte 1; close after switching to B: updated only A:; cache-cleared explicit A:/B: reopen preserved distinct sizes")
+        i = 0
+        while i < 48 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5100 + i) as! isize), 0xA5); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5100), 0xFF)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5101), 0x31); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5102), 0x42); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5103), 0x53)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5104), 0x64); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5105), 0x75); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5106), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5107), 1)
+        i = 0
+        while i < 11 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5108 + i) as! isize), [84,69,83,84,32,32,32,32,68,65,84][i as usize]); i = i + 1 }
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5100, ax: 0x0F00, ..open_regs }) == 0, 588)
+        check(MEMORY[0x5100] == 0xFF && MEMORY[0x5101] == 0x31 && MEMORY[0x5106] == 0, 589)
+        check(MEMORY[0x5107] == 1 && MEMORY[0x5117] == 0xA5 && MEMORY[0x5118] == 0x5A, 590)
+        check(MEMORY[0x511F] == 0x40, 591)
+        i = 44
+        while i < 48 { check(MEMORY[(0x5100 + i) as usize] == 0xA5, 592); i = i + 1 }
+        CURRENT_DRIVE = 1
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5117), 0xB6); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5118), 0x6B)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x511F), 0)
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5100, ax: 0x1000, ..open_regs }) == 0, 593)
+        check(std.ptr.read(a_root.offset(28)) == 0xB6 && std.ptr.read(a_root.offset(29)) == 0x6B, 594)
+        check(std.ptr.read(b_root.offset(28)) == 0x22 && std.ptr.read(b_root.offset(29)) == 0x22, 595)
+        i = 0
+        while i < 7 { check(MEMORY[(0x5100 + i) as usize] == [0xFF,0x31,0x42,0x53,0x64,0x75,0][i as usize], 596); i = i + 1 }
+        FATDRV = 0xFF; BUFDIRTY = 0
+        var extended_reopen_a: [u8; 44] = [0; 44]
+        name_i = 0
+        while name_i < 44 { extended_reopen_a[name_i as usize] = MEMORY[(0x5100 + name_i) as usize]; name_i = name_i + 1 }
+        check(kernel_fcb_open(0, extended_reopen_a.as_mut_ptr().offset(7)) == 0, 597)
+        check(extended_reopen_a[23] == 0xB6 && extended_reopen_a[24] == 0x6B, 598)
+        println("FCB dispatch OPEN/CLOSE drive binding: normal and extended caller FCB staging preserved headers/guards; default A: resolved to 1; after switching to B:, CLOSE updated only A:; cache-cleared A:/B: reopen retained distinct metadata")
     }
 }
 

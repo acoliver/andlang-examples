@@ -399,17 +399,21 @@ current block, the next record (NR) and RR. It clears the high block byte
 and sets the record size to 128. A program that reopens an FCB and wants to
 start at the beginning must reset these fields itself.
 
-`tools/test-asm-main-host.sh` additionally calls the extracted production
-`kernel_fcb_open` and `fcb_close` helpers directly. Its two-volume fixture
-opens a normal FCB with drive byte zero on A:, verifies the helper resolves it
-to FCB drive byte 1, changes the current drive to B:, and closes the dirty FCB.
-Only A:'s directory size changes. After clearing FAT and buffer caches, explicit
-A: and B: opens recover their distinct sizes, 23,205 and 8,738 bytes. The
-reference route is `MOVNAME`/`DOOPEN` (`MSDOS.ASM:804-833,867-906`) and
-`CLOSE` (`1013-1041`), which resolves identity from the caller FCB. This is
-helper-level host evidence with synthetic directory and sector adapters; it
-does not exercise the complete INT 21h OPEN/CLOSE dispatch, guest media I/O,
-linking or runtime stack fit.
+`tools/test-asm-main-host.sh` extracts the guest AH=0Fh and AH=10h dispatch
+branches, `fcb_open15` and `fcb_seq_work`, then drives them with FCBs staged
+through caller-segment adapters. A normal FCB with drive byte zero opens on
+A: and returns drive byte 1. After the current drive changes to B:, dirty
+CLOSE updates only A:'s same-name entry. A cache-cleared reopen reads distinct
+A: and B: metadata. The extended-FCB case checks the seven-byte header, caller
+drive, result fields and four trailing guards while using the same AH paths.
+Pinned `MOVNAME` and `DOOPEN` (`MSDOS.ASM:804-833,867-906`) establish the
+selected drive and initialize the normal FCB; `CLOSE` (`1013-1041`) calls
+`GETFILE` from its caller's FCB and persists its metadata. No production
+kernel discrepancy was confirmed, so this extends host coverage only. The
+register dispatch branches and staging routines are extracted guest code;
+synthetic directory, sector and segmented-memory adapters remain. It does not
+execute the full interrupt handler or physical media, or establish linking
+and runtime stack fit.
 
 ### INT 21h AH=24h SETRNDREC
 
