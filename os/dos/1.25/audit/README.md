@@ -1246,6 +1246,15 @@ hidden/system allow case because FILESIZE opens with attribute zero. This
 executes extracted guest code on the host; it does not invoke INT 21h or
 establish physical media behavior, linking or runtime stack fit.
 
+The integrated ASM-main host harness also invokes the extracted AH=23h
+branch on its persisted three-byte `RENAMED.DAT` after the sequential and
+random-read controls, without reseeding. RECSIZ 1, 2, 3, 63, 64 and 128
+returns exact RR bytes `03 00 00 00`, `02 00 00 00`, `01 00 00 00`,
+`01 00 00 00`, `01 00 00 D4` and `01 00 00 D4`; RR4 is overwritten below
+64 and preserved at 64 and above. It checks status, all non-RR caller bytes, guards,
+and unchanged directory/FAT write counters. This is synthetic host evidence,
+not physical I/O, guest execution, linking or runtime stack-fit evidence.
+
 `tools/test-fcb-random-read-host.sh` extracts production `rnd_work`,
 `fcb_read_random_far`, `fcb_read_random_piece`, `fcb_read_random_block27`,
 `fcb_read_random_block`, `fcb_read_seq_piece`, `fat_get`, `fat_set`,

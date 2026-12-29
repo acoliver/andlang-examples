@@ -5246,6 +5246,62 @@ fn run_rename_dispatch_fixture() {
         while i < 128 { check(PSP[(0x6500 + i as u16) as usize] == 0x5A, 961); i = i + 1 }
         check(PSP[0x64FF] == 0xB1 && PSP[0x6600] == 0x1B, 962)
         check(WRITE_COUNT == random_writes, 963)
+        // Exercise FILESIZE against the same persisted three-byte file without reseeding it.
+        var filesize_widths: [u16; 6] = [1, 2, 3, 63, 64, 128]
+        var filesize_case: u16 = 0
+        while filesize_case < 6 {
+            const filesize_fcb: u16 = 0x5900
+            var filesize_i: u16 = 0
+            while filesize_i < 37 {
+                std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + filesize_i) as! isize), (filesize_i * 29 + 7) as! u8)
+                filesize_i = filesize_i + 1
+            }
+            std.ptr.write(PSP.as_mut_ptr().offset(0x58FF), 0xB6)
+            std.ptr.write(PSP.as_mut_ptr().offset(0x5925), 0x6B)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 0) as! isize), 1)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 1) as! isize), 82)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 2) as! isize), 69)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 3) as! isize), 78)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 4) as! isize), 65)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 5) as! isize), 77)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 6) as! isize), 69)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 7) as! isize), 68)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 8) as! isize), 32)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 9) as! isize), 68)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 10) as! isize), 65)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 11) as! isize), 84)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 14) as! isize), filesize_widths[filesize_case as usize] as! u8)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 15) as! isize), (filesize_widths[filesize_case as usize] >> 8) as! u8)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 33) as! isize), 0xA1)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 34) as! isize), 0xB2)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 35) as! isize), 0xC3)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 36) as! isize), 0xD4)
+            var filesize_before: [u8; 37] = [0; 37]
+            filesize_i = 0
+            while filesize_i < 37 {
+                filesize_before[filesize_i as usize] = PSP[(filesize_fcb + filesize_i) as usize]
+                filesize_i = filesize_i + 1
+            }
+            const filesize_width = filesize_widths[filesize_case as usize]
+            const filesize_records = if filesize_width == 1 { 3 as! u8 } else if filesize_width == 2 { 2 as! u8 } else { 1 as! u8 }
+            const filesize_writes = WRITE_COUNT
+            const filesize_fat_writes = FAT_WRITE_COUNT
+            READBACK_OPEN = 1
+            const filesize_status = dispatch21_23(Intpack { ds: 0, dx: filesize_fcb, ax: 0x2300, ..record_regs })
+            check(filesize_status == 0, 964 + filesize_case * 10)
+            check(PSP[0x58FF] == 0xB6 && PSP[0x5925] == 0x6B, 965 + filesize_case * 10)
+            check(PSP[(filesize_fcb + 33) as usize] == filesize_records, 966 + filesize_case * 10)
+            check(PSP[(filesize_fcb + 34) as usize] == 0 && PSP[(filesize_fcb + 35) as usize] == 0, 967 + filesize_case * 10)
+            check(PSP[(filesize_fcb + 36) as usize] == if filesize_width < 64 { 0 } else { 0xD4 }, 968 + filesize_case * 10)
+            filesize_i = 0
+            while filesize_i < 37 {
+                if filesize_i < 33 || filesize_i > 36 { check(PSP[(filesize_fcb + filesize_i) as usize] == filesize_before[filesize_i as usize], 969 + filesize_case * 10) }
+                filesize_i = filesize_i + 1
+            }
+            check(WRITE_COUNT == filesize_writes && FAT_WRITE_COUNT == filesize_fat_writes, 970 + filesize_case * 10)
+            filesize_case = filesize_case + 1
+        }
+        println("Persisted RENAMED.DAT AH=23h FILESIZE: real guest dispatch on the unchanged three-byte file returned RR counts 3/2/1/1/1/1 for RECSIZ 1/2/3/63/64/128; RR4 overwritten below 64 and preserved at/above 64; caller fields/guards and no-write counters passed")
         println("Persisted RENAMED.DAT random reads: two AH=21h RR=0 reads return the padded D1 E2 F3 record without cursor advance; AH=27h RR=0 CX=2 returns status 3/CX=1, leaves record two and guards unchanged; subsequent AH=21h and AH=27h EOF preserve RR, cursor, DTA and media-write count")
         READBACK_OPEN = 0
         println("AH=13h then AH=16h/15h/10h: deleted A: slot 0 and freed cluster 2 were reused; AH=16h replaced the 128-byte file with an empty entry and freed both FAT copies; cache-cleared reopen reached EOF without changing the 128-byte DTA; B: same-name file stayed unchanged")

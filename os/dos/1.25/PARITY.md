@@ -1731,6 +1731,8 @@ The ASM-main host harness now extracts the production AH=23h dispatch branch and
 
 Pinned `MSDOS.ASM:2573-2595` `FILESIZE` calls `GETFILE`, returns `AL=FFh` on failure, defaults a zero RECSIZ to 128, and divides the full 32-bit directory size by the record size. The two DIV instructions preserve the high quotient in DX:AX; a nonzero low-word remainder increments the result, and the RR write begins at FCB offset 33. Named devices take `DEVSIZ`, which zeroes RR. This host test follows the production `dispatch21` AH=23 branch and FCB staging path but retains synthetic directory metadata, sectors and segmented-memory adapters. It does not execute a complete guest kernel, physical media, or establish fresh linking and runtime stack fit.
 
+The same ASM-main run now checks FILESIZE on the previously persisted three-byte `RENAMED.DAT`, after sequential and random-read controls, without reseeding its directory entry, FAT or data. With RR initialized to `A1 B2 C3 D4`, RECSIZ 1, 2, 3, 63, 64 and 128 returns exact RR bytes `03 00 00 00`, `02 00 00 00`, `01 00 00 00`, `01 00 00 00`, `01 00 00 D4` and `01 00 00 D4`. For sizes below 64, RR4 is written as zero; for 64 and 128 it remains `D4`. The status is zero, all caller FCB bytes outside RR and the surrounding guards remain unchanged, and directory/FAT write counters do not advance. This is extracted production dispatch/helper code with synthetic memory and sector adapters, not live DOS I/O or runtime stack-fit evidence.
+
 ### AH=12h SEARCH NEXT after persisted-size SEARCH FIRST
 
 After each successful production AH=11h SEARCH FIRST on the same persisted
