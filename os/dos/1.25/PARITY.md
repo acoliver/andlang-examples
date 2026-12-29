@@ -1823,3 +1823,21 @@ ASM.COM runtime test.
 `tools/test-asm-main-host.sh` now extracts the production AH=21h/22h dispatch branch and `rnd_work`, in addition to the random-read/write bridges. It opens `SAME.DAT` through AH=0Fh on default A:, verifies the caller FCB is bound to A:, changes the current drive to B:, and performs repeated AH=21h reads at RR=1. The test checks successful status, unchanged RR/NR, A: sector 20 in the instrumented read trace, the exact 128-byte DTA payload, and guards at `5FFFh` and `6010h`. AH=22h then overwrites exactly the record at RR=1 from the same DTA; production AH=10h CLOSE persists the entry and data. After clearing caches, production OPEN and random-read dispatch return the overwritten A: record, retain the original first 128 bytes and size, and leave the same-name B: entry and all 256 B: payload bytes unchanged.
 
 The read-only reference trace is `RNDRD`/`RNDWRT` -> `GETRRPOS1` -> `LOAD`/`STORE` -> `FINRND` (`MSDOS.ASM:1410-1418,1434-1463`); both services use `CX=1`, and `FINRND` writes back the unadvanced RR while deriving NR and EXTENT. `CLOSE` resolves the drive from the FCB and persists the file metadata (`MSDOS.ASM:1013-1101`). No production discrepancy was found, so the kernel source was not changed. The harness invokes extracted dispatch and production FCB code, not a live INT 21h handler. Caller-segment copies, DTA backing memory, DPBs, directory/FAT routing and physical sector I/O remain host adapters; this does not establish physical-media behavior, fresh linking, guest execution or runtime stack fit.
+
+
+The replacement case now follows the complete prior delete/reuse/write/reopen
+assertions, including comparison of all 128 deterministic payload bytes and
+EOF before replacement. It then uses caller-memory AH=16h CREATE to replace
+the live 128-byte `RENAMED.DAT` in A: slot 0 and immediately calls AH=10h
+CLOSE. There is no AH=15h write or reseed between those calls. It checks zero
+first-cluster and size fields, cluster 2 released in both A: FAT copies,
+packed FAT neighbors preserved, all other A: entries and FAT bytes unchanged,
+and B:'s same-name entry unchanged. After clearing directory, FAT and sector
+caches, production OPEN succeeds with zero cluster/size, then sequential READ
+returns EOF while preserving all 128 DTA bytes. The pinned reference route is
+`CREATE`/`EXISTENT` (`MSDOS.ASM:1123-1168`), where EXISTENT calls `RELEASE`
+(`2452-2474`) for a live file before `FREESPOT` clears metadata, followed by
+`CLOSE` (`1013-1098`) and `DOOPEN` (`867-906`) for the reopened empty file.
+Assertions call extracted production dispatch and FCB routines; caller memory,
+segment copies, directory/FAT cache and sector I/O remain synthetic adapters.
+This does not test physical media, linked ASM.COM, or runtime stack fit.

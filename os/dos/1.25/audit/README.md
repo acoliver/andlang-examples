@@ -1429,3 +1429,20 @@ ALLOCATE and CLOSE paths are `MSDOS.ASM:1123-1193,867-906,2362-2440,
 1013-1098`; sequential write follows `SEQWRT`/`GETREC`/`STORE`/`FINSEQ` at
 `1396-1408,2048-2184,2335-2356`. Caller memory, directories, FAT and sector I/O
 remain adapters, so this is not live INT 21h or physical-media evidence.
+
+
+The replacement extension retains the prior same-volume sequence and every
+assertion that its re-created file persisted: all 128 payload bytes, both FAT
+copies, packed neighbors, B: metadata and cache-cleared readback followed by
+EOF. It then creates over that live 128-byte `RENAMED.DAT` in A: slot 0 via
+the production AH=16h dispatch and immediately calls production AH=10h CLOSE,
+without a sequential write or fixture reseed. It checks zero first-cluster and
+size metadata, cluster 2 free in both A: FAT copies, packed FAT neighbors,
+other A: entries/FAT bytes and B: unchanged. Following cache clear, OPEN
+returns the empty entry and sequential READ returns EOF with every DTA byte
+unchanged. Pinned `CREATE`/`EXISTENT` (`MSDOS.ASM:1123-1168`) releases the
+existing chain with `RELEASE` (`2452-2474`) before `FREESPOT` clears its
+metadata; `CLOSE` (`1013-1098`) and `DOOPEN` (`867-906`) provide the persisted
+and reopened state. This checks extracted production code with in-memory
+caller, segment, directory, FAT and sector adapters, not real disk I/O, a
+linked ASM.COM, or runtime stack fit.
