@@ -1023,6 +1023,16 @@ execute extracted guest source with in-memory DOS shims, not ASM.COM.
 
 The kernel FCB open/close check compares the source's `GETFILE` path, not just ASM's caller-side FCB. `MSDOS.ASM:580-606` wildcard-compares all eleven bytes, ignores deleted `E5h` entries, stops at `00h` and advances after a name match with an excluded attribute. `MOVNAME` initializes normal-FCB search attributes to zero, but takes them from an extended FCB at `MSDOS.ASM:817-833`; `FOUND` tests hidden/system bits with `(~ATTRIB & entry.attribute) & 06h` and goes to `NEXTENT` for ordinary OPEN at `619-628`. OPEN calls GETFILE and DOOPEN at `865-870`; DOOPEN leaves the input FCB name bytes in place. Its saved fields are record size, file size, date/time, first cluster, last cluster and cluster-position cursor, with no directory index. CLOSE calls GETFILE again at `1013-1041`, so identity is re-established from the FCB name (including wildcards), not a saved slot or cluster comparison. For a normal FCB, MOVNAME again gives search attributes zero. The guest now uses `find_file_matching(..., 0)` for dirty CLOSE; `fcb_create` retains its independent replacement check.
 
+The ASM-main host fixture now separately checks drive binding through the
+production `kernel_fcb_open` and `fcb_close` helpers. A normal FCB with drive
+byte zero opens against A: and returns drive byte 1. After the current drive
+changes to B:, dirty CLOSE updates only A:'s entry. Clearing FAT and buffer
+caches before explicit A:/B: opens recovers sizes 23,205 and 8,738 bytes.
+This isolates the helpers, not the full INT 21h OPEN/CLOSE dispatch. The
+reference is pinned `MOVNAME`/`DOOPEN` (`MSDOS.ASM:804-833,867-906`) and
+`CLOSE` (`1013-1041`). Synthetic directory and sector adapters remain. See
+[PARITY.md](../PARITY.md#open-keeps-the-callers-record-position).
+
 
 
 `tools/test-fcb-search-host.sh` extracts production `fcb_search` and its first/next wrappers before compilation. Two in-memory directory sectors check exact and wildcard search, deleted/hidden/system skipping, read-only eligibility, continuation from entry 14 to entry 18 across the sector boundary, saved entry/DPB state, all 33 normal-FCB DTA bytes and `FFh` exhaustion/no-match results. Pinned `MSDOS.ASM:580-628,2494-2559` has the same behavior in these cases; this test found no production discrepancy. It does not exercise the INT 21h bridge, extended-FCB DTA prefix, physical media, linking or runtime stack fit.

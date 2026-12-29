@@ -3589,6 +3589,7 @@ fn main() {
             }
             LARGE_VOLUME = 0
         }
+    test_default_drive_close()
     println("Guest ASM main host test passed")
 }
 EOF
@@ -3660,6 +3661,53 @@ fn dispatch21_search(r: Intpack) -> u16 {
 '
 } >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
+@unchecked
+fn test_default_drive_close() {
+    unsafe {
+        MULTI_VOLUME = 1
+        KEEP_VOLUME = 1
+        CURRENT_DRIVE = 0
+        var dir_i: u16 = 0
+        while dir_i < 1024 { std.ptr.write(DRIVE_DIRMEDIA.as_mut_ptr().offset(dir_i as! isize), 0); dir_i = dir_i + 1 }
+        const a_root = DRIVE_DIRMEDIA.as_mut_ptr()
+        const b_root = DRIVE_DIRMEDIA.as_mut_ptr().offset(512)
+        var name_i: u16 = 0
+        while name_i < 11 {
+            const byte = [84,69,83,84,32,32,32,32,68,65,84][name_i as usize]
+            std.ptr.write(a_root.offset(name_i as! isize), byte)
+            std.ptr.write(b_root.offset(name_i as! isize), byte)
+            name_i = name_i + 1
+        }
+        std.ptr.write(a_root.offset(11), 0x20); std.ptr.write(a_root.offset(26), 2)
+        std.ptr.write(a_root.offset(28), 0x11); std.ptr.write(a_root.offset(29), 0x11)
+        std.ptr.write(b_root.offset(11), 0x20); std.ptr.write(b_root.offset(26), 3)
+        std.ptr.write(b_root.offset(28), 0x22); std.ptr.write(b_root.offset(29), 0x22)
+        FATDRV = 0xFF; BUFDIRTY = 0
+        var fcb: [u8; 37] = [0; 37]
+        name_i = 0
+        while name_i < 11 { fcb[(name_i + 1) as usize] = [84,69,83,84,32,32,32,32,68,65,84][name_i as usize]; name_i = name_i + 1 }
+        check(kernel_fcb_open(0, fcb.as_mut_ptr()) == 0, 577)
+        check(fcb[0] == 1, 578)
+        check(fcb[16] == 0x11 && fcb[17] == 0x11 && fcb[18] == 0 && fcb[19] == 0, 579)
+        CURRENT_DRIVE = 1
+        fcb[16] = 0xA5; fcb[17] = 0x5A; fcb[24] = 0
+        check(fcb_close(0, fcb.as_mut_ptr()) == 0, 580)
+        check(std.ptr.read(a_root.offset(28)) == 0xA5 && std.ptr.read(a_root.offset(29)) == 0x5A, 581)
+        check(std.ptr.read(b_root.offset(28)) == 0x22 && std.ptr.read(b_root.offset(29)) == 0x22, 582)
+        FATDRV = 0xFF; BUFDIRTY = 0
+        var reopen_a: [u8; 37] = [0; 37]
+        var reopen_b: [u8; 37] = [0; 37]
+        name_i = 1
+        while name_i < 12 { reopen_a[name_i as usize] = fcb[name_i as usize]; reopen_b[name_i as usize] = fcb[name_i as usize]; name_i = name_i + 1 }
+        reopen_a[0] = 1; reopen_b[0] = 2
+        check(kernel_fcb_open(0, reopen_a.as_mut_ptr()) == 0, 583)
+        check(kernel_fcb_open(1, reopen_b.as_mut_ptr()) == 0, 584)
+        check(reopen_a[16] == 0xA5 && reopen_a[17] == 0x5A && reopen_a[18] == 0 && reopen_a[19] == 0, 585)
+        check(reopen_b[16] == 0x22 && reopen_b[17] == 0x22 && reopen_b[18] == 0 && reopen_b[19] == 0, 586)
+        println("FCB open/close drive binding: default A: resolved to byte 1; close after switching to B: updated only A:; cache-cleared explicit A:/B: reopen preserved distinct sizes")
+    }
+}
+
 @unchecked
 fn verify_filesize(width: u16, records: u32, code: u16) {
     unsafe {
