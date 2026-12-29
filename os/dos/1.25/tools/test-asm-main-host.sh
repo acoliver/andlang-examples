@@ -3845,6 +3845,77 @@ fn verify_filesize(width: u16, records: u32, code: u16) {
             guard_i = 0
             while guard_i < 35 { check(PSP[0x6200 + guard_i as! usize] == 0xDC, code + 57); guard_i = guard_i + 1 }
             println("AH=11h/12h across independent A:/B: roots: default-drive wildcard resumed on saved A: after B: became current; invalid saved DPB rejected without touching DTA; guards and no-write counters passed")
+            // Extended FCBs use a 7-byte prefix, then the normal FCB. Keep
+            // their 44-byte caller images independent while searching A:/B:.
+            media_i = 0
+            while media_i < 1024 { std.ptr.write(DRIVE_DIRMEDIA.as_mut_ptr().offset(media_i as! isize), 0); media_i = media_i + 1 }
+            const a_root = DRIVE_DIRMEDIA.as_mut_ptr()
+            const b_root = DRIVE_DIRMEDIA.as_mut_ptr().offset(512)
+            var ext_i: u16 = 0
+            while ext_i < 11 {
+                std.ptr.write(a_root.offset(ext_i as! isize), [70,73,82,83,84,32,32,32,68,65,84][ext_i as usize])
+                std.ptr.write(a_root.offset((32 + ext_i) as! isize), [70,73,82,83,84,32,32,32,68,65,84][ext_i as usize])
+                std.ptr.write(b_root.offset(ext_i as! isize), [70,73,82,83,84,32,32,32,68,65,84][ext_i as usize])
+                std.ptr.write(b_root.offset((32 + ext_i) as! isize), [70,73,82,83,84,32,32,32,68,65,84][ext_i as usize])
+                ext_i = ext_i + 1
+            }
+            std.ptr.write(a_root.offset(11), 2); std.ptr.write(a_root.offset(26), 3); std.ptr.write(a_root.offset(28), 0x11)
+            std.ptr.write(a_root.offset(32 + 11), 0); std.ptr.write(a_root.offset(32 + 26), 4); std.ptr.write(a_root.offset(32 + 28), 0x22)
+            std.ptr.write(b_root.offset(11), 4); std.ptr.write(b_root.offset(26), 5); std.ptr.write(b_root.offset(28), 0x33)
+            std.ptr.write(b_root.offset(32 + 11), 0); std.ptr.write(b_root.offset(32 + 26), 6); std.ptr.write(b_root.offset(32 + 28), 0x44)
+            const ext_a = p.offset(0x4700)
+            const ext_b = p.offset(0x4800)
+            ext_i = 0
+            while ext_i < 44 { std.ptr.write(ext_a.offset(ext_i as! isize), 0xA1); std.ptr.write(ext_b.offset(ext_i as! isize), 0xB2); ext_i = ext_i + 1 }
+            std.ptr.write(ext_a, 0xFF); std.ptr.write(ext_b, 0xFF)
+            ext_i = 1
+            while ext_i < 6 { std.ptr.write(ext_a.offset(ext_i as! isize), 0); std.ptr.write(ext_b.offset(ext_i as! isize), 0); ext_i = ext_i + 1 }
+            std.ptr.write(ext_a.offset(6), 2); std.ptr.write(ext_b.offset(6), 4)
+            std.ptr.write(ext_a.offset(7), 0); std.ptr.write(ext_b.offset(7), 2)
+            ext_i = 0
+            while ext_i < 11 {
+                const pattern = [70,73,82,83,84,32,32,32,68,65,84][ext_i as usize]
+                std.ptr.write(ext_a.offset((8 + ext_i) as! isize), pattern)
+                std.ptr.write(ext_b.offset((8 + ext_i) as! isize), pattern)
+                ext_i = ext_i + 1
+            }
+            std.ptr.write(ext_a.offset(23), 0xFF); std.ptr.write(ext_a.offset(24), 0xFF)
+            std.ptr.write(ext_b.offset(23), 0xFF); std.ptr.write(ext_b.offset(24), 0xFF)
+            var ext_save_a: [u8; 44] = [0; 44]
+            var ext_save_b: [u8; 44] = [0; 44]
+            ext_i = 0
+            while ext_i < 44 { ext_save_a[ext_i as usize] = std.ptr.read(ext_a.offset(ext_i as! isize)); ext_save_b[ext_i as usize] = std.ptr.read(ext_b.offset(ext_i as! isize)); ext_i = ext_i + 1 }
+            std.ptr.write(p.offset(0x6300), 0xE3); std.ptr.write(p.offset(0x6329), 0xE3)
+            DMA_SEG = 0; DMA_OFF = 0x6301; CURRENT_DRIVE = 0
+            check(dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4700, cx: 0, ax: 0x1100, ip: 0, cs: 0, flags: 0 }) == 0, code + 58)
+            check(PSP[0x6300] == 0xE3 && PSP[0x6329] == 0xE3, code + 59)
+            check(PSP[0x6301] == 0xFF && PSP[0x6307] == 2 && PSP[0x6308] == 1, code + 60)
+            check(PSP[0x6309] == 70 && PSP[0x6314] == 2 && PSP[0x6323] == 3 && PSP[0x6325] == 0x11, code + 61)
+            check(PSP[0x4717] == 0 && PSP[0x4718] == 0 && PSP[0x4719] == 0 && PSP[0x471A] == 0x10, code + 62)
+            ext_i = 0
+            while ext_i < 44 { if ext_i < 23 || ext_i > 26 { check(std.ptr.read(ext_a.offset(ext_i as! isize)) == ext_save_a[ext_i as usize], code + 63) }; ext_i = ext_i + 1 }
+            std.ptr.write(p.offset(0x6400), 0xE4); std.ptr.write(p.offset(0x6429), 0xE4)
+            DMA_OFF = 0x6401
+            check(dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4800, cx: 0, ax: 0x1100, ip: 0, cs: 0, flags: 0 }) == 0, code + 64)
+            check(PSP[0x6400] == 0xE4 && PSP[0x6429] == 0xE4, code + 65)
+            check(PSP[0x6401] == 0xFF && PSP[0x6407] == 4 && PSP[0x6408] == 2 && PSP[0x6409] == 70 && PSP[0x6414] == 4 && PSP[0x6423] == 5 && PSP[0x6425] == 0x33, code + 66)
+            check(PSP[0x4817] == 0 && PSP[0x4818] == 0 && PSP[0x4819] == 0x20 && PSP[0x481A] == 0x10, code + 72)
+            ext_i = 0
+            while ext_i < 44 { ext_save_b[ext_i as usize] = std.ptr.read(ext_b.offset(ext_i as! isize)); ext_i = ext_i + 1 }
+            CURRENT_DRIVE = 1; DMA_OFF = 0x6301
+            check(dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4700, cx: 0, ax: 0x1200, ip: 0, cs: 0, flags: 0 }) == 0, code + 67)
+            check(PSP[0x6307] == 2 && PSP[0x6314] == 0 && PSP[0x6323] == 4 && PSP[0x6325] == 0x22, code + 68)
+            check(PSP[0x4717] == 1 && PSP[0x4718] == 0 && PSP[0x4719] == 0 && PSP[0x471A] == 0x10, code + 69)
+            ext_i = 0
+            while ext_i < 44 { if ext_i < 23 || ext_i > 26 { check(std.ptr.read(ext_a.offset(ext_i as! isize)) == ext_save_a[ext_i as usize], code + 69) }; ext_i = ext_i + 1 }
+            CURRENT_DRIVE = 0; DMA_OFF = 0x6401
+            check(dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4800, cx: 0, ax: 0x1200, ip: 0, cs: 0, flags: 0 }) == 0, code + 75)
+            check(PSP[0x6401] == 0xFF && PSP[0x6407] == 4 && PSP[0x6408] == 2 && PSP[0x6409] == 70 && PSP[0x6414] == 0 && PSP[0x6423] == 6 && PSP[0x6425] == 0x44, code + 73)
+            check(PSP[0x4807] == 2 && PSP[0x4808] == 70 && PSP[0x4817] == 1 && PSP[0x4818] == 0 && PSP[0x4819] == 0x20 && PSP[0x481A] == 0x10, code + 74)
+            var b_unchanged: u16 = 0
+            while b_unchanged < 44 { if b_unchanged < 23 || b_unchanged > 26 { check(std.ptr.read(ext_b.offset(b_unchanged as! isize)) == ext_save_b[b_unchanged as usize], code + 76) }; b_unchanged = b_unchanged + 1 }
+            check(PSP[0x6300] == 0xE3 && PSP[0x6329] == 0xE3 && PSP[0x6400] == 0xE4 && PSP[0x6429] == 0xE4, code + 71)
+            println("AH=11h/12h extended 44-byte FCBs: A:/B: interleaved with distinct masks and a changed default drive; saved cursors, 40-byte DTA guards, and caller fields passed")
             MULTI_VOLUME = 0
             CURRENT_DRIVE = 0
             println("AH=11h/12h wildcard: TEST*.ASM matched persisted TEST.ASM and TEST1234.ASM across decoys; metadata, cursor, pattern, guards and exhaustion passed")

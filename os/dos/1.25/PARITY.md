@@ -125,8 +125,24 @@ saved DPB is rejected with `FFh`, cursor `FFFFh`, and an untouched guarded DTA;
 the wildcard, FCB pattern, no-write counters and earlier two-caller controls
 remain checked. The reference path is `SRCHNXT` restoring `DRVBP` before
 `CONTSRCH` (`MSDOS.ASM:2554-2570`), with `SAVPLCE` recording the pointer
-(`2507-2524`). The test is extracted host code with synthetic media and does
-not establish physical-media behavior, a fresh link or runtime stack fit.
+(`2507-2524`). The extended-FCB case uses a default-drive A: caller with the
+hidden attribute enabled and an explicit B: caller with the system attribute
+enabled. Separate roots each contain the matching hidden/system entry followed
+by an ordinary entry. After AH=11h on both drives, the current drive changes
+to B: before AH=12h resumes A:, then changes back to A: before B: resumes.
+The test verifies both saved FCB cursors and DPBs, that each drive returns its
+second entry, and that the other 44-byte caller FCB remains unchanged. Both
+40-byte extended DTA results are checked with guards before
+and after the destination; output records include the `FFh` prefix, attribute
+byte, drive, raw directory entry and size metadata. This exposed that the
+extended-FCB branch recomputed default drive on AH=12h rather than resolving
+its saved DPB. It now resolves only against initialized DPBs, matching the
+normal-FCB path and the reference's restored `DRVBP`; an unmatched saved DPB
+returns `FFh`, stores `FFFFh` in the normal FCB cursor and leaves DTA untouched.
+The pinned source flow is `MOVNAME` (`804-833`), `SAVPLCE` (`2496-2533`) and
+`SRCHNXT` (`2554-2570`). These are extracted production routines with
+synthetic media and segment adapters; they do not establish physical-media
+behavior, guest execution, a fresh link or runtime stack fit.
 
 
 ### ASM loader-to-driver host integration

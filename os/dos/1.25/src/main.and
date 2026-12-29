@@ -4964,13 +4964,34 @@ fn fcb_search1112() {
             // normal FCB and uses the extended attributes.
             const attr = std.ptr.read(fcb.offset(6))
             const normal_fcb = fcb.offset(7)
-            const (valid, ext_drv) = fcb_drive(normal_fcb)
+            const (valid, initial_drv) = fcb_drive(normal_fcb)
             if !valid {
                 std.ptr.write(normal_fcb.offset(16), 0xFF)
                 std.ptr.write(normal_fcb.offset(17), 0xFF)
                 fcb_stage_out(regs)
                 SEARCH1112_STATUS = 0xFF
                 return
+            }
+            var ext_drv = initial_drv
+            if SEARCH1112_FIRST == 0 {
+                const saved_dpb = (std.ptr.read(normal_fcb.offset(18)) as! u16) |
+                    ((std.ptr.read(normal_fcb.offset(19)) as! u16) << 8)
+                var candidate: u8 = 0
+                while candidate < drive_count() {
+                    const candidate_dpb = get_dpb(candidate)
+                    if !candidate_dpb.is_null() && off(candidate_dpb as *mut u8) == saved_dpb {
+                        ext_drv = candidate
+                        break
+                    }
+                    candidate = candidate + 1
+                }
+                if candidate == drive_count() {
+                    std.ptr.write(normal_fcb.offset(16), 0xFF)
+                    std.ptr.write(normal_fcb.offset(17), 0xFF)
+                    fcb_stage_out(regs)
+                    SEARCH1112_STATUS = 0xFF
+                    return
+                }
             }
             const status = fcb_search(ext_drv, normal_fcb, SEARCH1112_DTA.as_mut_ptr(), attr, SEARCH1112_FIRST != 0)
             fcb_stage_out(regs)
