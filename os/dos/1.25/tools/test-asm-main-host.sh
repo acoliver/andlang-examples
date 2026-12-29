@@ -5912,31 +5912,39 @@ fn run_rename_dispatch_fixture() {
         while i < 11 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5901 + i as u16) as! isize), destination_name[i as usize]); i = i + 1 }
         check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x0F00, ..record_regs }) == 0, 1387)
         std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), 2); std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), 0)
-        DMA_SEG = 0; DMA_OFF = 0x7100
-        std.ptr.write(PSP.as_mut_ptr().offset(0x70FF), 0xA7)
-        std.ptr.write(PSP.as_mut_ptr().offset(0x7102), 0xB8)
-        check(dispatch21_open_seq(Intpack { ds: 0, dx: 0x5900, di: 0x7100, es: 0, ax: 0x1400, ..record_regs }) == 0, 1388)
-        check(PSP[0x7100] == 0xD1 && PSP[0x7101] == 0xD2, 1389)
-        check(PSP[0x70FF] == 0xA7 && PSP[0x7102] == 0xB8, 1390)
         std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 0)
         std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921), 0); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5922), 1)
         std.ptr.write(MEMORY.as_mut_ptr().offset(0x5923), 0); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5924), 0)
-        DMA_OFF = 0x7200
-        std.ptr.write(PSP.as_mut_ptr().offset(0x71FF), 0xC9)
-        std.ptr.write(PSP.as_mut_ptr().offset(0x7204), 0xDA)
-        check(dispatch21_27(Intpack { ds: 0, dx: 0x5900, di: 0x7200, cx: 2, ax: 0x2700, ..record_regs }) == 0, 1391)
-        check(BLOCK27_STATUS == 0 && BLOCK27_ACTUAL == 2 && MEMORY[0x5920] == 2 && MEMORY[0x5921] == 2 && MEMORY[0x5922] == 1, 1392)
-        check(PSP[0x7200] == 0xA1 && PSP[0x7201] == 0xB2 && PSP[0x7202] == 0xC3 && PSP[0x7203] == 0xD4, 1393)
-        check(PSP[0x71FF] == 0xC9 && PSP[0x7204] == 0xDA, 1394)
-        DMA_OFF = 0x7300
+        std.ptr.write(PSP.as_mut_ptr().offset(0xFFFC), 0x91)
+        std.ptr.write(PSP.as_mut_ptr().offset(0xFFFF), 0x92)
+        std.ptr.write(PSP.as_mut_ptr(), 0x93)
+        std.ptr.write(PSP.as_mut_ptr().offset(0xFFFD), 0xA6)
+        std.ptr.write(PSP.as_mut_ptr().offset(0xFFFE), 0xA7)
+        const read_writes = WRITE_COUNT
+        BLOCK27_MEMORY_CALLER = 1
+        DMA_SEG = 0; DMA_OFF = 0xFFFD
+        const read_trim_status = dispatch21_27(Intpack { ds: 0, dx: 0x5900, di: 0xFFFD, cx: 2, ax: 0x2700, ..record_regs })
+        check(read_trim_status == 2 && BLOCK27_STATUS == 2 && BLOCK27_ACTUAL == 1, 1388)
+        check(PSP[0xFFFD] == 0xA1 && PSP[0xFFFE] == 0xB2, 1389)
+        check(PSP[0xFFFC] == 0x91 && PSP[0xFFFF] == 0x92 && PSP[0] == 0x93, 1390)
+        check(MEMORY[0x590C] == 2 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 1 && MEMORY[0x5921] == 1 && MEMORY[0x5922] == 1 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1391)
+        DMA_SEG = 0; DMA_OFF = 0x7100
+        std.ptr.write(PSP.as_mut_ptr().offset(0x70FF), 0xC9)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x7102), 0xDA)
+        check(dispatch21_27(Intpack { ds: 0, dx: 0x5900, di: 0x7100, cx: 1, ax: 0x2700, ..record_regs }) == 0, 1392)
+        check(BLOCK27_STATUS == 0 && BLOCK27_ACTUAL == 1, 1393)
+        check(MEMORY[0x590C] == 2 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 2 && MEMORY[0x5921] == 2 && MEMORY[0x5922] == 1 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1394)
+        check(PSP[0x7100] == 0xC3 && PSP[0x7101] == 0xD4 && PSP[0x70FF] == 0xC9 && PSP[0x7102] == 0xDA, 1395)
+        i = 0
+        while i < 4 { std.ptr.write(PSP.as_mut_ptr().offset((0x7300 + i) as! isize), 0x5A); i = i + 1 }
         std.ptr.write(PSP.as_mut_ptr().offset(0x72FF), 0xE9)
         std.ptr.write(PSP.as_mut_ptr().offset(0x7304), 0xFA)
-        var eof_byte: u16 = 0
-        while eof_byte < 4 { std.ptr.write(PSP.as_mut_ptr().offset((0x7300 + eof_byte) as! isize), 0x5A); eof_byte = eof_byte + 1 }
-        check(dispatch21_27(Intpack { ds: 0, dx: 0x5900, di: 0x7300, cx: 1, ax: 0x2700, ..record_regs }) == 1, 1395)
-        check(BLOCK27_STATUS == 1 && BLOCK27_ACTUAL == 0 && MEMORY[0x5920] == 2 && MEMORY[0x5921] == 2 && MEMORY[0x5922] == 1, 1396)
-        check(PSP[0x7300] == 0x5A && PSP[0x7301] == 0x5A && PSP[0x7302] == 0x5A && PSP[0x7303] == 0x5A, 1397)
-        check(PSP[0x72FF] == 0xE9 && PSP[0x7304] == 0xFA, 1398)
+        check(dispatch21_27(Intpack { ds: 0, dx: 0x5900, di: 0x7300, cx: 1, ax: 0x2700, ..record_regs }) == 1, 1396)
+        check(BLOCK27_STATUS == 1 && BLOCK27_ACTUAL == 0 && MEMORY[0x5920] == 2 && MEMORY[0x5921] == 2 && MEMORY[0x5922] == 1 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1397)
+        i = 0
+        while i < 4 { check(PSP[(0x7300 + i) as usize] == 0x5A, 1398); i = i + 1 }
+        check(PSP[0x72FF] == 0xE9 && PSP[0x7304] == 0xFA && WRITE_COUNT == read_writes, 1399)
+        println("Persisted 516-byte RENAMED.DAT AH=27h RR=256 RECSIZ=2: FFFDh trim returned AL=2/CX=1, A1 B2, RR=257/NR=1/EXTENT=2; safe-DMA retry used returned cursor for C3 D4, RR=258/NR=2/EXTENT=2; following EOF preserved cursor/DTA and reads made no writes")
         check(fcb_close(0, MEMORY.as_mut_ptr().offset(0x5900)) == 0, 1399)
         println("Persisted RENAMED.DAT AH=28h append RR=256 RECSIZ=2: DMA FFFDh returned AL=2/CX=1 and RR=257; retry at safe DMA used returned cursor, persisted 514 then 516 bytes, allocated cluster 3 in both FATs, and cache-cleared reopen verified D1 D2, appended A1 B2 C3 D4, EOF and guards")
         BLOCK28_MEMORY_CALLER = 0

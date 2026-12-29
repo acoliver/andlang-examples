@@ -1449,6 +1449,21 @@ fixture and no EOF transfer alters caller memory. This traces `BLKRD` through
 extracted guest code with in-memory sector and segmented-memory adapters, not
 full guest execution, physical I/O, linking or runtime stack-fit evidence.
 
+The same ASM-main fixture then keeps the completed AH=28h append persisted at
+516 bytes and reopens `RENAMED.DAT` without reseeding. It sets `RR=256`,
+`RECSIZ=2`, and requests two AH=27h records at DMA `0000:FFFD`. Whole-record
+segment fitting returns `AL=2`, `CX=1`; the record is exactly `A1 B2`, as
+specified by the independent append input, and caller RR advances to 257 with
+`NR=1`, `EXTENT=2`. Guards at `FFFC`, `FFFF`, and offset zero remain intact.
+A second AH=27h call uses the returned caller FCB cursor without restaging RR,
+with safe DMA `0000:7100` and `CX=1`; it returns `AL=0`, `CX=1`, reads exactly
+`C3 D4`, and leaves `RR=258`, `NR=2`, `EXTENT=2`. The following EOF returns
+`AL=1`, `CX=0` without changing the caller cursor or poisoned DTA bytes. The
+caller FCB stays open through these reads, and the disk-write counter is
+unchanged. This remains extracted production dispatch/workhorse code with
+synthetic sector and segmented-memory adapters, not full guest execution,
+physical-media evidence, linking or runtime stack-fit evidence.
+
 ### AH=22h FCB single-record random write
 
 Pinned `MSDOS.ASM:1415-1418` implements RNDWRT as `GETRRPOS1`, `STORE`, then
