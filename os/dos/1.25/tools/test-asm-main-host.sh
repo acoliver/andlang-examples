@@ -1994,6 +1994,86 @@ fn main() {
         check(fcb_read_seq_far(0, reopened_fcb.as_mut_ptr(), 0, 0) == 3, 275)
         check(DTA[0] == INPUT_BYTES[512] && DTA[1] == 0, 276)
         println("WRTEOF 513-byte truncate passed: production random-block write, close, FAT mirrors, cache-cleared reopen and EOF")
+
+        // Restore the original fragmented file, then exercise WRTEOF at RR=0.
+        // The earlier 513-byte case remains an independent regression fixture.
+        fat_set(FATIMG.as_mut_ptr(), 2, 5)
+        fat_set(FATIMG.as_mut_ptr(), 5, 7)
+        fat_set(FATIMG.as_mut_ptr(), 7, 0xFFF)
+        fat_set(FATMEDIA.as_mut_ptr(), 2, 5)
+        fat_set(FATMEDIA.as_mut_ptr(), 5, 7)
+        fat_set(FATMEDIA.as_mut_ptr(), 7, 0xFFF)
+        fat_set(FATMEDIA.as_mut_ptr().offset(512), 2, 5)
+        fat_set(FATMEDIA.as_mut_ptr().offset(512), 5, 7)
+        fat_set(FATMEDIA.as_mut_ptr().offset(512), 7, 0xFFF)
+        const zero_neighbor3 = fat_get(FATIMG.as_mut_ptr(), 3)
+        const zero_neighbor4 = fat_get(FATIMG.as_mut_ptr(), 4)
+        const zero_neighbor6 = fat_get(FATIMG.as_mut_ptr(), 6)
+        check(zero_neighbor3 == fat_get(FATMEDIA.as_mut_ptr(), 3) && zero_neighbor4 == fat_get(FATMEDIA.as_mut_ptr(), 4) && zero_neighbor6 == fat_get(FATMEDIA.as_mut_ptr(), 6), 294)
+        check(zero_neighbor3 == fat_get(FATMEDIA.as_mut_ptr().offset(512), 3) && zero_neighbor4 == fat_get(FATMEDIA.as_mut_ptr().offset(512), 4) && zero_neighbor6 == fat_get(FATMEDIA.as_mut_ptr().offset(512), 6), 295)
+        std.ptr.write(DIRMEDIA.as_mut_ptr().offset(32 + 26), 2)
+        std.ptr.write(DIRMEDIA.as_mut_ptr().offset(32 + 27), 0)
+        std.ptr.write(DIRMEDIA.as_mut_ptr().offset(32 + 28), 28)
+        std.ptr.write(DIRMEDIA.as_mut_ptr().offset(32 + 29), 4)
+        std.ptr.write(DIRMEDIA.as_mut_ptr().offset(32 + 30), 0)
+        std.ptr.write(DIRMEDIA.as_mut_ptr().offset(32 + 31), 0)
+        eof_fcb[14] = 1; eof_fcb[15] = 0
+        eof_fcb[16] = 28; eof_fcb[17] = 4; eof_fcb[18] = 0; eof_fcb[19] = 0
+        eof_fcb[25] = 2; eof_fcb[26] = 0
+        eof_fcb[12] = 0x34; eof_fcb[13] = 0x12; eof_fcb[32] = 0x56
+        eof_fcb[33] = 0; eof_fcb[34] = 0; eof_fcb[35] = 0; eof_fcb[36] = 0
+        eof_stage = 0
+        while eof_stage < 37 {
+            std.ptr.write(PSP.as_mut_ptr().offset((0x4000 + eof_stage) as! isize), eof_fcb[eof_stage as usize])
+            eof_stage = eof_stage + 1
+        }
+        BLOCK28_DS = 0
+        BLOCK28_DX = 0x4000
+        BLOCK28_CX = 0
+        DMA_SEG = 0
+        DMA_OFF = 0x8000
+        USER_SS = 0
+        USER_BP = 0x7000
+        std.ptr.write(DTA.as_mut_ptr(), 0xD7)
+        const zero_dispatch_status = dispatch21_28(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4000, cx: 0, ax: 0x2800, ip: 0, cs: 0, flags: 0 })
+        check(zero_dispatch_status == 0 && BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 0, 281)
+        check(PSP[0x7000 + 20] == 0 && PSP[0x7000 + 21] == 0 && DTA[0] == 0xD7, 282)
+        check(PSP[0x4000 + 12] == 0 && PSP[0x4000 + 13] == 0 && PSP[0x4000 + 32] == 0, 283)
+        check(PSP[0x4000 + 33] == 0 && PSP[0x4000 + 34] == 0 && PSP[0x4000 + 35] == 0 && PSP[0x4000 + 36] == 0, 284)
+        eof_stage = 0
+        while eof_stage < 37 {
+            eof_fcb[eof_stage as usize] = PSP[(0x4000 + eof_stage) as usize]
+            eof_stage = eof_stage + 1
+        }
+        check(fcb_close(0, eof_fcb.as_mut_ptr()) == 0, 285)
+        const zero_entry = DIRMEDIA.as_mut_ptr().offset(32)
+        check(std.ptr.read(zero_entry.offset(26)) == 0 && std.ptr.read(zero_entry.offset(27)) == 0, 286)
+        check(std.ptr.read(zero_entry.offset(28)) == 0 && std.ptr.read(zero_entry.offset(29)) == 0 && std.ptr.read(zero_entry.offset(30)) == 0 && std.ptr.read(zero_entry.offset(31)) == 0, 287)
+        var zero_fat: u16 = 2
+        while zero_fat <= 7 {
+            if zero_fat != 3 && zero_fat != 4 && zero_fat != 6 {
+                check(fat_get(FATIMG.as_mut_ptr(), zero_fat) == 0, 288)
+                check(fat_get(FATMEDIA.as_mut_ptr(), zero_fat) == 0 && fat_get(FATMEDIA.as_mut_ptr().offset(512), zero_fat) == 0, 289)
+            }
+            zero_fat = zero_fat + 1
+        }
+        check(fat_get(FATIMG.as_mut_ptr(), 3) == zero_neighbor3 && fat_get(FATIMG.as_mut_ptr(), 4) == zero_neighbor4 && fat_get(FATIMG.as_mut_ptr(), 6) == zero_neighbor6, 290)
+        check(fat_get(FATMEDIA.as_mut_ptr(), 3) == zero_neighbor3 && fat_get(FATMEDIA.as_mut_ptr(), 4) == zero_neighbor4 && fat_get(FATMEDIA.as_mut_ptr(), 6) == zero_neighbor6 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 3) == zero_neighbor3 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 4) == zero_neighbor4 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 6) == zero_neighbor6, 293)
+        eof_cache = 0
+        while eof_cache < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
+        eof_cache = 0
+        while eof_cache < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
+        FATDRV = 0xFF
+        FATDIRTY0 = 0
+        BUFDIRTY = 0
+        var zero_reopen: [u8; 37] = [0; 37]
+        zero_reopen[1] = 84; zero_reopen[2] = 69; zero_reopen[3] = 83; zero_reopen[4] = 84
+        zero_reopen[5] = 32; zero_reopen[6] = 32; zero_reopen[7] = 32; zero_reopen[8] = 32
+        zero_reopen[9] = 65; zero_reopen[10] = 83; zero_reopen[11] = 77
+        check(kernel_fcb_open_prod(0, zero_reopen.as_mut_ptr(), 0) == 0, 291)
+        std.ptr.write(DTA.as_mut_ptr(), 0xD7)
+        check(fcb_read_seq_far(0, zero_reopen.as_mut_ptr(), 0, 0) == 1 && DTA[0] == 0xD7, 292)
+        println("WRTEOF zero-byte truncate passed: fragmented chain released in both FAT mirrors, close and cache-cleared immediate EOF")
         frag_i = 0
         while frag_i < INPUT_LEN {
             check(SRCBUF[frag_i as usize] == INPUT_BYTES[frag_i as usize], 60)

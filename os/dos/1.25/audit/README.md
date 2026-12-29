@@ -291,6 +291,19 @@ bytes match, byte 512 is retained as the partial record, its padding byte is
 zero, and the following read returns EOF. Sector I/O and segmented memory
 remain synthetic adapters; this is not a live guest/media run or runtime
 stack-fit result.
+The same ASM-main harness also runs the extracted dispatch branch with
+`CX=0` and `RR=0` on the 1,052-byte fixture. The call returns AL=0 and CX=0,
+preserves the DTA sentinel, and derives the caller's extent/NR cursor from RR
+zero. Production close persists size zero and first cluster zero, with the
+complete `2 -> 5 -> 7` chain released in both FAT mirrors and packed neighbors
+3, 4 and 6 intact. After FCB/FAT/sector cache clearing, production open
+succeeds and read reports immediate EOF without changing the DTA. Pinned
+`MSDOS.ASM:2189-2225` `WRTEOF` reaches `KILLFIL` for size zero, clears
+`FIRCLUS` and calls `RELEASE` (`2452-2474`); `CLOSE` (`1013-1098`) persists
+directory fields and dirty FAT copies. The dispatch branch, close, open and
+read code are extracted production routines; sector and segmented-memory
+operations remain synthetic adapters. This is not the live interrupt handler,
+physical media, or linking/runtime stack-fit evidence.
 
 
 
