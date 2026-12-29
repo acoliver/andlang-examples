@@ -1340,7 +1340,16 @@ reset-to-zero in the block wrapper. The complete parent `src/main.and` from
 the branch base has that same reset; pinned `FINBLK` (`MSDOS.ASM:1428-1451`)
 adds only completed CX to RR, then `FINRND` derives the sequential cursor.
 AH=28h CX=0 remains separately tested as WRTEOF, truncating the zero-RR file
-to zero and releasing its chain, with AL=0 and CX=0. The AH=22h single-record controls
+to zero and releasing its chain, with AL=0 and CX=0. The host regression now
+also seeds the production AH=28h workhorse with the fragmented chain
+`2 -> 5 -> 7 -> 8 -> FFFh`. It truncates at byte 4, at the exact 512-byte
+cluster boundary, and at RR zero. The first two retain cluster 2 as EOC and
+free 5, 7 and 8; zero frees the entire chain and clears FIRCLUS. A packed
+neighbor entry 3 (`456h`) remains unchanged in each case. These cases execute
+extracted production `fcb_write_random_block28`, `fcb_write_random_block`,
+`fcb_write_block_eof` and FAT12 accessors on synthetic memory. They do not
+exercise production `CLOSE`, persisted FAT mirrors, cache-cleared reopen or
+physical media. The AH=22h single-record controls
 now use initial RR 1, 2 and 3 at DTA offsets FF7Fh, FF80h and FF81h. They
 return AL=0, 2 and 2; RR/NR remain 1, 2 and 3 and EXTENT remains zero. The
 first two persist exact 128-byte payloads and extend file size to 256 and 384

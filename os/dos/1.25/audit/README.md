@@ -1131,3 +1131,15 @@ RR 127 to RR 128 across the 127/128 extent boundary. AH=28h CX=0 remains a
 separate WRTEOF test, not a zero-completion trim. These are host-extracted
 guest routines with synthetic sectors and memory, not complete INT 21h,
 physical-media or runtime stack-fit evidence.
+
+The focused random-write harness now covers AH=28h CX=0 truncation on the
+production block-write workhorse. A fragmented FAT12 chain `2 -> 5 -> 7 -> 8 ->
+FFFh` is truncated at byte 4, at the exact 512-byte boundary, and at RR zero.
+It checks EOC at the retained cluster, release of the tail, FIRCLUS clearing
+for zero, and preservation of adjacent packed entry 3. This maps to pinned
+`MSDOS.ASM` `BLKWRT`/`FINBLK` (`1425-1451`), `WRTEOF` (`2189-2225`) and
+`RELEASE` (`2452-2474`). The harness calls extracted production
+`fcb_write_random_block28`, `fcb_write_random_block`, `fcb_write_block_eof`
+and FAT12 accessors with synthetic memory. It does not yet exercise CLOSE,
+write both persistent FAT mirrors or clear caches and reopen the truncated
+file; those remain unverified.

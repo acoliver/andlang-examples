@@ -381,7 +381,59 @@ fn main() {
         check(MEMORY[0x4000 + 12] == 0 && MEMORY[0x4000 + 13] == 0 && MEMORY[0x4000 + 32] == 0, 67)
         check(MEMORY[0xFFC1] == 0xCC && MEMORY[0xFFFF] == 0xDD, 68)
         check(fat_get(FATIMG.as_mut_ptr(), 2) == fat_before_reject && DISK[0] == data_before_reject, 65)
-        print("PASS: AH=22h and AH=28h random FCB writes verify exact payload, file size, FAT chain, partial disk-full count and zero-count truncate")
+        // AH=28h CX=0 truncates a fragmented chain to the cluster holding
+        // RR*RECSIZ, preserving that cluster and unlinking every later link.
+        // Use both odd and even entries around the shared FAT12 byte.
+        i = 0
+        while i < 256 { std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        fat_set(FATIMG.as_mut_ptr(), 2, 5)
+        fat_set(FATIMG.as_mut_ptr(), 5, 7)
+        fat_set(FATIMG.as_mut_ptr(), 7, 8)
+        fat_set(FATIMG.as_mut_ptr(), 8, 0xFFF)
+        fat_set(FATIMG.as_mut_ptr(), 3, 0x456)
+        init_fcb(MEMORY.as_mut_ptr().offset(0x4000), 1, 2048, 2)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 14), 4)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 15), 0)
+        BLOCK28_DS = 0
+        BLOCK28_DX = 0x4000
+        BLOCK28_CX = 0
+        fcb_write_random_block28()
+        check(BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 0, 89)
+        check(get32(MEMORY.as_mut_ptr().offset(0x4000), 16) == 4, 90)
+        check(MEMORY[0x4000 + 25] == 2 && MEMORY[0x4000 + 26] == 0, 91)
+        check(fat_get(FATIMG.as_mut_ptr(), 2) == 0xFFF && fat_get(FATIMG.as_mut_ptr(), 5) == 0 && fat_get(FATIMG.as_mut_ptr(), 7) == 0 && fat_get(FATIMG.as_mut_ptr(), 8) == 0, 92)
+        check(fat_get(FATIMG.as_mut_ptr(), 3) == 0x456, 93)
+        // Exact cluster boundary keeps RR*RECSIZ's final byte in cluster 2.
+        i = 0
+        while i < 256 { std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        fat_set(FATIMG.as_mut_ptr(), 2, 5)
+        fat_set(FATIMG.as_mut_ptr(), 5, 7)
+        fat_set(FATIMG.as_mut_ptr(), 7, 8)
+        fat_set(FATIMG.as_mut_ptr(), 8, 0xFFF)
+        fat_set(FATIMG.as_mut_ptr(), 3, 0x456)
+        init_fcb(MEMORY.as_mut_ptr().offset(0x4000), 128, 2048, 2)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 14), 4)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 15), 0)
+        fcb_write_random_block28()
+        check(BLOCK28_STATUS == 0 && get32(MEMORY.as_mut_ptr().offset(0x4000), 16) == 512, 94)
+        check(MEMORY[0x4000 + 25] == 2 && fat_get(FATIMG.as_mut_ptr(), 2) == 0xFFF, 95)
+        check(fat_get(FATIMG.as_mut_ptr(), 5) == 0 && fat_get(FATIMG.as_mut_ptr(), 7) == 0 && fat_get(FATIMG.as_mut_ptr(), 8) == 0 && fat_get(FATIMG.as_mut_ptr(), 3) == 0x456, 96)
+        // RR zero frees the entire fragmented chain and clears FIRCLUS.
+        i = 0
+        while i < 256 { std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        fat_set(FATIMG.as_mut_ptr(), 2, 5)
+        fat_set(FATIMG.as_mut_ptr(), 5, 7)
+        fat_set(FATIMG.as_mut_ptr(), 7, 8)
+        fat_set(FATIMG.as_mut_ptr(), 8, 0xFFF)
+        fat_set(FATIMG.as_mut_ptr(), 3, 0x456)
+        init_fcb(MEMORY.as_mut_ptr().offset(0x4000), 0, 2048, 2)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 14), 4)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 15), 0)
+        fcb_write_random_block28()
+        check(BLOCK28_STATUS == 0 && get32(MEMORY.as_mut_ptr().offset(0x4000), 16) == 0, 97)
+        check(MEMORY[0x4000 + 25] == 0 && MEMORY[0x4000 + 26] == 0, 98)
+        check(fat_get(FATIMG.as_mut_ptr(), 2) == 0 && fat_get(FATIMG.as_mut_ptr(), 5) == 0 && fat_get(FATIMG.as_mut_ptr(), 7) == 0 && fat_get(FATIMG.as_mut_ptr(), 8) == 0 && fat_get(FATIMG.as_mut_ptr(), 3) == 0x456, 99)
+        print("PASS: AH=22h and AH=28h random FCB writes verify payload, FAT12 fragmented-chain truncation at in-cluster, boundary and zero positions")
     }
 }
 EOF
