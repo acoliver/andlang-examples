@@ -279,15 +279,18 @@ places Ctrl-Z before ignored source. Exact HEX bytes are checked for regular
 and boundary cases. This remains synthetic I/O: it does not execute ASM.COM,
 exercise physical media, establish fresh linking or measure runtime stack fit.
 The ASM-main host harness also checks a 513-byte truncation on its original
-1,052-byte fragmented source fixture. It invokes extracted production
-`fcb_write_random_block` with `CX=0` and `RR=513` at one-byte record size,
-closes the FCB, checks the raw directory size and both FAT mirrors
+1,052-byte fragmented source fixture. It extracts and calls the guest
+`dispatch21` AH=28h branch and `fcb_write_random_block28` with `CX=0` and
+`RR=513` at one-byte record size. This runs the extracted dispatch branch,
+not the live interrupt handler. The returned status and zero completed-record
+count, unchanged record cursor and DTA sentinel are checked. After close, the
+harness checks the 513-byte directory size and both FAT mirrors
 (`2 -> 5 -> FFFh`, cluster 7 released), clears cached FCB/FAT/sector state,
 then reopens and reads against the unchanged original fixture: the first 512
 bytes match, byte 512 is retained as the partial record, its padding byte is
-zero, and the following read returns EOF. It does not call the AH=28h INT 21h
-dispatcher; this is host-extracted helper execution with synthetic sector I/O,
-not a guest/media run or runtime stack-fit result.
+zero, and the following read returns EOF. Sector I/O and segmented memory
+remain synthetic adapters; this is not a live guest/media run or runtime
+stack-fit result.
 
 
 

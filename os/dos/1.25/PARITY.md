@@ -1364,14 +1364,19 @@ The guest now preserves the input RR while deriving NR and EXTENT as
 verify no segment wrap. The test does not execute the full interrupt handler
 or physical media, and does not establish fresh linking or runtime stack fit.
 
-`tools/test-asm-main-host.sh` adds a separate persistence case using the original
-1,052-byte fragmented source fixture (`2 -> 5 -> 7 -> FFFh`). It calls the
-production `fcb_write_random_block` with `CX=0`, then production `fcb_close`,
-and verifies the directory size is 513 bytes, FAT mirrors retain
-`2 -> 5 -> FFFh` and release cluster 7. After clearing FCB, FAT and sector
-caches, production open/read returns the original fixture's first 512 bytes,
-then reports a one-byte partial record whose first byte is the original byte
-512 and whose remaining byte is zero; the next read reports EOF. This tests
-the extracted helper path, not full AH=28h dispatch, real disk I/O, linking or
-runtime stack fit.
+`tools/test-asm-main-host.sh` adds a persistence case using the original
+1,052-byte fragmented source fixture (`2 -> 5 -> 7 -> FFFh`). The host harness
+extracts the guest `dispatch21` AH=28h branch and `fcb_write_random_block28`,
+then calls that branch with an INT 21h register frame and synthetic DS:DX,
+CX, SS:BP and DMA state. This runs the extracted dispatch branch, not the live
+interrupt handler. The `CX=0`, RR=513 request returns the helper's status with
+AL=0 and zero completed records. The test checks the untouched DTA sentinel,
+unchanged FCB record cursor, then closes the FCB and verifies the directory
+size is 513 bytes, FAT mirrors retain `2 -> 5 -> FFFh` and release cluster 7.
+After clearing FCB, FAT and sector caches, production open/read returns the
+original fixture's first 512 bytes, then reports a one-byte partial record
+whose first byte is original byte 512 and whose remaining byte is zero; the
+next read reports EOF. Sector I/O and segmented memory are synthetic adapters.
+This does not execute the complete interrupt handler or real media, and does
+not establish fresh linking or runtime stack fit.
 The adapter boundary remains explicit.

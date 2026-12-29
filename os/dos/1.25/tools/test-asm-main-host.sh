@@ -97,6 +97,15 @@ static mut DRIVE_FATMEDIA: [u8; 6144] = [0; 6144]
 static mut DRIVE_DIRMEDIA: [u8; 3072] = [0; 3072]
 static mut MULTI_VOLUME: u8 = 0
 static mut DTASTAGE: [u8; 2048] = [0; 2048]
+static mut BLOCK28_DS: u16 = 0
+static mut BLOCK28_DX: u16 = 0
+static mut BLOCK28_CX: u16 = 0
+static mut DMA_SEG: u16 = 0
+static mut DMA_OFF: u16 = 0
+static mut USER_SS: u16 = 0
+static mut USER_BP: u16 = 0
+static mut BLOCK28_STATUS: u8 = 0
+static mut BLOCK28_ACTUAL: u16 = 0
 static mut SECTBUF: [u8; 512] = [0; 512]
 static mut DIRMEDIA: [u8; 512] = [0; 512]
 static mut READ_SECTORS: [u16; 64] = [0; 64]
@@ -183,6 +192,7 @@ static mut READBACK_OPEN: u8 = 0
 static mut KEEP_VOLUME: u8 = 0
 static mut SELECTOR_ONLY: u8 = 0
 static mut LASTENT: u16 = 0
+struct Intpack { gs: u16, fs: u16, es: u16, ds: u16, di: u16, si: u16, bp: u16, sp: u16, bx: u16, dx: u16, cx: u16, ax: u16, ip: u16, cs: u16, flags: u32 }
 struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
 static mut TEST_DPB0: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 0, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 0, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 0, fat: 0, spt: 0, heads: 0, sectors: 0 }
 static mut TEST_DPB1: Dpb = Dpb { devnum: 0, drvnum: 1, secsize: 0, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 0, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 0, fat: 0, spt: 0, heads: 0, sectors: 0 }
@@ -223,6 +233,8 @@ fn get_dpb(drv: u8) -> *mut Dpb {
         dpb
     }
 }
+@unchecked
+fn get_current_drive() -> u8 { 0 }
 @unchecked
 fn off(_p: *mut u8) -> u16 { 1 }
 @unchecked
@@ -1908,9 +1920,36 @@ fn main() {
         check(kernel_fcb_open_prod(0, eof_fcb.as_mut_ptr(), 0) == 0, 256)
         eof_fcb[14] = 1; eof_fcb[15] = 0
         eof_fcb[33] = 1; eof_fcb[34] = 2; eof_fcb[35] = 0; eof_fcb[36] = 0
-        var eof_actual: u16 = 99
-        check(fcb_write_random_block(0, eof_fcb.as_mut_ptr(), DTASTAGE.as_mut_ptr(), 2048, 0, std.ptr.addr_of_mut(mut eof_actual)) == 0, 257)
-        check(eof_actual == 0 && eof_fcb[16] == 1 && eof_fcb[17] == 2, 258)
+        var eof_stage: u16 = 0
+        while eof_stage < 37 {
+            std.ptr.write(PSP.as_mut_ptr().offset((0x4000 + eof_stage) as! isize), eof_fcb[eof_stage as usize])
+            eof_stage = eof_stage + 1
+        }
+        eof_stage = 0
+        while eof_stage < 513 {
+            std.ptr.write(PSP.as_mut_ptr().offset((0x8000 + eof_stage) as! isize), INPUT_BYTES[eof_stage as usize])
+            eof_stage = eof_stage + 1
+        }
+        BLOCK28_DS = 0
+        BLOCK28_DX = 0x4000
+        BLOCK28_CX = 0
+        DMA_SEG = 0
+        DMA_OFF = 0x8000
+        USER_SS = 0
+        USER_BP = 0x7000
+        std.ptr.write(DTA.as_mut_ptr(), 0xCC)
+        const dispatch_status = dispatch21_28(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4000, cx: 0, ax: 0x2800, ip: 0, cs: 0, flags: 0 })
+        check(dispatch_status == BLOCK28_STATUS as! u16, 278)
+        check(BLOCK28_STATUS == 0, 257)
+        check(BLOCK28_ACTUAL == 0, 258)
+        check(PSP[0x7000 + 20] == 0 && PSP[0x7000 + 21] == 0, 279)
+        check(DTA[0] == 0xCC, 280)
+        check(PSP[0x4000 + 33] == 1 && PSP[0x4000 + 34] == 2 && PSP[0x4000 + 35] == 0 && PSP[0x4000 + 36] == 0, 277)
+        eof_stage = 0
+        while eof_stage < 37 {
+            eof_fcb[eof_stage as usize] = PSP[(0x4000 + eof_stage) as usize]
+            eof_stage = eof_stage + 1
+        }
         check(fcb_close(0, eof_fcb.as_mut_ptr()) == 0, 259)
         const truncated_entry = DIRMEDIA.as_mut_ptr().offset(32)
         check(std.ptr.read(truncated_entry.offset(26)) == 2 && std.ptr.read(truncated_entry.offset(27)) == 0, 260)
@@ -2465,7 +2504,19 @@ extract_functions "$kernel_source" read_fat load_fat write_fat fcb_close fcb_clo
     | sed -e 's/disk_write_lba(drv, lba, fatsiz, img)/disk_write_lba(drv, lba, fatsiz as! u16, img)/' -e 's/^fn fcb_delete(/fn kernel_fcb_delete(/' -e 's/^fn fcb_create(/fn kernel_fcb_create(/' -e 's/open_ent(drv, fcb, target)/kernel_open_ent(drv, fcb, target)/' >>"$work/harness.and"
 extract_functions "$kernel_source" fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_in fcb_write_seq_far fcb_write_seq_piece fcb_piece_out fcb_read_seq_far fcb_read_seq_piece \
     | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
-extract_functions "$kernel_source" fcb_write_block_eof fcb_write_random_block fcb_store_rr >>"$work/harness.and"
+extract_functions "$kernel_source" fcb_stage_in fcb_stage_out fcb_normalize fcb_drive fcb_trim_count fcb_write_random_piece fcb_write_block_eof fcb_write_random_block fcb_write_random_block28 fcb_store_rr \
+    | sed -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' >>"$work/harness.and"
+# Extract the guest AH=28h dispatch branch so the host case enters through its real register/FCB staging path.
+{
+    printf '\n@unchecked\nfn dispatch21_28(r: Intpack) -> u16 {\n    unsafe {\n'
+    awk '
+        /^        } else if fn_num == 0x28 \{/ { active=1; next }
+        /^        } else if fn_num == 1 \{/ { exit }
+        active { print }
+    ' "$kernel_source"
+    printf '    }\n}\n'
+} >>"$work/harness.and"
+
 
 perl -e '
     use strict;
@@ -2533,6 +2584,9 @@ perl -e '
 ' >"$work/prn-oracle.and"
 cat "$work/prn-oracle.and" >>"$work/harness.and"
 
+sed -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' \
+    -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' "$work/harness.and" >"$work/harness-adapted.and"
+mv "$work/harness-adapted.and" "$work/harness.and"
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"
 printf 'PASS: production ASM routing, AH=29 wildcard status, empty and drive-only rejection, source loading, two passes, and no-output failure paths\n'
