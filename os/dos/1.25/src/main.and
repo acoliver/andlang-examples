@@ -668,7 +668,7 @@ fn aux_in() -> u8 {
         const rp = std.ptr.addr_of_mut(mut r)
         loop {
             const _ = std.x86.interrupt(0x14, rp)
-            if (r.ax >> 8) & 1 != 0 { break }
+            if ((r.ax >> 8) & 1) != 0 { break }
         }
         (r.ax & 0xFF) as! u8
     }
@@ -1571,24 +1571,49 @@ fn bios_layout(dpb: *mut Dpb, drv: u8) -> u8 {
     }
 }
 
-@unchecked
-fn read_le16(p: *mut u8, at: isize) -> u16 {
-    unsafe { (std.ptr.read(p.offset(at)) as! u16) | ((std.ptr.read(p.offset(at + 1)) as! u16) << 8) }
+// The BIOS fills one complete sector before parsing. Borrow it for the
+// duration of each check. No pointer or disk write crosses this boundary.
+fn bpb_word(boot: [u8; 512], at: usize) -> u16 {
+    (boot[at] as! u16) | ((boot[at + 1] as! u16) << 8)
 }
 
-// Narrow the drive's layout to the one in the boot sector's BPB, if that
-// layout fits the drive. A 720 KiB disk in a 1.44 MB drive is only
-// identified this way. Disks without a usable BPB keep the drive's layout.
-@unchecked
-fn apply_bpb_layout(dpb: *mut Dpb, boot: *mut u8) {
+fn bpb_geometry(boot: [u8; 512], sectors: u16, max_spt: u8, max_heads: u8) -> (u16, u8, u8) {
+    const total = bpb_word(boot, 19)
+    const spt = bpb_word(boot, 24)
+    const heads = bpb_word(boot, 26)
+    if bpb_word(boot, 11) != 512 || total == 0 || total > sectors ||
+       spt == 0 || spt > max_spt as! u16 || heads == 0 || heads > max_heads as! u16 {
+        return (sectors, max_spt, max_heads)
+    }
+    (total, spt as! u8, heads as! u8)
+}
+
+// Return zero for an invalid layout. Use wide intermediates even on wcc.
+// The last packed FAT12 entry requires two bytes at floor(3*index/2).
+fn bpb_data(boot: [u8; 512], sectors: u16) -> (u16, u16, u16) {
+    const total = bpb_word(boot, 19) as! u32
+    const spc = boot[13]
+    const reserved = bpb_word(boot, 14) as! u32
+    const copies = boot[16] as! u32
+    const entries = bpb_word(boot, 17) as! u32
+    const size = bpb_word(boot, 22) as! u32
+    if bpb_word(boot, 11) != 512 || total == 0 || total > sectors as! u32 ||
+       spc == 0 || (spc & (spc - 1)) != 0 || reserved == 0 || copies == 0 ||
+       entries == 0 || size == 0 || size > 9 { return (0, 0, 0) }
+    const root = reserved + copies * size
+    const data = root + (entries + 15) / 16
+    if data >= total { return (0, 0, 0) }
+    const last = (total - data) / (spc as! u32) + 1
+    if last < 2 || last * 3 / 2 + 2 > size * 512 { return (0, 0, 0) }
+    (root as! u16, data as! u16, last as! u16)
+}
+
+fn apply_bpb_layout(dpb: *mut Dpb) {
+    // Caller has completed the BIOS read into BOOTBUF and owns this DPB.
     unsafe {
-        const total = read_le16(boot, 19)
-        const spt = read_le16(boot, 24)
-        const heads = read_le16(boot, 26)
-        if read_le16(boot, 11) != 512 || total == 0 || total > (*dpb).sectors { return }
-        if spt == 0 || spt > (*dpb).spt as! u16 || heads == 0 || heads > (*dpb).heads as! u16 { return }
-        (*dpb).spt = spt as! u8
-        (*dpb).heads = heads as! u8
+        const (total, spt, heads) = bpb_geometry(BOOTBUF, (*dpb).sectors, (*dpb).spt, (*dpb).heads)
+        (*dpb).spt = spt
+        (*dpb).heads = heads
         (*dpb).sectors = total
     }
 }
@@ -1835,61 +1860,24 @@ fn init_drive(dpb: *mut Dpb, drv: u8) -> u8 {
         if rst != 0 {
             return rst
         }
-        apply_bpb_layout(dpb, bp)
+        apply_bpb_layout(dpb)
         (*dpb).drvnum = drv
-        // BPB layout (FAT12): bytes/sector at 11, sectors/cluster at 13,
-        // reserved sectors at 14, FAT count at 16, root entries at 17, total
-        // sectors (16-bit) at 19, sectors/FAT at 22, sectors/track at 24,
-        // heads at 26.
-        const bps_lo = std.ptr.read(bp.offset(11)) as! u16
-        const bps_hi = std.ptr.read(bp.offset(12)) as! u16
-        (*dpb).secsize = bps_lo | (bps_hi << 8)
-        const spc = std.ptr.read(bp.offset(13))
-        const total_lo = std.ptr.read(bp.offset(19)) as! u16
-        const total_hi = std.ptr.read(bp.offset(20)) as! u16
-        const total = total_lo | (total_hi << 8)
-        const fatcnt = std.ptr.read(bp.offset(16))
-        const fatsiz = std.ptr.read(bp.offset(22))
         const sectors = (*dpb).sectors
-        if (*dpb).secsize != 512 || spc == 0 || (spc & (spc - 1)) != 0 || fatcnt == 0 || fatsiz == 0 || fatsiz > 9 || total == 0 || total > sectors {
-            // BPB-less floppy fallback: 320 KiB media (1 head, 40
-            // cylinders, 8 sectors/track) carried no BPB, so DOSINIT
-            // used the DPT's fixed geometry instead (IO.ASM SDDRIVE:
-            // 512 bytes/sector, 1 sector/cluster, 1 reserved, 2 FATs,
-            // 64 root entries) with FIGFATSIZ fixed-point sizing.
-            if bpbless_layout(dpb) {
-                return init_drive_nobpb(dpb, drv, sectors)
-            }
-            return 0xFF
-        }
-        (*dpb).clushft = clushift(spc)
-        (*dpb).clumask = spc - 1
-        const res_lo = std.ptr.read(bp.offset(14)) as! u16
-        const res_hi = std.ptr.read(bp.offset(15)) as! u16
-        (*dpb).firfat = res_lo | (res_hi << 8)
-        (*dpb).fatcnt = std.ptr.read(bp.offset(16))
-        const ent_lo = std.ptr.read(bp.offset(17)) as! u16
-        const ent_hi = std.ptr.read(bp.offset(18)) as! u16
-        (*dpb).maxent = ent_lo | (ent_hi << 8)
-        if (*dpb).maxent == 0 {
+        const (root, data, last) = bpb_data(BOOTBUF, sectors)
+        if data == 0 {
             if !bpbless_layout(dpb) { return 0xFF }
             return init_drive_nobpb(dpb, drv, sectors)
         }
-        (*dpb).fatsiz = fatsiz
-        if (*dpb).firfat == 0 || ((*dpb).firfat as! u32) + (fatcnt as! u32) * (fatsiz as! u32) >= total as! u32 {
-            if !bpbless_layout(dpb) { return 0xFF }
-            return init_drive_nobpb(dpb, drv, sectors)
-        }
-        // FIRDIR is the first root-directory sector; FIRREC is the first
-        // data sector after the root directory (MSDOS.ASM GETDPB).
-        (*dpb).firdir = (*dpb).firfat + ((*dpb).fatcnt as! u16) * ((*dpb).fatsiz as! u16)
-        const rootsecs = ((*dpb).maxent * 32) / (*dpb).secsize
-        (*dpb).firrec = (*dpb).firdir + rootsecs
-        if (*dpb).maxent == 0 || (*dpb).firdir >= total || rootsecs == 0 || (*dpb).firrec >= total {
-            if !bpbless_layout(dpb) { return 0xFF }
-            return init_drive_nobpb(dpb, drv, sectors)
-        }
-        (*dpb).maxclus = ((total - (*dpb).firrec) >> (*dpb).clushft) + 1
+        (*dpb).secsize = 512
+        (*dpb).clushft = clushift(BOOTBUF[13])
+        (*dpb).clumask = BOOTBUF[13] - 1
+        (*dpb).firfat = bpb_word(BOOTBUF, 14)
+        (*dpb).fatcnt = BOOTBUF[16]
+        (*dpb).maxent = bpb_word(BOOTBUF, 17)
+        (*dpb).fatsiz = BOOTBUF[22]
+        (*dpb).firdir = root
+        (*dpb).firrec = data
+        (*dpb).maxclus = last
         (*dpb).devnum = 0
         (*dpb).fat = 0
         return 0
@@ -5296,7 +5284,7 @@ fn abs_disk_work(r: Intpack, writing: bool) -> u16 {
         }
         if boot_status == 0 || (*dpb).spt == 0 {
             if bios_layout(dpb, drv) != 0 { return 0xFF }
-            if boot_status == 0 { apply_bpb_layout(dpb, boot) }
+            if boot_status == 0 { apply_bpb_layout(dpb) }
         }
         if r.dx >= (*dpb).sectors || r.cx > (*dpb).sectors - r.dx { return 0xFF }
         var sector: [u8; 512] = [0; 512]
@@ -5326,8 +5314,11 @@ fn abs_disk_work(r: Intpack, writing: bool) -> u16 {
 @interrupt
 @unchecked
 fn int22_handler(r: Intpack) -> u16 {
-    SHELL_RET_OFF = r.dx
-    SHELL_RET_SEG = r.ds
+    // The interrupt frame is the only input to this record.
+    unsafe {
+        SHELL_RET_OFF = r.dx
+        SHELL_RET_SEG = r.ds
+    }
     0
 }
 
@@ -5829,7 +5820,7 @@ fn run_fcb_probe() {
                     i = i + 1
                 }
             }
-            const status = fcb_rename(0, PROBEFCB.as_mut_ptr(), OPEN_ENT.as_mut_ptr())
+            const status = fcb_rename(0, PROBEFCB.as_mut_ptr(), OPEN_ENT.as_mut_ptr(), 0)
             puts(std.ptr.addr_of_mut(mut P15LBL) as *mut u8, 4)
             puthex(status as! u16)
             putb(0x0D); putb(0x0A)
