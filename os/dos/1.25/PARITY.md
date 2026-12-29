@@ -1570,3 +1570,29 @@ exercise live INT 21h, physical media, linked size or runtime stack fit.
 The ASM-main host harness now extracts the production AH=23h dispatch branch and `fcb_file_size` before compiling its driver. It runs FILESIZE against the same persisted synthetic file and volume used by the AH=27h/28h controls, after close and cache clearing at each state in the sequence 65,664 -> 65,537 -> 65,536 -> 65,408 bytes. At `RECSIZ=1`, the four RR bytes are checked exactly against those byte sizes. At `RECSIZ=128`, the rounded record counts are 513, 513, 512 and 511. The 128-byte cases also require the caller's fourth RR byte to remain unchanged; every case checks the status and caller record-size and cursor sentinels. Existing AH=27h reads and AH=28h writes remain in the same fixture without reseeding the volume or assigning directory sizes directly.
 
 Pinned `MSDOS.ASM:2573-2595` `FILESIZE` calls `GETFILE`, returns `AL=FFh` on failure, defaults a zero RECSIZ to 128, and divides the full 32-bit directory size by the record size. The two DIV instructions preserve the high quotient in DX:AX; a nonzero low-word remainder increments the result, and the RR write begins at FCB offset 33. Named devices take `DEVSIZ`, which zeroes RR. This host test follows the production `dispatch21` AH=23 branch and FCB staging path but retains synthetic directory metadata, sectors and segmented-memory adapters. It does not execute a complete guest kernel, physical media, or establish fresh linking and runtime stack fit.
+
+### AH=12h SEARCH NEXT after persisted-size SEARCH FIRST
+
+After each successful production AH=11h SEARCH FIRST on the same persisted
+synthetic `TEST.ASM` and caller FCB, the ASM-main host harness now invokes the
+extracted production AH=12h dispatch immediately, without reseeding directory,
+FAT or data state. At 65,664, 65,537, 65,536 and 65,408 bytes, SEARCH NEXT
+returns `FFh` when no later entry matches, writes `FFFFh` to the caller FCB's
+saved entry cursor, and leaves all 33 prior DTA result bytes and both guard
+bytes unchanged. A repeated exhausted SEARCH NEXT retains `FFFFh` and the full
+DTA/guard contents. SEARCH FIRST on that same FCB restarts successfully and
+returns the persisted record again.
+
+Pinned `MSDOS.ASM` `SRCHNEXT` (`2554-2570`) calls `MOVNAME`, restores
+`DRVBP`/`FILDIRENT`, rejects an `FFFFh` cursor through `KILLSRCH1`, and resumes
+at `CONTSRCH` for a valid cursor. It falls through to `SAVPLCE` for result
+copying; `KILLSRCH` (`2496-2533`) stores `FFFFh` and returns `AL=FFh` without
+writing the DTA. The test therefore distinguishes successful SEARCH FIRST's
+raw DTA result and cursor from exhausted SEARCH NEXT's preservation behavior.
+The complete parent kernel from
+`6585b2893c36ff9f3699e46c5e4913526e254553` passes these added assertions too,
+so this work records coverage and does not claim a guest discrepancy or change
+kernel behavior. These are extracted-host production dispatch checks with
+synthetic directory, FAT, sector and segmented-memory adapters, not a complete
+guest-kernel or physical-media run; fresh linking and runtime stack fit remain
+open.

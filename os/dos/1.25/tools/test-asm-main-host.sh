@@ -3620,6 +3620,7 @@ static mut SEARCH1112_DX: u16 = 0
 static mut SEARCH1112_FIRST: u8 = 0
 static mut SEARCH1112_STATUS: u8 = 0
 static mut SEARCH1112_DTA: [u8; 40] = [0; 40]
+static mut SEARCH_DTA_SNAPSHOT: [u8; 35] = [0; 35]
 EOF
 extract_functions "$kernel_source" fcb_search1112 | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/SEARCH1112_DTA.as_ptr()/SEARCH1112_DTA.as_mut_ptr()/g' >>"$work/harness.and"
 {
@@ -3678,7 +3679,23 @@ fn verify_filesize(width: u16, records: u32, code: u16) {
             check(PSP[0x501C] == 2 && PSP[0x501D] == 0, code + 8)
             check(PSP[0x501E] == records as! u8 && PSP[0x501F] == (records >> 8) as! u8 && PSP[0x5020] == (records >> 16) as! u8 && PSP[0x5021] == (records >> 24) as! u8, code + 9)
             check(PSP[(off + 16) as! usize] == 1 && PSP[(off + 17) as! usize] == 0 && PSP[(off + 18) as! usize] == 1 && PSP[(off + 19) as! usize] == 0, code + 10)
-            println("AH=11h SEARCH FIRST after close/cache clear: {records} bytes, first cluster 2, raw directory size and cursor passed")
+            guard = 0
+            while guard < 35 { std.ptr.write(SEARCH_DTA_SNAPSHOT.as_mut_ptr().offset(guard as! isize), PSP[(0x5000 + guard) as! usize]); guard = guard + 1 }
+            const next_status = dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: off, cx: 0, ax: 0x1200, ip: 0, cs: 0, flags: 0 })
+            check(next_status == 0xFF, code + 11)
+            check(PSP[(off + 16) as! usize] == 0xFF && PSP[(off + 17) as! usize] == 0xFF, code + 12)
+            guard = 0
+            while guard < 35 { check(PSP[(0x5000 + guard) as! usize] == SEARCH_DTA_SNAPSHOT[guard as! usize], code + 13); guard = guard + 1 }
+            const repeat_status = dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: off, cx: 0, ax: 0x1200, ip: 0, cs: 0, flags: 0 })
+            check(repeat_status == 0xFF, code + 14)
+            check(PSP[(off + 16) as! usize] == 0xFF && PSP[(off + 17) as! usize] == 0xFF, code + 15)
+            guard = 0
+            while guard < 35 { check(PSP[(0x5000 + guard) as! usize] == SEARCH_DTA_SNAPSHOT[guard as! usize], code + 16); guard = guard + 1 }
+            const restart_status = dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: off, cx: 0, ax: 0x1100, ip: 0, cs: 0, flags: 0 })
+            check(restart_status == 0, code + 17)
+            check(PSP[(off + 16) as! usize] == 1 && PSP[(off + 17) as! usize] == 0, code + 18)
+            check(PSP[0x5000] == 0xC9 && PSP[0x5001] == 1 && PSP[0x5021] == (records >> 24) as! u8 && PSP[0x5022] == 0xC9, code + 19)
+            println("AH=11h/12h SEARCH FIRST/NEXT after close/cache clear: {records} bytes, exhaustion, FFFFh cursor, repeat, DTA guards and restart passed")
         }
     }
 }

@@ -1465,43 +1465,43 @@ MSDOS.ASM	2489	2489	-	edge	-	JAE     RET13	2452	K05	fcb_delete:2309,fcb_write_bl
 MSDOS.ASM	2490	2490	-	code	-	MOV	2452	K05	fcb_delete:2309,fcb_write_block_eof:3600	mutate
 MSDOS.ASM	2491	2491	-	edge	-	JMP     SHORT GETEOF	2452	K05	fcb_delete:2309,fcb_write_block_eof:3600	mutate
 MSDOS.ASM	2492	2493	-	blank	-	-	2452	K05	fcb_delete:2309,fcb_write_block_eof:3600	mutate
-MSDOS.ASM	2494	2494	SRCHFRST	label	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2495	2495	-	edge	-	CALL    GETFILE	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2496	2496	SAVPLCE	label	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2497	2498	-	note	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2499	2499	-	edge	-	JC      KILLSRCH	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2500	2500	-	code	-	OR	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2501	2501	-	edge	-	JS      SRCHDEV	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2502	2504	-	code	-	MOV,MOV,MOV	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2505	2506	-	note	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2507	2510	-	code	-	MOV,LES,MOV,CMP	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2511	2511	-	edge	-	JNZ     NORMFCB	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2512	2517	-	code	-	STOSW,INC,STOSW,STOSW,MOV,STOSB	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2518	2518	NORMFCB	label	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2519	2524	-	code	-	MOV,INC,STOSB,MOV,REP,XOR	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2525	2525	-	edge	-	RET	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2526	2526	-	blank	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2527	2527	KILLSRCH	label	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2528	2528	KILLSRCH1	directive	-	EQU     KILLSRCH+1	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2529	2530	-	note	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2531	2532	-	code	-	MOV,MOV	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2533	2533	-	edge	-	RET	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2534	2534	-	blank	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2535	2535	SRCHDEV	label	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2536	2551	-	code	-	MOV,LES,XOR,STOSB,SUB,MOVSW,MOVSW,MOV,STOSB,STOSW,STOSW,STOSW,XOR,MOV,REP,STOSB	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2552	2552	RET14	edge	-	RET	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2553	2553	-	blank	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2554	2554	SRCHNXT	label	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2555	2555	-	edge	-	CALL    MOVNAME	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2556	2556	-	code	-	MOV	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2557	2557	-	edge	-	JC      NEAR PTR KILLSRCH1	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2558	2560	-	code	-	MOV,MOV,OR	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2561	2561	-	edge	-	JS      NEAR PTR KILLSRCH1	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2562	2566	-	code	-	PUSH,PUSH,PUSH,POP,MOV	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2567	2567	-	edge	-	CALL    CONTSRCH	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2568	2569	-	code	-	POP,POP	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2570	2570	-	edge	-	JMP     SAVPLCE	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
-MSDOS.ASM	2571	2572	-	blank	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices
+MSDOS.ASM	2494	2494	SRCHFRST	label	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2495	2495	-	edge	-	CALL    GETFILE	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2496	2496	SAVPLCE	label	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2497	2498	-	note	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2499	2499	-	edge	-	JC      KILLSRCH	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2500	2500	-	code	-	OR	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2501	2501	-	edge	-	JS      SRCHDEV	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2502	2504	-	code	-	MOV,MOV,MOV	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2505	2506	-	note	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2507	2510	-	code	-	MOV,LES,MOV,CMP	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2511	2511	-	edge	-	JNZ     NORMFCB	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2512	2517	-	code	-	STOSW,INC,STOSW,STOSW,MOV,STOSB	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2518	2518	NORMFCB	label	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2519	2524	-	code	-	MOV,INC,STOSB,MOV,REP,XOR	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2525	2525	-	edge	-	RET	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2526	2526	-	blank	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2527	2527	KILLSRCH	label	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2528	2528	KILLSRCH1	directive	-	EQU     KILLSRCH+1	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2529	2530	-	note	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2531	2532	-	code	-	MOV,MOV	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2533	2533	-	edge	-	RET	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2534	2534	-	blank	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2535	2535	SRCHDEV	label	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2536	2551	-	code	-	MOV,LES,XOR,STOSB,SUB,MOVSW,MOVSW,MOV,STOSB,STOSW,STOSW,STOSW,XOR,MOV,REP,STOSB	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2552	2552	RET14	edge	-	RET	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2553	2553	-	blank	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2554	2554	SRCHNXT	label	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2555	2555	-	edge	-	CALL    MOVNAME	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2556	2556	-	code	-	MOV	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2557	2557	-	edge	-	JC      NEAR PTR KILLSRCH1	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2558	2560	-	code	-	MOV,MOV,OR	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2561	2561	-	edge	-	JS      NEAR PTR KILLSRCH1	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2562	2566	-	code	-	PUSH,PUSH,PUSH,POP,MOV	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2567	2567	-	edge	-	CALL    CONTSRCH	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2568	2569	-	code	-	POP,POP	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2570	2570	-	edge	-	JMP     SAVPLCE	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
+MSDOS.ASM	2571	2572	-	blank	-	-	2494	K06	fcb_search1112:4957,fcb_search:2208	fcb-search-host,xfcb,devices,asm-main-host
 MSDOS.ASM	2573	2573	FILESIZE	label	-	-	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
 MSDOS.ASM	2574	2574	-	edge	-	CALL    GETFILE	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
 MSDOS.ASM	2575	2575	-	code	-	MOV	2573	K07	dispatch21:4341,fcb_open:2676	asm-main-host,devices
