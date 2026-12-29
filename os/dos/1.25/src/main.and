@@ -3642,7 +3642,7 @@ fn fcb_write_block_eof(drv: u8, fcb: *mut u8, bytepos: u32) -> u8 {
             std.ptr.write(fcb.offset(26), 0)
         } else {
             const keep = ((bytepos - 1) / cluster_bytes) + 1
-            if keep > (*dpb).maxclus as u32 { return 0xFF }
+            if keep > (*dpb).maxclus as u32 { return 1 }
             if keep > chain_len as u32 {
                 var free_count: u32 = 0
                 var clus: u16 = 2

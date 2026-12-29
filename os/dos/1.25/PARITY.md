@@ -1476,3 +1476,31 @@ No extension-gap bytes are asserted. This follows pinned `GETRRPOS` and
 handling (`2067-2090`), `WRTEOF` (`2189-2225`), and `CLOSE` (`1013-1098`).
 The check is extracted host production code with synthetic sector and segment
 adapters, not live guest I/O or runtime stack-fit evidence.
+
+
+### AH=28h WRTEOF record-to-byte targets beyond 64 KiB
+
+The ASM-main host harness now exercises the extracted production INT 21h
+AH=28h dispatch with `CX=0`, `RECSIZ=128`, and RR 512 and 513. These map to
+65,536 and 65,664 byte targets. On the synthetic volume, both targets exceed
+the maximum cluster count. Each request returns DOS disk-full status 1 and
+zero completed records; RR and its derived cursor remain unchanged, RR3 stays
+`A5h`, and DTA sentinels are untouched. Production CLOSE retains the original
+1,052-byte directory size and chain `2 -> 5 -> 7 -> FFFh`; both FAT mirrors
+agree. After clearing FCB, FAT and sector caches, production reopen/read
+matches the full 1,052-byte prefix and returns EOF at the original end.
+
+Pinned `GETRRPOS` reads the three-byte RR for record sizes at least 64
+(`MSDOS.ASM:1453-1470`); `SETUP` ignores RR's high byte in that case and
+multiplies the 32-bit record position by RECSIZ using two 16-bit MUL steps,
+retaining the high product and carry (`1471-1581`). `STORE` calls `SETUP` and
+routes zero CX to `WRTEOF` (`2067-2090`). `WRTEOF` sends allocation failure to
+`WRTERRJ` (`2189-2225`); `FINBLK` returns `DSKERR` while saving CX and
+preserving RR on a zero count (`1425-1451`). The guest previously rejected a
+byte target requiring more clusters than the volume as status `FFh`; it now
+returns status 1, the same insufficient-space result as allocation failure.
+The regression fails against complete parent kernel source at
+`4049d68d0de56bce4f7c839158816cf89c01d098` at the returned-status assertion.
+This executes host-extracted guest code with synthetic sectors and memory; it
+does not exercise live INT 21h, physical media, linked size or runtime stack
+fit.

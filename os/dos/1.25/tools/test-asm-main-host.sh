@@ -3118,6 +3118,52 @@ fn main() {
             record_case = record_case + 1
         }
         }
+        unsafe {
+        var wide_case: u8 = 0
+        while wide_case < 2 {
+            fat_set(FATIMG.as_mut_ptr(), 2, 5); fat_set(FATIMG.as_mut_ptr(), 5, 7); fat_set(FATIMG.as_mut_ptr(), 7, 0xFFF)
+            fat_set(FATMEDIA.as_mut_ptr(), 2, 5); fat_set(FATMEDIA.as_mut_ptr(), 5, 7); fat_set(FATMEDIA.as_mut_ptr(), 7, 0xFFF)
+            fat_set(FATMEDIA.as_mut_ptr().offset(512), 2, 5); fat_set(FATMEDIA.as_mut_ptr().offset(512), 5, 7); fat_set(FATMEDIA.as_mut_ptr().offset(512), 7, 0xFFF)
+            std.ptr.write(DIRMEDIA.as_mut_ptr().offset(58), 2); std.ptr.write(DIRMEDIA.as_mut_ptr().offset(59), 0)
+            std.ptr.write(DIRMEDIA.as_mut_ptr().offset(60), 28); std.ptr.write(DIRMEDIA.as_mut_ptr().offset(61), 4)
+            std.ptr.write(DIRMEDIA.as_mut_ptr().offset(62), 0); std.ptr.write(DIRMEDIA.as_mut_ptr().offset(63), 0)
+            var wi: u16 = 0
+            while wi < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(wi as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(wi as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(wi as! isize), 0); wi = wi + 1 }
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            var wf: [u8; 37] = [0; 37]
+            wf[1] = 84; wf[2] = 69; wf[3] = 83; wf[4] = 84; wf[5] = 32; wf[6] = 32; wf[7] = 32; wf[8] = 32; wf[9] = 65; wf[10] = 83; wf[11] = 77
+            check(kernel_fcb_open_prod(0, wf.as_mut_ptr(), 0) == 0, 421)
+            var prefix_snapshot: [u8; 1052] = [0; 1052]
+            var snap_pos: u16 = 0
+            while snap_pos < 1052 { const snap_status = fcb_read_seq_far(0, wf.as_mut_ptr(), 0, 0); var snap_byte: u16 = 0; while snap_byte < 128 && snap_pos + snap_byte < 1052 { prefix_snapshot[(snap_pos + snap_byte) as! usize] = DTA[snap_byte as! usize]; snap_byte = snap_byte + 1 }; snap_pos = snap_pos + snap_byte; if snap_pos < 1052 { check(snap_status == 0, 432) } }
+            wf[14] = 128; wf[15] = 0; wf[33] = if wide_case == 0 { 0 } else { 1 }; wf[34] = 2; wf[35] = 0; wf[36] = 0xA5
+            wi = 0
+            while wi < 37 { std.ptr.write(PSP.as_mut_ptr().offset((0x4000 + wi) as! isize), wf[wi as! usize]); wi = wi + 1 }
+            BLOCK28_DS = 0; BLOCK28_DX = 0x4000; BLOCK28_CX = 0; DMA_SEG = 0; DMA_OFF = 0x8000; USER_SS = 0; USER_BP = 0x7000
+            std.ptr.write(DTA.as_mut_ptr(), 0xD3)
+            const wide_rr: u16 = if wide_case == 0 { 512 } else { 513 }
+            const wide_status = dispatch21_28(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4000, cx: 0, ax: 0x2800, ip: 0, cs: 0, flags: 0 })
+            check(wide_status == 1 && BLOCK28_STATUS == 1 && BLOCK28_ACTUAL == 0, 422)
+            check(PSP[0x4000 + 33] == wide_rr as! u8 && PSP[0x4000 + 34] == 2 && PSP[0x4000 + 35] == 0 && PSP[0x4000 + 36] == 0xA5, 423)
+            check(PSP[0x7000 + 20] == 0 && PSP[0x7000 + 21] == 0 && DTA[0] == 0xD3, 424)
+            wi = 0; while wi < 37 { wf[wi as! usize] = PSP[(0x4000 + wi) as! usize]; wi = wi + 1 }
+            check(fcb_close(0, wf.as_mut_ptr()) == 0, 425)
+            const ent = DIRMEDIA.as_mut_ptr().offset(32)
+            check(std.ptr.read(ent.offset(28)) == 28 && std.ptr.read(ent.offset(29)) == 4 && std.ptr.read(ent.offset(30)) == 0 && std.ptr.read(ent.offset(31)) == 0, 426)
+            wi = 2; while wi <= 8 { check(fat_get(FATIMG.as_mut_ptr(), wi) == fat_get(FATMEDIA.as_mut_ptr(), wi) && fat_get(FATIMG.as_mut_ptr(), wi) == fat_get(FATMEDIA.as_mut_ptr().offset(512), wi), 427); wi = wi + 1 }
+            wi = 0; while wi < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(wi as! isize), 0); wi = wi + 1 }
+            wi = 0; while wi < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(wi as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(wi as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(wi as! isize), 0); wi = wi + 1 }
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            var wr: [u8; 37] = [0; 37]
+            wr[1] = 84; wr[2] = 69; wr[3] = 83; wr[4] = 84; wr[5] = 32; wr[6] = 32; wr[7] = 32; wr[8] = 32; wr[9] = 65; wr[10] = 83; wr[11] = 77
+            check(kernel_fcb_open_prod(0, wr.as_mut_ptr(), 0) == 0, 428)
+            var pos: u16 = 0
+            while pos < 1052 { const rs = fcb_read_seq_far(0, wr.as_mut_ptr(), 0, 0); var b: u16 = 0; while b < 128 && pos + b < 1052 { check(DTA[b as! usize] == prefix_snapshot[(pos + b) as! usize], 429); b = b + 1 }; pos = pos + b; if pos < 1052 { check(rs == 0, 430) } }
+            std.ptr.write(DTA.as_mut_ptr(), 0xD3); check(fcb_read_seq_far(0, wr.as_mut_ptr(), 0, 0) == 1 && DTA[0] == 0xD3, 431)
+            println("AH=28h RR {wide_rr} RECSIZ=128 target {(wide_rr as u32 * 128)}: insufficient-space status, prefix and EOF preserved")
+            wide_case = wide_case + 1
+        }
+        }
     println("Guest ASM main host test passed")
 }
 EOF

@@ -1222,3 +1222,19 @@ prefix/EOF readback. Gap bytes are not asserted. The pinned flow is
 `GETRRPOS`/`FINBLK` (`MSDOS.ASM:1425-1470`), `STORE`/`WRTEOF`
 (`2067-2225`) and `CLOSE` (`1013-1098`). These are extracted guest routines
 with synthetic I/O adapters, not live guest execution or stack-fit evidence.
+
+
+The ASM-main harness also covers AH=28h `CX=0`, `RECSIZ=128` at RR 512 and
+513, which produce byte targets 65,536 and 65,664. Both exceed this synthetic
+volume's maximum cluster count. The extracted production dispatch must return
+status 1 with zero completed records, preserve RR and the RR3 sentinel, and
+leave the DTA unchanged. Production close retains the 1,052-byte directory
+size and fragmented `2 -> 5 -> 7 -> FFFh` chain in both FAT mirrors. After
+FCB/FAT/sector cache clearing, production open/read verifies all 1,052 bytes
+and EOF. The pinned arithmetic is `GETRRPOS`/`SETUP` and its two-word
+record-to-byte multiplication (`MSDOS.ASM:1453-1581`), followed by `STORE`,
+`WRTEOF`, `WRTERRJ` and `FINBLK` (`2067-2225,1425-1451`). The guest used
+`FFh` for an out-of-volume target; it now returns 1, matching allocation's
+disk-full result. The complete branch parent fails the new status assertion.
+This is host-extracted production code with synthetic sectors and memory, not
+live INT 21h, physical media or runtime stack-fit evidence.
