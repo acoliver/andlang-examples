@@ -42,9 +42,9 @@
 1621 K07 fcb_read_seq_piece,cluster_sector rndwrt Cluster walk, cached position and missing link
 1660 K05 disk_read_lba,disk_write_lba - Sector buffer ownership, dirty eviction, even transfers and next link
 1797 K03 read_device,read_con_record devices Device EOF, AUX, console CR and residual line
-1865 K07 fcb_read_seq_piece,fcb_read_random_piece,fcb_read_random_block27 boundary,rndwrt,fcb-random-read-host Limit by size, fragmented-chain sectors, returned count/status, zero fill, actual records and last sector; AH=27h DTA exact-fit FF80h and one-byte-over FF81h whole-record trims verify AL, CX, cursor, payload and no wrap
+1865 K07 fcb_read_seq_piece,fcb_read_random_piece,fcb_read_random_block27 boundary,rndwrt,fcb-random-read-host Limit by size, fragmented-chain sectors, returned count/status, zero fill, actual records and last sector; AH=27h DTA exact-fit FF80h and one-byte-over FF81h trims verify AL/CX; RR=130 no-fit preserves RR with derived NR/EXTENT and no reads; RR=127 one-record trim advances through 128/extent 1
 2011 K03 write_device devices Printer, punch, console and short records
-2048 K07 fcb_write_seq_piece,fcb_write_random_piece,fcb_write_random_block28 rndwrt,boundary,fcb-random-write-host Extension, no space, middle and tail writes, size and cursor; AH=28h partial count and payload; exact-fit FF80h and 63-byte FFc1h zero-record trim verify AL, CX, cursor, payload, FAT and no wrap
+2048 K07 fcb_write_seq_piece,fcb_write_random_piece,fcb_write_random_block28 rndwrt,boundary,fcb-random-write-host Extension, no space, middle and tail writes, size and cursor; AH=28h partial count and payload; exact-fit FF80h and 63-byte FFc1h zero-record trim; RR=130 nonzero no-fit preserves RR and derives NR/EXTENT without changing DTA, size or disk; CX=0 separately exercises WRTEOF
 2189 K07 fcb_write_block_eof rndwrt,fcb-random-write-host Zero-count truncate, growth, release, dirty flag and RR*RECSIZ
 2228 K07 fcb_read_seq_piece,fcb_write_seq_piece loader Adjacent cluster coalescing and run limits
 2315 K07 fcb_set_random_record,fcb_normalize boundary Record and extent conversion

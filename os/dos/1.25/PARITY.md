@@ -235,7 +235,7 @@ The disk transfer area (DTA) receives only whole records, as in `SETUP` and
 
 | Case | Result |
 | --- | --- |
-| No whole record fits | Nothing moves, status 2. Sequential calls reset the cursor to record 0. Random calls set the random record (RR) to 0. |
+| No whole record fits | Nothing moves, status 2. Sequential calls reset the cursor to record 0. Random calls preserve RR and derive NR/EXTENT from that RR. |
 | A record ends exactly at the segment end | It moves, status 2. |
 | 512 records of 128 bytes at offset 0 | 511 move, status 2. |
 
@@ -1271,9 +1271,19 @@ with 64-byte records, leaving 127 bytes: one complete record transfers, AL is
 2, CX is 1, and the final 63 bytes are not written. Both cases compare the
 payload, RR-derived cursor and offset-zero sentinel. These exercise the
 reference `SETUP`/`PARTSEG` whole-record trim, including exact-fit and
-one-byte-over boundaries. This is extracted host evidence, not full
-interrupt-handler, physical-media, linked-kernel or runtime stack-fit
-evidence.
+one-byte-over boundaries. A further nonzero request starts at RR 130 with
+intentionally stale NR/EXTENT and DTA offset FF81h. It returns AL=2 and CX=0,
+performs no sector read, leaves the DTA unchanged, preserves RR=130 and
+rederives NR=2/EXTENT=1. This exposed and fixed the block wrapper's prior
+reset-to-zero behavior. The parent kernel source from the branch base was
+compared as a complete `src/main.and`; its AH=27h wrapper also reset RR on
+this host case, while pinned `FINBLK` (`MSDOS.ASM:1428-1451`) skips the RR
+addition when completed CX is zero and `FINRND` derives NR/EXTENT from the
+unchanged RR. A separate one-record trim starts at RR 127, copies only that
+record through FF80h, reports AL=2/CX=1, and advances to RR 128 with
+NR=0/EXTENT=1. This verifies completed-record cursor advance across the extent
+boundary. This is extracted host evidence, not full interrupt-handler,
+physical-media, linked-kernel or runtime stack-fit evidence.
 
 
 ### AH=22h FCB single-record random write
@@ -1322,7 +1332,15 @@ cursor and file size by one record, persists the exact payload, and leaves the
 offset-zero sentinel untouched. A one-record 64-byte request at FFC1h has 63
 bytes available, so it is trimmed to zero records: AL=2, CX=0, the RR/NR/
 extent cursor and file size remain zero, the DTA sentinels remain unchanged,
-and neither FAT nor sector data changes. The AH=22h single-record controls
+and neither FAT nor sector data changes. A separate nonzero AH=28h request
+uses RR 130, stale NR/EXTENT, a 128-byte record and DTA offset FF81h. It
+returns AL=2 and CX=0 without a sector write or file-size/FAT/DTA change;
+RR remains 130 and NR/EXTENT are derived as 2/1. This caught and fixed a
+reset-to-zero in the block wrapper. The complete parent `src/main.and` from
+the branch base has that same reset; pinned `FINBLK` (`MSDOS.ASM:1428-1451`)
+adds only completed CX to RR, then `FINRND` derives the sequential cursor.
+AH=28h CX=0 remains separately tested as WRTEOF, truncating the zero-RR file
+to zero and releasing its chain, with AL=0 and CX=0. The AH=22h single-record controls
 now use initial RR 1, 2 and 3 at DTA offsets FF7Fh, FF80h and FF81h. They
 return AL=0, 2 and 2; RR/NR remain 1, 2 and 3 and EXTENT remains zero. The
 first two persist exact 128-byte payloads and extend file size to 256 and 384

@@ -2949,8 +2949,9 @@ fn fcb_fit_trims(dta_off: u16, recsize: u16, requested: u16) -> bool {
     unsafe { dta_off as u32 + requested as u32 * recsize as u32 > 0xFFFF }
 }
 
-// SETUP's NOROOM exit leaves DX:AX zero, and FINSEQ/FINRND/FINBLK still
-// store it: the sequential cursor is reset to record zero.
+// A zero-record SETUP result leaves the caller's record position intact.
+// Sequential callers start at zero; random callers retain RR and derive the
+// NR/extent cursor from that position when FINRND writes it back.
 @unchecked
 fn fcb_reset_cursor(fcb: *mut u8) {
     unsafe {
@@ -4603,9 +4604,10 @@ fn fcb_read_random_block27() {
         // rederived by FINBLK, DSKERR clear), not a segment trim, so
         // a segment-fit zero is kept distinct below by CX != 0.
         var remaining: u16 = if BLOCK27_CX == 0 { 0 } else { fcb_trim_count(DMA_OFF, recsize, BLOCK27_CX) }
-        // A request trimmed to zero still reaches FINRND with record
-        // zero.
-        if BLOCK27_CX != 0 && remaining == 0 { fcb_store_rr(fcb, 0, recsize as! u32) }
+        if BLOCK27_CX != 0 && remaining == 0 {
+            const rr = (std.ptr.read(fcb.offset(33)) as! u32) | ((std.ptr.read(fcb.offset(34)) as! u32) << 8) | ((std.ptr.read(fcb.offset(35)) as! u32) << 16) | (if recsize < 64 { (std.ptr.read(fcb.offset(36)) as! u32) << 24 } else { 0 })
+            fcb_store_rr(fcb, rr, recsize as! u32)
+        }
         // Records dropped by the segment trim are untransferred
         // from the start; `remaining` below only tracks records
         // the loop itself still owes, so the final accounting
@@ -4731,9 +4733,10 @@ fn fcb_write_random_block28() {
         // distinct WRTEOF form, not a segment trim, so a segment-fit
         // zero is kept distinct below by CX != 0.
         var remaining: u16 = if BLOCK28_CX == 0 { 0 } else { fcb_trim_count(DMA_OFF, recsize, BLOCK28_CX) }
-        // A request trimmed to zero still reaches FINRND with record
-        // zero.
-        if BLOCK28_CX != 0 && remaining == 0 { fcb_store_rr(fcb, 0, recsize as! u32) }
+        if BLOCK28_CX != 0 && remaining == 0 {
+            const rr = (std.ptr.read(fcb.offset(33)) as! u32) | ((std.ptr.read(fcb.offset(34)) as! u32) << 8) | ((std.ptr.read(fcb.offset(35)) as! u32) << 16) | (if recsize < 64 { (std.ptr.read(fcb.offset(36)) as! u32) << 24 } else { 0 })
+            fcb_store_rr(fcb, rr, recsize as! u32)
+        }
         // Records dropped by the segment trim are untransferred
         // from the start; `remaining` below only tracks records
         // the loop itself still owes, so the final accounting

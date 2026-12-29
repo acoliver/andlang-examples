@@ -1118,3 +1118,16 @@ these additions. It does not execute the full interrupt handler, physical
 media or a linked kernel, and does not establish runtime stack fit. The pinned
 RNDWRT/GETRRPOS1/STORE/FINRND comparison and limits are in
 [PARITY.md](../PARITY.md#ah-22h-fcb-single-record-random-write).
+
+The AH=27h/28h host fixtures also use RR 130 with deliberately stale NR and
+EXTENT and a nonzero request trimmed to CX=0 by `PARTSEG`. Both return status
+2 and zero completed records, preserve RR, derive NR=2/EXTENT=1, and leave the
+DTA and disk/file state unchanged. The guest wrappers previously set RR to
+zero on this path. The complete parent `src/main.and` has the same behavior;
+pinned `FINBLK` (`MSDOS.ASM:1428-1451`) adds only completed CX, then calls the
+`FINRND` cursor derivation path. The fixtures now check this source-confirmed
+contract, and the read fixture also checks a one-record `PARTSEG` trim from
+RR 127 to RR 128 across the 127/128 extent boundary. AH=28h CX=0 remains a
+separate WRTEOF test, not a zero-completion trim. These are host-extracted
+guest routines with synthetic sectors and memory, not complete INT 21h,
+physical-media or runtime stack-fit evidence.

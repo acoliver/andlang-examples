@@ -298,7 +298,37 @@ fn main() {
         check(MEMORY[0x4000 + 33] == 5 && MEMORY[0x4000 + 32] == 5, 63)
         i = 0
         while i < 64 { check(MEMORY[(0xFF81 + i) as usize] == byte_at(256 + i as u32), 64); i = i + 1 }
-        print("PASS: AH=27h exact count/status, fragmented FAT12, DTA suffix, partial EOF, zero count, RR 127/128; AH=21h regression also passes")
+        // A nonzero RR beyond 127 must survive a nonzero request that
+        // cannot fit one record in the DTA. FINBLK writes CX=0 but adds
+        // no records, then FINRND derives NR/extent from the original RR.
+        const reads_before_no_fit = READS
+        fcb_init(MEMORY.as_mut_ptr().offset(0x4000), 130, 1300, 128)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 12), 0x55)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 13), 0xAA)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 32), 9)
+        DMA_OFF = 0xFF81
+        BLOCK27_CX = 2
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0xFF81), 0xCC)
+        fcb_read_random_block27()
+        check(BLOCK27_STATUS == 2 && BLOCK27_ACTUAL == 0, 74)
+        check(READS == reads_before_no_fit, 75)
+        check(MEMORY[0x4000 + 33] == 130 && MEMORY[0x4000 + 34] == 0 && MEMORY[0x4000 + 35] == 0, 76)
+        check(MEMORY[0x4000 + 32] == 2 && MEMORY[0x4000 + 12] == 1 && MEMORY[0x4000 + 13] == 0, 77)
+        check(MEMORY[0xFF81] == 0xCC && MEMORY[0] == 0xCC, 78)
+        // SETUP's one-record trim at RR 127 completes RR 127, then FINBLK
+        // advances to RR 128 and derives extent 1 / next-record 0.
+        fcb_init(MEMORY.as_mut_ptr().offset(0x4000), 127, 16896, 128)
+        BLOCK27_CX = 2
+        DMA_OFF = 0xFF80
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0xFF80), 0xCC)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0xFFFF), 0xDD)
+        fcb_read_random_block27()
+        check(BLOCK27_STATUS == 2 && BLOCK27_ACTUAL == 1, 82)
+        check(MEMORY[0x4000 + 33] == 128 && MEMORY[0x4000 + 32] == 0 && MEMORY[0x4000 + 12] == 1, 83)
+        i = 0
+        while i < 128 { check(MEMORY[(0xFF80 + i) as usize] == byte_at(16256 + i as u32), 84); i = i + 1 }
+        check(MEMORY[0] == 0xCC && MEMORY[0xFFFF] == byte_at(16383), 85)
+        print("PASS: AH=27h exact count/status, fragmented FAT12, DTA suffix, partial EOF, zero count, RR 127/128 trim and 130 no-fit; AH=21h regression also passes")
     }
 }
 EOF
