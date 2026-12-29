@@ -1413,6 +1413,24 @@ physical media, and does not establish linking or runtime stack fit.
 
 The same extracted AH=28h path now checks extension as well as truncation on the 1,052-byte fragmented fixture. With `CX=0`, `RR=1100` extends within the existing three-cluster chain; `RR=1537` crosses its allocated end and requires a fourth cluster. Both calls return success and zero completed records, preserve the DTA, and leave RR/derived cursor at the requested byte position. Production close persists the requested directory size. The second case links a newly allocated cluster after the original `2 -> 5 -> 7` chain; the allocated entry and EOC match in both FAT mirrors. After clearing FCB, FAT and sector caches, production open/read preserves all 1,052 original bytes and returns EOF after the requested new size in both cases. No assertion is made about bytes in the extension gap: pinned `WRTEOF` computes the last cluster from the target byte position and allocates as needed (`MSDOS.ASM:2189-2225,2362-2440`), but does not initialize intervening data. `STORE` routes `CX=0` to this path (`2067-2090`), and `CLOSE` persists directory fields and dirty FAT copies (`1013-1098`). This is extracted host code with synthetic sector and segment adapters, not live guest I/O or runtime stack-fit evidence.
 
+The ASM-main harness also starts from a zero-length directory entry with
+`FIRCLUS=0` and calls extracted production AH=28h with `CX=0`, `RECSIZ=1`
+and `RR=1537`. The call succeeds with zero completed records and leaves the
+DTA sentinel and requested FCB cursor intact. Production close persists size
+1,537 and the exact newly allocated chain `3 -> 4 -> 6 -> 8 -> FFFh`, while
+the independent pre-existing chain `2 -> 5 -> 7 -> FFFh` remains unchanged.
+Both FAT mirrors agree for the allocated and preserved entries, including
+packed even/odd neighbors. After FCB, FAT and sector caches are cleared,
+production open/read returns twelve complete 128-byte records and a thirteenth
+partial record with zero padding, then immediate EOF without changing the DTA
+sentinel. A separate all-clusters-occupied case starts from `FIRCLUS=0` and
+size zero; extension returns disk-full status 1/CX=0, and production close
+retains the zero first cluster and size without modifying either FAT mirror.
+No contents are required for the extension gap: pinned `WRTEOF`
+(`MSDOS.ASM:2189-2225`) allocates to the target cluster but does not initialize
+intervening bytes. This remains extracted host code with synthetic sector and
+segment-memory adapters, not live guest I/O or runtime stack-fit evidence.
+
 The same host harness checks failed extension at `RR=2049`, `RECSIZ=1`, beyond
 the original 1,052-byte chain. With zero free clusters and with exactly one,
 the AH=28h `CX=0` call returns AL=1 and CX=0. The caller RR remains 2049 and

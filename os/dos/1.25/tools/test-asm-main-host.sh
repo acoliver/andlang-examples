@@ -2257,6 +2257,130 @@ fn main() {
             println("WRTEOF extension passed: target {extension_target}, production AH=28 dispatch, close, mirrored allocation, cache-cleared prefix and EOF")
             extension_case = extension_case + 1
         }
+        // Extend a zero-length file whose directory entry has no first cluster.
+        var empty_init: u16 = 2
+        while empty_init <= 80 {
+            fat_set(FATIMG.as_mut_ptr(), empty_init, 0)
+            fat_set(FATMEDIA.as_mut_ptr(), empty_init, 0)
+            fat_set(FATMEDIA.as_mut_ptr().offset(512), empty_init, 0)
+            empty_init = empty_init + 1
+        }
+        fat_set(FATIMG.as_mut_ptr(), 2, 5); fat_set(FATIMG.as_mut_ptr(), 5, 7); fat_set(FATIMG.as_mut_ptr(), 7, 0xFFF)
+        fat_set(FATMEDIA.as_mut_ptr(), 2, 5); fat_set(FATMEDIA.as_mut_ptr(), 5, 7); fat_set(FATMEDIA.as_mut_ptr(), 7, 0xFFF)
+        fat_set(FATMEDIA.as_mut_ptr().offset(512), 2, 5); fat_set(FATMEDIA.as_mut_ptr().offset(512), 5, 7); fat_set(FATMEDIA.as_mut_ptr().offset(512), 7, 0xFFF)
+        std.ptr.write(DIRMEDIA.as_mut_ptr().offset(58), 0)
+        std.ptr.write(DIRMEDIA.as_mut_ptr().offset(59), 0)
+        std.ptr.write(DIRMEDIA.as_mut_ptr().offset(60), 0)
+        std.ptr.write(DIRMEDIA.as_mut_ptr().offset(61), 0)
+        std.ptr.write(DIRMEDIA.as_mut_ptr().offset(62), 0)
+        std.ptr.write(DIRMEDIA.as_mut_ptr().offset(63), 0)
+        var empty_extension_fcb: [u8; 37] = [0; 37]
+        empty_extension_fcb[1] = 84; empty_extension_fcb[2] = 69; empty_extension_fcb[3] = 83; empty_extension_fcb[4] = 84
+        empty_extension_fcb[5] = 32; empty_extension_fcb[6] = 32; empty_extension_fcb[7] = 32; empty_extension_fcb[8] = 32
+        empty_extension_fcb[9] = 65; empty_extension_fcb[10] = 83; empty_extension_fcb[11] = 77
+        check(kernel_fcb_open_prod(0, empty_extension_fcb.as_mut_ptr(), 0) == 0, 367)
+        check(empty_extension_fcb[25] == 0 && empty_extension_fcb[26] == 0 && empty_extension_fcb[16] == 0 && empty_extension_fcb[17] == 0, 368)
+        empty_extension_fcb[14] = 1; empty_extension_fcb[15] = 0
+        empty_extension_fcb[33] = 1; empty_extension_fcb[34] = 6
+        eof_stage = 0
+        while eof_stage < 37 { std.ptr.write(PSP.as_mut_ptr().offset((0x4000 + eof_stage) as! isize), empty_extension_fcb[eof_stage as usize]); eof_stage = eof_stage + 1 }
+        BLOCK28_DS = 0; BLOCK28_DX = 0x4000; BLOCK28_CX = 0
+        DMA_SEG = 0; DMA_OFF = 0x8000; USER_SS = 0; USER_BP = 0x7000
+        std.ptr.write(DTA.as_mut_ptr(), 0xA9)
+        const empty_extension_status = dispatch21_28(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4000, cx: 0, ax: 0x2800, ip: 0, cs: 0, flags: 0 })
+        check(empty_extension_status == 0 && BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 0, 369)
+        check(PSP[0x7000 + 20] == 0 && PSP[0x7000 + 21] == 0 && DTA[0] == 0xA9, 370)
+        check(PSP[0x4000 + 33] == 1 && PSP[0x4000 + 34] == 6 && PSP[0x4000 + 35] == 0 && PSP[0x4000 + 36] == 0, 371)
+        eof_stage = 0
+        while eof_stage < 37 { empty_extension_fcb[eof_stage as! usize] = PSP[(0x4000 + eof_stage) as! usize]; eof_stage = eof_stage + 1 }
+        check(fcb_close(0, empty_extension_fcb.as_mut_ptr()) == 0, 372)
+        const empty_extension_entry = DIRMEDIA.as_mut_ptr().offset(32)
+        const empty_allocated = (std.ptr.read(empty_extension_entry.offset(26)) as! u16) | ((std.ptr.read(empty_extension_entry.offset(27)) as! u16) << 8)
+        check(empty_allocated >= 2 && empty_allocated <= 80, 373)
+        check(std.ptr.read(empty_extension_entry.offset(28)) == 1 && std.ptr.read(empty_extension_entry.offset(29)) == 6 && std.ptr.read(empty_extension_entry.offset(30)) == 0 && std.ptr.read(empty_extension_entry.offset(31)) == 0, 374)
+        check(empty_allocated == 3, 375)
+        check(fat_get(FATIMG.as_mut_ptr(), 2) == 5 && fat_get(FATIMG.as_mut_ptr(), 5) == 7 && fat_get(FATIMG.as_mut_ptr(), 7) == 0xFFF, 376)
+        check(fat_get(FATMEDIA.as_mut_ptr(), 2) == 5 && fat_get(FATMEDIA.as_mut_ptr(), 5) == 7 && fat_get(FATMEDIA.as_mut_ptr(), 7) == 0xFFF, 392)
+        check(fat_get(FATMEDIA.as_mut_ptr().offset(512), 2) == 5 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 5) == 7 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 7) == 0xFFF, 393)
+        check(fat_get(FATIMG.as_mut_ptr(), 3) == 4 && fat_get(FATIMG.as_mut_ptr(), 4) == 6 && fat_get(FATIMG.as_mut_ptr(), 6) == 8 && fat_get(FATIMG.as_mut_ptr(), 8) == 0xFFF, 377)
+        check(fat_get(FATMEDIA.as_mut_ptr(), 3) == 4 && fat_get(FATMEDIA.as_mut_ptr(), 4) == 6 && fat_get(FATMEDIA.as_mut_ptr(), 6) == 8 && fat_get(FATMEDIA.as_mut_ptr(), 8) == 0xFFF, 394)
+        check(fat_get(FATMEDIA.as_mut_ptr().offset(512), 3) == 4 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 4) == 6 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 6) == 8 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 8) == 0xFFF, 395)
+        var empty_neighbor: u16 = 9
+        while empty_neighbor <= 80 {
+            check(fat_get(FATIMG.as_mut_ptr(), empty_neighbor) == 0 && fat_get(FATMEDIA.as_mut_ptr(), empty_neighbor) == 0 && fat_get(FATMEDIA.as_mut_ptr().offset(512), empty_neighbor) == 0, 396)
+            empty_neighbor = empty_neighbor + 1
+        }
+        eof_cache = 0
+        while eof_cache < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
+        eof_cache = 0
+        while eof_cache < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
+        FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+        var empty_reopen: [u8; 37] = [0; 37]
+        empty_reopen[1] = 84; empty_reopen[2] = 69; empty_reopen[3] = 83; empty_reopen[4] = 84
+        empty_reopen[5] = 32; empty_reopen[6] = 32; empty_reopen[7] = 32; empty_reopen[8] = 32
+        empty_reopen[9] = 65; empty_reopen[10] = 83; empty_reopen[11] = 77
+        check(kernel_fcb_open_prod(0, empty_reopen.as_mut_ptr(), 0) == 0, 378)
+        check(empty_reopen[16] == 1 && empty_reopen[17] == 6 && empty_reopen[25] == empty_allocated as! u8, 379)
+        var empty_read: u16 = 0
+        var empty_read_records: u16 = 0
+        var empty_read_status: u8 = 0
+        while empty_read < 1537 {
+            empty_read_status = fcb_read_seq_far(0, empty_reopen.as_mut_ptr(), 0, 0)
+            empty_read_records = empty_read_records + 1
+            empty_read = empty_read + 128
+            if empty_read < 1537 { check(empty_read_status == 0, 380) } else { check(empty_read_status == 3, 381) }
+        }
+        check(empty_read_records == 13 && empty_read == 1664, 382)
+        var empty_padding: u16 = 1
+        while empty_padding < 128 {
+            check(DTA[empty_padding as usize] == 0, 383)
+            empty_padding = empty_padding + 1
+        }
+        std.ptr.write(DTA.as_mut_ptr(), 0xA9)
+        check(fcb_read_seq_far(0, empty_reopen.as_mut_ptr(), 0, 0) == 1 && DTA[0] == 0xA9, 383)
+        println("WRTEOF empty-file extension passed: first cluster allocated, production close/mirrors, cache-cleared prefix and EOF; gap bytes unchecked")
+
+        // With every FAT cluster occupied, extending a zero-length file fails atomically.
+        var empty_full_cluster: u16 = 2
+        while empty_full_cluster <= 80 {
+            fat_set(FATIMG.as_mut_ptr(), empty_full_cluster, 0xFFF)
+            fat_set(FATMEDIA.as_mut_ptr(), empty_full_cluster, 0xFFF)
+            fat_set(FATMEDIA.as_mut_ptr().offset(512), empty_full_cluster, 0xFFF)
+            empty_full_cluster = empty_full_cluster + 1
+        }
+        std.ptr.write(DIRMEDIA.as_mut_ptr().offset(58), 0); std.ptr.write(DIRMEDIA.as_mut_ptr().offset(59), 0)
+        std.ptr.write(DIRMEDIA.as_mut_ptr().offset(60), 0); std.ptr.write(DIRMEDIA.as_mut_ptr().offset(61), 0)
+        std.ptr.write(DIRMEDIA.as_mut_ptr().offset(62), 0); std.ptr.write(DIRMEDIA.as_mut_ptr().offset(63), 0)
+        eof_cache = 0
+        while eof_cache < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
+        FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+        var empty_full_fcb: [u8; 37] = [0; 37]
+        empty_full_fcb[1] = 84; empty_full_fcb[2] = 69; empty_full_fcb[3] = 83; empty_full_fcb[4] = 84
+        empty_full_fcb[5] = 32; empty_full_fcb[6] = 32; empty_full_fcb[7] = 32; empty_full_fcb[8] = 32
+        empty_full_fcb[9] = 65; empty_full_fcb[10] = 83; empty_full_fcb[11] = 77
+        check(kernel_fcb_open_prod(0, empty_full_fcb.as_mut_ptr(), 0) == 0, 384)
+        empty_full_fcb[14] = 1; empty_full_fcb[15] = 0; empty_full_fcb[33] = 1; empty_full_fcb[34] = 6
+        eof_stage = 0
+        while eof_stage < 37 { std.ptr.write(PSP.as_mut_ptr().offset((0x4000 + eof_stage) as! isize), empty_full_fcb[eof_stage as usize]); eof_stage = eof_stage + 1 }
+        BLOCK28_DS = 0; BLOCK28_DX = 0x4000; BLOCK28_CX = 0
+        DMA_SEG = 0; DMA_OFF = 0x8000; USER_SS = 0; USER_BP = 0x7000
+        std.ptr.write(DTA.as_mut_ptr(), 0xB8)
+        const empty_full_status = dispatch21_28(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4000, cx: 0, ax: 0x2800, ip: 0, cs: 0, flags: 0 })
+        check(empty_full_status == 1 && BLOCK28_STATUS == 1 && BLOCK28_ACTUAL == 0, 385)
+        check(PSP[0x4000 + 33] == 1 && PSP[0x4000 + 34] == 6 && PSP[0x4000 + 35] == 0 && PSP[0x4000 + 36] == 0, 386)
+        eof_stage = 0
+        while eof_stage < 37 { empty_full_fcb[eof_stage as! usize] = PSP[(0x4000 + eof_stage) as! usize]; eof_stage = eof_stage + 1 }
+        check(fcb_close(0, empty_full_fcb.as_mut_ptr()) == 0, 387)
+        const empty_full_entry = DIRMEDIA.as_mut_ptr().offset(32)
+        check(std.ptr.read(empty_full_entry.offset(26)) == 0 && std.ptr.read(empty_full_entry.offset(27)) == 0, 388)
+        check(std.ptr.read(empty_full_entry.offset(28)) == 0 && std.ptr.read(empty_full_entry.offset(29)) == 0 && std.ptr.read(empty_full_entry.offset(30)) == 0 && std.ptr.read(empty_full_entry.offset(31)) == 0, 389)
+        empty_full_cluster = 2
+        while empty_full_cluster <= 80 {
+            check(fat_get(FATIMG.as_mut_ptr(), empty_full_cluster) == 0xFFF, 390)
+            check(fat_get(FATMEDIA.as_mut_ptr(), empty_full_cluster) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr().offset(512), empty_full_cluster) == 0xFFF, 391)
+            empty_full_cluster = empty_full_cluster + 1
+        }
+        println("WRTEOF empty-file full-disk failure passed: zero first cluster/size retained and no FAT allocation")
         var failed_extension_case: u8 = 0
         while failed_extension_case < 2 {
             var full_cluster: u16 = 2

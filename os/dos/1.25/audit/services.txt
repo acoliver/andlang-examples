@@ -39,7 +39,7 @@
 25 SETVECT 4490 K01 critical AL vector, DS:DX install and restore, reject via CALL 5
 26 NEWBASE 4501 K01 hello DX target PSP, end, flags and copied vectors
 27 BLKRD 4422 K07 fcb-random-read-host CX actual/status, EOF, zero count, DTA suffix and RR 127/128
-28 BLKWRT 4429 K07 fcb-random-write-host,asm-main-host CX zero truncation, multi-record payload and cursor, partial disk-full count, byte-size and FAT links; ASM-main extracts dispatch21 AH=28h and fcb_write_random_block28, closes, checks 512-byte exact-boundary, 513-byte partial-record and zero-byte truncation, directory size/first cluster, FAT mirrors and packed neighbors, cache-cleared independent readback and EOF
+28 BLKWRT 4429 K07 fcb-random-write-host,asm-main-host CX zero truncation, multi-record payload and cursor, partial disk-full count, byte-size and FAT links; ASM-main extracts dispatch21 AH=28h and fcb_write_random_block28, closes, checks 512-byte exact-boundary, 513-byte partial-record and zero-byte truncation, directory size/first cluster, FAT mirrors and packed neighbors, cache-cleared independent readback and EOF; empty FIRCLUS=0 extension to 1,537 bytes allocates 3->4->6->8->FFFh while preserving 2->5->7->FFFh in both mirrors, then checks production close, twelve full records, padded partial read and EOF; all-full failure retains zero first cluster/size
 29 MAKEFCB 4526 K06 dir-switches AL flags and result, DS:SI stop, ES:DI untouched fields
 2A GETDATE 4506 K08 clockset Weekday AL, CX year and DX month/day on rollover
 2B SETDATE 4520 K08 clockset CX:DX invalid leap and preservation
