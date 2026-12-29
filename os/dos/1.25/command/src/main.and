@@ -1201,8 +1201,8 @@ fn do_dir(arg: *mut u8) {
         }
         // ENDDIR: a partial line ends with CR/LF before the count.
         if line_cnt != per_line { print_crlf() }
-        print_u32(count)
-        print_msg(FILE_COUNT_TAIL.as_mut_ptr())
+        print_dir_size(count)
+        print_str(FILE_COUNT_TAIL.as_mut_ptr())
     }
 }
 

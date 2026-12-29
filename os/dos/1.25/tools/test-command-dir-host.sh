@@ -127,7 +127,7 @@ fn main() {
 EOF
 
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
-"$work/check"
+perl -e 'alarm 5; exec @ARGV' -- "$work/check"
 
 cat >"$work/production.and" <<'EOF'
 static mut DTA: [u8; 64] = [0; 64]
@@ -145,7 +145,7 @@ static mut FIRST_CALLS: u8 = 0
 static mut NEXT_CALLS: u8 = 0
 static mut RESULT_COUNT: u8 = 1
 static mut RESULT_INDEX: u8 = 0
-static mut NOT_FND: [u8; 16] = [0; 16]
+static mut NOT_FND: [u8; 16] = [70,105,108,101,32,110,111,116,32,102,111,117,110,100,36,0]
 static mut FILE_COUNT_TAIL: [u8; 10] = [32,70,105,108,101,40,115,41,36,0]
 static mut DIR_TWO_SP: [u8; 3] = [32,32,36]
 static mut DIR_NAME_SEP: [u8; 2] = [46,36]
@@ -272,35 +272,35 @@ fn main() {
 
     reset()
     do_dir([13].as_ptr() as *mut u8)
-    check_exact("FOO      BAR205419896  \r\n1 File(s)\r\n".as_ptr(), 36, 19)
+    check_exact("FOO      BAR205419896  \r\n        1 File(s)".as_ptr(), 42, 19)
 
     reset()
     unsafe { RESULT_COUNT = 2 }
     do_dir([13].as_ptr() as *mut u8)
-    check_exact("FOO      BAR205419896  \r\nFOO      BAR205419896  \r\n2 File(s)\r\n".as_ptr(), 61, 20)
+    check_exact("FOO      BAR205419896  \r\nFOO      BAR205419896  \r\n        2 File(s)".as_ptr(), 67, 20)
 
     reset()
     unsafe { FIXTURE_DATE = (44 << 9) | (6 << 5) | 7; FIXTURE_TIME = (1 << 11) | (5 << 5) }
     do_dir([13].as_ptr() as *mut u8)
-    check_exact([70,79,79,32,32,32,32,32,32,66,65,82,50,48,53,52,49,57,56,57,54,32,32,32,54,45,48,55,45,50,52,32,32,32,49,58,48,53,97,13,10,49,32,70,105,108,101,40,115,41,13,10].as_ptr(), 52, 21)
+    check_exact([70,79,79,32,32,32,32,32,32,66,65,82,50,48,53,52,49,57,56,57,54,32,32,32,54,45,48,55,45,50,52,32,32,32,49,58,48,53,97,13,10,32,32,32,32,32,32,32,32,49,32,70,105,108,101,40,115,41].as_ptr(), 58, 21)
 
     reset()
     unsafe { FIXTURE_DATE = (44 << 9) | (6 << 5) | 7; FIXTURE_TIME = (12 << 11) }
     do_dir([13].as_ptr() as *mut u8)
-    check_exact([70,79,79,32,32,32,32,32,32,66,65,82,50,48,53,52,49,57,56,57,54,32,32,32,54,45,48,55,45,50,52,32,32,49,50,58,48,48,112,13,10,49,32,70,105,108,101,40,115,41,13,10].as_ptr(), 52, 22)
+    check_exact([70,79,79,32,32,32,32,32,32,66,65,82,50,48,53,52,49,57,56,57,54,32,32,32,54,45,48,55,45,50,52,32,32,49,50,58,48,48,112,13,10,32,32,32,32,32,32,32,32,49,32,70,105,108,101,40,115,41].as_ptr(), 58, 22)
 
     reset()
     unsafe { FIXTURE_DATE = (44 << 9) | (6 << 5) | 7; FIXTURE_TIME = (13 << 11) | (5 << 5) }
     do_dir([13].as_ptr() as *mut u8)
-    check_exact([70,79,79,32,32,32,32,32,32,66,65,82,50,48,53,52,49,57,56,57,54,32,32,32,54,45,48,55,45,50,52,32,32,32,49,58,48,53,112,13,10,49,32,70,105,108,101,40,115,41,13,10].as_ptr(), 52, 23)
+    check_exact([70,79,79,32,32,32,32,32,32,66,65,82,50,48,53,52,49,57,56,57,54,32,32,32,54,45,48,55,45,50,52,32,32,32,49,58,48,53,112,13,10,32,32,32,32,32,32,32,32,49,32,70,105,108,101,40,115,41].as_ptr(), 58, 23)
 
     reset()
     unsafe { FIXTURE_DATE = (44 << 9) | (6 << 5) | 7 }
     do_dir([13].as_ptr() as *mut u8)
-    check_exact([70,79,79,32,32,32,32,32,32,66,65,82,50,48,53,52,49,57,56,57,54,32,32,32,54,45,48,55,45,50,52,13,10,49,32,70,105,108,101,40,115,41,13,10].as_ptr(), 44, 24)
+    check_exact([70,79,79,32,32,32,32,32,32,66,65,82,50,48,53,52,49,57,56,57,54,32,32,32,54,45,48,55,45,50,52,13,10,32,32,32,32,32,32,32,32,49,32,70,105,108,101,40,115,41].as_ptr(), 50, 24)
     println("DIR production do_dir exact zero-date, date-only, padded date/time, AM/PM and /W cases passed")
 }
 EOF
 
 "$ANDLANG" build "$work/production.and" -o "$work/production-check"
-"$work/production-check"
+perl -e 'alarm 5; exec @ARGV' -- "$work/production-check"
