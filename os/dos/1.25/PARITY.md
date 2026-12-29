@@ -1653,3 +1653,31 @@ kernel behavior. These are extracted-host production dispatch checks with
 synthetic directory, FAT, sector and segmented-memory adapters, not a complete
 guest-kernel or physical-media run; fresh linking and runtime stack fit remain
 open.
+
+
+### Default-drive FCB CREATE remains bound through WRTEOF and CLOSE
+
+`tools/test-asm-main-host.sh` now extracts the production AH=16h CREATE,
+AH=28h block write with `CX=0`, AH=10h CLOSE, and production FCB reopen/read
+paths. The caller starts with normal-FCB drive byte zero while A: is current;
+CREATE returns drive byte 1. A same-name entry and a distinct allocated FAT
+chain are seeded on B:. After the caller switches the current drive to B:,
+AH=28h with `RECSIZ=1` and `RR=1` extends the new A: file to one byte, then
+CLOSE persists its directory metadata and FAT allocation on A:. The fixture
+checks the returned function statuses, the normal-FCB drive byte, caller guard
+bytes, A: first cluster and exact size, both A: FAT mirrors, and byte-for-byte
+unchanged B: entry and FAT. It clears the FAT and buffer caches, explicitly
+reopens the A: name through production FCB open, and checks its one-byte size
+and first cluster. The recorded fixture allocation is cluster 2; B:'s matching
+name remains at cluster 3 and its FAT bytes remain unchanged.
+
+The reference path is `MOVNAME` and `GETTHISDRV` (`MSDOS.ASM:804-855`) followed
+by `DOOPEN` (`867-906`), which stores `THISDRV+1` in the FCB. `WRTEOF`
+(`2189-2225`) allocates/retains the cluster for the requested byte and updates
+file size. `CLOSE` (`1013-1098`) decodes the FCB's physical drive, resolves the
+entry with `GETFILE`, writes directory metadata and writes dirty FAT copies
+for that drive. The host test calls extracted production code through its
+AH=16h/AH=28h/AH=10h dispatch boundaries; memory staging, disk sectors,
+directory routing and physical I/O are synthetic adapters. It does not run a
+live guest interrupt or ASM.COM and does not establish fresh linking or runtime
+stack fit.

@@ -21,7 +21,7 @@
 13 DELETE 4391 K06 mutate Wildcards, readonly and freed links
 14 SEQRD 4400 K07 boundary Partial padding, NR carry and short chain
 15 SEQWRT 4400 K07 boundary Full disk, cursor and dirty state
-16 CREATE 4400 K06 xfcb,fcb-create-extended-host Existing file, directory full and zero terminator; extended attributes, replacement eligibility and chain release
+16 CREATE 4400 K06 xfcb,fcb-create-extended-host,asm-main-host Existing file, directory full and zero terminator; extended attributes, replacement eligibility and chain release; normal FCB drive-zero resolution to A:, then AH=28h/CX=0 and AH=10h after switching current drive to B:, with A:/B: metadata and FAT isolation
 17 RENAME 4391 K06 fcb-rename-host,mutate Extended source-search mask, duplicate detection and partial multi-match
 18 INUSE 4537 K01 - Shared stub AL=0, preserve frame
 19 GETDRV 4463 K04 drive AL after reset and bad selection
