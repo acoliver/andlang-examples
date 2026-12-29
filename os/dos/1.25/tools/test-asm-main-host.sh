@@ -5465,6 +5465,101 @@ fn run_rename_dispatch_fixture() {
             boundary_case = boundary_case + 1
         }
         println("Persisted RENAMED.DAT AH=27h RECSIZ=2 CX=2 at DMA offsets FFFBh/FFFCh/FFFDh/FFFFh: AL/CX 3/2, 3/2, 2/1, 2/0; payload, padding, segment-end and offset-zero guards, RR/NR/extent, and no-write counters passed")
+        var write_boundary_case: u16 = 0
+        var write_boundary_offsets: [u16; 4] = [0xFFFF, 0xFFFD, 0xFFFC, 0xFFFB]
+        var write_boundary_sizes: [u16; 4] = [1, 3, 4, 5]
+        var write_boundary_expected: [u16; 4] = [0, 1, 2, 2]
+        var write_boundary_statuses: [u8; 4] = [2, 2, 2, 0]
+        var write_boundary_payloads: [u8; 20] = [0xA1,0,0,0,0, 0xB1,0xB2,0xB3,0,0, 0xC1,0xC2,0xC3,0xC4,0, 0xD1,0xD2,0xD3,0xD4,0xD5]
+        while write_boundary_case < 4 {
+            const write_offset = write_boundary_offsets[write_boundary_case as usize]
+            const write_size = write_boundary_sizes[write_boundary_case as usize]
+            const write_payload_base = write_boundary_case * 5
+            check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x0F00, ..record_regs }) == 0, 1100 + write_boundary_case * 40)
+            i = 0
+            while i < 37 {
+                std.ptr.write(PSP.as_mut_ptr().offset((0x5900 + i) as! isize), MEMORY[(0x5900 + i) as usize])
+                i = i + 1
+            }
+            std.ptr.write(PSP.as_mut_ptr().offset(0x590E), 2)
+            std.ptr.write(PSP.as_mut_ptr().offset(0x590F), 0)
+            std.ptr.write(PSP.as_mut_ptr().offset(0x590C), 0)
+            std.ptr.write(PSP.as_mut_ptr().offset(0x590D), 0)
+            std.ptr.write(PSP.as_mut_ptr().offset(0x5920), 0)
+            i = 0
+            while i < 4 { std.ptr.write(PSP.as_mut_ptr().offset((0x5921 + i) as! isize), 0); i = i + 1 }
+            i = 0
+            while i < write_size {
+                std.ptr.write(PSP.as_mut_ptr().offset((write_offset + i) as! isize), write_boundary_payloads[(write_payload_base + i) as usize])
+                i = i + 1
+            }
+            std.ptr.write(MEMORY.as_mut_ptr(), 0xC7)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(1), 0xD8)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(2), 0xE9)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(3), 0xFA)
+            DMA_SEG = 0
+            DMA_OFF = write_offset
+            BLOCK28_DS = 0
+            BLOCK28_DX = 0x5900
+            BLOCK28_CX = 2
+            const write_boundary_writes = WRITE_COUNT
+            const write_boundary_fat_writes = FAT_WRITE_COUNT
+            const write_boundary_result = dispatch21_28(Intpack { ds: 0, dx: 0x5900, di: write_offset, cx: 2, ax: 0x2800, ..record_regs })
+            check(write_boundary_result == write_boundary_statuses[write_boundary_case as usize] as! u16 && BLOCK28_STATUS == write_boundary_statuses[write_boundary_case as usize] && BLOCK28_ACTUAL == write_boundary_expected[write_boundary_case as usize], 1101 + write_boundary_case * 40)
+            check(PSP[write_offset as usize] == write_boundary_payloads[write_payload_base as usize], 1102 + write_boundary_case * 40)
+            if write_size > 1 { check(PSP[(write_offset + 1) as usize] == write_boundary_payloads[(write_payload_base + 1) as usize], 1103 + write_boundary_case * 40) }
+            if write_size > 2 { check(PSP[(write_offset + 2) as usize] == write_boundary_payloads[(write_payload_base + 2) as usize], 1104 + write_boundary_case * 40) }
+            if write_size > 3 { check(PSP[(write_offset + 3) as usize] == write_boundary_payloads[(write_payload_base + 3) as usize], 1105 + write_boundary_case * 40) }
+            if write_offset == 0xFFFF { check(MEMORY[0] == 0xC7 && MEMORY[1] == 0xD8 && MEMORY[2] == 0xE9 && MEMORY[3] == 0xFA, 1106) }
+            check(PSP[0x590C] == 0 && PSP[0x590D] == 0 && PSP[0x5920] == write_boundary_expected[write_boundary_case as usize] as! u8, 1107 + write_boundary_case * 40)
+            check(PSP[0x5921] == write_boundary_expected[write_boundary_case as usize] as! u8 && PSP[0x5922] == 0 && PSP[0x5923] == 0 && PSP[0x5924] == 0, 1108 + write_boundary_case * 40)
+            check(WRITE_COUNT >= write_boundary_writes && FAT_WRITE_COUNT >= write_boundary_fat_writes, 1109 + write_boundary_case * 40)
+            i = 0
+            while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5900 + i) as! isize), PSP[(0x5900 + i) as usize]); i = i + 1 }
+            check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x1000, ..record_regs }) == 0, 1110 + write_boundary_case * 40)
+            const write_size_expected: u16 = if write_boundary_case < 2 { 3 } else { 4 }
+            check(std.ptr.read(directories.offset(28)) == write_size_expected as! u8 && std.ptr.read(directories.offset(29)) == 0, 1111 + write_boundary_case * 40)
+            i = 0
+            while i < 256 {
+                check(FATMEDIA[i as usize] == FATMEDIA[(512 + i) as usize], 1118 + write_boundary_case * 40)
+                i = i + 1
+            }
+            FATDRV = 0xFF
+            BUFDIRTY = 0
+            i = 0
+            while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+            i = 0
+            while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5900 + i) as! isize), 0); i = i + 1 }
+            i = 0
+            while i < 11 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5901 + i) as! isize), destination_name[i as usize]); i = i + 1 }
+            check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x0F00, ..record_regs }) == 0, 1112 + write_boundary_case * 40)
+            check(MEMORY[0x590E] == 128 && MEMORY[0x590F] == 0 && MEMORY[0x5910] == write_size_expected as! u8, 1113 + write_boundary_case * 40)
+            DMA_SEG = 0
+            DMA_OFF = 0x7000
+            std.ptr.write(PSP.as_mut_ptr().offset(0x6FFF), 0xB1)
+            std.ptr.write(PSP.as_mut_ptr().offset(0x7080), 0x1B)
+            i = 0
+            while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x7000 + i) as! isize), 0x5A); i = i + 1 }
+            const readback_guard_low = PSP[0x6FFF]
+            const readback_guard_high = PSP[0x7080]
+            const readback_status = dispatch21_open_seq(Intpack { ds: 0, dx: 0x5900, di: 0x7000, es: 0, ax: 0x1400, ..record_regs })
+            check(readback_status == 3, 1114 + write_boundary_case * 40)
+            var payload_index: u16 = 0
+            while payload_index < write_size_expected {
+                var expected_byte: u8 = 0
+                if write_boundary_case == 0 { expected_byte = if payload_index == 0 { 0xD1 } else if payload_index == 1 { 0xE2 } else { 0xF3 } }
+                else if write_boundary_case == 1 { expected_byte = if payload_index == 0 { 0xB1 } else if payload_index == 1 { 0xB2 } else { 0xF3 } }
+                else if write_boundary_case == 2 { expected_byte = write_boundary_payloads[(10 + payload_index) as usize] }
+                else { expected_byte = write_boundary_payloads[(15 + payload_index) as usize] }
+                check(PSP[(0x7000 + payload_index) as usize] == expected_byte, 1115 + write_boundary_case * 40)
+                payload_index = payload_index + 1
+            }
+            i = write_size_expected
+            while i < 128 { check(PSP[(0x7000 + i) as usize] == 0, 1116 + write_boundary_case * 40); i = i + 1 }
+            check(PSP[0x6FFF] == readback_guard_low && PSP[0x7080] == readback_guard_high && MEMORY[0] == 0xC7 && MEMORY[1] == 0xD8 && MEMORY[2] == 0xE9 && MEMORY[3] == 0xFA, 1117 + write_boundary_case * 40)
+            write_boundary_case = write_boundary_case + 1
+        }
+        println("Persisted RENAMED.DAT AH=28h RECSIZ=2 CX=2 at DMA offsets FFFFh/FFFDh/FFFCh/FFFBh: AL/CX 2/0, 2/1, 2/2, 0/2; safe segment-end staging, zero-wrap guards, cursor/status, close sizes 3/3/4/4, cache-cleared explicit reopen and exact payload checks passed")
         BLOCK27_MEMORY_CALLER = 0
         println("Persisted RENAMED.DAT AH=27h exact/excess requests: RECSIZ=1 CX=3/4 and RECSIZ=3 CX=1/2 at RR=0 return exact AL=0/CX=3 or 1 and excess AL=1 with CX=3 or 1; RR bytes, NR/extent, D1 E2 F3, untouched surplus/guards and following EOF remain correct without writes")
         println("Persisted RENAMED.DAT RECSIZ=2 comparison: AH=23h reports RR=2; AH=27h RR=0 CX=3 returns AL=3/CX=2 and D1 E2 F3 00, leaves record three and guards intact, and sets RR=2/NR=2/extent=0; following EOF preserves the four-byte RR, cursor and poisoned buffer")

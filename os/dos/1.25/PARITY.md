@@ -1965,3 +1965,31 @@ the segment end and offset zero, RR/NR/extent, and unchanged media-write
 counters. This is extracted production code with synthetic segmented memory
 and media adapters; it does not establish physical-media behavior, fresh
 linking or runtime stack fit.
+
+
+### AH=28h segment-end DMA writes on the persisted FCB fixture
+
+The ASM-main host harness extends its real-dispatch, persisted `RENAMED.DAT`
+fixture. The existing AH=15h path creates a three-byte file (`D1 E2 F3`),
+then the test sets `RECSIZ=2`, `RR=0`, and `CX=2` and invokes the extracted
+guest INT 21h AH=28h dispatch branch for DMA offsets `FFFFh`, `FFFDh`,
+`FFFCh`, and `FFFBh`. These offsets expose one, three, four, and five bytes
+through the end of the 64-KiB segment. The observed return status/count pairs
+are AL/CX `2/0`, `2/1`, `2/2`, and `0/2`. Each case checks caller RR, NR and
+EXTENT, preserves offset-zero sentinels, closes with the updated caller FCB,
+and checks the resulting directory size: 3, 3, 4, and 4 bytes. After clearing
+FCB, directory, FAT and sector caches without reseeding the volume, production
+OPEN and sequential READ verify exact persisted payload bytes and zero padding;
+the DTA guards and both complete 256-byte FAT copies are also compared. The
+existing AH=27h segment-end read controls remain in the same fixture.
+
+The pinned reference path is `BLKWRT` -> `GETRRPOS` -> `STORE` -> `SETUP` /
+`PARTSEG` -> `FINBLK` (`MSDOS.ASM:1425-1451,1471-1581,2067-2184`). `SETUP`
+trims to complete records fitting before offset wrap, `STORE` transfers the
+accepted byte count, and `FINBLK` returns that count and advances RR only for
+completed records before deriving NR and EXTENT. `CLOSE` persists directory
+metadata and dirty FAT copies (`1013-1098`). The test invokes extracted
+production dispatch and FCB routines on the host. DMA segment backing, caller
+segment copies, DPBs, directory/FAT routing and physical sector operations are
+adapters; it does not execute the complete interrupt handler, physical media,
+a newly linked kernel, or establish runtime stack fit.
