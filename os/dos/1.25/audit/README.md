@@ -1336,3 +1336,18 @@ Cache-cleared masked reopen finds the created A: entry. The reference flow is
 (`2189-2225`) and `CLOSE` (`1013-1054`). These are extracted host routines
 with synthetic memory and sector adapters, not guest interrupt execution,
 physical media, fresh linking or runtime stack-fit evidence.
+The ASM-main host harness now also follows default-drive CREATE into the
+production sequential-write service. AH=16h receives a normal FCB with drive
+zero on current A:, creates the file and stages drive byte 1. The caller
+initializes RECSIZ=128 and NR/extent=0, switches current drive to B:, and
+enters extracted AH=15h with DMA `1234:5600`. The production `SEQWRT` route
+returns status 0, writes 128 deterministic bytes and advances NR to 1.
+Production AH=10h CLOSE persists the A: directory entry and both FAT copies.
+After clearing FAT and sector caches, production FCB open/read matches the
+exact payload and returns EOF; B:'s same-name entry and FAT are unchanged.
+The route is traced to `CREATE`/`DOOPEN` (`MSDOS.ASM:1123-1193,867-906`),
+`SEQWRT`/`GETREC`/`STORE`/`FINSEQ` (`1396-1408,2048-2184,2335-2356`) and
+`CLOSE` (`1013-1098`). Caller/segment staging, DMA backing memory, directory
+sectors, FAT and physical I/O are in-memory adapters. This is extracted guest
+code, not a live interrupt, physical-media test, fresh link or runtime
+stack-fit result.

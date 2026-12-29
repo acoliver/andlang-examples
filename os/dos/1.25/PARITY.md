@@ -1697,3 +1697,24 @@ route is `MOVNAME` reading the extended FCB's attribute and drive
 host-extracted production behavior with synthetic adapters; it does not run a
 live guest interrupt or establish physical-media behavior, fresh linking or
 runtime stack fit.
+
+The same ASM-main host harness now covers the caller's sequential write route.
+It passes a normal FCB with drive byte zero through production AH=16h CREATE
+while A: is current and verifies that CREATE stores drive byte 1. The caller
+seeds an independent same-name file and FAT on B:, switches the current drive
+to B:, initializes the new FCB's record size to 128 and NR/extent to zero, and
+calls the extracted production AH=15h branch with DMA `1234:5600`. The write
+returns status 0, copies all 128 deterministic bytes through the production
+sequential-write engine, and advances NR to 1. Production AH=10h CLOSE then
+persists A:'s entry and both FAT mirrors. After clearing FAT and sector caches,
+production OPEN and sequential READ return the exact 128-byte payload and EOF;
+B:'s same-name entry and FAT remain byte-for-byte unchanged.
+
+The reference route is `CREATE`/`DOOPEN` (`MSDOS.ASM:1123-1193,867-906`),
+`SEQWRT` calling `GETREC` and `STORE`, followed by `FINSEQ`
+(`1396-1408,2048-2184,2335-2356`), then `CLOSE`
+(`1013-1098`). The test extracts the guest AH=16h, AH=15h and AH=10h dispatch
+branches and production FCB/create/write/close/open/read routines. Caller
+segment staging, DMA backing memory, directory sectors, FAT and disk I/O are
+in-memory adapters; this does not execute a live INT 21h handler or establish
+physical-media behavior, fresh linking or runtime stack fit.

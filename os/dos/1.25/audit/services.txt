@@ -20,8 +20,8 @@
 12 SRCHNXT 4394 K06 xfcb,asm-main-host Resume after mutation and end marker; resolve saved DRVBP to an initialized DPB before NEXT for normal and extended default-drive FCBs, independent of a changed current drive; distinct synthetic A:/B: roots and interleaved searches verify saved-drive resume, while invalid DPB returns FFh/FFFFh without writing DTA; same-FCB exhaustion preserves prior DTA and guards, repeated exhaustion is stable, and AH=11h restarts
 13 DELETE 4391 K06 mutate Wildcards, readonly and freed links
 14 SEQRD 4400 K07 boundary Partial padding, NR carry and short chain
-15 SEQWRT 4400 K07 boundary Full disk, cursor and dirty state
-16 CREATE 4400 K06 xfcb,fcb-create-extended-host,asm-main-host Existing file, directory full and zero terminator; extended attributes, replacement eligibility and chain release; normal FCB drive-zero resolution to A:, then AH=28h/CX=0 and AH=10h after switching current drive to B:, with A:/B: metadata and FAT isolation
+15 SEQWRT 4400 K07 boundary,asm-main-host Full disk, cursor and dirty state; ASM-main passes default-drive AH=16h CREATE on A:, switches current drive to B:, then AH=15h writes one deterministic 128-byte record through production sequential FCB write, returns status 0 and NR=1; AH=10h close, mirrored A: FAT, cache-cleared exact readback/EOF, and unchanged same-name B: state
+16 CREATE 4400 K06 xfcb,fcb-create-extended-host,asm-main-host Existing file, directory full and zero terminator; extended attributes, replacement eligibility and chain release; normal FCB drive-zero resolution to A:, then AH=28h/CX=0 and AH=10h after switching current drive to B:, with A:/B: metadata and FAT isolation; separate AH=15h sequential-write path retains A: binding after current drive changes
 17 RENAME 4391 K06 fcb-rename-host,mutate Extended source-search mask, duplicate detection and partial multi-match
 18 INUSE 4537 K01 - Shared stub AL=0, preserve frame
 19 GETDRV 4463 K04 drive AL after reset and bad selection

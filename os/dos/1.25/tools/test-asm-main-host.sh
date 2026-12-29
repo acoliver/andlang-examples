@@ -3599,6 +3599,7 @@ fn main() {
         }
     test_default_drive_close()
     test_default_drive_create_extend_close()
+    test_default_drive_create_sequential_write_close()
     test_extended_default_drive_create_masks()
     println("Guest ASM main host test passed")
 }
@@ -3698,10 +3699,12 @@ fn dispatch21_open(r: Intpack) -> u16 {
             fcb_open15()
             return OPEN15_STATUS as! u16
         }
-        if fn_num == 0x10 || fn_num == 0x16 {
+        if fn_num == 0x10 || fn_num == 0x15 || fn_num == 0x16 {
             FCBSEQ_DS = r.ds
             FCBSEQ_DX = r.dx
             FCBSEQ_FN = fn_num as! u16
+            DMA_SEG = r.es
+            DMA_OFF = r.di
             fcb_seq_work()
             return FCBSEQ_STATUS as! u16
         }
@@ -3792,6 +3795,95 @@ fn test_default_drive_create_extend_close() {
         check(kernel_fcb_open(0, reopen_a.as_mut_ptr()) == 0, 621)
         check(reopen_a[0] == 1 && reopen_a[16] == 1 && reopen_a[17] == 0 && reopen_a[25] == 2 && reopen_a[26] == 0, 622)
         println("AH=16h CREATE on default A:, AH=28h WRTEOF after switching to B:, then AH=10h CLOSE: FCB drive byte, guards, raw A: size/cluster and both FATs passed; same-name B: directory and FAT unchanged; cache-cleared A: reopen passed")
+    }
+}
+
+fn test_default_drive_create_sequential_write_close() {
+    unsafe {
+        MULTI_VOLUME = 1
+        CURRENT_DRIVE = 0
+        var i: u16 = 0
+        while i < 1536 { std.ptr.write(DRIVE_DIRMEDIA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 4096 { std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr(), 0xF8)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1), 0xFF)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(2), 0xFF)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(512), 0xF8)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(513), 0xFF)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(514), 0xFF)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1024), 0xF8)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1025), 0xFF)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1026), 0xFF)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1536), 0xF8)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1537), 0xFF)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1538), 0xFF)
+        FATDRV = 0xFF; BUFDIRTY = 0; FATDIRTY0 = 0; FATDIRTY1 = 0
+        const b_root = DRIVE_DIRMEDIA.as_mut_ptr().offset(512)
+        const name = [83,69,81,87,82,32,32,32,68,65,84]
+        i = 0
+        while i < 11 { std.ptr.write(b_root.offset(i as! isize), name[i as usize]); i = i + 1 }
+        std.ptr.write(b_root.offset(11), 0x20)
+        std.ptr.write(b_root.offset(26), 3)
+        std.ptr.write(b_root.offset(28), 0xB2); std.ptr.write(b_root.offset(29), 0xB2)
+        var b_dir_before: [u8; 32] = [0; 32]
+        i = 0
+        while i < 32 { b_dir_before[i as usize] = std.ptr.read(b_root.offset(i as! isize)); i = i + 1 }
+        var b_fat_before: [u8; 1024] = [0; 1024]
+        i = 0
+        while i < 1024 { b_fat_before[i as usize] = DRIVE_FATMEDIA[(1024 + i as usize) as usize]; i = i + 1 }
+        i = 0
+        while i < 44 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5400 + i) as! isize), 0xA5); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5400), 0)
+        i = 0
+        while i < 11 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5401 + i) as! isize), name[i as usize]); i = i + 1 }
+        const regs = Intpack { gs: 0, fs: 0, es: 0x1234, ds: 0x1234, di: 0x5600, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5400, cx: 0, ax: 0x1600, ip: 0, cs: 0, flags: 0 }
+        check(dispatch21_open(regs) == 0, 640)
+        check(MEMORY[0x5400] == 1, 641)
+        check(MEMORY[0x5410] == 0 && MEMORY[0x5411] == 0 && MEMORY[0x5412] == 0 && MEMORY[0x5413] == 0, 642)
+        check(MEMORY[0x5425] == 0xA5 && MEMORY[0x5426] == 0xA5, 643)
+        check(MEMORY[0x540C] == 0xA5 && MEMORY[0x540D] == 0 && MEMORY[0x5420] == 0xA5, 644)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x540C), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x540D), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5420), 0)
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x5600 + i) as! isize), ((i * 37 + 11) & 0xFF) as! u8); i = i + 1 }
+        CURRENT_DRIVE = 1
+        const write_status = dispatch21_open(Intpack { ax: 0x1500, ..regs })
+        if write_status != 0 {
+            println("SEQWRITE TRACE status {write_status}; DMA {DMA_SEG:04X}:{DMA_OFF:04X}; FCB drive {MEMORY[0x5400]}, extent {MEMORY[0x540D]:02X}{MEMORY[0x540C]:02X}, record {MEMORY[0x5420]}, RECSIZ {MEMORY[0x540F]:02X}{MEMORY[0x540E]:02X}, FILSIZ {MEMORY[0x5411]:02X}{MEMORY[0x5410]:02X}, cluster {MEMORY[0x541B]:02X}{MEMORY[0x541A]:02X}")
+            check(false, 645)
+        }
+        check(MEMORY[0x540C] == 0 && MEMORY[0x540D] == 0 && MEMORY[0x5420] == 1, 646)
+        check(MEMORY[0x540E] == 128 && MEMORY[0x540F] == 0 && MEMORY[0x5410] == 128 && MEMORY[0x5411] == 0, 647)
+        check(MEMORY[0x5425] == 0xA5 && MEMORY[0x5426] == 0xA5, 648)
+        check(DMA_SEG == 0x1234 && DMA_OFF == 0x5600, 649)
+        check(dispatch21_open(Intpack { ax: 0x1000, ..regs }) == 0, 650)
+        i = 37
+        while i < 44 { check(MEMORY[(0x5400 + i) as usize] == 0xA5, 651); i = i + 1 }
+        i = 0
+        while i < 32 { check(std.ptr.read(b_root.offset(i as! isize)) == b_dir_before[i as usize], 652); i = i + 1 }
+        i = 0
+        while i < 1024 { check(DRIVE_FATMEDIA[(1024 + i as usize) as usize] == b_fat_before[i as usize], 653); i = i + 1 }
+        check(DRIVE_FATMEDIA[3] == 0xFF && DRIVE_FATMEDIA[4] == 0x0F, 660)
+        check(DRIVE_FATMEDIA[515] == 0xFF && DRIVE_FATMEDIA[516] == 0x0F, 661)
+        FATDRV = 0xFF; BUFDIRTY = 0; FATDIRTY0 = 0; FATDIRTY1 = 0
+        READBACK_OPEN = 1
+        var reopen: [u8; 37] = [0; 37]
+        i = 0
+        while i < 12 { reopen[i as usize] = MEMORY[(0x5400 + i) as usize]; i = i + 1 }
+        check(kernel_fcb_open(0, reopen.as_mut_ptr()) == 0, 654)
+        check(reopen[16] == 128 && reopen[17] == 0 && reopen[25] != 0, 655)
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x5600 + i) as! isize), 0); i = i + 1 }
+        check(fcb_read_seq_far(0, reopen.as_mut_ptr(), 0x1234, 0x5600) == 0, 656)
+        i = 0
+        while i < 128 { check(PSP[(0x5600 + i) as usize] == ((i * 37 + 11) & 0xFF) as! u8, 657); i = i + 1 }
+        check(reopen[12] == 0 && reopen[13] == 0 && reopen[32] == 1, 658)
+        check(DMA_SEG == 0x1234 && DMA_OFF == 0x5600, 659)
+        check(fcb_read_seq_far(0, reopen.as_mut_ptr(), 0x1234, 0x5600) == 1, 662)
+        READBACK_OPEN = 0
+        println("AH=16h CREATE A:, default switched to B:, production AH=15h wrote 128 deterministic bytes to DTA 1234:5600, AH=10h close; returned status {write_status}, FCB drive/extent/record/RECSIZ/FILSIZ/cluster {MEMORY[0x5400]}/{MEMORY[0x540D]:02X}{MEMORY[0x540C]:02X}/{MEMORY[0x5420]}/{MEMORY[0x540F]:02X}{MEMORY[0x540E]:02X}/{MEMORY[0x5411]:02X}{MEMORY[0x5410]:02X}/{MEMORY[0x541B]:02X}{MEMORY[0x541A]:02X}; cache-cleared readback and B: unchanged")
     }
 }
 
