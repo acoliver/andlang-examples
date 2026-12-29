@@ -1854,3 +1854,19 @@ caller record-size/cursor fields, DTA guards and media-write count. Pinned
 `SRCHFRST`/`SAVPLCE`/`KILLSRCH` (`MSDOS.ASM:2494-2533`) and `FILESIZE`
 (`2573-2604`) define these success and failure results. This extends host
 dispatch evidence only; drive, DMA and physical sector I/O remain adapters.
+
+
+The same synthetic A: fixture now continues after the live empty replacement
+and its cache-cleared OPEN. The harness stages that opened FCB through the
+existing extracted AH=21h and AH=27h dispatch paths, then tests RR=0 and
+RR=130 without reseeding. Both calls return EOF; AH=27h reports AL=1/CX=0.
+The caller RR stays at the requested value, NR is derived as 0 or 2, and
+EXTENT as 0 or 1. The fourth RR byte, the 256-byte DTA, and guards on both
+sides remain unchanged. Read/write counters do not advance, so no released
+cluster payload can be observed. The pinned reference routes are RNDRD ->
+GETRRPOS1 -> LOAD -> FINRND (`MSDOS.ASM:1410-1418,1434-1451`) and BLKRD ->
+GETRRPOS -> LOAD -> FINBLK (`1420-1431`) with EOF handled by LOAD
+(`1865-1904`). The harness calls extracted production dispatch and read code;
+caller memory, DTA segment copies, synthetic sectors and DPBs remain adapters.
+No production source change was indicated. This is not a live DOS or physical
+media test, and linking/runtime stack fit remain open.

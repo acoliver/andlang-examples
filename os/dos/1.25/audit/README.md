@@ -1459,3 +1459,14 @@ metadata; `CLOSE` (`1013-1098`) and `DOOPEN` (`867-906`) provide the persisted
 and reopened state. This checks extracted production code with in-memory
 caller, segment, directory, FAT and sector adapters, not real disk I/O, a
 linked ASM.COM, or runtime stack fit.
+
+
+The final empty-replacement case in `test-asm-main-host.sh` also exercises
+production AH=21h and AH=27h dispatch after cache-cleared OPEN on the same A:
+volume, with no reseed. At RR 0 and 130, it checks EOF, AH=27h CX=0, caller
+RR/NR/EXTENT, the fourth RR byte, all 256 DTA bytes and adjacent guards, zero
+media I/O, and no return of the previously released cluster's bytes. The
+source comparison is RNDRD/GETRRPOS1/LOAD/FINRND and BLKRD/GETRRPOS/LOAD/FINBLK
+(`MSDOS.ASM:1410-1451`), with EOF in LOAD (`1865-1904`). This is host-extracted
+dispatch evidence with synthetic storage and segment adapters, not a live
+DOS/media result or runtime stack-fit check.

@@ -5034,6 +5034,45 @@ fn run_rename_dispatch_fixture() {
         check(fcb_read_seq_far(0, empty_reopen.as_mut_ptr(), 0, 0) == 1, 880)
         i = 0
         while i < 128 { check(DTA[i as usize] == (0x61 + ((i * 29 + 7) % 83)) as! u8, 881); i = i + 1 }
+        const empty_eof_writes = WRITE_COUNT
+        const empty_eof_reads = READ_COUNT
+        i = 0
+        while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5800 + i as u16) as! isize), empty_reopen[i as usize]); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x580E), 128)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x580F), 0)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x61FF), 0xB7)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6300), 0x7B)
+        i = 0
+        while i < 256 { std.ptr.write(PSP.as_mut_ptr().offset((0x6200 + i as u16) as! isize), (0x29 + ((i * 17 + 5) % 193)) as! u8); i = i + 1 }
+        var eof_rr: u16 = 0
+        while eof_rr < 2 {
+            const requested_rr = if eof_rr == 0 { 0 as! u32 } else { 130 as! u32 }
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x5821), requested_rr as! u8)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x5822), (requested_rr >> 8) as! u8)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x5823), (requested_rr >> 16) as! u8)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x5824), 0xD4)
+            DMA_SEG = 0
+            DMA_OFF = 0x6200
+            const random_eof = dispatch21_random(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0x6200, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5800, cx: 0, ax: 0x2100, ip: 0, cs: 0, flags: 0 })
+            check(random_eof == 1, 901)
+            check(MEMORY[0x5821] == requested_rr as! u8 && MEMORY[0x5822] == (requested_rr >> 8) as! u8 && MEMORY[0x5823] == (requested_rr >> 16) as! u8 && MEMORY[0x5824] == 0xD4, 902)
+            check(MEMORY[0x580C] == (requested_rr / 128) as! u8 && MEMORY[0x580D] == ((requested_rr / 128) >> 8) as! u8 && MEMORY[0x5820] == (requested_rr % 128) as! u8, 903)
+            BLOCK27_DS = 0
+            BLOCK27_DX = 0x5800
+            BLOCK27_CX = 2
+            DMA_SEG = 0
+            DMA_OFF = 0x6200
+            const block_eof = dispatch21_27(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0x6200, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5800, cx: 2, ax: 0x2700, ip: 0, cs: 0, flags: 0 })
+            check(block_eof == 1 && BLOCK27_STATUS == 1 && BLOCK27_ACTUAL == 0, 904)
+            check(MEMORY[0x5821] == requested_rr as! u8 && MEMORY[0x5822] == (requested_rr >> 8) as! u8 && MEMORY[0x5823] == (requested_rr >> 16) as! u8 && MEMORY[0x5824] == 0xD4, 905)
+            check(MEMORY[0x580C] == (requested_rr / 128) as! u8 && MEMORY[0x580D] == ((requested_rr / 128) >> 8) as! u8 && MEMORY[0x5820] == (requested_rr % 128) as! u8, 906)
+            i = 0
+            while i < 256 { check(PSP[(0x6200 + i) as usize] == (0x29 + ((i * 17 + 5) % 193)) as! u8, 907); i = i + 1 }
+            check(PSP[0x61FF] == 0xB7 && PSP[0x6300] == 0x7B, 908)
+            check(WRITE_COUNT == empty_eof_writes && READ_COUNT == empty_eof_reads, 909)
+            eof_rr = eof_rr + 1
+        }
+        println("Cache-cleared empty RENAMED.DAT: production AH=21h and AH=27h reads at RR=0 and RR=130 return EOF, preserve RR/NR/extent and DTA guards, report block CX=0, perform no media I/O, and return no released-cluster payload")
         READBACK_OPEN = 0
         println("AH=13h then AH=16h/15h/10h: deleted A: slot 0 and freed cluster 2 were reused; AH=16h replaced the 128-byte file with an empty entry and freed both FAT copies; cache-cleared reopen reached EOF without changing the 128-byte DTA; B: same-name file stayed unchanged")
         READBACK_OPEN = 0
