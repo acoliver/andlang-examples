@@ -727,7 +727,7 @@ fn set_entry(slot: u16, first: u8, name: [u8; 11]) {
     }
 }
 
-fn check(value: bool, code: u8) { if !value { print("FAIL {code}"); std.process.exit(code as! i32) } }
+fn check(value: bool, code: u16) { if !value { print("FAIL {code}"); std.process.exit(code as! i32) } }
 fn reset() {
     unsafe {
         var dpb_index: u8 = 0
@@ -826,7 +826,7 @@ fn set_tail(text: *mut u8, len: u8) {
         }
     }
 }
-fn verify_volume_file(drive: u8, name: *mut u8, ext: *mut u8, expected: *mut u8, len: u16, code: u8) {
+fn verify_volume_file(drive: u8, name: *mut u8, ext: *mut u8, expected: *mut u8, len: u16, code: u16) {
     unsafe {
         var fcb: [u8; 37] = [0; 37]
         fcb[0] = drive
@@ -1900,6 +1900,61 @@ fn main() {
         check(READ_COUNT == 3 && READ_SECTORS[0] == 20 && READ_SECTORS[1] == 23 && READ_SECTORS[2] == 25, 58)
         println("Fragmented source final FCB record cursor: {LAST_RECORD}")
         check(LAST_RECORD == 2, 59)
+        // Exercise production WRTEOF on the fragmented 1052-byte source.
+        var eof_fcb: [u8; 37] = [0; 37]
+        eof_fcb[1] = 84; eof_fcb[2] = 69; eof_fcb[3] = 83; eof_fcb[4] = 84
+        eof_fcb[5] = 32; eof_fcb[6] = 32; eof_fcb[7] = 32; eof_fcb[8] = 32
+        eof_fcb[9] = 65; eof_fcb[10] = 83; eof_fcb[11] = 77
+        check(kernel_fcb_open_prod(0, eof_fcb.as_mut_ptr(), 0) == 0, 256)
+        eof_fcb[14] = 1; eof_fcb[15] = 0
+        eof_fcb[33] = 1; eof_fcb[34] = 2; eof_fcb[35] = 0; eof_fcb[36] = 0
+        var eof_actual: u16 = 99
+        check(fcb_write_random_block(0, eof_fcb.as_mut_ptr(), DTASTAGE.as_mut_ptr(), 2048, 0, std.ptr.addr_of_mut(mut eof_actual)) == 0, 257)
+        check(eof_actual == 0 && eof_fcb[16] == 1 && eof_fcb[17] == 2, 258)
+        check(fcb_close(0, eof_fcb.as_mut_ptr()) == 0, 259)
+        const truncated_entry = DIRMEDIA.as_mut_ptr().offset(32)
+        check(std.ptr.read(truncated_entry.offset(26)) == 2 && std.ptr.read(truncated_entry.offset(27)) == 0, 260)
+        check(std.ptr.read(truncated_entry.offset(28)) == 1 && std.ptr.read(truncated_entry.offset(29)) == 2 && std.ptr.read(truncated_entry.offset(30)) == 0 && std.ptr.read(truncated_entry.offset(31)) == 0, 261)
+        check(fat_get(FATIMG.as_mut_ptr(), 2) == 5 && fat_get(FATIMG.as_mut_ptr(), 5) == 0xFFF && fat_get(FATIMG.as_mut_ptr(), 7) == 0, 262)
+        check(fat_get(FATMEDIA.as_mut_ptr(), 2) == 5 && fat_get(FATMEDIA.as_mut_ptr(), 5) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr(), 7) == 0, 263)
+        check(fat_get(FATMEDIA.as_mut_ptr().offset(512), 2) == 5 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 5) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr().offset(512), 7) == 0, 264)
+        var eof_cache: u16 = 0
+        while eof_cache < 3002 {
+            std.ptr.write(FCBDATA.as_mut_ptr().offset(eof_cache as! isize), 0)
+            eof_cache = eof_cache + 1
+        }
+        eof_cache = 0
+        while eof_cache < 512 {
+            std.ptr.write(FATIMG.as_mut_ptr().offset(eof_cache as! isize), 0)
+            std.ptr.write(SECTBUF.as_mut_ptr().offset(eof_cache as! isize), 0)
+            std.ptr.write(DIRSECT.as_mut_ptr().offset(eof_cache as! isize), 0)
+            eof_cache = eof_cache + 1
+        }
+        FATDRV = 0xFF
+        FATDIRTY0 = 0
+        BUFDIRTY = 0
+        var reopened_fcb: [u8; 37] = [0; 37]
+        reopened_fcb[1] = 84; reopened_fcb[2] = 69; reopened_fcb[3] = 83; reopened_fcb[4] = 84
+        reopened_fcb[5] = 32; reopened_fcb[6] = 32; reopened_fcb[7] = 32; reopened_fcb[8] = 32
+        reopened_fcb[9] = 65; reopened_fcb[10] = 83; reopened_fcb[11] = 77
+        const reopen_status = kernel_fcb_open_prod(0, reopened_fcb.as_mut_ptr(), 0)
+        check(reopen_status == 0, 265)
+        check(reopened_fcb[16] == 1 && reopened_fcb[17] == 2 && reopened_fcb[18] == 0 && reopened_fcb[19] == 0, 266)
+        check(fcb_read_seq_far(0, reopened_fcb.as_mut_ptr(), 0, 0) == 0, 267)
+        var eof_read: u16 = 0
+        while eof_read < 128 { check(DTA[eof_read as usize] == INPUT_BYTES[eof_read as usize], 268); eof_read = eof_read + 1 }
+        check(fcb_read_seq_far(0, reopened_fcb.as_mut_ptr(), 0, 0) == 0, 269)
+        eof_read = 0
+        while eof_read < 128 { check(DTA[eof_read as usize] == INPUT_BYTES[(128 + eof_read) as usize], 270); eof_read = eof_read + 1 }
+        check(fcb_read_seq_far(0, reopened_fcb.as_mut_ptr(), 0, 0) == 0, 271)
+        eof_read = 0
+        while eof_read < 128 { check(DTA[eof_read as usize] == INPUT_BYTES[(256 + eof_read) as usize], 272); eof_read = eof_read + 1 }
+        check(fcb_read_seq_far(0, reopened_fcb.as_mut_ptr(), 0, 0) == 0, 273)
+        eof_read = 0
+        while eof_read < 128 { check(DTA[eof_read as usize] == INPUT_BYTES[(384 + eof_read) as usize], 274); eof_read = eof_read + 1 }
+        check(fcb_read_seq_far(0, reopened_fcb.as_mut_ptr(), 0, 0) == 3, 275)
+        check(DTA[0] == INPUT_BYTES[512] && DTA[1] == 0, 276)
+        println("WRTEOF 513-byte truncate passed: production random-block write, close, FAT mirrors, cache-cleared reopen and EOF")
         frag_i = 0
         while frag_i < INPUT_LEN {
             check(SRCBUF[frag_i as usize] == INPUT_BYTES[frag_i as usize], 60)
@@ -2404,11 +2459,13 @@ EOF
 
 extract_functions "$kernel_source" fat_get fat_set cluster_sector alloc_cluster >>"$work/harness.and"
 extract_functions "$kernel_source" find_file find_file_matching fcb_open fcb_open_matching | sed 's/^fn fcb_open(/fn kernel_fcb_open(/' >>"$work/harness.and"
+extract_functions "$kernel_source" fcb_open_matching | sed -e 's/^fn fcb_open_matching(/fn kernel_fcb_open_prod(/' -e 's/open_ent(drv, fcb, ent)/kernel_open_ent(drv, fcb, ent)/' >>"$work/harness.and"
 extract_functions "$kernel_source" open_ent | sed 's/^fn open_ent(/fn kernel_open_ent(/' >>"$work/harness.and"
 extract_functions "$kernel_source" read_fat load_fat write_fat fcb_close fcb_close_matching fcb_search fcb_delete fcb_create \
     | sed -e 's/disk_write_lba(drv, lba, fatsiz, img)/disk_write_lba(drv, lba, fatsiz as! u16, img)/' -e 's/^fn fcb_delete(/fn kernel_fcb_delete(/' -e 's/^fn fcb_create(/fn kernel_fcb_create(/' -e 's/open_ent(drv, fcb, target)/kernel_open_ent(drv, fcb, target)/' >>"$work/harness.and"
 extract_functions "$kernel_source" fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_in fcb_write_seq_far fcb_write_seq_piece fcb_piece_out fcb_read_seq_far fcb_read_seq_piece \
     | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
+extract_functions "$kernel_source" fcb_write_block_eof fcb_write_random_block fcb_store_rr >>"$work/harness.and"
 
 perl -e '
     use strict;
