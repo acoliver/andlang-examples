@@ -14,7 +14,7 @@ fi
 
 scratch_root=$TMPDIR/dos125
 mkdir -p "$scratch_root"
-python3 tools/test-boot-arithmetic.py "$boot_source"
+perl tools/test-boot-arithmetic.pl "$boot_source"
 out=$(mktemp -d "$scratch_root/boot8086-regression.XXXXXX")
 
 awk '
