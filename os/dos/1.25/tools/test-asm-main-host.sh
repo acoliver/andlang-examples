@@ -3186,6 +3186,22 @@ fn main() {
             std.ptr.write(large_entry.offset(8), 65); std.ptr.write(large_entry.offset(9), 83); std.ptr.write(large_entry.offset(10), 77)
             std.ptr.write(large_entry.offset(26), 2); std.ptr.write(large_entry.offset(27), 0)
             std.ptr.write(large_entry.offset(28), 28); std.ptr.write(large_entry.offset(29), 4); std.ptr.write(large_entry.offset(30), 0); std.ptr.write(large_entry.offset(31), 0)
+            const wildcard_entry = DIRMEDIA.as_mut_ptr().offset(64)
+            std.ptr.write(wildcard_entry, 84); std.ptr.write(wildcard_entry.offset(1), 69); std.ptr.write(wildcard_entry.offset(2), 83); std.ptr.write(wildcard_entry.offset(3), 84)
+            std.ptr.write(wildcard_entry.offset(4), 49); std.ptr.write(wildcard_entry.offset(5), 50); std.ptr.write(wildcard_entry.offset(6), 51); std.ptr.write(wildcard_entry.offset(7), 52)
+            std.ptr.write(wildcard_entry.offset(8), 65); std.ptr.write(wildcard_entry.offset(9), 83); std.ptr.write(wildcard_entry.offset(10), 77)
+            std.ptr.write(wildcard_entry.offset(11), 0x20); std.ptr.write(wildcard_entry.offset(26), 42); std.ptr.write(wildcard_entry.offset(27), 0)
+            std.ptr.write(wildcard_entry.offset(28), 0x21); std.ptr.write(wildcard_entry.offset(29), 0x43); std.ptr.write(wildcard_entry.offset(30), 0x65); std.ptr.write(wildcard_entry.offset(31), 0x87)
+            const extension_decoy = DIRMEDIA.as_mut_ptr().offset(96)
+            std.ptr.write(extension_decoy, 84); std.ptr.write(extension_decoy.offset(1), 69); std.ptr.write(extension_decoy.offset(2), 83); std.ptr.write(extension_decoy.offset(3), 84)
+            std.ptr.write(extension_decoy.offset(4), 32); std.ptr.write(extension_decoy.offset(5), 32); std.ptr.write(extension_decoy.offset(6), 32); std.ptr.write(extension_decoy.offset(7), 32)
+            std.ptr.write(extension_decoy.offset(8), 84); std.ptr.write(extension_decoy.offset(9), 88); std.ptr.write(extension_decoy.offset(10), 84)
+            std.ptr.write(extension_decoy.offset(11), 0x20)
+            const basename_decoy = DIRMEDIA.as_mut_ptr().offset(128)
+            std.ptr.write(basename_decoy, 79); std.ptr.write(basename_decoy.offset(1), 84); std.ptr.write(basename_decoy.offset(2), 72); std.ptr.write(basename_decoy.offset(3), 69); std.ptr.write(basename_decoy.offset(4), 82)
+            std.ptr.write(basename_decoy.offset(5), 32); std.ptr.write(basename_decoy.offset(6), 32); std.ptr.write(basename_decoy.offset(7), 32)
+            std.ptr.write(basename_decoy.offset(8), 65); std.ptr.write(basename_decoy.offset(9), 83); std.ptr.write(basename_decoy.offset(10), 77)
+            std.ptr.write(basename_decoy.offset(11), 0x20)
             fat_set(FATIMG.as_mut_ptr(), 2, 5); fat_set(FATIMG.as_mut_ptr(), 5, 7); fat_set(FATIMG.as_mut_ptr(), 7, 0xFFF)
             fat_set(FATMEDIA.as_mut_ptr(), 2, 5); fat_set(FATMEDIA.as_mut_ptr(), 5, 7); fat_set(FATMEDIA.as_mut_ptr().offset(512), 2, 5); fat_set(FATMEDIA.as_mut_ptr().offset(512), 5, 7)
             fat_set(FATMEDIA.as_mut_ptr(), 7, 0xFFF); fat_set(FATMEDIA.as_mut_ptr().offset(512), 7, 0xFFF)
@@ -3696,6 +3712,41 @@ fn verify_filesize(width: u16, records: u32, code: u16) {
             check(PSP[(off + 16) as! usize] == 1 && PSP[(off + 17) as! usize] == 0, code + 18)
             check(PSP[0x5000] == 0xC9 && PSP[0x5001] == 1 && PSP[0x5021] == (records >> 24) as! u8 && PSP[0x5022] == 0xC9, code + 19)
             println("AH=11h/12h SEARCH FIRST/NEXT after close/cache clear: {records} bytes, exhaustion, FFFFh cursor, repeat, DTA guards and restart passed")
+            std.ptr.write(p.offset((off + 1) as! isize), 84); std.ptr.write(p.offset((off + 2) as! isize), 69); std.ptr.write(p.offset((off + 3) as! isize), 83); std.ptr.write(p.offset((off + 4) as! isize), 84)
+            guard = 5
+            while guard < 9 { std.ptr.write(p.offset((off + guard) as! isize), 63); guard = guard + 1 }
+            std.ptr.write(p.offset((off + 9) as! isize), 65); std.ptr.write(p.offset((off + 10) as! isize), 83); std.ptr.write(p.offset((off + 11) as! isize), 77)
+            std.ptr.write(p.offset((off + 16) as! isize), 0xFF); std.ptr.write(p.offset((off + 17) as! isize), 0xFF)
+            guard = 0
+            while guard < 35 { std.ptr.write(p.offset((0x5000 + guard) as! isize), 0xB7); guard = guard + 1 }
+            const wild_first = dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: off, cx: 0, ax: 0x1100, ip: 0, cs: 0, flags: 0 })
+            check(wild_first == 0 && PSP[off as! usize + 16] == 1 && PSP[off as! usize + 17] == 0, code + 20)
+            check(PSP[0x5000] == 0xB7 && PSP[0x5001] == 1 && PSP[0x5002] == 84 && PSP[0x5003] == 69 && PSP[0x5004] == 83 && PSP[0x5005] == 84, code + 21)
+            check(PSP[0x501C] == 2 && PSP[0x501D] == 0 && PSP[0x501E] == records as! u8 && PSP[0x501F] == (records >> 8) as! u8 && PSP[0x5020] == (records >> 16) as! u8 && PSP[0x5021] == (records >> 24) as! u8 && PSP[0x5022] == 0xB7, code + 22)
+            check(PSP[(off + 18) as! usize] == 1 && PSP[(off + 19) as! usize] == 0, code + 23)
+            var raw_index: u16 = 0
+            while raw_index < 32 { check(PSP[(0x5002 + raw_index) as! usize] == DIRMEDIA[(32 + raw_index) as! usize], code + 33); raw_index = raw_index + 1 }
+            check(PSP[off as! usize + 1] == 84 && PSP[off as! usize + 2] == 69 && PSP[off as! usize + 3] == 83 && PSP[off as! usize + 4] == 84 && PSP[off as! usize + 5] == 63 && PSP[off as! usize + 6] == 63 && PSP[off as! usize + 7] == 63 && PSP[off as! usize + 8] == 63 && PSP[off as! usize + 9] == 65 && PSP[off as! usize + 10] == 83 && PSP[off as! usize + 11] == 77, code + 23)
+            const wild_next = dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: off, cx: 0, ax: 0x1200, ip: 0, cs: 0, flags: 0 })
+            check(wild_next == 0 && PSP[off as! usize + 16] == 2 && PSP[off as! usize + 17] == 0, code + 24)
+            check(PSP[0x5000] == 0xB7 && PSP[0x5001] == 1 && PSP[0x5002] == 84 && PSP[0x5003] == 69 && PSP[0x5004] == 83 && PSP[0x5005] == 84 && PSP[0x5006] == 49 && PSP[0x5007] == 50 && PSP[0x5008] == 51 && PSP[0x5009] == 52 && PSP[0x500A] == 65 && PSP[0x500B] == 83 && PSP[0x500C] == 77, code + 25)
+            check(PSP[0x501C] == 42 && PSP[0x501D] == 0 && PSP[0x501E] == 0x21 && PSP[0x501F] == 0x43 && PSP[0x5020] == 0x65 && PSP[0x5021] == 0x87 && PSP[0x5022] == 0xB7, code + 26)
+            check(PSP[(off + 18) as! usize] == 1 && PSP[(off + 19) as! usize] == 0, code + 27)
+            raw_index = 0
+            while raw_index < 32 { check(PSP[(0x5002 + raw_index) as! usize] == DIRMEDIA[(64 + raw_index) as! usize], code + 34); raw_index = raw_index + 1 }
+            check(PSP[off as! usize + 1] == 84 && PSP[off as! usize + 2] == 69 && PSP[off as! usize + 3] == 83 && PSP[off as! usize + 4] == 84 && PSP[off as! usize + 5] == 63 && PSP[off as! usize + 6] == 63 && PSP[off as! usize + 7] == 63 && PSP[off as! usize + 8] == 63 && PSP[off as! usize + 9] == 65 && PSP[off as! usize + 10] == 83 && PSP[off as! usize + 11] == 77, code + 27)
+            guard = 0
+            while guard < 35 { std.ptr.write(SEARCH_DTA_SNAPSHOT.as_mut_ptr().offset(guard as! isize), PSP[0x5000 + guard as! usize]); guard = guard + 1 }
+            const wild_exhausted = dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: off, cx: 0, ax: 0x1200, ip: 0, cs: 0, flags: 0 })
+            check(wild_exhausted == 0xFF && PSP[off as! usize + 16] == 0xFF && PSP[off as! usize + 17] == 0xFF, code + 28)
+            guard = 0
+            while guard < 35 { check(PSP[0x5000 + guard as! usize] == SEARCH_DTA_SNAPSHOT[guard as! usize], code + 29); guard = guard + 1 }
+            check(PSP[off as! usize + 1] == 84 && PSP[off as! usize + 2] == 69 && PSP[off as! usize + 3] == 83 && PSP[off as! usize + 4] == 84 && PSP[off as! usize + 5] == 63 && PSP[off as! usize + 6] == 63 && PSP[off as! usize + 7] == 63 && PSP[off as! usize + 8] == 63 && PSP[off as! usize + 9] == 65 && PSP[off as! usize + 10] == 83 && PSP[off as! usize + 11] == 77, code + 30)
+            const wild_repeat = dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: off, cx: 0, ax: 0x1200, ip: 0, cs: 0, flags: 0 })
+            check(wild_repeat == 0xFF && PSP[off as! usize + 16] == 0xFF && PSP[off as! usize + 17] == 0xFF, code + 31)
+            guard = 0
+            while guard < 35 { check(PSP[0x5000 + guard as! usize] == SEARCH_DTA_SNAPSHOT[guard as! usize], code + 32); guard = guard + 1 }
+            println("AH=11h/12h wildcard: TEST*.ASM matched persisted TEST.ASM and TEST1234.ASM across decoys; metadata, cursor, pattern, guards and exhaustion passed")
         }
     }
 }

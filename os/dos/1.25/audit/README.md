@@ -1034,24 +1034,23 @@ The kernel FCB open/close check compares the source's `GETFILE` path, not just A
 
 `tools/test-asm-main-host.sh` also extracts the actual AH=11h/AH=12h dispatch
 branch and `fcb_search1112` before compilation. Following each production
-close, it clears caches and runs SEARCH FIRST against the same persisted
-synthetic `TEST.ASM` at 65,664, 65,537, 65,536 and 65,408 bytes. It checks the
-33-byte DTA result, drive and name, first cluster, all raw size bytes,
-surrounding DTA guards and the saved FCB entry/DPB cursor against independent
-expectations. Immediately after each successful AH=11h call, AH=12h uses that
-same caller FCB without reseeding. The expected no-match result is `FFh` and
-the saved entry cursor becomes `FFFFh`; all 33 previous DTA bytes and both
-guards remain unchanged. A second exhausted SEARCH NEXT repeats those
-assertions, then SEARCH FIRST restarts through the same FCB and returns the
-persisted file. This follows pinned `MSDOS.ASM:2494-2533,2554-2570`:
-`SRCHFRST` calls `GETFILE`, `SAVPLCE` saves `FILDIRENT`/`DRVBP` and copies the
-drive byte plus raw directory entry, and `SRCHNEXT` restores those fields;
-`KILLSRCH1` detects the saved `FFFFh` cursor and `KILLSRCH` returns `AL=FFh`
-without touching the DTA. The complete parent kernel at
-`6585b2893c36ff9f3699e46c5e4913526e254553` passes the new cases, so this is
-additional coverage, not a demonstrated production discrepancy. These are
-extracted-host checks with synthetic I/O, not guest execution or stack-fit
-evidence.
+close, it clears caches and searches the same persisted synthetic volume at
+65,664, 65,537, 65,536 and 65,408 bytes. `TEST????.ASM` matches live
+`TEST.ASM` and `TEST1234.ASM`; a deleted `TEST.ASM`, `TEST.TXT` and `OTHER.ASM`
+are skipped. SEARCH FIRST/NEXT checks both returned 33-byte normal-FCB DTA
+records, including exact names, clusters and all four raw size bytes, and the
+saved entry cursor after each hit. The caller wildcard pattern remains
+unchanged. Guard bytes at both DTA boundaries are checked on successful
+results, exhaustion and a repeated exhausted NEXT; after exhaustion the saved
+cursor is `FFFFh` and all 33 DTA bytes remain intact. The directory, FAT and
+data sectors are not reseeded across the size changes. Pinned
+`MSDOS.ASM:2494-2570` traces `SRCHFRST` through `GETFILE` to `SAVPLCE`, which
+saves `FILDIRENT`/`DRVBP` and copies the drive byte plus raw entry to DTA.
+`SRCHNEXT` restores those fields and continues at the next entry;
+`FINDNAME` skips deleted and nonmatching entries at 580-628. `KILLSRCH` and
+`KILLSRCH1` set the saved cursor to `FFFFh` on failure and keep subsequent
+NEXT calls from changing DTA. This is extracted-host production code with
+synthetic I/O, not guest execution, physical media or stack-fit evidence.
 
 `tools/test-asm-main-host.sh` now extracts the kernel `fat_get` and
 `cluster_sector` functions along with `fcb_read_seq_far` and

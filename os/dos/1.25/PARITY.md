@@ -89,19 +89,26 @@ The opposite disk-full case uses the same production ASM main with `b:MiXeD.bCd`
 This is host integration evidence, not physical disk I/O, ASM.COM execution,
 linking or runtime stack-fit evidence.
 
-The same host harness extracts the production AH=11h dispatch branch and
-`fcb_search1112`. It calls SEARCH FIRST after production close and cache
-clearing for one persisted synthetic `TEST.ASM`, at byte lengths 65,664,
-65,537, 65,536 and 65,408. The returned normal-FCB DTA is checked for drive,
-filename, first cluster and all four raw size bytes against independent
-expectations. Guard bytes around the 33-byte result and the saved directory
-entry/DPB cursor in the caller FCB are checked for every length. The fixture
-keeps the same backing directory, FAT and data sectors across the four cases;
-only production FCB writes/closes change its length. The reference path is
-pinned `MSDOS.ASM:2494-2533`: `SRCHFRST` enters `GETFILE` and `SAVPLCE`, which
-saves `FILDIRENT`/`DRVBP` and copies the drive plus raw 32-byte entry to DTA;
-`KILLSRCH` stores `FFFFh` on failure. This is host-extracted source and
-synthetic I/O, not guest execution, real disk I/O or runtime stack-fit proof.
+The same host harness extracts the production AH=11h/AH=12h dispatch branch
+and `fcb_search1112`. After each production close and cache clear, SEARCH FIRST
+and SEARCH NEXT run on the same persisted synthetic volume at byte lengths
+65,664, 65,537, 65,536 and 65,408. A fixed-width `TEST????.ASM` pattern matches
+both live `TEST.ASM` and `TEST1234.ASM`; a deleted `TEST.ASM`, live `TEST.TXT`
+and `OTHER.ASM` are skipped. The test checks each 33-byte normal-FCB DTA
+record, including drive, all 11 name/extension bytes, cluster and all four raw
+size bytes. It checks the saved directory-entry cursor after each hit, that
+the wildcard pattern remains unchanged, and the two guard bytes bracketing the
+DTA result. Once NEXT exhausts the search, the returned `FFh`, saved `FFFFh`
+cursor, untouched DTA and repeat-exhaustion behavior are checked. The backing
+entries, FAT and data volume are not reseeded between the four size changes.
+Pinned `MSDOS.ASM:2494-2570` traces `SRCHFRST` through `GETFILE` to `SAVPLCE`,
+which saves `FILDIRENT`/`DRVBP` and copies the drive and raw directory entry
+to the DTA. `SRCHNEXT` restores the cursor and resumes through `CONTSRCH`;
+`FINDNAME` skips deleted and nonmatching entries at 580-628. `KILLSRCH` and
+`KILLSRCH1` set the cursor to `FFFFh` on failure and prevent another NEXT
+from modifying the DTA. These are host-extracted production routines with
+synthetic I/O, not guest execution, physical disk I/O or runtime stack-fit
+proof.
 
 
 ### ASM loader-to-driver host integration
