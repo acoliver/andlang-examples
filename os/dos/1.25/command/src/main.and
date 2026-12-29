@@ -966,9 +966,8 @@ fn print_dta_name() {
     }
 }
 
-// Print the month field with OUT2's leading-zero suppression. OUT2
-// clears BH after each call, so subsequent day, year and hour fields
-// are zero-padded even though they use the same routine.
+// Print a month or 12-hour clock field with OUT2's leading-space
+// substitution. Day, year and minute use zero-padded output.
 @unchecked
 fn print_dir_num(v: u8) {
     if v < 10 {
@@ -1018,11 +1017,13 @@ fn print_dta_name_wide() {
 // /W puts five entries across (WIDEPERLIN, tab-separated, no size,
 // date or time); /P pauses after every 23rd entry line (LINPERPAG)
 // with PAUSMES and a flushed key wait (AH=0C08h). A non-zero DTA
-// date (DTA+25) prints " M-DD-YY": the month suppresses its leading
-// zero, while day and year are two digits. When the DTA time (DTA+23)
-// is nonzero, it adds "  HH:MMa/p" in 12-hour form; hour and minute
-// are two digits. OUT2 clears BH after each call, so only month
-// suppression is active. The year is CATALOG's exact sequence: the
+// date (DTA+25) prints " M-DD-YY": a single-digit month has a
+// leading space, while day and year are zero-padded. When the DTA
+// time (DTA+23) is nonzero, it adds "  H:MMa/p" in 12-hour form;
+// a single-digit hour has a leading space and minutes are zero-padded.
+// CATALOG sets BH to '0'-' ' before month and hour OUT2 calls; OUT2
+// clears BH after each call, so day, year and minute stay zero-padded.
+// The year is CATALOG's exact sequence: the
 // raw 7-bit years-since-1980 field plus 80, minus 100 when the result
 // reaches 100, so 89 prints as 69, 19 as 99, 20 as 00 and 45 as 25.
 // A zero date preserves the existing size-only line. The date and time words
@@ -1167,7 +1168,7 @@ fn do_dir(arg: *mut u8) {
                             if hour > 12 { hour = hour - 12 }
                         }
                         if hour == 0 { hour = 12 }
-                        print_2digit(hour)
+                        print_dir_num(hour)
                         con_out(58)
                         print_2digit(minute)
                         con_out(ampm)
