@@ -5364,7 +5364,62 @@ fn run_rename_dispatch_fixture() {
         check(PSP[0x64FF] == 0xB1 && PSP[0x6580] == 0x8C, 983)
         check(MEMORY[0x5921] == 2 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0 && MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 2, 984)
         check(WRITE_COUNT == compare_writes && FAT_WRITE_COUNT == compare_fat_writes, 985)
+        var request_case: u16 = 0
+        while request_case < 4 {
+            const request_width: u16 = if request_case < 2 { 1 } else { 3 }
+            const request_count: u16 = if request_case == 0 || request_case == 2 { 3 / request_width } else if request_case == 1 { 4 } else { 2 }
+            const expected_count: u16 = if request_width == 1 { 3 } else { 1 }
+            const exact_request = request_case == 0 || request_case == 2
+            var request_fcb: [u8; 37] = [0; 37]
+            request_fcb[0] = 1
+            i = 0
+            while i < 11 { request_fcb[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+            i = 0
+            while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5900 + i as u16) as! isize), request_fcb[i as usize]); i = i + 1 }
+            check(dispatch21_open(Intpack { ax: 0x0F00, ..record_regs }) == 0, 986 + request_case * 20)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), request_width as! u8)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), (request_width >> 8) as! u8)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x590C), 0)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x590D), 0)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 0)
+            i = 0
+            while i < 4 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5921 + i) as! isize), 0); i = i + 1 }
+            std.ptr.write(PSP.as_mut_ptr().offset(0x64FF), 0xB1)
+            i = 0
+            while i < 8 { std.ptr.write(PSP.as_mut_ptr().offset((0x6500 + i as u16) as! isize), 0xA6); i = i + 1 }
+            std.ptr.write(PSP.as_mut_ptr().offset(0x6508), 0x1B)
+            DMA_SEG = 0
+            DMA_OFF = 0x6500
+            BLOCK27_MEMORY_CALLER = 1
+            BLOCK27_DS = 0
+            BLOCK27_DX = 0x5900
+            BLOCK27_CX = request_count
+            const request_writes = WRITE_COUNT
+            const request_fat_writes = FAT_WRITE_COUNT
+            const request_status = dispatch21_27(Intpack { ds: 0, dx: 0x5900, di: 0x6500, cx: request_count, ax: 0x2700, ..record_regs })
+            check(request_status == if exact_request { 0 } else { 1 } && BLOCK27_STATUS == if exact_request { 0 } else { 1 } && BLOCK27_ACTUAL == expected_count, 987 + request_case * 20)
+            check(MEMORY[0x5921] == expected_count as! u8 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 988 + request_case * 20)
+            check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == expected_count as! u8, 989 + request_case * 20)
+            check(PSP[0x64FF] == 0xB1 && PSP[0x6500] == 0xD1 && PSP[0x6501] == 0xE2 && PSP[0x6502] == 0xF3, 990 + request_case * 20)
+            i = 3
+            while i < 8 { check(PSP[(0x6500 + i) as usize] == 0xA6, 991 + request_case * 20); i = i + 1 }
+            check(PSP[0x6508] == 0x1B, 992 + request_case * 20)
+            check(WRITE_COUNT == request_writes && FAT_WRITE_COUNT == request_fat_writes, 993 + request_case * 20)
+            const request_rr = MEMORY[0x5921] as u16 | ((MEMORY[0x5922] as u16) << 8) | ((MEMORY[0x5923] as u16) << 16) | ((MEMORY[0x5924] as u16) << 24)
+            check(request_rr == expected_count, 994 + request_case * 20)
+            i = 0
+            while i < 8 { std.ptr.write(PSP.as_mut_ptr().offset((0x6500 + i as u16) as! isize), 0x5A); i = i + 1 }
+            const request_eof = dispatch21_27(Intpack { ds: 0, dx: 0x5900, di: 0x6500, cx: 1, ax: 0x2700, ..record_regs })
+            check(request_eof == 1 && BLOCK27_STATUS == 1 && BLOCK27_ACTUAL == 0, 995 + request_case * 20)
+            i = 0
+            while i < 8 { check(PSP[(0x6500 + i as u16) as usize] == 0x5A, 996 + request_case * 20); i = i + 1 }
+            check(PSP[0x64FF] == 0xB1 && PSP[0x6508] == 0x1B, 997 + request_case * 20)
+            check(MEMORY[0x5921] == expected_count as! u8 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0 && MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == expected_count as! u8, 998 + request_case * 20)
+            check(WRITE_COUNT == request_writes && FAT_WRITE_COUNT == request_fat_writes, 999 + request_case * 20)
+            request_case = request_case + 1
+        }
         BLOCK27_MEMORY_CALLER = 0
+        println("Persisted RENAMED.DAT AH=27h exact/excess requests: RECSIZ=1 CX=3/4 and RECSIZ=3 CX=1/2 at RR=0 return exact AL=0/CX=3 or 1 and excess AL=1 with CX=3 or 1; RR bytes, NR/extent, D1 E2 F3, untouched surplus/guards and following EOF remain correct without writes")
         println("Persisted RENAMED.DAT RECSIZ=2 comparison: AH=23h reports RR=2; AH=27h RR=0 CX=3 returns AL=3/CX=2 and D1 E2 F3 00, leaves record three and guards intact, and sets RR=2/NR=2/extent=0; following EOF preserves the four-byte RR, cursor and poisoned buffer")
         println("Persisted RENAMED.DAT random reads: two AH=21h RR=0 reads return the padded D1 E2 F3 record without cursor advance; AH=27h RR=0 CX=2 returns status 3/CX=1, leaves record two and guards unchanged; subsequent AH=21h and AH=27h EOF preserve RR, cursor, DTA and media-write count")
         READBACK_OPEN = 0

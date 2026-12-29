@@ -1506,3 +1506,13 @@ cursor or buffer. The pinned flow is `BLKRD` -> `GETRRPOS` -> `LOAD` ->
 `FINBLK` (`MSDOS.ASM:1420-1451`), with record and EOF handling in
 `LOAD` (`1865-1930`) and record rounding in `FILESIZE` (`2573-2604`). The
 host fixture does not seed between the prior write/close and these reads.
+
+The ASM-main host fixture also compares exact and over-requested AH=27h reads
+on the persisted three-byte `RENAMED.DAT`, without reseeding. At RR zero,
+`RECSIZ=1` with `CX=3/4` returns `AL=0/CX=3` and `AL=1/CX=3`; `RECSIZ=3`
+with `CX=1/2` returns `AL=0/CX=1` and `AL=1/CX=1`. It checks the four RR
+bytes, NR/EXTENT, `D1 E2 F3`, untouched surplus and guards, then a following
+EOF read with no cursor/buffer changes or media writes. The reference route is
+pinned `MSDOS.ASM:1420-1451` (`BLKRD`, `LOAD`, `FINBLK`). The production
+dispatch is extracted; caller memory, DMA and sectors are synthetic adapters.
+Linking and runtime stack fit remain open.

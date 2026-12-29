@@ -1936,3 +1936,16 @@ routines with synthetic caller-memory, DMA and sector adapters. Pinned
 `FILESIZE` (`2573-2604`) divides the persisted byte size by RECSIZ and rounds
 up. This is host evidence, not live DOS or physical-media behavior; linking
 and runtime stack fit remain open.
+
+
+The same persisted three-byte file is then read at `RR=0` with exact and
+excess whole-record requests. `RECSIZ=1`, `CX=3` returns `AL=0/CX=3`; `CX=4`
+returns `AL=1/CX=3`. `RECSIZ=3`, `CX=1` returns `AL=0/CX=1`; `CX=2` returns
+`AL=1/CX=1`. Each case verifies all four RR bytes, NR/EXTENT, `D1 E2 F3`,
+the untouched DTA suffix and guards. A following AH=27h at EOF returns
+`AL=1/CX=0` without changing the cursor, poisoned buffer or write counters.
+This runs the extracted production AH=27h dispatch against the same
+`RENAMED.DAT` without reseeding. The expected status follows pinned
+`MSDOS.ASM:1420-1451` (`BLKRD`, `LOAD`, `FINBLK`); caller memory, DMA and
+sectors remain synthetic adapters. This is not live DOS/media, linking or
+runtime stack-fit evidence.
