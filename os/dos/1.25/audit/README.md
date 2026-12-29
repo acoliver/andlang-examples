@@ -1240,3 +1240,19 @@ record-to-byte multiplication (`MSDOS.ASM:1453-1581`), followed by `STORE`,
 disk-full result. The complete branch parent fails the new status assertion.
 This is host-extracted production code with synthetic sectors and memory, not
 live INT 21h, physical media or runtime stack-fit evidence.
+
+
+The same bounded-volume case now continues after the successful 65,664-byte
+extension. On that existing synthetic volume, close/cache-clear/reopen precedes
+`CX=0`, `RECSIZ=128` truncations at RR 512 and then RR 511, with no reseeding.
+The first commits raw directory size words `0001:0000h`, keeps the first cluster,
+retains 128 clusters and releases the 129th. The second commits `0000:FF80h`
+and keeps those 128 clusters because 65,408 bytes still occupy part of the
+last 512-byte cluster. Each dispatch checks success, zero count, RR/RR3 and DTA
+preservation; each close checks the first cluster, exact EOC and released tail
+in the in-memory FAT and both mirror sectors. After another cache-cleared open,
+the raw size is checked, all 1,052 original bytes match, the final requested
+record is readable and the next call reports EOF without changing the DTA.
+The test does not inspect extension-gap bytes. This remains extracted guest
+code with synthetic sector and segment adapters, not live INT 21h, physical
+media or runtime stack-fit evidence.

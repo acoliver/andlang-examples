@@ -109,7 +109,7 @@ static mut BLOCK28_STATUS: u8 = 0
 static mut BLOCK28_ACTUAL: u16 = 0
 static mut SECTBUF: [u8; 512] = [0; 512]
 static mut DIRMEDIA: [u8; 512] = [0; 512]
-static mut READ_SECTORS: [u16; 64] = [0; 64]
+static mut READ_SECTORS: [u16; 256] = [0; 256]
 static mut READ_COUNT: u16 = 0
 static mut FAT_READ_SECTORS: [u16; 64] = [0; 64]
 static mut FAT_READ_COUNT: u16 = 0
@@ -442,7 +442,7 @@ fn disk_read_lba(drv: u8, lba: u16, count: u16, dst: *mut u8) -> u8 {
         }
         if count != 1 || lba < 20 || (LARGE_VOLUME == 0 && lba >= 100) || (LARGE_VOLUME != 0 && lba >= 149) { return 1 }
         if OUTPUT_WRITE_ACTIVE == 0 {
-            if READ_COUNT >= 64 { print("FAIL data read trace overflow"); std.process.exit(250) }
+            if READ_COUNT >= 256 { print("FAIL data read trace overflow"); std.process.exit(250) }
             std.ptr.write(READ_SECTORS.as_mut_ptr().offset(READ_COUNT as! isize), lba)
             READ_COUNT = READ_COUNT + 1
         }
@@ -3253,6 +3253,112 @@ fn main() {
             check(fcb_read_seq_far(0, large_reopen.as_mut_ptr(), 0, 0) == 1 && DTA[0] == 0xD9, 455)
             OUTPUT_WRITE_ACTIVE = 0
             println("AH=28h CX=0 RR=513 RECSIZ=128 passed: 65664-byte size, 129-cluster mirrored chain, original prefix and final-record/EOF access")
+            var original_chain: [u16; 129] = [0; 129]
+            var original_chain_len: u16 = 0
+            var original_cluster: u16 = 2
+            while original_chain_len < 129 {
+                original_chain[original_chain_len as! usize] = original_cluster
+                original_cluster = fat_get(FATIMG.as_mut_ptr(), original_cluster)
+                original_chain_len = original_chain_len + 1
+            }
+            check(original_cluster == 0xFFF, 475)
+            var truncate_case: u8 = 0
+            while truncate_case < 2 {
+                check(fcb_close(0, large_reopen.as_mut_ptr()) == 0, 456)
+                init = 0
+                while init < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(init as! isize), 0); init = init + 1 }
+                init = 0
+                while init < 512 {
+                    std.ptr.write(FATIMG.as_mut_ptr().offset(init as! isize), 0)
+                    std.ptr.write(SECTBUF.as_mut_ptr().offset(init as! isize), 0)
+                    std.ptr.write(DIRSECT.as_mut_ptr().offset(init as! isize), 0)
+                    init = init + 1
+                }
+                FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+                var truncate_fcb: [u8; 37] = [0; 37]
+                truncate_fcb[1] = 84; truncate_fcb[2] = 69; truncate_fcb[3] = 83; truncate_fcb[4] = 84
+                truncate_fcb[5] = 32; truncate_fcb[6] = 32; truncate_fcb[7] = 32; truncate_fcb[8] = 32
+                truncate_fcb[9] = 65; truncate_fcb[10] = 83; truncate_fcb[11] = 77
+                check(kernel_fcb_open_prod(0, truncate_fcb.as_mut_ptr(), 0) == 0, 457)
+                const prior_size_low: u8 = if truncate_case == 0 { 0x80 } else { 0 }
+                check(truncate_fcb[16] == prior_size_low && truncate_fcb[17] == 0 && truncate_fcb[18] == 1 && truncate_fcb[19] == 0, 458)
+                truncate_fcb[14] = 128; truncate_fcb[15] = 0
+                const truncate_rr: u16 = if truncate_case == 0 { 512 } else { 511 }
+                truncate_fcb[33] = truncate_rr as! u8; truncate_fcb[34] = (truncate_rr >> 8) as! u8; truncate_fcb[35] = 0; truncate_fcb[36] = 0xA5
+                init = 0
+                while init < 37 { std.ptr.write(PSP.as_mut_ptr().offset((0x4000 + init as! u16) as! isize), truncate_fcb[init]); init = init + 1 }
+                var dta_check: u16 = 0
+                while dta_check < 1024 { std.ptr.write(DTA.as_mut_ptr().offset(dta_check as! isize), 0xC4); dta_check = dta_check + 1 }
+                BLOCK28_DS = 0; BLOCK28_DX = 0x4000; BLOCK28_CX = 0
+                const truncate_status = dispatch21_28(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4000, cx: 0, ax: 0x2800, ip: 0, cs: 0, flags: 0 })
+                check(truncate_status == 0 && BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 0, 459)
+                dta_check = 0
+                while dta_check < 1024 { check(DTA[dta_check as! usize] == 0xC4, 460); dta_check = dta_check + 1 }
+                init = 0
+                while init < 37 { truncate_fcb[init] = PSP[(0x4000 + init as! u16) as! usize]; init = init + 1 }
+                check(truncate_fcb[33] == truncate_rr as! u8 && truncate_fcb[34] == (truncate_rr >> 8) as! u8 && truncate_fcb[35] == 0 && truncate_fcb[36] == 0xA5, 461)
+                check(fcb_close(0, truncate_fcb.as_mut_ptr()) == 0, 462)
+                const retained_clusters: u16 = (truncate_rr + 3) / 4
+                const target_low: u8 = if truncate_case == 0 { 0 } else { 0x80 }
+                const target_high: u8 = if truncate_case == 0 { 0 } else { 0xFF }
+                const target_word1: u8 = if truncate_case == 0 { 1 } else { 0 }
+                check(std.ptr.read(large_entry.offset(28)) == target_low && std.ptr.read(large_entry.offset(29)) == target_high && std.ptr.read(large_entry.offset(30)) == target_word1 && std.ptr.read(large_entry.offset(31)) == 0, 463)
+                check(std.ptr.read(large_entry.offset(26)) == 2 && std.ptr.read(large_entry.offset(27)) == 0, 464)
+                var retained: u16 = 0
+                while retained < retained_clusters {
+                    const cluster = original_chain[retained as! usize]
+                    const expected_link: u16 = if retained + 1 == retained_clusters { 0xFFF } else { original_chain[(retained + 1) as! usize] }
+                    check(fat_get(FATIMG.as_mut_ptr(), cluster) == expected_link, 465)
+                    retained = retained + 1
+                }
+                while retained < 129 {
+                    const released_cluster = original_chain[retained as! usize]
+                    check(fat_get(FATIMG.as_mut_ptr(), released_cluster) == 0, 467)
+                    retained = retained + 1
+                }
+                retained = 2
+                while retained <= 130 {
+                    check(fat_get(FATIMG.as_mut_ptr(), retained) == fat_get(FATMEDIA.as_mut_ptr(), retained) && fat_get(FATIMG.as_mut_ptr(), retained) == fat_get(FATMEDIA.as_mut_ptr().offset(512), retained), 468)
+                    retained = retained + 1
+                }
+                init = 0
+                while init < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(init as! isize), 0); init = init + 1 }
+                init = 0
+                while init < 512 {
+                    std.ptr.write(FATIMG.as_mut_ptr().offset(init as! isize), 0)
+                    std.ptr.write(SECTBUF.as_mut_ptr().offset(init as! isize), 0)
+                    std.ptr.write(DIRSECT.as_mut_ptr().offset(init as! isize), 0)
+                    init = init + 1
+                }
+                FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+                var truncate_reopen: [u8; 37] = [0; 37]
+                truncate_reopen[1] = 84; truncate_reopen[2] = 69; truncate_reopen[3] = 83; truncate_reopen[4] = 84
+                truncate_reopen[5] = 32; truncate_reopen[6] = 32; truncate_reopen[7] = 32; truncate_reopen[8] = 32
+                truncate_reopen[9] = 65; truncate_reopen[10] = 83; truncate_reopen[11] = 77
+                check(kernel_fcb_open_prod(0, truncate_reopen.as_mut_ptr(), 0) == 0, 469)
+                check(truncate_reopen[16] == target_low && truncate_reopen[17] == target_high && truncate_reopen[18] == target_word1 && truncate_reopen[19] == 0, 470)
+                var read_record: u16 = 0
+                while read_record < 9 {
+                    check(fcb_read_seq_far(0, truncate_reopen.as_mut_ptr(), 0, 0) == 0, 471)
+                    var prefix_byte: u16 = 0
+                    while prefix_byte < 128 && read_record * 128 + prefix_byte < 1052 {
+                        check(DTA[prefix_byte as! usize] == INPUT_BYTES[(read_record * 128 + prefix_byte) as! usize], 472)
+                        prefix_byte = prefix_byte + 1
+                    }
+                    read_record = read_record + 1
+                }
+                READ_COUNT = 0
+                fcb_store_rr(truncate_reopen.as_mut_ptr(), (truncate_rr - 1) as! u32, 128)
+                check(fcb_read_seq_far(0, truncate_reopen.as_mut_ptr(), 0, 0) == 0, 471)
+                dta_check = 0
+                while dta_check < 1024 { std.ptr.write(DTA.as_mut_ptr().offset(dta_check as! isize), 0xC5); dta_check = dta_check + 1 }
+                check(fcb_read_seq_far(0, truncate_reopen.as_mut_ptr(), 0, 0) == 1, 473)
+                dta_check = 0
+                while dta_check < 1024 { check(DTA[dta_check as! usize] == 0xC5, 473); dta_check = dta_check + 1 }
+                check(fcb_close(0, truncate_reopen.as_mut_ptr()) == 0, 474)
+                println("AH=28h same-volume truncate RR={truncate_rr}: size and {retained_clusters}-cluster chain, prefix, final record and cache-cleared EOF passed")
+                truncate_case = truncate_case + 1
+            }
             LARGE_VOLUME = 0
         }
     println("Guest ASM main host test passed")

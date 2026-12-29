@@ -1489,7 +1489,7 @@ Production CLOSE retains the original 1,052-byte directory size and chain
 `2 -> 5 -> 7 -> FFFh`; both FAT mirrors agree. After cache clear, reopen/read
 matches the full original prefix and returns EOF at its original end.
 
-A separate bounded synthetic volume now accepts the 65,664-byte target.
+A separate bounded synthetic volume accepts the 65,664-byte target.
 Production AH=28h dispatch receives `CX=0`, `RR=513`, and `RECSIZ=128`, returns
 success with zero completed records, and leaves the requested cursor in the
 FCB. Production CLOSE persists both size words (`0001:0080h`) and a 129-cluster
@@ -1497,6 +1497,19 @@ chain ending at `FFFh`, identical in the image and both FAT mirrors. Following
 FCB/FAT/sector cache clear, production OPEN returns the persisted high and low
 size words. Sequential FCB reads verify the original 1,052-byte prefix, access
 the final record, then report EOF. Extension-gap contents are not asserted.
+
+On that same volume, the test now closes and cache-clears before each of two
+further truncations, without reseeding sectors or FAT state. `RR=512` changes
+size to `0001:0000h` (65,536 bytes), retains 128 clusters, and releases the
+129th cluster. `RR=511` then changes size to `0000:FF80h` (65,408 bytes) while
+retaining the same 128-cluster chain because the target ends inside its last
+512-byte cluster. Both calls use the extracted production AH=28h dispatch with
+`CX=0` and `RECSIZ=128`; the test checks success, zero completed records,
+unchanged RR/RR3 and DTA, the original first cluster, each chain's exact length
+and EOC, released clusters, and agreement across both FAT mirrors. After each
+close, cache-cleared OPEN checks the raw persisted size. The original 1,052-byte
+prefix matches, a read from the final requested record succeeds, and the next
+read returns EOF without changing the DTA sentinel. No gap bytes are checked.
 
 Pinned `GETRRPOS` reads the three-byte RR for record sizes at least 64
 (`MSDOS.ASM:1453-1470`); `SETUP` ignores RR's high byte in that case and
