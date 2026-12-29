@@ -5073,6 +5073,85 @@ fn run_rename_dispatch_fixture() {
             eof_rr = eof_rr + 1
         }
         println("Cache-cleared empty RENAMED.DAT: production AH=21h and AH=27h reads at RR=0 and RR=130 return EOF, preserve RR/NR/extent and DTA guards, report block CX=0, perform no media I/O, and return no released-cluster payload")
+
+        var record_fcb: [u8; 37] = [0; 37]
+        record_fcb[0] = 1
+        i = 0
+        while i < 11 { record_fcb[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        i = 0
+        while i < 44 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5900 + i as u16) as! isize), 0xA5); i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5900 + i as u16) as! isize), record_fcb[i as usize]); i = i + 1 }
+        const record_regs = Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5900, cx: 0, ax: 0x0F00, ip: 0, cs: 0, flags: 0 }
+        check(dispatch21_open(record_regs) == 0, 910)
+        check(MEMORY[0x590E] == 128 && MEMORY[0x590F] == 0, 911)
+        check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 0, 912)
+        i = 0
+        while i < 3 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x590E + i as u16) as! isize), if i == 0 { 3 } else { 0 }); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 0)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x63FF), 0xB8)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6400), 0xD1)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6401), 0xE2)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6402), 0xF3)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6403), 0x8B)
+        DMA_SEG = 0
+        DMA_OFF = 0x6400
+        check(dispatch21_open(Intpack { ax: 0x1500, di: 0x6400, ..record_regs }) == 0, 913)
+        check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 1, 914)
+        check(MEMORY[0x590E] == 3 && MEMORY[0x590F] == 0 && MEMORY[0x5910] == 3 && MEMORY[0x5911] == 0, 915)
+        check(PSP[0x63FF] == 0xB8 && PSP[0x6403] == 0x8B, 916)
+        check(dispatch21_open(Intpack { ax: 0x1000, ..record_regs }) == 0, 917)
+        check(std.ptr.read(directories.offset(26)) == 2 && std.ptr.read(directories.offset(27)) == 0, 918)
+        check(std.ptr.read(directories.offset(28)) == 3 && std.ptr.read(directories.offset(29)) == 0, 919)
+        check(fat_get(fat_media, 2) == 0xFFF && fat_get(fat_media.offset(512), 2) == 0xFFF, 920)
+        check(fat_get(fat_media, 3) == fat_get(after_fat.as_mut_ptr(), 3) && fat_get(fat_media.offset(512), 3) == fat_get(after_fat.as_mut_ptr().offset(512), 3), 921)
+        check(fat_get(fat_media, 4) == fat_get(after_fat.as_mut_ptr(), 4) && fat_get(fat_media.offset(512), 4) == fat_get(after_fat.as_mut_ptr().offset(512), 4), 922)
+        i = 32
+        while i < 512 { check(std.ptr.read(directories.offset(i as! isize)) == after_dirs[i as usize], 923); i = i + 1 }
+        i = 512
+        while i < 1024 { check(std.ptr.read(directories.offset(i as! isize)) == after_dirs[i as usize], 924); i = i + 1 }
+        READBACK_OPEN = 1
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        i = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        var record_reopen: [u8; 37] = [0; 37]
+        record_reopen[0] = 1
+        i = 0
+        while i < 11 { record_reopen[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5900 + i as u16) as! isize), record_reopen[i as usize]); i = i + 1 }
+        check(dispatch21_open(Intpack { ax: 0x0F00, ..record_regs }) == 0, 925)
+        check(MEMORY[0x590E] == 128 && MEMORY[0x590F] == 0 && MEMORY[0x5910] == 3 && MEMORY[0x5911] == 0, 926)
+        check(MEMORY[0x5920] == 0 && MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0, 927)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 0)
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x6400 + i as u16) as! isize), 0xA6); i = i + 1 }
+        std.ptr.write(PSP.as_mut_ptr().offset(0x63FF), 0xB9)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6480), 0x8C)
+        DMA_SEG = 0
+        DMA_OFF = 0x6400
+        const short_read = dispatch21_open_seq(Intpack { es: 0, di: 0x6400, dx: 0x5900, ax: 0x1400, ..record_regs })
+        check(short_read == 3, 928)
+        check(PSP[0x63FF] == 0xB9 && PSP[0x6400] == 0xD1 && PSP[0x6401] == 0xE2 && PSP[0x6402] == 0xF3 && PSP[0x6480] == 0x8C, 929)
+        i = 3
+        while i < 128 { check(PSP[(0x6400 + i) as usize] == 0, 930); i = i + 1 }
+        check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 1 && MEMORY[0x590E] == 128, 931)
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x6400 + i as u16) as! isize), 0x5A); i = i + 1 }
+        std.ptr.write(PSP.as_mut_ptr().offset(0x63FF), 0xB8)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6480), 0x8B)
+        const eof_dta: [u8; 128] = [0x5A; 128]
+        const eof_nr = MEMORY[0x5920]
+        const eof_extent = MEMORY[0x590C]
+        const eof_extent_hi = MEMORY[0x590D]
+        const next_short_read = dispatch21_open_seq(Intpack { es: 0, di: 0x6400, dx: 0x5900, ax: 0x1400, ..record_regs })
+        check(next_short_read == 1, 932)
+        i = 0
+        while i < 128 { check(PSP[(0x6400 + i) as usize] == eof_dta[i as usize], 933); i = i + 1 }
+        check(PSP[0x63FF] == 0xB8 && PSP[0x6480] == 0x8B, 934)
+        check(MEMORY[0x590C] == eof_extent && MEMORY[0x590D] == eof_extent_hi && MEMORY[0x5920] == eof_nr, 935)
+        println("AH=15h writes one 3-byte record to empty RENAMED.DAT and AH=10h closes: size 3 and FAT/neighbor state persisted; cache-cleared AH=0Fh resets RECSIZ=128; extracted AH=14h returns D1 E2 F3 plus 125 zero padding with status 3 and guards intact, then EOF without DTA or cursor changes")
         READBACK_OPEN = 0
         println("AH=13h then AH=16h/15h/10h: deleted A: slot 0 and freed cluster 2 were reused; AH=16h replaced the 128-byte file with an empty entry and freed both FAT copies; cache-cleared reopen reached EOF without changing the 128-byte DTA; B: same-name file stayed unchanged")
         READBACK_OPEN = 0

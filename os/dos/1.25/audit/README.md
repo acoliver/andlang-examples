@@ -1470,3 +1470,20 @@ source comparison is RNDRD/GETRRPOS1/LOAD/FINRND and BLKRD/GETRRPOS/LOAD/FINBLK
 (`MSDOS.ASM:1410-1451`), with EOF in LOAD (`1865-1904`). This is host-extracted
 dispatch evidence with synthetic storage and segment adapters, not a live
 DOS/media result or runtime stack-fit check.
+
+The ASM-main host test also covers a three-byte sequential write followed by
+production CLOSE, cache-cleared OPEN and sequential read on the same synthetic
+A: volume. It checks size 3, the allocated first cluster and both FAT mirrors;
+cluster 2 had been freed by the preceding replacement and is reallocated by
+this write. It preserves packed FAT neighbors, directory neighbors and the
+same-name B: volume. The reopened FCB has the reference's 128-byte default
+record size. Before the status-3 read, all 128 DTA bytes are poisoned, with
+PSP guards at `63FFh` and `6480h`; the expected result is `D1 E2 F3`, 125 zero
+bytes, one cursor advance and intact guards. A separate full-DTA poison before
+the following read verifies status 1 leaves the DTA, guards and cursor
+unchanged. Reference paths are `DOOPEN` (`MSDOS.ASM:867-906`),
+`SEQWRT`/`STORE` (`1396-1410,2067-2095`), `CLOSE` (`1013-1053`), and
+`SEQRD`/`LOAD`/`FINSEQ` (`1396-1410,1865-1930`). The dispatch branches,
+FCB routines and close are extracted production code; sectors, caller memory
+and DMA are adapters. It is not ASM.COM, a live guest, physical-media, fresh
+link or runtime stack-fit evidence.

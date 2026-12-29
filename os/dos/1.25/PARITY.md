@@ -438,6 +438,28 @@ stack fit. The pinned comparison follows `DOOPEN` (`MSDOS.ASM:867-906`),
 (`2335-2356`): OPEN resolves and retains the selected drive in the FCB, while
 SEQRD uses the FCB cursor and LOAD obtains the requested record before
 FINSEQ updates the cursor and returns status.
+### Short sequential read after close and reopen
+
+The ASM-main host fixture writes one three-byte record (`D1 E2 F3`) to an
+empty `RENAMED.DAT` through extracted AH=15h and production
+`fcb_write_seq_far`, then closes through AH=10h. It checks the persisted size
+of 3, first cluster, both FAT mirrors, packed neighboring entries, neighboring
+directory entries and unchanged same-name B: data. The earlier replacement
+released cluster 2 in both FATs; this write allocates it again. No media is
+reseeded between write, CLOSE, cache clear, reopen and read. After cache-cleared
+AH=0Fh OPEN resets RECSIZ to 128, the harness poisons all 128 DTA bytes, places
+guards at PSP `63FFh` and `6480h`, and calls extracted AH=14h. It requires
+`D1 E2 F3`, 125 zero padding bytes, status 3, one-record cursor advance and
+both guards intact. A separate full-DTA poison precedes the next call; status
+1 must leave every DTA byte, both guards and the cursor unchanged. Pinned
+`DOOPEN` (`MSDOS.ASM:867-906`) supplies the default record size;
+`SEQWRT`/`STORE` (`1396-1410,2067-2095`) define write and size behavior;
+`CLOSE` (`1013-1053`) persists metadata; and `SEQRD`/`LOAD`/`FINSEQ`
+(`1396-1410,1865-1930`) define padded final-record status and cursor updates.
+The harness uses host-extracted production code with synthetic sectors, caller
+memory and DMA adapters. It does not run ASM.COM, a live guest or physical
+disk I/O, and does not establish fresh linking or runtime stack fit.
+
 ### INT 21h AH=24h SETRNDREC
 
 The guest derives the random record as `extent * 128 + NR`, writes RR0-RR2,
