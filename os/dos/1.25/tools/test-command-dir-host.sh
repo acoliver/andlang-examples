@@ -113,15 +113,15 @@ fn main() {
 
     reset_name([78,73,78,69,32,32,32,32], [68,73,71])
     line(999999999)
-    check_output("NINE     DIG999999999  ".as_ptr(), 23, 5)
+    check_output("NINE     DIG299999999  ".as_ptr(), 23, 5)
 
     reset_name([84,87,79,32,32,32,32,32], [66,73,71])
     line(200000000)
-    check_output("TWO      BIG200000000  ".as_ptr(), 23, 6)
+    check_output("TWO      BIG100000000  ".as_ptr(), 23, 6)
 
     reset_name([77,65,88,32,32,32,32,32], [66,73,78])
     line(4294967295)
-    check_output("MAX      BIN294967295  ".as_ptr(), 23, 7)
+    check_output("MAX      BIN394967295  ".as_ptr(), 23, 7)
     println("DIR formatter exact-byte cases passed: short/full/extensionless names; sizes 0, 7, 16777216, 123456789, 200000000, 999999999, 4294967295")
 }
 EOF
@@ -134,6 +134,9 @@ static mut DTA: [u8; 64] = [0; 64]
 static mut DIR_FCB: [u8; 37] = [0; 37]
 static mut OUTPUT: [u8; 128] = [0; 128]
 static mut OUTPUT_LEN: u8 = 0
+static mut FIXTURE_DATE: u16 = 0
+static mut DT_DIGIT: u8 = 0
+static mut FIXTURE_TIME: u16 = 0
 static mut DIR_WIDE: u8 = 0
 static mut DIR_PAUSE: u8 = 0
 static mut PARSE_CALLS: u8 = 0
@@ -169,8 +172,6 @@ fn print_str(p: *mut u8) {
 fn print_msg(p: *mut u8) { print_str(p); print_crlf() }
 fn print_crlf() { con_out(13); con_out(10) }
 fn print_u32(v: u32) { con_out(49) }
-fn print_dir_num(v: u8) { con_out(48) }
-fn print_2digit(v: u8) { con_out(48); con_out(48) }
 @unchecked
 fn parse29_dir(input: *mut u8, fcb: *mut u8) -> Parse29Result {
     unsafe { PARSE_CALLS = PARSE_CALLS + 1; Parse29Result { code: 0, si: 0 } }
@@ -188,6 +189,10 @@ fn find_call(ah: u16, fcb: *mut u8) -> u8 {
             i = 4
             while i < 9 { std.ptr.write(DTA.as_mut_ptr().offset(i as! isize), 32); i = i + 1 }
             std.ptr.write(DTA.as_mut_ptr().offset(9), 66); std.ptr.write(DTA.as_mut_ptr().offset(10), 65); std.ptr.write(DTA.as_mut_ptr().offset(11), 82)
+            std.ptr.write(DTA.as_mut_ptr().offset(23), FIXTURE_TIME as! u8)
+            std.ptr.write(DTA.as_mut_ptr().offset(24), (FIXTURE_TIME >> 8) as! u8)
+            std.ptr.write(DTA.as_mut_ptr().offset(25), FIXTURE_DATE as! u8)
+            std.ptr.write(DTA.as_mut_ptr().offset(26), (FIXTURE_DATE >> 8) as! u8)
             std.ptr.write(DTA.as_mut_ptr().offset(29), 120); std.ptr.write(DTA.as_mut_ptr().offset(30), 86); std.ptr.write(DTA.as_mut_ptr().offset(31), 52); std.ptr.write(DTA.as_mut_ptr().offset(32), 18)
             return 0
         }
@@ -198,7 +203,7 @@ fn find_call(ah: u16, fcb: *mut u8) -> u8 {
 fn delim(c: u8) -> bool { c == 32 || c == 9 }
 EOF
 
-extract_functions "$source" scan_dir_switches print_dta_name print_dta_name_wide print_dir_size do_dir >>"$work/production.and"
+extract_functions "$source" scan_dir_switches print_dta_name print_dta_name_wide print_dir_size print_dir_num print_2digit do_dir >>"$work/production.and"
 # Keep do_dir's production control flow; stub only its console-key BIOS boundary.
 sed -i '' '/var r: Regs = Regs { ax: 0x0C08/d; /std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r))/d' "$work/production.and"
 
@@ -216,9 +221,21 @@ fn check_prefix(expected: *u8, expected_len: u8, code: u8) {
         }
     }
 }
+fn check_exact(expected: *u8, expected_len: u8, code: u8) {
+    unsafe {
+        if OUTPUT_LEN != expected_len { print("FAIL case {code}: length {OUTPUT_LEN}, expected {expected_len}"); std.process.exit(code as! i32) }
+        var i: u8 = 0
+        while i < expected_len {
+            if OUTPUT[i as usize] != std.ptr.read(expected.offset(i as! isize)) { print("FAIL case {code} at {i}: got {OUTPUT[i as usize]}, expected {std.ptr.read(expected.offset(i as! isize))}"); std.process.exit(code as! i32) }
+            i = i + 1
+        }
+    }
+}
 fn reset() {
     unsafe {
         OUTPUT_LEN = 0
+        FIXTURE_DATE = 0
+        FIXTURE_TIME = 0
         PARSE_CALLS = 0
         DTA_CALLS = 0
         FIRST_CALLS = 0
@@ -228,11 +245,11 @@ fn reset() {
 fn main() {
     reset()
     do_dir("\r".as_ptr() as *mut u8)
-    check_prefix("FOO      BAR305419896  \r\n".as_ptr(), 25, 11)
+    check_prefix("FOO      BAR205419896  \r\n".as_ptr(), 25, 11)
     unsafe {
         if PARSE_CALLS != 1 || DTA_CALLS != 1 || FIRST_CALLS != 1 || NEXT_CALLS != 1 { std.process.exit(12) }
         if OUTPUT[8] != 32 || OUTPUT[9] != 66 || OUTPUT[10] != 65 || OUTPUT[11] != 82 { std.process.exit(13) }
-        if OUTPUT[12] != 51 || OUTPUT[20] != 54 || OUTPUT[21] != 32 || OUTPUT[22] != 32 || OUTPUT[23] != 13 || OUTPUT[24] != 10 { std.process.exit(14) }
+        if OUTPUT[12] != 50 || OUTPUT[20] != 54 || OUTPUT[21] != 32 || OUTPUT[22] != 32 || OUTPUT[23] != 13 || OUTPUT[24] != 10 { std.process.exit(14) }
     }
     reset()
     do_dir("/W\r".as_ptr() as *mut u8)
@@ -240,7 +257,26 @@ fn main() {
     unsafe {
         if DIR_WIDE != 1 || PARSE_CALLS != 1 || DTA_CALLS != 1 || FIRST_CALLS != 1 || NEXT_CALLS != 1 { std.process.exit(16) }
     }
-    println("DIR production do_dir normal and /W cases passed")
+    reset()
+    unsafe { FIXTURE_DATE = (44 << 9) | (6 << 5) | 7; FIXTURE_TIME = (5 << 5) }
+    do_dir([13].as_ptr() as *mut u8)
+    check_exact([70,79,79,32,32,32,32,32,32,66,65,82,50,48,53,52,49,57,56,57,54,32,32,32,54,45,48,55,45,50,52,32,32,49,50,58,48,53,97,13,10,49,32,70,105,108,101,40,115,41,13,10].as_ptr(), 52, 21)
+
+    reset()
+    unsafe { FIXTURE_DATE = (44 << 9) | (6 << 5) | 7; FIXTURE_TIME = (12 << 11) | (5 << 5) }
+    do_dir([13].as_ptr() as *mut u8)
+    check_exact([70,79,79,32,32,32,32,32,32,66,65,82,50,48,53,52,49,57,56,57,54,32,32,32,54,45,48,55,45,50,52,32,32,49,50,58,48,53,112,13,10,49,32,70,105,108,101,40,115,41,13,10].as_ptr(), 52, 22)
+
+    reset()
+    unsafe { FIXTURE_DATE = (44 << 9) | (6 << 5) | 7; FIXTURE_TIME = (13 << 11) | (5 << 5) }
+    do_dir([13].as_ptr() as *mut u8)
+    check_exact([70,79,79,32,32,32,32,32,32,66,65,82,50,48,53,52,49,57,56,57,54,32,32,32,54,45,48,55,45,50,52,32,32,48,49,58,48,53,112,13,10,49,32,70,105,108,101,40,115,41,13,10].as_ptr(), 52, 23)
+
+    reset()
+    unsafe { FIXTURE_DATE = (44 << 9) | (6 << 5) | 7 }
+    do_dir([13].as_ptr() as *mut u8)
+    check_exact([70,79,79,32,32,32,32,32,32,66,65,82,50,48,53,52,49,57,56,57,54,32,32,32,54,45,48,55,45,50,52,13,10,49,32,70,105,108,101,40,115,41,13,10].as_ptr(), 44, 24)
+    println("DIR production do_dir exact zero-date, date-only, padded date/time, AM/PM and /W cases passed")
 }
 EOF
 

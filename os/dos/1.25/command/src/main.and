@@ -254,24 +254,32 @@ fn print_u32(v: u32) {
     }
 }
 
-// DISP32BITS in COMMAND.ASM emits nine decimal positions, retaining
-// the low nine digits of the unsigned DTA size and blanking leading zeroes.
+// DISP32BITS keeps eight packed-decimal positions in BX:BP. Its ninth
+// position adds the carry bit from each conversion iteration to AL rather
+// than doubling AL, so that digit is the popcount of the quotient by 10^8.
 @unchecked
 fn print_dir_size(v: u32) {
     unsafe {
-        var n = v % 1000000000
-        var digits: [u8; 9] = [0; 9]
-        var i: u8 = 9
+        var quotient = v / 100000000
+        var top: u8 = 0
+        while quotient != 0 {
+            top = top + (quotient & 1) as! u8
+            quotient = quotient >> 1
+        }
+        var n = v % 100000000
+        var digits: [u8; 8] = [0; 8]
+        var i: u8 = 8
         while i > 0 {
             i = i - 1
             digits[i as usize] = (n % 10) as! u8
             n = n / 10
         }
         i = 0
-        var blank = true
-        while i < 9 {
+        var blank = top == 0
+        con_out(if blank { 0x20 } else { 0x30 + top })
+        while i < 8 {
             const digit = digits[i as usize]
-            if digit != 0 || i == 8 { blank = false }
+            if digit != 0 || i == 7 { blank = false }
             con_out(if blank { 0x20 } else { 0x30 + digit })
             i = i + 1
         }
@@ -958,14 +966,13 @@ fn print_dta_name() {
     }
 }
 
-// Print a DIR timestamp field with a leading zero suppressed,
-// as OUT2 does when BH is preset to "0"-" ": one digit below
-// ten, two digits at ten and above. CATALOG suppresses the
-// month and the 12-hour hour this way; the day, year and
-// minutes print as two digits.
+// Print the month field with OUT2's leading-zero suppression. OUT2
+// clears BH after each call, so subsequent day, year and hour fields
+// are zero-padded even though they use the same routine.
 @unchecked
 fn print_dir_num(v: u8) {
     if v < 10 {
+        con_out(0x20)
         con_out(0x30 + v)
     } else {
         print_2digit(v)
@@ -1011,15 +1018,14 @@ fn print_dta_name_wide() {
 // /W puts five entries across (WIDEPERLIN, tab-separated, no size,
 // date or time); /P pauses after every 23rd entry line (LINPERPAG)
 // with PAUSMES and a flushed key wait (AH=0C08h). A non-zero DTA
-// date (DTA+25) prints "M-DD-YY" (month and hour with a leading
-// zero suppressed, as OUT2 does with BH preset) and, when the DTA
-// time (DTA+23) is also non-zero, "  H:MMa/p" in 12-hour form.
-// The year is CATALOG's exact sequence: the raw 7-bit
-// years-since-1980 field plus 80, minus 100 when the result
-// reaches 100, so 89 prints as 69, 19 as 99, 20 as 00 and
-// 45 as 25. A zero date preserves the existing size-only line.
-// is also non-zero, "  H:MMa/p" in 12-hour form; a zero date
-// preserves the existing size-only line. The date and time words
+// date (DTA+25) prints " M-DD-YY": the month suppresses its leading
+// zero, while day and year are two digits. When the DTA time (DTA+23)
+// is nonzero, it adds "  HH:MMa/p" in 12-hour form; hour and minute
+// are two digits. OUT2 clears BH after each call, so only month
+// suppression is active. The year is CATALOG's exact sequence: the
+// raw 7-bit years-since-1980 field plus 80, minus 100 when the result
+// reaches 100, so 89 prints as 69, 19 as 99, 20 as 00 and 45 as 25.
+// A zero date preserves the existing size-only line. The date and time words
 // sit two bytes lower than in the kernel's raw 32-byte directory
 // entry because the DTA's leading drive byte shifts every field
 // by one: time at +23, date at +25, first cluster at +27 and
@@ -1161,7 +1167,7 @@ fn do_dir(arg: *mut u8) {
                             if hour > 12 { hour = hour - 12 }
                         }
                         if hour == 0 { hour = 12 }
-                        print_dir_num(hour)
+                        print_2digit(hour)
                         con_out(58)
                         print_2digit(minute)
                         con_out(ampm)

@@ -115,7 +115,7 @@
 905 C03 start_batch,batch_line batch-args BAT parameter setup and replacement
 953 C01 do_launch,setbase26 hello,loader COM sizing, PSP, tail, two FCBs, stack and errors
 1008 C02 do_dir,scan_dir_switches dir,dir-switches,command-dir-host Search, paging, wide, date, time, count and no match
-1155 C02 print_dta_name,print_dir_num,print_u32 dir,command-dir-host Columns, decimal conversion and blanking
+1155 C02 print_dta_name,print_dir_num,print_dir_size,print_2digit dir,command-dir-host SHONAME columns, 32-bit DISP32BITS packed-decimal carry conversion and top digit, OUT2 zero-suppression state, date/time padding and /W row boundaries
 1241 C02 do_file_op mutate ERASE or DEL all confirmation, REN or RENAME and conflict
 1284 C02 do_type type TYPE open, output termination and short read
 1322 C04 do_copy,next_operand,copy_skip copy-modes Switches, verify, destination and ambiguity
