@@ -318,6 +318,7 @@ directory fields and dirty FAT copies. The dispatch branch, close, open and
 read code are extracted production routines; sector and segmented-memory
 operations remain synthetic adapters. This is not the live interrupt handler,
 physical media, or linking/runtime stack-fit evidence.
+The extension cases on the same source now cover `RR=1100` within the existing three-cluster chain and `RR=1537` beyond it. Both use extracted production AH=28h dispatch with `CX=0`, verify success, zero count, unchanged DTA and requested FCB cursor, then close and check exact directory size. The second case allocates a fourth cluster after `2 -> 5 -> 7`; the allocation and EOC match in both FAT mirrors. After clearing FCB/FAT/sector caches, production open/read compares the original 1,052-byte prefix and requires EOF at the new size. Gap bytes are not asserted because pinned `WRTEOF` (`MSDOS.ASM:2189-2225`) allocates through the target cluster using `ALLOCATE` (`2362-2440`) but does not initialize the gap. `STORE`'s `CX=0` route is at `2067-2090`; `CLOSE` persists metadata/FAT state at `1013-1098`. Synthetic sectors and segmented-memory adapters remain; this is not live guest I/O or stack-fit evidence.
 
 
 

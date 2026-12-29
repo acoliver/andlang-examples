@@ -2179,6 +2179,84 @@ fn main() {
         std.ptr.write(DTA.as_mut_ptr(), 0xD7)
         check(fcb_read_seq_far(0, zero_reopen.as_mut_ptr(), 0, 0) == 1 && DTA[0] == 0xD7, 292)
         println("WRTEOF zero-byte truncate passed: fragmented chain released in both FAT mirrors, close and cache-cleared immediate EOF")
+        var extension_case: u8 = 0
+        while extension_case < 2 {
+            fat_set(FATIMG.as_mut_ptr(), 2, 5); fat_set(FATIMG.as_mut_ptr(), 5, 7); fat_set(FATIMG.as_mut_ptr(), 7, 0xFFF)
+            fat_set(FATMEDIA.as_mut_ptr(), 2, 5); fat_set(FATMEDIA.as_mut_ptr(), 5, 7); fat_set(FATMEDIA.as_mut_ptr(), 7, 0xFFF)
+            fat_set(FATMEDIA.as_mut_ptr().offset(512), 2, 5); fat_set(FATMEDIA.as_mut_ptr().offset(512), 5, 7); fat_set(FATMEDIA.as_mut_ptr().offset(512), 7, 0xFFF)
+            std.ptr.write(DIRMEDIA.as_mut_ptr().offset(58), 2)
+            std.ptr.write(DIRMEDIA.as_mut_ptr().offset(59), 0)
+            std.ptr.write(DIRMEDIA.as_mut_ptr().offset(60), INPUT_LEN as! u8)
+            std.ptr.write(DIRMEDIA.as_mut_ptr().offset(61), (INPUT_LEN >> 8) as! u8)
+            std.ptr.write(DIRMEDIA.as_mut_ptr().offset(62), 0)
+            std.ptr.write(DIRMEDIA.as_mut_ptr().offset(63), 0)
+            eof_cache = 0
+            while eof_cache < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
+            eof_cache = 0
+            while eof_cache < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            var extension_fcb: [u8; 37] = [0; 37]
+            extension_fcb[1] = 84; extension_fcb[2] = 69; extension_fcb[3] = 83; extension_fcb[4] = 84
+            extension_fcb[5] = 32; extension_fcb[6] = 32; extension_fcb[7] = 32; extension_fcb[8] = 32
+            extension_fcb[9] = 65; extension_fcb[10] = 83; extension_fcb[11] = 77
+            check(kernel_fcb_open_prod(0, extension_fcb.as_mut_ptr(), 0) == 0, 315)
+            const extension_target: u16 = if extension_case == 0 { 1100 } else { 1537 }
+            extension_fcb[14] = 1; extension_fcb[15] = 0
+            extension_fcb[33] = extension_target as! u8; extension_fcb[34] = (extension_target >> 8) as! u8
+            eof_stage = 0
+            while eof_stage < 37 { std.ptr.write(PSP.as_mut_ptr().offset((0x4000 + eof_stage) as! isize), extension_fcb[eof_stage as usize]); eof_stage = eof_stage + 1 }
+            BLOCK28_DS = 0; BLOCK28_DX = 0x4000; BLOCK28_CX = 0
+            DMA_SEG = 0; DMA_OFF = 0x8000; USER_SS = 0; USER_BP = 0x7000
+            std.ptr.write(DTA.as_mut_ptr(), 0xA7)
+            const extension_status = dispatch21_28(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4000, cx: 0, ax: 0x2800, ip: 0, cs: 0, flags: 0 })
+            check(extension_status == 0 && BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 0, 316)
+            check(PSP[0x7000 + 20] == 0 && PSP[0x7000 + 21] == 0 && DTA[0] == 0xA7, 317)
+            check(PSP[0x4000 + 12] == (extension_target / 128) as! u8 && PSP[0x4000 + 32] == (extension_target % 128) as! u8, 318)
+            check(PSP[0x4000 + 33] == extension_target as! u8 && PSP[0x4000 + 34] == (extension_target >> 8) as! u8 && PSP[0x4000 + 35] == 0 && PSP[0x4000 + 36] == 0, 319)
+            eof_stage = 0
+            while eof_stage < 37 { extension_fcb[eof_stage as! usize] = PSP[(0x4000 + eof_stage) as! usize]; eof_stage = eof_stage + 1 }
+            check(fcb_close(0, extension_fcb.as_mut_ptr()) == 0, 320)
+            const extension_entry = DIRMEDIA.as_mut_ptr().offset(32)
+            check(std.ptr.read(extension_entry.offset(26)) == 2 && std.ptr.read(extension_entry.offset(27)) == 0, 321)
+            check(std.ptr.read(extension_entry.offset(28)) == extension_target as! u8 && std.ptr.read(extension_entry.offset(29)) == (extension_target >> 8) as! u8 && std.ptr.read(extension_entry.offset(30)) == 0 && std.ptr.read(extension_entry.offset(31)) == 0, 322)
+            const extension_last = fat_get(FATIMG.as_mut_ptr(), 7)
+            if extension_case == 0 { check(fat_get(FATIMG.as_mut_ptr(), 2) == 5 && fat_get(FATIMG.as_mut_ptr(), 5) == 7 && extension_last == 0xFFF, 323) }
+            else { check(fat_get(FATIMG.as_mut_ptr(), 2) == 5 && fat_get(FATIMG.as_mut_ptr(), 5) == 7 && extension_last >= 2 && extension_last <= 80 && fat_get(FATIMG.as_mut_ptr(), extension_last) == 0xFFF, 323) }
+            check(fat_get(FATMEDIA.as_mut_ptr(), 2) == 5 && fat_get(FATMEDIA.as_mut_ptr(), 5) == 7 && fat_get(FATMEDIA.as_mut_ptr(), 7) == extension_last && fat_get(FATMEDIA.as_mut_ptr().offset(512), 2) == 5 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 5) == 7 && fat_get(FATMEDIA.as_mut_ptr().offset(512), 7) == extension_last, 324)
+            if extension_case != 0 { check(fat_get(FATMEDIA.as_mut_ptr(), extension_last) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr().offset(512), extension_last) == 0xFFF, 325) }
+            eof_cache = 0
+            while eof_cache < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
+            READ_COUNT = 0
+            eof_cache = 0
+            while eof_cache < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            var extension_reopen: [u8; 37] = [0; 37]
+            extension_reopen[1] = 84; extension_reopen[2] = 69; extension_reopen[3] = 83; extension_reopen[4] = 84
+            extension_reopen[5] = 32; extension_reopen[6] = 32; extension_reopen[7] = 32; extension_reopen[8] = 32
+            extension_reopen[9] = 65; extension_reopen[10] = 83; extension_reopen[11] = 77
+            check(kernel_fcb_open_prod(0, extension_reopen.as_mut_ptr(), 0) == 0, 326)
+            check(extension_reopen[16] == extension_target as! u8 && extension_reopen[17] == (extension_target >> 8) as! u8, 327)
+            var extension_read: u16 = 0
+            while extension_read < INPUT_LEN {
+                const read_status = fcb_read_seq_far(0, extension_reopen.as_mut_ptr(), 0, 0)
+                var check_byte: u16 = 0
+                while check_byte < 128 && extension_read + check_byte < INPUT_LEN {
+                    check(DTA[check_byte as! usize] == INPUT_BYTES[(extension_read + check_byte) as! usize], 328)
+                    check_byte = check_byte + 1
+                }
+                extension_read = extension_read + 128
+                if extension_read < extension_target { check(read_status == 0, 329) }
+            }
+            while extension_read < extension_target {
+                const read_status = fcb_read_seq_far(0, extension_reopen.as_mut_ptr(), 0, 0)
+                extension_read = extension_read + (if extension_target - extension_read < 128 { extension_target - extension_read } else { 128 as! u16 })
+                if extension_read == extension_target { check(read_status == 3, 330) } else { check(read_status == 0, 331) }
+            }
+            std.ptr.write(DTA.as_mut_ptr(), 0xA7)
+            check(fcb_read_seq_far(0, extension_reopen.as_mut_ptr(), 0, 0) == 1 && DTA[0] == 0xA7, 332)
+            println("WRTEOF extension passed: target {extension_target}, production AH=28 dispatch, close, mirrored allocation, cache-cleared prefix and EOF")
+            extension_case = extension_case + 1
+        }
         frag_i = 0
         while frag_i < INPUT_LEN {
             check(SRCBUF[frag_i as usize] == INPUT_BYTES[frag_i as usize], 60)
