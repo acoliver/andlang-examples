@@ -1601,3 +1601,12 @@ EOF without changing a poisoned DTA. Gap bytes remain unchecked. The pinned
 Caller memory, DMA, FAT and sector I/O are synthetic adapters; this is not
 live guest or physical-media evidence, and it does not establish runtime stack
 fit.
+
+The ASM-main host fixture also links the extracted AH=23h FILESIZE helper to
+AH=22h random-write dispatch without reseeding the returned RR. Its persisted
+516-byte `RENAMED.DAT` case uses `RECSIZ=5`, writes five bytes at offset 520,
+closes through production FCB dispatch, clears caches, and checks size 525,
+record 105 EOF, bytes at 512 and 520..524, both FAT mirrors, and unchanged B:
+state. Caller-segment copies, drive geometry, sector I/O and disk persistence
+are synthetic adapters; the test is not live interrupt or guest COM coverage.
+See the matching FILESIZE/random-write trace and limits in [PARITY.md](../PARITY.md).

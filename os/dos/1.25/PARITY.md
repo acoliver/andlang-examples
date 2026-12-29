@@ -1889,6 +1889,23 @@ unchanged. The read-only `GETREC`/`SETRNDREC`/`GETRRPOS1`/`RNDWRT`/`FINRND`/
 These assertions use extracted production code and host memory/sector adapters,
 not complete INT 21h execution, physical media, a fresh link or runtime stack-fit
 evidence.
+The new size-to-write regression starts from the cache-cleared 516-byte
+`RENAMED.DAT` produced by the prior close. Extracted AH=23h FILESIZE with
+`RECSIZ=5` returns the rounded random record 104 to the caller FCB; that same
+FCB is then passed directly to extracted AH=22h without resetting RR. The
+five-byte `C1 C2 C3 C4 C5` write lands at byte 520, leaves RR=104, NR=104 and
+EXTENT=0, and preserves the caller's FCB controls and DTA guards. Production
+AH=10h CLOSE persists size 525; cache-cleared OPEN and AH=23h report 525 bytes
+and 105 records. AH=21h verifies `A1 B2 E7 F8` at byte 512, the five new bytes
+at 520..524, and EOF at record 105. The chain remains `2 -> 3 -> FFFh` in both
+FAT mirrors, and the same-name B: entry, FAT and data stay unchanged. Bytes
+516..519 are intentionally unchecked. Pinned `FILESIZE` (`MSDOS.ASM:2573-2604`)
+rounds byte size by RECSIZ; `RNDWRT`/`GETRRPOS1`/`STORE`/`FINRND` and `CLOSE`
+(`1415-1418,1434-1463,1013-1098`) consume that caller cursor and persist data.
+This is extracted guest code with synthetic caller-memory, sector and drive
+adapters, not complete INT 21h or guest COM execution; fresh linking and
+runtime stack fit remain open.
+
 
 
 The replacement case now follows the complete prior delete/reuse/write/reopen
