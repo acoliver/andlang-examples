@@ -2040,3 +2040,23 @@ and allocates the target chain through `ALLOCATE` (`2362-2440`); `FINBLK`
 (`1013-1098`) persists the directory and FAT state. This remains extracted
 host code with synthetic memory and disk adapters, not live guest or physical
 media evidence; fresh linking and runtime stack fit remain open.
+
+A second comparison now starts from that same persisted 514-byte
+`RENAMED.DAT`, with `RECSIZ=2`, `RR=256`, and DMA `0000:FFFFh`. `CX=1`
+trims to zero whole records and returns `AL=2/CX=0`; production CLOSE retains
+the 514-byte size and chain `2 -> 3 -> FFFh` in both FAT mirrors. The caller
+RR remains 256, while `NR=0` and `EXTENT=2`; the segment-end and offset-zero
+guards remain unchanged. After CLOSE, a separate explicit `CX=0` at the same
+record position enters WRTEOF and truncates to exactly 512 bytes. CLOSE then
+persists cluster 2 as EOC and releases cluster 3 in both A: FAT copies. The
+test captures packed neighbors, clears FAT/FCB/sector caches, reopens through
+production OPEN, reads four full 128-byte records, checks the `D1 D2` prefix,
+and verifies immediate EOF with DTA guards intact. It does not assert gap
+contents or force a flush. Pinned `SETUP`/`PARTSEG`/`NOROOM`
+(`MSDOS.ASM:1540-1585`) derives the trim result; `STORE`
+(`2067-2090`) jumps to WRTEOF only for explicit zero CX; `FINBLK`
+(`1428-1451`) writes RR, NR and EXTENT; `WRTEOF` (`2189-2225`) releases the
+suffix; and `CLOSE` (`1013-1098`) commits directory and FAT state. This is
+still host-extracted guest logic with synthetic caller memory, DMA and disk
+sectors, not guest or physical-media execution. Fresh linking and runtime
+stack fit remain open.

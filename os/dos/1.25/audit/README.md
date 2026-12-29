@@ -1544,3 +1544,19 @@ The comparison follows `SETUP`/`PARTSEG`/`NOROOM` (`MSDOS.ASM:1540-1585`),
 `FINBLK` (`1428-1451`) and `CLOSE` (`1013-1098`). The test still uses
 synthetic caller memory, DMA and sector adapters, and does not establish live
 media behavior, fresh linking or runtime stack fit.
+
+
+The `asm-main-host` K07 fixture now continues the persisted `RENAMED.DAT`
+extension at 514 bytes (`2 -> 3 -> FFFh`). At `RR=256`, `RECSIZ=2`, DMA
+`0000:FFFFh`, and `CX=1`, the production AH=28h dispatch trims the transfer
+to zero records (`AL=2/CX=0`); CLOSE preserves size 514 and both clusters.
+The same caller position with explicit `CX=0` enters WRTEOF and CLOSE persists
+512 bytes, retaining cluster 2 as EOC and freeing cluster 3 in both FAT copies.
+The harness checks the returned cursor (`RR=256`, `NR=0`, `EXTENT=2`), DMA
+and offset-zero guards, packed FAT neighbors, cache-cleared OPEN/read,
+`D1 D2`, and exact EOF. It makes no assertion about gap data and does not
+force a flush. The pinned paths are `SETUP`/`PARTSEG`/`NOROOM`
+(`MSDOS.ASM:1540-1585`), `STORE` (`2067-2090`), `FINBLK` (`1428-1451`),
+`WRTEOF` (`2189-2225`), and `CLOSE` (`1013-1098`). Sector, FCB and DMA
+storage are synthetic adapters; fresh linking and runtime stack fit remain
+open.
