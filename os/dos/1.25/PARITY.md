@@ -1461,3 +1461,18 @@ independently reads the original 1,052-byte prefix and reaches EOF at 1,537.
 The pinned `WRTEOF`, `ALLOCATE`, and `CLOSE` paths are at
 `MSDOS.ASM:2189-2225,2362-2440,1013-1098`. This remains extracted production
 code with synthetic sectors and segment-memory adapters.
+
+The ASM-main harness now covers non-unit FCB record sizes on the same
+fragmented 1,052-byte file through the extracted AH=28h dispatch with `CX=0`.
+At `RECSIZ=128`, RR 4 truncates to 512 bytes and RR 5 to 640 bytes; RR 13
+extends to 1,664 bytes. Each call returns status 0 and count 0, preserves the
+DTA, RR and a nonzero RR3 sentinel (ignored because the record size is at
+least 64), then production CLOSE persists the byte size. Both FAT mirrors
+match, the truncation cases release only the suffix, and the extension case
+allocates its required fourth cluster. After clearing FCB/FAT/sector caches,
+production open/read verifies the original prefix and EOF at the new boundary.
+No extension-gap bytes are asserted. This follows pinned `GETRRPOS` and
+`FINBLK` (`MSDOS.ASM:1425-1470`), `STORE`'s `CX=0` route and byte-position
+handling (`2067-2090`), `WRTEOF` (`2189-2225`), and `CLOSE` (`1013-1098`).
+The check is extracted host production code with synthetic sector and segment
+adapters, not live guest I/O or runtime stack-fit evidence.

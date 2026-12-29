@@ -3045,6 +3045,79 @@ fn main() {
         println("Early PRN disk-full: TEST.HEX {HEX_LEN} bytes/cluster 4; TEST.PRN {PRN_LEN} bytes/cluster 3; one failed PRN write; closes before both deletes; source {INPUT_LEN} bytes and FAT mirrors preserved after cache reload")
         READBACK_OPEN = 0
     }
+        unsafe {
+        var record_stage: u16 = 0
+        var record_case: u8 = 0
+        while record_case < 3 {
+            fat_set(FATIMG.as_mut_ptr(), 2, 5); fat_set(FATIMG.as_mut_ptr(), 5, 7); fat_set(FATIMG.as_mut_ptr(), 7, 0xFFF)
+            fat_set(FATMEDIA.as_mut_ptr(), 2, 5); fat_set(FATMEDIA.as_mut_ptr(), 5, 7); fat_set(FATMEDIA.as_mut_ptr().offset(512), 2, 5); fat_set(FATMEDIA.as_mut_ptr().offset(512), 5, 7)
+            fat_set(FATMEDIA.as_mut_ptr(), 7, 0xFFF); fat_set(FATMEDIA.as_mut_ptr().offset(512), 7, 0xFFF)
+            std.ptr.write(DIRMEDIA.as_mut_ptr().offset(58), 2); std.ptr.write(DIRMEDIA.as_mut_ptr().offset(59), 0)
+            std.ptr.write(DIRMEDIA.as_mut_ptr().offset(60), 28); std.ptr.write(DIRMEDIA.as_mut_ptr().offset(61), 4)
+            std.ptr.write(DIRMEDIA.as_mut_ptr().offset(62), 0); std.ptr.write(DIRMEDIA.as_mut_ptr().offset(63), 0)
+            var record_cache: u16 = 0
+            while record_cache < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(record_cache as! isize), 0); record_cache = record_cache + 1 }
+            record_cache = 0
+            while record_cache < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(record_cache as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(record_cache as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(record_cache as! isize), 0); record_cache = record_cache + 1 }
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            var record_fcb: [u8; 37] = [0; 37]
+            record_fcb[1] = 84; record_fcb[2] = 69; record_fcb[3] = 83; record_fcb[4] = 84
+            record_fcb[5] = 32; record_fcb[6] = 32; record_fcb[7] = 32; record_fcb[8] = 32
+            record_fcb[9] = 65; record_fcb[10] = 83; record_fcb[11] = 77
+            check(kernel_fcb_open_prod(0, record_fcb.as_mut_ptr(), 0) == 0, 401)
+            const record_rr: u16 = if record_case == 0 { 4 } else if record_case == 1 { 5 } else { 13 }
+            record_fcb[14] = 128; record_fcb[15] = 0
+            record_fcb[33] = record_rr as! u8; record_fcb[34] = 0; record_fcb[35] = 0; record_fcb[36] = 0xA5
+            record_stage = 0
+            while record_stage < 37 { std.ptr.write(PSP.as_mut_ptr().offset((0x4000 + record_stage) as! isize), record_fcb[record_stage as! usize]); record_stage = record_stage + 1 }
+            BLOCK28_DS = 0; BLOCK28_DX = 0x4000; BLOCK28_CX = 0
+            DMA_SEG = 0; DMA_OFF = 0x8000; USER_SS = 0; USER_BP = 0x7000
+            std.ptr.write(DTA.as_mut_ptr(), 0xC7)
+            const record_status = dispatch21_28(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4000, cx: 0, ax: 0x2800, ip: 0, cs: 0, flags: 0 })
+            check(record_status == 0 && BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 0, 402)
+            check(PSP[0x7000 + 20] == 0 && PSP[0x7000 + 21] == 0 && DTA[0] == 0xC7, 403)
+            check(PSP[0x4000 + 33] == record_rr as! u8 && PSP[0x4000 + 34] == 0 && PSP[0x4000 + 35] == 0 && PSP[0x4000 + 36] == 0xA5, 404)
+            record_stage = 0
+            while record_stage < 37 { record_fcb[record_stage as! usize] = PSP[(0x4000 + record_stage) as! usize]; record_stage = record_stage + 1 }
+            check(fcb_close(0, record_fcb.as_mut_ptr()) == 0, 405)
+            const record_bytes: u16 = record_rr * 128
+            const record_entry = DIRMEDIA.as_mut_ptr().offset(32)
+            check(std.ptr.read(record_entry.offset(28)) == record_bytes as! u8 && std.ptr.read(record_entry.offset(29)) == (record_bytes >> 8) as! u8 && std.ptr.read(record_entry.offset(30)) == 0 && std.ptr.read(record_entry.offset(31)) == 0, 406)
+            if record_rr == 4 { check(fat_get(FATIMG.as_mut_ptr(), 2) == 0xFFF && fat_get(FATIMG.as_mut_ptr(), 5) == 0 && fat_get(FATIMG.as_mut_ptr(), 7) == 0, 407) }
+            else if record_rr == 5 { check(fat_get(FATIMG.as_mut_ptr(), 2) == 5 && fat_get(FATIMG.as_mut_ptr(), 5) == 0xFFF && fat_get(FATIMG.as_mut_ptr(), 7) == 0, 408) }
+            else { check(fat_get(FATIMG.as_mut_ptr(), 2) == 5 && fat_get(FATIMG.as_mut_ptr(), 5) == 7 && fat_get(FATIMG.as_mut_ptr(), 7) != 0xFFF && fat_get(FATIMG.as_mut_ptr(), fat_get(FATIMG.as_mut_ptr(), 7)) == 0xFFF, 409) }
+            var mirror_entry: u16 = 2
+            while mirror_entry <= 8 {
+                check(fat_get(FATIMG.as_mut_ptr(), mirror_entry) == fat_get(FATMEDIA.as_mut_ptr(), mirror_entry) && fat_get(FATIMG.as_mut_ptr(), mirror_entry) == fat_get(FATMEDIA.as_mut_ptr().offset(512), mirror_entry), 410)
+                mirror_entry = mirror_entry + 1
+            }
+            record_cache = 0
+            while record_cache < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(record_cache as! isize), 0); record_cache = record_cache + 1 }
+            record_cache = 0
+            while record_cache < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(record_cache as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(record_cache as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(record_cache as! isize), 0); record_cache = record_cache + 1 }
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            var record_reopen: [u8; 37] = [0; 37]
+            record_reopen[1] = 84; record_reopen[2] = 69; record_reopen[3] = 83; record_reopen[4] = 84
+            record_reopen[5] = 32; record_reopen[6] = 32; record_reopen[7] = 32; record_reopen[8] = 32
+            record_reopen[9] = 65; record_reopen[10] = 83; record_reopen[11] = 77
+            check(kernel_fcb_open_prod(0, record_reopen.as_mut_ptr(), 0) == 0, 411)
+            var record_read: u16 = 0
+            while record_read < record_rr {
+                const read_status = fcb_read_seq_far(0, record_reopen.as_mut_ptr(), 0, 0)
+                var record_byte: u16 = 0
+                while record_byte < 128 {
+                    if record_read * 128 + record_byte < INPUT_LEN { check(DTA[record_byte as! usize] == INPUT_BYTES[(record_read * 128 + record_byte) as! usize], 412) }
+                    record_byte = record_byte + 1
+                }
+                record_read = record_read + 1
+                if record_read < record_rr { check(read_status == 0 || (record_rr == 13 && record_read == 9 && read_status == 3), 413) }
+            }
+            std.ptr.write(DTA.as_mut_ptr(), 0xC7)
+            check(fcb_read_seq_far(0, record_reopen.as_mut_ptr(), 0, 0) == 1 && DTA[0] == 0xC7, 414)
+            println("WRTEOF record cursor {record_rr} x 128 -> {record_bytes} bytes passed: close, FAT mirrors and cache-cleared prefix/EOF")
+            record_case = record_case + 1
+        }
+        }
     println("Guest ASM main host test passed")
 }
 EOF

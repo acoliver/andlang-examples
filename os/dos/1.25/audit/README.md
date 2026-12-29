@@ -1212,3 +1212,13 @@ checks each original byte of the 1,052-byte prefix and EOF at 1,537. The
 pinned reference routes are `WRTEOF` (`MSDOS.ASM:2189-2225`), `ALLOCATE`
 (`2362-2440`) and `CLOSE` (`1013-1098`). The test uses synthetic sectors and
 segment-memory adapters; linked runtime stack fit remains untested.
+
+The ASM-main harness also probes AH=28h with `CX=0` and `RECSIZ=128` on its
+fragmented 1,052-byte file: RR 4 and RR 5 persist 512- and 640-byte truncations,
+and RR 13 persists a 1,664-byte extension. It checks status/count, the caller
+cursor, nonzero RR3 sentinel preservation for record sizes at least 64, DTA,
+close, byte-sized directory metadata, both FAT mirrors, and cache-cleared
+prefix/EOF readback. Gap bytes are not asserted. The pinned flow is
+`GETRRPOS`/`FINBLK` (`MSDOS.ASM:1425-1470`), `STORE`/`WRTEOF`
+(`2067-2225`) and `CLOSE` (`1013-1098`). These are extracted guest routines
+with synthetic I/O adapters, not live guest execution or stack-fit evidence.
