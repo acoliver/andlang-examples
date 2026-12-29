@@ -7,6 +7,17 @@ dos_project=$PWD
 . "$dos_project/tools/compiler.sh"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
+# A failed converter can still write a partial file. Test in conditional
+# context too, where the shell may disable errexit inside the function.
+printf 'fn main() {}\n' > "$out/empty.and"
+printf 'previous\n' > "$out/prior"
+printf '#!/bin/sh\necho partial\nexit 1\n' > "$out/fail"
+chmod +x "$out/fail"
+if (ANDLANG_WATCOM="$out/fail"; emit_dos_c "$out/empty.and" "$out/prior"); then
+    echo "converter failure was ignored" >&2
+    exit 1
+fi
+grep -qx previous "$out/prior"
 sed '/^\/\/ HOSTED-BEGIN/,/^\/\/ HOSTED-END/d' src/main.and > "$out/bare.and"
 emit_dos_c "$out/bare.and" "$out/dos125.c"
 emit_dos_c src/main.and "$out/hosted.c"

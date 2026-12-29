@@ -21,10 +21,10 @@ fi
 export ANDLANG ANDLANG_WATCOM
 emit_dos_c() (
     set -eu
-    tmp=$(mktemp -d "$(dirname "$2")/.emit.XXXXXXXX")
+    tmp=$(mktemp -d "$(dirname "$2")/.emit.XXXXXXXX") || exit 1
     trap 'rm -rf "$tmp"' EXIT
-    "$ANDLANG" emit-c --kernel "$1" -o "$tmp/input.c"
-    "$ANDLANG_WATCOM" < "$tmp/input.c" > "$tmp/output.c"
-    test -s "$tmp/output.c"
+    "$ANDLANG" emit-c --kernel "$1" -o "$tmp/input.c" || exit 1
+    "$ANDLANG_WATCOM" < "$tmp/input.c" > "$tmp/output.c" || exit 1
+    test -s "$tmp/output.c" || exit 1
     mv "$tmp/output.c" "$2"
 )

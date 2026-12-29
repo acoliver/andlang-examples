@@ -20,11 +20,9 @@
 # linker never pulls the CRT startup object to satisfy them.
 # No binary patches and no Python are involved.
 #
-# Budget: the assembler's DGROUP (code, 32 KiB source buffer,
-# 32 KiB output buffers and the symbol table) fits in 72 KiB,
-# so the link is held to 28672 bytes. startup.asm sets
-# SP=fffeh; the buffers sit below that, so the stack grows
-# down from 0xfffe without reaching the statics.
+# The COM image, PSP, mutable data and stack must share one 64 KiB
+# segment. The 28672-byte file cap alone cannot establish stack headroom.
+# Check the actual linked DGROUP and BSS against the startup stack below.
 set -eu
 cd "$(dirname "$0")"
 root=$(cd ../../../../.. && pwd)
