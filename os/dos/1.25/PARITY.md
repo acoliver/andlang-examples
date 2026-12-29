@@ -2020,3 +2020,23 @@ host execution of extracted production dispatch and FCB routines. Caller
 memory, DMA, DPBs, FAT/directory caches and sector I/O are synthetic adapters;
 the test does not run the complete interrupt handler or physical media, and
 does not establish a fresh link or runtime stack fit.
+
+The same harness now applies the distinction to a two-byte `RENAMED.DAT`.
+With `RECSIZ=2`, `RR=257`, DMA `0000:FFFFh` and `CX=1`, the segment-trimmed
+call returns `AL=2/CX=0`, retains size two and cluster 2, leaves media-write
+counters unchanged, and keeps RR/NR/EXTENT and DMA-wrap guards intact. A
+production CLOSE preserves that size and EOC chain. Without reseeding, the
+same FCB and DMA offset then receive explicit `CX=0`; WRTEOF extends the file
+to 514 bytes and allocates cluster 3 (`2 -> 3 -> FFFh`). Production CLOSE
+persists the 32-bit directory size and both FAT mirrors. The test snapshots
+packed neighboring entries, checks guards and cursor fields, clears FCB/FAT/
+sector caches, and uses production OPEN plus sequential reads to verify the
+`D1 D2` prefix and the EOF position. It deliberately makes no assertion about
+the newly allocated gap bytes. Pinned `SETUP`/`PARTSEG`/`NOROOM`
+(`MSDOS.ASM:1540-1585`) set the segment-trim result; `STORE` (`2067-2090`)
+reaches `WRTEOF` only for an incoming zero CX; `WRTEOF` (`2189-2225`) locates
+and allocates the target chain through `ALLOCATE` (`2362-2440`); `FINBLK`
+(`1428-1451`) returns the final status/count and cursor, and `CLOSE`
+(`1013-1098`) persists the directory and FAT state. This remains extracted
+host code with synthetic memory and disk adapters, not live guest or physical
+media evidence; fresh linking and runtime stack fit remain open.

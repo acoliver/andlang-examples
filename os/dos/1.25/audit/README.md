@@ -1530,3 +1530,17 @@ production dispatcher measures `(AL,CX)` as `(3,2)`, `(3,2)`, `(2,1)` and
 no writes to offset zero, RR/NR/extent and unchanged media-write counters.
 Caller segmented memory and media remain adapters; physical I/O, fresh linking
 and runtime stack fit are not established.
+
+The persisted `RENAMED.DAT` harness now applies the same distinction to a
+2-byte file at `RR=257`, `RECSIZ=2`, DMA `0000:FFFFh`. With `CX=1`, segment
+fitting trims the request to zero but returns `AL=2/CX=0`; production CLOSE
+keeps size 2 and cluster 2 at EOC, with RR/NR/EXTENT, guards and write counters
+checked. Without reseeding, explicit `CX=0` at that cursor enters WRTEOF,
+allocates cluster 3 and closes a 514-byte file with chain `2 -> 3 -> FFFh`.
+Both FAT copies, packed neighbors, directory size, cache-cleared OPEN, the
+`D1 D2` prefix and EOF are checked. No extension-gap contents are assumed.
+The comparison follows `SETUP`/`PARTSEG`/`NOROOM` (`MSDOS.ASM:1540-1585`),
+`STORE` (`2067-2090`), `WRTEOF` (`2189-2225`), `ALLOCATE` (`2362-2440`),
+`FINBLK` (`1428-1451`) and `CLOSE` (`1013-1098`). The test still uses
+synthetic caller memory, DMA and sector adapters, and does not establish live
+media behavior, fresh linking or runtime stack fit.
