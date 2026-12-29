@@ -254,6 +254,30 @@ fn print_u32(v: u32) {
     }
 }
 
+// DISP32BITS in COMMAND.ASM emits nine decimal positions, retaining
+// the low nine digits of the unsigned DTA size and blanking leading zeroes.
+@unchecked
+fn print_dir_size(v: u32) {
+    unsafe {
+        var n = v % 1000000000
+        var digits: [u8; 9] = [0; 9]
+        var i: u8 = 9
+        while i > 0 {
+            i = i - 1
+            digits[i as usize] = (n % 10) as! u8
+            n = n / 10
+        }
+        i = 0
+        var blank = true
+        while i < 9 {
+            const digit = digits[i as usize]
+            if digit != 0 || i == 8 { blank = false }
+            con_out(if blank { 0x20 } else { 0x30 + digit })
+            i = i + 1
+        }
+    }
+}
+
 // Set the disk transfer address (INT 21h AH=1Ah, DS:DX).
 @unchecked
 fn set_dta(p: *mut u8) {
@@ -1110,13 +1134,12 @@ fn do_dir(arg: *mut u8) {
             if DIR_WIDE != 0 {
                 print_dta_name_wide()
             } else {
-                print_dta_name()
-                print_str(DIR_SIZE_SEP.as_mut_ptr())
+                print_dta_name_wide()
                 const size = (std.ptr.read(dta.offset(29)) as! u32) | ((std.ptr.read(dta.offset(30)) as! u32) << 8) | ((std.ptr.read(dta.offset(31)) as! u32) << 16) | ((std.ptr.read(dta.offset(32)) as! u32) << 24)
-                print_u32(size)
+                print_dir_size(size)
+                print_str(DIR_TWO_SP.as_mut_ptr())
                 const date = (std.ptr.read(dta.offset(25)) as! u16) | ((std.ptr.read(dta.offset(26)) as! u16) << 8)
                 if date != 0 {
-                    print_str(DIR_TWO_SP.as_mut_ptr())
                     const month = (date >> 5) & 0x0F
                     const day = date & 0x1F
                     var year = (date >> 9) as! u8

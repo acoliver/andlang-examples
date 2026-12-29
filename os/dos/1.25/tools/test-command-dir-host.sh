@@ -1,0 +1,248 @@
+#!/bin/bash
+set -eu
+
+script_dir=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$script_dir/../../../../.." && pwd)
+if [[ -z ${ANDLANG:-} ]]; then ANDLANG="$root/andlang/target/debug/andlang"; fi
+if [[ ! -x $ANDLANG ]]; then
+    echo "error: AndLang compiler not executable: $ANDLANG" >&2
+    exit 1
+fi
+source=${COMMAND_SOURCE:-$script_dir/../command/src/main.and}
+work="${COMMAND_DIR_HOST_WORK:-${TMPDIR:?}/dos125/command-dir-host-20261229}"
+mkdir -p "$work"
+export ANDLANG_CACHE_DIR="$work/cache"
+
+extract_functions() {
+    source=$1
+    shift
+    awk -v wanted=" $* " '
+        /^fn [[:alnum:]_]+\(/ {
+            name = $2; sub(/\(.*/, "", name)
+            keep = index(wanted, " " name " ") != 0
+            line = $0
+            depth = gsub(/\{/, "{", line) - gsub(/\}/, "}", line)
+            if (keep) print
+            next
+        }
+        depth > 0 {
+            line = $0
+            depth += gsub(/\{/, "{", line) - gsub(/\}/, "}", line)
+            if (keep) print
+        }
+    ' "$source"
+}
+
+cat >"$work/harness.and" <<'EOF'
+static mut DTA: [u8; 64] = [0; 64]
+static mut DIR_NAME_SEP: [u8; 2] = [46,36]
+static mut OUTPUT: [u8; 128] = [0; 128]
+static mut OUTPUT_LEN: u8 = 0
+@unchecked
+fn con_out(c: u8) {
+    unsafe {
+        std.ptr.write(OUTPUT.as_mut_ptr().offset(OUTPUT_LEN as! isize), c)
+        OUTPUT_LEN = OUTPUT_LEN + 1
+    }
+}
+@unchecked
+fn print_str(p: *mut u8) {
+    unsafe {
+        var i: u8 = 0
+        while std.ptr.read(p.offset(i as! isize)) != 0x24 {
+            con_out(std.ptr.read(p.offset(i as! isize)))
+            i = i + 1
+        }
+    }
+}
+EOF
+
+extract_functions "$source" print_u32 print_dir_size print_dta_name print_dta_name_wide >>"$work/harness.and"
+if ! grep -q '^fn print_dir_size(' "$source"; then
+    cat >>"$work/harness.and" <<'EOF'
+@unchecked
+fn print_dir_size(v: u32) { print_u32(v) }
+EOF
+fi
+
+cat >>"$work/harness.and" <<'EOF'
+fn reset_name(name: [u8; 8], ext: [u8; 3]) {
+    unsafe {
+        var i: u8 = 0
+        while i < 8 { std.ptr.write(DTA.as_mut_ptr().offset((i + 1) as! isize), name[i as usize]); i = i + 1 }
+        i = 0
+        while i < 3 { std.ptr.write(DTA.as_mut_ptr().offset((i + 9) as! isize), ext[i as usize]); i = i + 1 }
+        OUTPUT_LEN = 0
+    }
+}
+fn check_output(expected: *u8, expected_len: u8, code: u8) {
+    unsafe {
+        if OUTPUT_LEN != expected_len { print("FAIL case {code}: length {OUTPUT_LEN}, expected {expected_len}"); std.process.exit(code as! i32) }
+        var i: u8 = 0
+        while i < expected_len {
+            if OUTPUT[i as usize] != std.ptr.read(expected.offset(i as! isize)) {
+                print("FAIL case {code} at {i}: got {OUTPUT[i as usize]}, expected {std.ptr.read(expected.offset(i as! isize))}")
+                std.process.exit(code as! i32)
+            }
+            i = i + 1
+        }
+    }
+}
+fn line(size: u32) {
+    print_dta_name_wide()
+    print_dir_size(size)
+    con_out(32)
+    con_out(32)
+}
+fn main() {
+    reset_name([70,79,79,32,32,32,32,32], [66,65,82])
+    line(0)
+    check_output("FOO      BAR        0  ".as_ptr(), 23, 1)
+
+    reset_name([65,66,67,68,69,70,71,72], [88,89,90])
+    line(7)
+    check_output("ABCDEFGH XYZ        7  ".as_ptr(), 23, 2)
+
+    reset_name([78,79,69,88,84,32,32,32], [32,32,32])
+    line(123456789)
+    check_output("NOEXT       123456789  ".as_ptr(), 23, 3)
+
+    reset_name([72,73,71,72,32,32,32,32], [68,65,84])
+    line(16777216)
+    check_output("HIGH     DAT 16777216  ".as_ptr(), 23, 4)
+
+    reset_name([78,73,78,69,32,32,32,32], [68,73,71])
+    line(999999999)
+    check_output("NINE     DIG999999999  ".as_ptr(), 23, 5)
+
+    reset_name([84,87,79,32,32,32,32,32], [66,73,71])
+    line(200000000)
+    check_output("TWO      BIG200000000  ".as_ptr(), 23, 6)
+
+    reset_name([77,65,88,32,32,32,32,32], [66,73,78])
+    line(4294967295)
+    check_output("MAX      BIN294967295  ".as_ptr(), 23, 7)
+    println("DIR formatter exact-byte cases passed: short/full/extensionless names; sizes 0, 7, 16777216, 123456789, 200000000, 999999999, 4294967295")
+}
+EOF
+
+"$ANDLANG" build "$work/harness.and" -o "$work/check"
+"$work/check"
+
+cat >"$work/production.and" <<'EOF'
+static mut DTA: [u8; 64] = [0; 64]
+static mut DIR_FCB: [u8; 37] = [0; 37]
+static mut OUTPUT: [u8; 128] = [0; 128]
+static mut OUTPUT_LEN: u8 = 0
+static mut DIR_WIDE: u8 = 0
+static mut DIR_PAUSE: u8 = 0
+static mut PARSE_CALLS: u8 = 0
+static mut DTA_CALLS: u8 = 0
+static mut FIRST_CALLS: u8 = 0
+static mut NEXT_CALLS: u8 = 0
+static mut NOT_FND: [u8; 16] = [0; 16]
+static mut FILE_COUNT_TAIL: [u8; 10] = [32,70,105,108,101,40,115,41,36,0]
+static mut DIR_TWO_SP: [u8; 3] = [32,32,36]
+static mut DIR_NAME_SEP: [u8; 2] = [46,36]
+static mut DIR_SIZE_SEP: [u8; 2] = [32,36]
+static mut PAUSE_MSG: [u8; 2] = [36,0]
+struct Regs { ax: u16, bx: u16, cx: u16, dx: u16, si: u16, di: u16, bp: u16, sp: u16 }
+struct Parse29Result { code: u8, si: u16 }
+
+@unchecked
+fn con_out(c: u8) {
+    unsafe {
+        std.ptr.write(OUTPUT.as_mut_ptr().offset(OUTPUT_LEN as! isize), c)
+        OUTPUT_LEN = OUTPUT_LEN + 1
+    }
+}
+@unchecked
+fn print_str(p: *mut u8) {
+    unsafe {
+        var i: u8 = 0
+        while std.ptr.read(p.offset(i as! isize)) != 36 {
+            con_out(std.ptr.read(p.offset(i as! isize)))
+            i = i + 1
+        }
+    }
+}
+fn print_msg(p: *mut u8) { print_str(p); print_crlf() }
+fn print_crlf() { con_out(13); con_out(10) }
+fn print_u32(v: u32) { con_out(49) }
+fn print_dir_num(v: u8) { con_out(48) }
+fn print_2digit(v: u8) { con_out(48); con_out(48) }
+@unchecked
+fn parse29_dir(input: *mut u8, fcb: *mut u8) -> Parse29Result {
+    unsafe { PARSE_CALLS = PARSE_CALLS + 1; Parse29Result { code: 0, si: 0 } }
+}
+@unchecked
+fn set_dta(p: *mut u8) { unsafe { DTA_CALLS = DTA_CALLS + 1 } }
+@unchecked
+fn find_call(ah: u16, fcb: *mut u8) -> u8 {
+    unsafe {
+        if ah == 0x11 {
+            FIRST_CALLS = FIRST_CALLS + 1
+            var i: u8 = 0
+            while i < 33 { std.ptr.write(DTA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+            std.ptr.write(DTA.as_mut_ptr().offset(1), 70); std.ptr.write(DTA.as_mut_ptr().offset(2), 79); std.ptr.write(DTA.as_mut_ptr().offset(3), 79)
+            i = 4
+            while i < 9 { std.ptr.write(DTA.as_mut_ptr().offset(i as! isize), 32); i = i + 1 }
+            std.ptr.write(DTA.as_mut_ptr().offset(9), 66); std.ptr.write(DTA.as_mut_ptr().offset(10), 65); std.ptr.write(DTA.as_mut_ptr().offset(11), 82)
+            std.ptr.write(DTA.as_mut_ptr().offset(29), 120); std.ptr.write(DTA.as_mut_ptr().offset(30), 86); std.ptr.write(DTA.as_mut_ptr().offset(31), 52); std.ptr.write(DTA.as_mut_ptr().offset(32), 18)
+            return 0
+        }
+        NEXT_CALLS = NEXT_CALLS + 1
+        0xFF
+    }
+}
+fn delim(c: u8) -> bool { c == 32 || c == 9 }
+EOF
+
+extract_functions "$source" scan_dir_switches print_dta_name print_dta_name_wide print_dir_size do_dir >>"$work/production.and"
+# Keep do_dir's production control flow; stub only its console-key BIOS boundary.
+sed -i '' '/var r: Regs = Regs { ax: 0x0C08/d; /std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r))/d' "$work/production.and"
+
+cat >>"$work/production.and" <<'EOF'
+fn check_prefix(expected: *u8, expected_len: u8, code: u8) {
+    unsafe {
+        if OUTPUT_LEN < expected_len { print("FAIL case {code}: length {OUTPUT_LEN}, expected at least {expected_len}"); std.process.exit(code as! i32) }
+        var i: u8 = 0
+        while i < expected_len {
+            if OUTPUT[i as usize] != std.ptr.read(expected.offset(i as! isize)) {
+                print("FAIL case {code} at {i}: got {OUTPUT[i as usize]}, expected {std.ptr.read(expected.offset(i as! isize))}")
+                std.process.exit(code as! i32)
+            }
+            i = i + 1
+        }
+    }
+}
+fn reset() {
+    unsafe {
+        OUTPUT_LEN = 0
+        PARSE_CALLS = 0
+        DTA_CALLS = 0
+        FIRST_CALLS = 0
+        NEXT_CALLS = 0
+    }
+}
+fn main() {
+    reset()
+    do_dir("\r".as_ptr() as *mut u8)
+    check_prefix("FOO      BAR305419896  \r\n".as_ptr(), 25, 11)
+    unsafe {
+        if PARSE_CALLS != 1 || DTA_CALLS != 1 || FIRST_CALLS != 1 || NEXT_CALLS != 1 { std.process.exit(12) }
+        if OUTPUT[8] != 32 || OUTPUT[9] != 66 || OUTPUT[10] != 65 || OUTPUT[11] != 82 { std.process.exit(13) }
+        if OUTPUT[12] != 51 || OUTPUT[20] != 54 || OUTPUT[21] != 32 || OUTPUT[22] != 32 || OUTPUT[23] != 13 || OUTPUT[24] != 10 { std.process.exit(14) }
+    }
+    reset()
+    do_dir("/W\r".as_ptr() as *mut u8)
+    check_prefix("FOO      BAR\t\r\n".as_ptr(), 15, 15)
+    unsafe {
+        if DIR_WIDE != 1 || PARSE_CALLS != 1 || DTA_CALLS != 1 || FIRST_CALLS != 1 || NEXT_CALLS != 1 { std.process.exit(16) }
+    }
+    println("DIR production do_dir normal and /W cases passed")
+}
+EOF
+
+"$ANDLANG" build "$work/production.and" -o "$work/production-check"
+"$work/production-check"
