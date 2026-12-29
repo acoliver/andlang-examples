@@ -346,6 +346,24 @@ disk-full status; it now returns 1 for insufficient extension space. These
 are synthetic sectors and host-extracted code, not live DOS media or runtime
 stack-fit evidence.
 
+The ASM-main host harness also opens `SAME.DAT` on default A: through the
+extracted production AH=0Fh branch, switches the current drive to B:, and
+runs AH=27h and AH=28h with `RR=3`, `CX=2`, and `RECSIZ=128`. Both transfers
+cover exactly bytes 384..639 across sectors 20 and 21. Read and write checks
+assert `AL`, completed `CX`, the caller FCB's updated cursor, DTA guards, and
+the full 256-byte payload. The caller FCB copied back after AH=28h is passed
+to production AH=10h CLOSE; there is no harness flush call. CLOSE persists
+A:'s sector 21 with first byte `F2h`, retains A:'s size and first cluster,
+and cache-cleared OPEN plus AH=27h re-reads the written bytes. The complete
+B: sector payload, root directory sector, and both FAT copies are checked
+unchanged. Pinned `BLKRD`/`BLKWRT`/`FINBLK` (`MSDOS.ASM:1420-1451`) call
+`GETRRPOS`, `LOAD` or `STORE`, save completed CX through `SPSAVE`, and derive
+the caller's next-record fields; `CLOSE` (`1013-1053`) resolves metadata from
+the caller FCB through `GETFILE`. This exercises extracted production
+branches and routines, not a live INT 21h handler or DOS guest. Caller
+segmentation, DPBs, root/FAT sectors and data-sector I/O are host adapters;
+physical media behavior, fresh linking and runtime stack fit remain open.
+
 
 
 `tools/test-fcb-sequential-host.sh` extracts production `fcb_open`,

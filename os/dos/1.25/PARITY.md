@@ -1620,6 +1620,32 @@ close/reopen cycle starts from this persisted 65,537-byte state, so the
 observed sequence on one volume is 65,664 -> 65,537 -> 65,536 -> 65,408,
 with no reseed or direct directory-size assignment.
 
+### AH=27h/28h default-drive cross-volume block I/O
+
+The ASM-main host harness opens `SAME.DAT` on default A: through extracted
+production AH=0Fh dispatch, then changes the current drive to B:. It calls
+production AH=27h and AH=28h dispatch with `RR=3`, `CX=2`, and
+`RECSIZ=128`; both operations transfer exactly bytes 384..639 across sectors
+20 and 21. It checks returned AL and completed CX, updated caller FCB cursor,
+DTA guards, and all 256 read/write bytes. AH=28h's updated FCB is copied back
+to caller memory and passed to production AH=10h CLOSE without an artificial
+flush. CLOSE persists A: sector 21 with first byte `F2h` while preserving
+A:'s 768-byte size and first cluster. The test then clears the FAT, sector
+and FCB caches, opens the file and reads both written records back through
+AH=27h. It verifies the full B: data area, root directory sector and both FAT
+copies remain unchanged. This exercises extracted production dispatch,
+transfer and CLOSE routines against host adapters for caller segmentation,
+DPBs and sectors. It is not live DOS execution or physical-media evidence.
+
+Pinned `BLKRD`/`BLKWRT` (`MSDOS.ASM:1420-1427`) obtain the random-record
+position, call `LOAD`/`STORE`, and enter `FINBLK` (`1428-1451`). `FINBLK`
+saves completed CX through `SPSAVE` before deriving RR, NR and EXTENT.
+`CLOSE` (`1013-1053`) calls `GETFILE` from the caller FCB and writes the
+resolved cluster and size to the directory entry. These paths match the
+fixture's caller-state and persistence checks; root/FAT routing, segmented
+memory and physical sector transfers remain adapters. Linking, runtime stack
+fit and live interrupt-handler behavior remain open.
+
 On that same volume, the test now closes and cache-clears before each of two
 further truncations, without reseeding sectors or FAT state. `RR=512` changes
 size to `0001:0000h` (65,536 bytes), retains 128 clusters, and releases the
