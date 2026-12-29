@@ -3342,6 +3342,101 @@ fn main() {
                 original_chain_len = original_chain_len + 1
             }
             check(original_cluster == 0xFFF, 475)
+            // Truncate across the 64 KiB boundary by one byte. The cluster
+            // containing byte 65,536 must remain allocated and readable.
+            check(fcb_close(0, large_reopen.as_mut_ptr()) == 0, 505)
+            init = 0
+            while init < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(init as! isize), 0); init = init + 1 }
+            init = 0
+            while init < 512 {
+                std.ptr.write(FATIMG.as_mut_ptr().offset(init as! isize), 0)
+                std.ptr.write(SECTBUF.as_mut_ptr().offset(init as! isize), 0)
+                std.ptr.write(DIRSECT.as_mut_ptr().offset(init as! isize), 0)
+                init = init + 1
+            }
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            var boundary_fcb: [u8; 37] = [0; 37]
+            boundary_fcb[1] = 84; boundary_fcb[2] = 69; boundary_fcb[3] = 83; boundary_fcb[4] = 84
+            boundary_fcb[5] = 32; boundary_fcb[6] = 32; boundary_fcb[7] = 32; boundary_fcb[8] = 32
+            boundary_fcb[9] = 65; boundary_fcb[10] = 83; boundary_fcb[11] = 77
+            check(kernel_fcb_open_prod(0, boundary_fcb.as_mut_ptr(), 0) == 0, 506)
+            check(boundary_fcb[16] == 0x80 && boundary_fcb[17] == 0 && boundary_fcb[18] == 1 && boundary_fcb[19] == 0, 507)
+            boundary_fcb[14] = 1; boundary_fcb[15] = 0
+            boundary_fcb[33] = 1; boundary_fcb[34] = 0; boundary_fcb[35] = 1; boundary_fcb[36] = 0
+            init = 0
+            while init < 37 { std.ptr.write(PSP.as_mut_ptr().offset((0x4000 + init as! u16) as! isize), boundary_fcb[init]); init = init + 1 }
+            BLOCK28_DS = 0; BLOCK28_DX = 0x4000; BLOCK28_CX = 0
+            DMA_SEG = 0; DMA_OFF = 0x8000
+            std.ptr.write(DTA.as_mut_ptr(), 0xC8)
+            const boundary_write_status = dispatch21_28(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4000, cx: 0, ax: 0x2800, ip: 0, cs: 0, flags: 0 })
+            check(boundary_write_status == 0 && BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 0, 508)
+            check(DTA[0] == 0xC8, 509)
+            init = 0
+            while init < 37 { boundary_fcb[init] = PSP[(0x4000 + init as! u16) as! usize]; init = init + 1 }
+            check(boundary_fcb[33] == 1 && boundary_fcb[34] == 0 && boundary_fcb[35] == 1 && boundary_fcb[36] == 0, 510)
+            check(fcb_close(0, boundary_fcb.as_mut_ptr()) == 0, 511)
+            check(std.ptr.read(large_entry.offset(28)) == 1 && std.ptr.read(large_entry.offset(29)) == 0 && std.ptr.read(large_entry.offset(30)) == 1 && std.ptr.read(large_entry.offset(31)) == 0, 512)
+            var boundary_cluster: u16 = 0
+            while boundary_cluster < 129 {
+                const cluster = original_chain[boundary_cluster as! usize]
+                const expected_link: u16 = if boundary_cluster == 128 { 0xFFF } else { original_chain[(boundary_cluster + 1) as! usize] }
+                check(fat_get(FATIMG.as_mut_ptr(), cluster) == expected_link, 513)
+                boundary_cluster = boundary_cluster + 1
+            }
+            boundary_cluster = 2
+            while boundary_cluster <= 130 {
+                check(fat_get(FATIMG.as_mut_ptr(), boundary_cluster) == fat_get(FATMEDIA.as_mut_ptr(), boundary_cluster) && fat_get(FATIMG.as_mut_ptr(), boundary_cluster) == fat_get(FATMEDIA.as_mut_ptr().offset(512), boundary_cluster), 514)
+                boundary_cluster = boundary_cluster + 1
+            }
+            init = 0
+            while init < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(init as! isize), 0); init = init + 1 }
+            init = 0
+            while init < 512 {
+                std.ptr.write(FATIMG.as_mut_ptr().offset(init as! isize), 0)
+                std.ptr.write(SECTBUF.as_mut_ptr().offset(init as! isize), 0)
+                std.ptr.write(DIRSECT.as_mut_ptr().offset(init as! isize), 0)
+                init = init + 1
+            }
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            var boundary_reopen: [u8; 37] = [0; 37]
+            boundary_reopen[1] = 84; boundary_reopen[2] = 69; boundary_reopen[3] = 83; boundary_reopen[4] = 84
+            boundary_reopen[5] = 32; boundary_reopen[6] = 32; boundary_reopen[7] = 32; boundary_reopen[8] = 32
+            boundary_reopen[9] = 65; boundary_reopen[10] = 83; boundary_reopen[11] = 77
+            check(kernel_fcb_open_prod(0, boundary_reopen.as_mut_ptr(), 0) == 0, 515)
+            check(boundary_reopen[16] == 1 && boundary_reopen[17] == 0 && boundary_reopen[18] == 1 && boundary_reopen[19] == 0, 516)
+            boundary_reopen[14] = 128; boundary_reopen[15] = 0
+            boundary_reopen[33] = 0xFF; boundary_reopen[34] = 1; boundary_reopen[35] = 0; boundary_reopen[36] = 0xA5
+            init = 0
+            while init < 37 { std.ptr.write(PSP.as_mut_ptr().offset((0x4000 + init as! u16) as! isize), boundary_reopen[init]); init = init + 1 }
+            var boundary_dta: u16 = 0
+            while boundary_dta < 512 { std.ptr.write(PSP.as_mut_ptr().offset((0x8000 + boundary_dta) as! isize), 0xC9); boundary_dta = boundary_dta + 1 }
+            BLOCK27_DS = 0; BLOCK27_DX = 0x4000; BLOCK27_CX = 2
+            DMA_SEG = 0; DMA_OFF = 0x8000
+            const boundary_read_status = dispatch21_27(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4000, cx: 2, ax: 0x2700, ip: 0, cs: 0, flags: 0 })
+            check(boundary_read_status == 3 && BLOCK27_STATUS == 3 && BLOCK27_ACTUAL == 2, 517)
+            init = 0
+            while init < 128 { check(PSP[(0x8000 + init) as! usize] == (0x31 + init * 3) as! u8, 518); init = init + 1 }
+            check(PSP[0x8000 + 128] == 0xC7, 519)
+            boundary_dta = 129
+            while boundary_dta < 256 { check(PSP[(0x8000 + boundary_dta) as! usize] == 0, 520); boundary_dta = boundary_dta + 1 }
+            boundary_dta = 256
+            while boundary_dta < 512 { check(PSP[(0x8000 + boundary_dta) as! usize] == 0xC9, 521); boundary_dta = boundary_dta + 1 }
+            init = 0
+            while init < 37 { boundary_reopen[init] = PSP[(0x4000 + init as! u16) as! usize]; init = init + 1 }
+            check(boundary_reopen[33] == 1 && boundary_reopen[34] == 2 && boundary_reopen[35] == 0 && boundary_reopen[36] == 0xA5, 522)
+            check(boundary_reopen[32] == 1 && boundary_reopen[12] == 4 && boundary_reopen[13] == 0, 523)
+            boundary_dta = 0
+            while boundary_dta < 512 { std.ptr.write(PSP.as_mut_ptr().offset((0x8000 + boundary_dta) as! isize), 0xCA); boundary_dta = boundary_dta + 1 }
+            const boundary_eof_status = dispatch21_27(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4000, cx: 2, ax: 0x2700, ip: 0, cs: 0, flags: 0 })
+            check(boundary_eof_status == 1 && BLOCK27_STATUS == 1 && BLOCK27_ACTUAL == 0, 524)
+            boundary_dta = 0
+            while boundary_dta < 512 { check(PSP[(0x8000 + boundary_dta) as! usize] == 0xCA, 525); boundary_dta = boundary_dta + 1 }
+            init = 0
+            while init < 37 { boundary_reopen[init] = PSP[(0x4000 + init as! u16) as! usize]; init = init + 1 }
+            check(boundary_reopen[33] == 1 && boundary_reopen[34] == 2 && boundary_reopen[35] == 0 && boundary_reopen[36] == 0xA5, 526)
+            check(boundary_reopen[32] == 1 && boundary_reopen[12] == 4 && boundary_reopen[13] == 0, 527)
+            check(fcb_close(0, boundary_reopen.as_mut_ptr()) == 0, 528)
+            println("AH=28h RR=65537 RECSIZ=1 retained byte 65536 and cluster 129; cache-cleared AH=27h RR=511 returned one full and one padded partial record, then EOF")
             var truncate_case: u8 = 0
             while truncate_case < 2 {
                 check(fcb_close(0, large_reopen.as_mut_ptr()) == 0, 456)
@@ -3360,7 +3455,7 @@ fn main() {
                 truncate_fcb[5] = 32; truncate_fcb[6] = 32; truncate_fcb[7] = 32; truncate_fcb[8] = 32
                 truncate_fcb[9] = 65; truncate_fcb[10] = 83; truncate_fcb[11] = 77
                 check(kernel_fcb_open_prod(0, truncate_fcb.as_mut_ptr(), 0) == 0, 457)
-                const prior_size_low: u8 = if truncate_case == 0 { 0x80 } else { 0 }
+                const prior_size_low: u8 = if truncate_case == 0 { 1 } else { 0 }
                 check(truncate_fcb[16] == prior_size_low && truncate_fcb[17] == 0 && truncate_fcb[18] == 1 && truncate_fcb[19] == 0, 458)
                 truncate_fcb[14] = 128; truncate_fcb[15] = 0
                 const truncate_rr: u16 = if truncate_case == 0 { 512 } else { 511 }

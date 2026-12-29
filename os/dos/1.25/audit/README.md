@@ -1266,3 +1266,10 @@ record is readable and the next call reports EOF without changing the DTA.
 The test does not inspect extension-gap bytes. This remains extracted guest
 code with synthetic sector and segment adapters, not live INT 21h, physical
 media or runtime stack-fit evidence.
+The same-volume test now inserts a production AH=28h truncation from 65,664
+to 65,537 bytes before the 65,536- and 65,408-byte stages. It closes, clears
+caches and reopens between stages without reseeding or modifying directory
+metadata directly. At 65,537 bytes, production AH=27h with RR=511 and CX=2
+returns AL=3/CX=2, verifies retained C7h and 127 zero padding bytes, cursor
+and DTA boundaries, then immediate EOF. `PARITY.md` records the observed
+sequence and reference paths; `areas.txt` and `services.txt` map it to K07.

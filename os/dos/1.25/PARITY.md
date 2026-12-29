@@ -1513,6 +1513,19 @@ FCB/FAT/sector cache clear, production OPEN returns the persisted high and low
 size words. Sequential FCB reads verify the original 1,052-byte prefix, access
 the final record, then report EOF. Extension-gap contents are not asserted.
 
+Before those truncations, the same file is truncated to 65,537 bytes with
+production AH=28h `CX=0`, `RR=65537` and `RECSIZ=1`. CLOSE persists the
+65,537-byte size and retains the 129th cluster containing byte 65,536; both
+FAT copies agree. After clearing caches and reopening, production AH=27h at
+`RR=511`, `CX=2`, `RECSIZ=128` returns `AL=3`, `CX=2`. The first record's
+128 bytes match its independent pattern; the second begins with retained byte
+`C7h` and its remaining 127 bytes are zero padding. The FCB cursor advances
+to RR=513 with expected NR and block fields. A following AH=27h call reports
+immediate EOF without changing the DTA. The next production AH=28h
+close/reopen cycle starts from this persisted 65,537-byte state, so the
+observed sequence on one volume is 65,664 -> 65,537 -> 65,536 -> 65,408,
+with no reseed or direct directory-size assignment.
+
 On that same volume, the test now closes and cache-clears before each of two
 further truncations, without reseeding sectors or FAT state. `RR=512` changes
 size to `0001:0000h` (65,536 bytes), retains 128 clusters, and releases the
