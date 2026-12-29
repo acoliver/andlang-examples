@@ -2,12 +2,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 root=$(cd ../../../.. && pwd)
-: "${ANDLANG:=$root/andlang/target/debug/andlang}"
-if [[ ! -x $ANDLANG ]]; then ANDLANG=andlang; fi
-export ANDLANG
-export ANDLANG_STD_DIR=${ANDLANG_STD_DIR:-$root/andlang/stage0/std}
-export ANDLANG_RUNTIME_DIR=${ANDLANG_RUNTIME_DIR:-$root/andlang/stage0/runtime}
-export ANDLANG_CACHE_DIR=${ANDLANG_CACHE_DIR:-/tmp/andlang-cache}
+dos_project=$PWD
+. "$dos_project/tools/compiler.sh"
 set --
 for name in EDLIN TRANS ASM HEX2BIN; do
     dir=$(echo "$name" | tr A-Z a-z)

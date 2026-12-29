@@ -13,7 +13,13 @@ if [ "${1:-}" = "--linked" ]; then
         printf 'FAIL: linked COM file exceeds the 28672-byte cap by %s bytes\n' "$((size - 28672))" >&2
         exit 1
     fi
-    [ "$(stat -f %m "$map")" -ge "$(stat -f %m "$artifact")" ] || {
+    mtime() {
+        case $(uname -s) in
+            Darwin|*BSD) stat -f %m "$1" ;;
+            *) stat -c %Y "$1" ;;
+        esac
+    }
+    [ "$(mtime "$map")" -ge "$(mtime "$artifact")" ] || {
         echo "FAIL: linker map is older than the COM file; freshness is not established" >&2
         exit 1
     }
@@ -89,20 +95,13 @@ case "$TMPDIR" in
     "$project"/*) echo "TMPDIR must be outside the project" >&2; exit 2 ;;
 esac
 
-if [ -z "${ANDLANG:-}" ]; then
-    if [ -x "$root/andlang/target/debug/andlang" ]; then
-        ANDLANG="$root/andlang/target/debug/andlang"
-    else
-        ANDLANG=andlang
-    fi
-fi
-export ANDLANG_STD_DIR=${ANDLANG_STD_DIR:-$root/andlang/stage0/std}
-export ANDLANG_RUNTIME_DIR=${ANDLANG_RUNTIME_DIR:-$root/andlang/stage0/runtime}
 export ANDLANG_CACHE_DIR=${ANDLANG_CACHE_DIR:-$TMPDIR/dos125/cache}
+dos_project=$project
+. "$dos_project/tools/compiler.sh"
 
 scratch="$TMPDIR/dos125/asm-footprint-20261227"
 mkdir -p "$scratch"
-"$ANDLANG" emit-c --kernel "$project/asm/src/main.and" -o "$scratch/asm.c"
+emit_dos_c "$project/asm/src/main.and" "$scratch/asm.c"
 
 storage=$(awk '
     /^static mut [A-Za-z_][A-Za-z0-9_]*: \[[A-Za-z0-9_]+; [0-9]+\]/ {

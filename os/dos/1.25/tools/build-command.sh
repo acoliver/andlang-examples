@@ -45,18 +45,11 @@
 set -eu
 cd "$(dirname "$0")/.."
 root=$(cd ../../../.. && pwd)
-if [ -z "${ANDLANG:-}" ]; then
-    ANDLANG=andlang
-    if [ -x "$root/andlang/target/debug/andlang" ]; then
-        ANDLANG=$root/andlang/target/debug/andlang
-    fi
-fi
-export ANDLANG_STD_DIR=${ANDLANG_STD_DIR:-$root/andlang/stage0/std}
-export ANDLANG_RUNTIME_DIR=${ANDLANG_RUNTIME_DIR:-$root/andlang/stage0/runtime}
-export ANDLANG_CACHE_DIR=${ANDLANG_CACHE_DIR:-/tmp/andlang-cache}
+dos_project=$PWD
+. "$dos_project/tools/compiler.sh"
 OW=${OW:-$root/dos-port}
 mkdir -p build/command
-"$ANDLANG" emit-c --kernel command/src/main.and -o build/command/command.c
+emit_dos_c command/src/main.and build/command/command.c
 cp command/src/startup.asm build/command/startup.asm
 if command -v wcc >/dev/null 2>&1 && command -v wlink >/dev/null 2>&1 && command -v wasm >/dev/null 2>&1; then
     (cd build/command && \

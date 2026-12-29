@@ -29,19 +29,11 @@
 set -eu
 cd "$(dirname "$0")"
 root=$(cd ../../../../.. && pwd)
-if [ -z "${ANDLANG:-}" ]; then
-    if [ -x "$root/andlang/target/debug/andlang" ]; then
-        ANDLANG=$root/andlang/target/debug/andlang
-    else
-        ANDLANG=andlang
-    fi
-fi
-export ANDLANG_STD_DIR=${ANDLANG_STD_DIR:-$root/andlang/stage0/std}
-export ANDLANG_RUNTIME_DIR=${ANDLANG_RUNTIME_DIR:-$root/andlang/stage0/runtime}
-export ANDLANG_CACHE_DIR=${ANDLANG_CACHE_DIR:-/tmp/andlang-cache}
+dos_project=$(cd .. && pwd)
+. "$dos_project/tools/compiler.sh"
 OW=${OW:-$root/dos-port}
 mkdir -p ../build/hex2bin
-"$ANDLANG" emit-c --kernel src/main.and -o ../build/hex2bin/hex2bin.c
+emit_dos_c src/main.and ../build/hex2bin/hex2bin.c
 cp src/startup.asm ../build/hex2bin/startup.asm
 if command -v wcc >/dev/null 2>&1 && command -v wlink >/dev/null 2>&1 && command -v wasm >/dev/null 2>&1; then
     (cd ../build/hex2bin && \

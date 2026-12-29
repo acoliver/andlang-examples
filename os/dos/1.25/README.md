@@ -17,7 +17,7 @@ the guest code and links each open area to a [validation plan](audit/plan.md).
 
 ## Build and boot
 
-Run these commands from `andlang-examples/os/dos/1.25`:
+After preparing the compiler below, run these commands from `andlang-examples/os/dos/1.25`:
 
 ```sh
 sh build.sh
@@ -40,7 +40,7 @@ HEX2BIN.COM 3368
 7 File(s)
 ```
 
-The sizes come from the current recorded build. They change when the
+The sizes come from the previous recorded build. They change when the
 source or toolchain changes.
 
 Keep `session.img` for your own files. To reopen it, quit QEMU at the DOS
@@ -49,23 +49,53 @@ over it again discards your changes.
 
 ### What you need
 
-- An AndLang compiler that supports `emit-c --kernel` and `run`, with its
-  standard library and runtime
-- A 16-bit OpenWatcom installation
-- NASM, Bash, Perl and `sha256sum`
-- `qemu-system-i386` with a graphical display, for interactive use
+- A C11 host compiler, Rust 2021 compiler for the standalone Watcom
+  converter, Git and Python 3 for the host tests
+- A 16-bit OpenWatcom installation, NASM, Bash, Perl and sha256sum
+- qemu-system-i386 for guest testing
 
-The default layout has `andlang`, `andlang-examples` and `dos-port` under
-the same parent directory. `build.sh` uses
-`../../../../andlang/target/debug/andlang`, falling back to `andlang` on
-`PATH`. For another layout, export these as absolute paths:
+### Prepare the experimental compiler
 
-| Variable | Points to |
-| --- | --- |
-| `ANDLANG` | The compiler executable |
-| `ANDLANG_STD_DIR` | The standard library, default `andlang/stage0/std` |
-| `ANDLANG_RUNTIME_DIR` | The runtime, default `andlang/stage0/runtime` |
-| `OW` | The Watcom directory containing `h` and `lib286/dos` |
+Use the exact revision of acoliver/andlang recorded in
+[tools/andlang.rev](tools/andlang.rev). It includes the self-hosted 8086
+emitter and checked runtime from [Andlang #101](https://github.com/acoliver/andlang/pull/101).
+The converter only adapts the emitted C for Watcom. There is no dependency
+on the old stage0 compiler for these builds.
+
+With sibling checkouts named andlang and andlang-examples, run this from
+os/dos/1.25. The worktree leaves ongoing compiler development untouched.
+If the revision already exists locally, the fetch is unnecessary.
+
+~~~sh
+repo=$(cd ../../../../andlang && pwd)
+git -C "$repo" fetch origin dos-kernel
+export ANDLANG_ROOT="$repo-dos-125"
+git -C "$repo" worktree add --detach "$ANDLANG_ROOT" "$(cat tools/andlang.rev)"
+sh tools/prepare-compiler.sh
+sh tools/test-self-hosted.sh
+~~~
+
+Keep ANDLANG_ROOT set for subsequent builds. Reuse the worktree on later
+runs. The preparation step builds from the C seed, verifies the compiler
+fixed point and records the revision in build/toolchain. On Linux, run
+the compiler's arithmetic and trap tests with
+~~~sh
+ANDLANG="$PWD/build/toolchain/andlang2" sh "$ANDLANG_ROOT/tools/dos/check.sh"
+~~~
+
+For development only, setting both ANDLANG and ANDLANG_WATCOM to absolute
+executable paths bypasses the revision guard. Set ANDLANG_ROOT to the
+matching source checkout. ANDLANG_STD_DIR and ANDLANG_RUNTIME_DIR default
+to std and runtime in that checkout. OW defaults to the sibling dos-port.
+
+The combined host test emits the bare kernel, hosted probe, shell and
+four tools. It checks C syntax with target assembly removed from temporary
+copies, runs the new source-level regressions and decodes synthetic floppy
+images. It cannot establish a 16-bit link, stack fit, interrupt ABI or boot.
+Historical host harnesses that refer to the old target/debug compiler or
+use mutable statics in ordinary hosted mode still need their original
+experimental compiler. The recorded guest sizes and standalone results
+below predate this change. Re-run the target checks on fresh media.
 
 Watcom can run natively or in Docker. For native use, put `wcc`, `wasm`
 and `wlink` on `PATH` and set `WATCOM` and `OW` to the same tree. Otherwise

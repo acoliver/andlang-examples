@@ -15,19 +15,12 @@ cd "$(dirname "$0")"
 root=$(cd ../../../.. && pwd)
 OUT=${1:-build}
 mkdir -p build "$OUT"
-if [ -z "${ANDLANG:-}" ]; then
-    ANDLANG=andlang
-    if [ -x "$root/andlang/target/debug/andlang" ]; then
-        ANDLANG=$root/andlang/target/debug/andlang
-    fi
-fi
-export ANDLANG_STD_DIR=${ANDLANG_STD_DIR:-$root/andlang/stage0/std}
-export ANDLANG_RUNTIME_DIR=${ANDLANG_RUNTIME_DIR:-$root/andlang/stage0/runtime}
-export ANDLANG_CACHE_DIR=${ANDLANG_CACHE_DIR:-/tmp/andlang-cache}
+dos_project=$PWD
+. "$dos_project/tools/compiler.sh"
 OW=${OW:-$root/dos-port}
 # Keep the hosted DOS probes out of the production 64 KiB code segment.
 sed "/^\/\/ HOSTED-BEGIN/,/^\/\/ HOSTED-END/d" src/main.and > build/bare.and
-"$ANDLANG" emit-c --kernel build/bare.and -o build/dos125.c
+emit_dos_c build/bare.and build/dos125.c
 
 # Bare-metal link: wcc -0 -ms -s -zl, startup first, entry=start,
 # only the runtime helpers clibs provides (int86x, segread, division).
@@ -48,7 +41,7 @@ else
         wlink sys dos name dos125.com file kernel_startup.obj,dos125.obj libpath /owt/lib286/dos lib clibs option start=start,map=dos125_bm.map,quiet'
 fi
 # Hosted probes use a separate compilation unit and CRT startup.
-"$ANDLANG" emit-c --kernel . -o build/hosted.c
+emit_dos_c src/main.and build/hosted.c
 if command -v wcc >/dev/null 2>&1; then
     (cd build && wcc -ox -os -i="${WATCOM:-$OW}/h" -fo=dos125_hosted.obj -zq hosted.c &&
         wlink sys dos name dos125.exe file dos125_hosted.obj option quiet)
