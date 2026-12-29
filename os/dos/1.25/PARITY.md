@@ -1305,6 +1305,24 @@ rename helper test, but still uses synthetic directory/FAT/data sectors and a
 segmented-memory adapter. It does not execute a live INT 21h handler, physical
 disk I/O or a linked guest; runtime stack fit remains open.
 
+Immediately after that AH=17h rename, the same persisted A:/B: volume now
+passes the renamed A: FCB through extracted production AH=13h
+`dispatch_fcb_mutation`, `mutate_fcb` and `fcb_delete`. It returns `AX=1300h`,
+marks only A's renamed directory entry `E5h`, releases A's cluster 2 in both
+persisted FAT copies, and preserves the packed neighboring FAT entries,
+surrounding directory records, B's same-name file and all B: FAT bytes.
+Caller FCB fields other than the search cursor and the caller-memory guard
+bytes are unchanged. After clearing FAT and directory caches, A: OPEN fails
+and B: OPEN succeeds with its original cluster and size. A second AH=13h
+returns `13FFh`; directory, FAT and data snapshots remain unchanged. B's
+cluster 3 is allocated in the original fixture setup, not reseeded for this
+delete. Pinned `MSDOS.ASM:704-742` runs `DELETE` through `FINDNAME`, marks the
+entry, calls `RELEASE` for the chain and writes FAT/directory state; `FINDNAME`
+filters only hidden/system attributes at `580-628`, and `RELEASE` walks the
+FAT chain at `2452-2474`. This is extracted host code with synthetic sectors
+and segmented-memory adapters, not guest execution or physical-media I/O.
+Fresh linking, runtime stack fit and C01 remain open.
+
 ### AH=21h FCB single-record random read
 
 Pinned `MSDOS.ASM:1410-1412` implements RNDRD as `GETRRPOS1`, `LOAD`, then

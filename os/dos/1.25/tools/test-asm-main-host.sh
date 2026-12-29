@@ -4734,6 +4734,7 @@ fn run_rename_dispatch_fixture() {
         var fat_b = fat_media.offset(1024)
         fat_set(fat_a, 2, 0xFFF)
         fat_set(fat_b, 2, 0xFFF)
+        fat_set(fat_b, 3, 0xFFF)
         i = 0
         while i < 512 { std.ptr.write(fat_media.offset((512 + i) as! isize), std.ptr.read(fat_media.offset(i as! isize))); std.ptr.write(fat_media.offset((1536 + i) as! isize), std.ptr.read(fat_media.offset((1024 + i) as! isize))); i = i + 1 }
         var fat_snapshot: [u8; 2048] = [0; 2048]
@@ -4793,6 +4794,91 @@ fn run_rename_dispatch_fixture() {
         check(fcb_read_seq_far(0, reopened.as_mut_ptr(), 0, 0) == 1, 825)
         check(std.ptr.read(DTA.as_mut_ptr()) == 0xCC, 826)
         READBACK_OPEN = 0
+        var delete_fat_before: [u8; 2048] = [0; 2048]
+        var delete_dirs_before: [u8; 1024] = [0; 1024]
+        i = 0
+        while i < 2048 { delete_fat_before[i as usize] = std.ptr.read(fat_media.offset(i as! isize)); i = i + 1 }
+        i = 0
+        while i < 1024 { delete_dirs_before[i as usize] = std.ptr.read(directories.offset(i as! isize)); i = i + 1 }
+        var delete_fcb: [u8; 37] = [0; 37]
+        delete_fcb[0] = 0
+        i = 0
+        while i < 11 { delete_fcb[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        delete_fcb[12] = 0xA7
+        delete_fcb[13] = 0x5C
+        delete_fcb[14] = 0x31
+        delete_fcb[15] = 0xD2
+        delete_fcb[18] = 0x93
+        delete_fcb[19] = 0xE1
+        i = 20
+        while i < 37 { delete_fcb[i as usize] = (0x40 + i) as! u8; i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(caller_memory.offset((0x5100 + i as u16) as! isize), delete_fcb[i as usize]); i = i + 1 }
+        std.ptr.write(caller_memory.offset(0x50FF), 0xB6)
+        std.ptr.write(caller_memory.offset(0x5125), 0x6B)
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        i = 0
+        while i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        const delete_ax = dispatch_fcb_mutation(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5100, cx: 0, ax: 0x1300, ip: 0, cs: 0, flags: 0 })
+        println("AH=13h dispatch trace: AX {delete_ax:04X}; A: entry marker {DIRMEDIA[0]:02X}; A: FAT copies {fat_get(fat_media, 2):03X}/{fat_get(fat_media.offset(512), 2):03X}; B: entry {DRIVE_DIRMEDIA[512]:02X}; caller FCB name {FCBDATA[1]} {FCBDATA[2]} {FCBDATA[3]} {FCBDATA[4]} {FCBDATA[5]} {FCBDATA[6]} {FCBDATA[7]} {FCBDATA[8]} {FCBDATA[9]} {FCBDATA[10]} {FCBDATA[11]}")
+        check(delete_ax == 0x1300, 827)
+        check(std.ptr.read(directories) == 0xE5, 828)
+        i = 0
+        while i < 32 { if i != 0 { check(std.ptr.read(directories.offset(i as! isize)) == delete_dirs_before[i as usize], 829) }; i = i + 1 }
+        i = 32
+        while i < 512 { check(std.ptr.read(directories.offset(i as! isize)) == delete_dirs_before[i as usize], 830); i = i + 1 }
+        i = 512
+        while i < 1024 { check(std.ptr.read(directories.offset(i as! isize)) == delete_dirs_before[i as usize], 831); i = i + 1 }
+        i = 0
+        while i < 37 {
+            if i < 16 || i > 17 { check(std.ptr.read(caller_memory.offset((0x5100 + i as u16) as! isize)) == delete_fcb[i as usize], 832) }
+            i = i + 1
+        }
+        check(std.ptr.read(caller_memory.offset(0x50FF)) == 0xB6 && std.ptr.read(caller_memory.offset(0x5125)) == 0x6B, 833)
+        check(fat_get(fat_media, 2) == 0 && fat_get(fat_media.offset(512), 2) == 0, 834)
+        i = 0
+        while i < 512 {
+            if i != 3 && i != 4 {
+                check(std.ptr.read(fat_media.offset(i as! isize)) == delete_fat_before[i as usize], 835)
+                check(std.ptr.read(fat_media.offset((512 + i) as! isize)) == delete_fat_before[(512 + i) as usize], 835)
+            }
+            check(std.ptr.read(fat_media.offset((1024 + i) as! isize)) == delete_fat_before[(1024 + i) as usize], 835)
+            check(std.ptr.read(fat_media.offset((1536 + i) as! isize)) == delete_fat_before[(1536 + i) as usize], 835)
+            i = i + 1
+        }
+        check(fat_get(fat_media, 3) == fat_get(fat_media.offset(512), 3) && fat_get(fat_media, 3) == fat_get(delete_fat_before.as_mut_ptr(), 3), 836)
+        check(fat_get(fat_media.offset(1024), 3) == 0xFFF && fat_get(fat_media.offset(1536), 3) == 0xFFF, 836)
+        i = 0
+        while i < 19 { check(std.ptr.read(data_media.offset(i as! isize)) == payload[i as usize], 837); check(std.ptr.read(data_media.offset((40960 + i as! u16) as! isize)) == (0xA1 + (i % 47)) as! u8, 838); i = i + 1 }
+        READBACK_OPEN = 1
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        i = 0
+        while i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        var deleted_open: [u8; 37] = [0; 37]
+        var b_open: [u8; 37] = [0; 37]
+        i = 0
+        while i < 11 { deleted_open[(i + 1) as usize] = destination_name[i as usize]; b_open[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        check(kernel_fcb_open(0, deleted_open.as_mut_ptr()) == 0xFF, 839)
+        check(kernel_fcb_open(1, b_open.as_mut_ptr()) == 0, 840)
+        check(b_open[25] == 3 && b_open[16] == 7 && b_open[17] == 0, 841)
+        var after_fat: [u8; 2048] = [0; 2048]
+        var after_dirs: [u8; 1024] = [0; 1024]
+        i = 0
+        while i < 2048 { after_fat[i as usize] = std.ptr.read(fat_media.offset(i as! isize)); i = i + 1 }
+        i = 0
+        while i < 1024 { after_dirs[i as usize] = std.ptr.read(directories.offset(i as! isize)); i = i + 1 }
+        const repeat_ax = dispatch_fcb_mutation(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5100, cx: 0, ax: 0x1300, ip: 0, cs: 0, flags: 0 })
+        check(repeat_ax == 0x13FF, 842)
+        i = 0
+        while i < 2048 { check(std.ptr.read(fat_media.offset(i as! isize)) == after_fat[i as usize], 843); i = i + 1 }
+        i = 0
+        while i < 1024 { check(std.ptr.read(directories.offset(i as! isize)) == after_dirs[i as usize], 844); i = i + 1 }
+        i = 0
+        while i < 19 { check(std.ptr.read(data_media.offset(i as! isize)) == payload[i as usize], 845); check(std.ptr.read(data_media.offset((40960 + i as! u16) as! isize)) == (0xA1 + (i % 47)) as! u8, 846); i = i + 1 }
+        READBACK_OPEN = 0
+        println("AH=13h default-drive FCB DELETE: AX=1300h, caller fields/guards preserved, E5h entry, A: chain freed in both FAT mirrors with packed neighbors intact; B: same-name file/FAT and surrounding entries unchanged; cache-cleared A: open failed/B: open passed; repeat returned 13FFh without persistent changes")
         println("AH=17h default-drive FCB RENAME: A: source renamed despite B: same-name destination; cache-cleared metadata/payload reopen and EOF, B: and neighboring entries/FAT mirrors unchanged")
     }
 }

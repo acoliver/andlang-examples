@@ -23,7 +23,7 @@
 516 K03 device_id devices Name lookup, aliases, COM1 case
 545 K06 find_file_matching,find_file,fcb_search fcb-open-host,xfcb Match, 11-byte FCB wildcard, attribute mismatch skip, deleted entries and 00 end marker
 632 K06 read_dir_sector,fcb_search dir Directory sector stepping and bounds
-704 K06 fcb_delete fcb-delete-host,mutate,xfcb Attribute-filtered match loop; exact/wildcard 08h and 10h tests, combined hidden/system controls, read-only entries, release, markers, status and directory/FAT writes; no actual volume-label or subdirectory management
+704 K06 fcb_delete fcb-delete-host,asm-main-host,mutate,xfcb Attribute-filtered match loop; exact/wildcard 08h and 10h tests, combined hidden/system controls, read-only entries, release, markers, status and directory/FAT writes; AH=13h after AH=17h on persisted A:/B: roots, mirrored cluster release, cache-cleared A: miss/B: same-name hit and repeat no-match; no actual volume-label or subdirectory management
 744 K06 fcb_rename,dispatch_fcb_mutation,mutate_fcb fcb-rename-host,asm-main-host,mutate,xfcb Wildcard rename, conflict and partial completion; ordinary and extended source-attribute selection, wildcard destination substitution, volume/directory bits, independent collisions, metadata preservation and status; AH=17h default-A dispatch with independent A/B roots, B: same-name entries, cache-cleared metadata/payload readback, and unchanged neighboring entries and FAT copies
 804 K06 fcb_normalize,fcb_drive,phydrv xfcb Attribute filter, case and physical drive
 865 K06 fcb_open,open_ent,open_device devices,boundary Preserve cursor, seed fields, device and FAT failure

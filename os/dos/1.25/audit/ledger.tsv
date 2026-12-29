@@ -498,35 +498,35 @@ MSDOS.ASM	699	699	-	edge	-	CALL    CHKDIRWRITE	632	K06	read_dir_sector:2134,fcb_
 MSDOS.ASM	700	700	-	code	-	STC	632	K06	read_dir_sector:2134,fcb_search:2208	dir
 MSDOS.ASM	701	701	RET4	edge	-	RET	632	K06	read_dir_sector:2134,fcb_search:2208	dir
 MSDOS.ASM	702	703	-	blank	-	-	632	K06	read_dir_sector:2134,fcb_search:2208	dir
-MSDOS.ASM	704	704	DELETE	label	-	-	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	705	705	-	edge	-	CALL    MOVNAME	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	706	706	-	code	-	MOV	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	707	707	-	edge	-	JC      RET4	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	708	710	-	code	-	MOV,AND,CMP	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	711	711	-	edge	-	JNZ     NOTALL	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	712	715	-	code	-	MOV,MOV,MOV,REPE	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	716	716	-	edge	-	JNZ     NOTALL	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	717	717	-	code	-	MOV	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	718	718	NOTALL	label	-	-	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	719	719	-	edge	-	CALL    FINDNAME	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	720	720	-	code	-	MOV	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	721	721	-	edge	-	JC      RET4	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	722	722	-	code	-	OR	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	723	723	-	edge	-	JS      RET4	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	724	724	DELFILE	label	-	-	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	725	730	-	code	-	MOV,MOV,MOV,MOV,MOV,OR	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	731	731	-	edge	-	JZ      DELNXT	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	732	732	-	code	-	CMP	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	733	733	-	edge	-	JA      DELNXT	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	734	734	-	edge	-	CALL    RELEASE	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	735	735	DELNXT	label	-	-	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	736	736	-	edge	-	CALL    CONTSRCH	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	737	737	-	edge	-	JNC     DELFILE	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	738	738	-	edge	-	CALL    FATWRT	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	739	739	-	edge	-	CALL    CHKDIRWRITE	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	740	740	-	code	-	XOR	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	741	741	-	edge	-	RET	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
-MSDOS.ASM	742	743	-	blank	-	-	704	K06	fcb_delete:2309	fcb-delete-host,mutate,xfcb
+MSDOS.ASM	704	704	DELETE	label	-	-	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	705	705	-	edge	-	CALL    MOVNAME	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	706	706	-	code	-	MOV	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	707	707	-	edge	-	JC      RET4	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	708	710	-	code	-	MOV,AND,CMP	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	711	711	-	edge	-	JNZ     NOTALL	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	712	715	-	code	-	MOV,MOV,MOV,REPE	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	716	716	-	edge	-	JNZ     NOTALL	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	717	717	-	code	-	MOV	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	718	718	NOTALL	label	-	-	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	719	719	-	edge	-	CALL    FINDNAME	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	720	720	-	code	-	MOV	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	721	721	-	edge	-	JC      RET4	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	722	722	-	code	-	OR	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	723	723	-	edge	-	JS      RET4	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	724	724	DELFILE	label	-	-	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	725	730	-	code	-	MOV,MOV,MOV,MOV,MOV,OR	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	731	731	-	edge	-	JZ      DELNXT	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	732	732	-	code	-	CMP	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	733	733	-	edge	-	JA      DELNXT	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	734	734	-	edge	-	CALL    RELEASE	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	735	735	DELNXT	label	-	-	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	736	736	-	edge	-	CALL    CONTSRCH	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	737	737	-	edge	-	JNC     DELFILE	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	738	738	-	edge	-	CALL    FATWRT	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	739	739	-	edge	-	CALL    CHKDIRWRITE	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	740	740	-	code	-	XOR	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	741	741	-	edge	-	RET	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
+MSDOS.ASM	742	743	-	blank	-	-	704	K06	fcb_delete:2309	fcb-delete-host,asm-main-host,mutate,xfcb
 MSDOS.ASM	744	744	RENAME	label	-	-	744	K06	fcb_rename:2375,dispatch_fcb_mutation:6882,mutate_fcb:4047	fcb-rename-host,asm-main-host,mutate,xfcb
 MSDOS.ASM	745	745	-	edge	-	CALL    MOVNAME	744	K06	fcb_rename:2375,dispatch_fcb_mutation:6882,mutate_fcb:4047	fcb-rename-host,asm-main-host,mutate,xfcb
 MSDOS.ASM	746	746	-	edge	-	JC      ERRET	744	K06	fcb_rename:2375,dispatch_fcb_mutation:6882,mutate_fcb:4047	fcb-rename-host,asm-main-host,mutate,xfcb

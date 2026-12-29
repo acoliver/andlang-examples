@@ -1401,3 +1401,17 @@ stack-fit result.
 
 
 The ASM-main host fixture additionally extracts the AH=21h/AH=22h dispatch branch and `rnd_work`. It opens a same-name file on default A:, switches the default to B:, repeats AH=21h at RR=1 and verifies the caller stays bound to A:, the read trace selects A: sector 20, RR/NR do not advance, and the 128-byte DTA is bounded by intact guards. AH=22h overwrites the complete RR=1 record; production CLOSE and cache-cleared reopen/readback verify the persisted record, original prefix and unchanged B: directory/data. The pinned route is RNDRD/RNDWRT -> GETRRPOS1 -> LOAD/STORE -> FINRND (`MSDOS.ASM:1410-1418,1434-1463`), with CLOSE at 1013-1101. This confirms host-extracted behavior; it found no production discrepancy. The test uses synthetic caller memory and media adapters and is not a live interrupt, physical-media, fresh-link or runtime-stack-fit check.
+
+
+The ASM-main fixture now continues its AH=17h rename volume into production
+AH=13h DELETE without reseeding. It checks `AX=1300h`, caller FCB preservation
+outside the search cursor, the `E5h` A: directory marker, freed cluster 2 in
+both A: FAT mirrors, packed FAT neighbors, surrounding directory records, and
+the same-name B: file and both B: FAT copies. Cache-cleared A: OPEN fails while
+B: OPEN returns its original cluster and size. Repeating DELETE returns
+`13FFh` without changing directory, FAT or payload bytes. The comparison uses
+pinned `MSDOS.ASM:704-742` (`DELETE`/`FINDNAME`), `580-628` (`FINDNAME`), and
+`2452-2474` (`RELEASE`). B: cluster 3 is seeded with its file in the original
+fixture setup. This is extracted host code with in-memory media and a caller
+segment adapter, not a live guest or physical-media check. Fresh linking,
+runtime stack fit and C01 remain open.
