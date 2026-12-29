@@ -1196,7 +1196,7 @@ fn do_dir(arg: *mut u8) {
             status = find_call(0x12, fcb)
         }
         if count == 0 {
-            print_msg(NOT_FND.as_mut_ptr())
+            print_str(NOT_FND.as_mut_ptr())
             return
         }
         // ENDDIR: a partial line ends with CR/LF before the count.

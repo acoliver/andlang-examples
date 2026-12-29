@@ -143,6 +143,8 @@ static mut PARSE_CALLS: u8 = 0
 static mut DTA_CALLS: u8 = 0
 static mut FIRST_CALLS: u8 = 0
 static mut NEXT_CALLS: u8 = 0
+static mut RESULT_COUNT: u8 = 1
+static mut RESULT_INDEX: u8 = 0
 static mut NOT_FND: [u8; 16] = [0; 16]
 static mut FILE_COUNT_TAIL: [u8; 10] = [32,70,105,108,101,40,115,41,36,0]
 static mut DIR_TWO_SP: [u8; 3] = [32,32,36]
@@ -171,7 +173,6 @@ fn print_str(p: *mut u8) {
 }
 fn print_msg(p: *mut u8) { print_str(p); print_crlf() }
 fn print_crlf() { con_out(13); con_out(10) }
-fn print_u32(v: u32) { con_out(49) }
 @unchecked
 fn parse29_dir(input: *mut u8, fcb: *mut u8) -> Parse29Result {
     unsafe { PARSE_CALLS = PARSE_CALLS + 1; Parse29Result { code: 0, si: 0 } }
@@ -183,6 +184,8 @@ fn find_call(ah: u16, fcb: *mut u8) -> u8 {
     unsafe {
         if ah == 0x11 {
             FIRST_CALLS = FIRST_CALLS + 1
+            RESULT_INDEX = 0
+            if RESULT_COUNT == 0 { return 0xFF }
             var i: u8 = 0
             while i < 33 { std.ptr.write(DTA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
             std.ptr.write(DTA.as_mut_ptr().offset(1), 70); std.ptr.write(DTA.as_mut_ptr().offset(2), 79); std.ptr.write(DTA.as_mut_ptr().offset(3), 79)
@@ -197,13 +200,15 @@ fn find_call(ah: u16, fcb: *mut u8) -> u8 {
             return 0
         }
         NEXT_CALLS = NEXT_CALLS + 1
+        RESULT_INDEX = RESULT_INDEX + 1
+        if RESULT_INDEX < RESULT_COUNT { return 0 }
         0xFF
     }
 }
 fn delim(c: u8) -> bool { c == 32 || c == 9 }
 EOF
 
-extract_functions "$source" scan_dir_switches print_dta_name print_dta_name_wide print_dir_size print_dir_num print_2digit do_dir >>"$work/production.and"
+extract_functions "$source" scan_dir_switches print_u32 print_dta_name print_dta_name_wide print_dir_size print_dir_num print_2digit do_dir >>"$work/production.and"
 # Keep do_dir's production control flow; stub only its console-key BIOS boundary.
 sed -i '' '/var r: Regs = Regs { ax: 0x0C08/d; /std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r))/d' "$work/production.and"
 
@@ -234,6 +239,8 @@ fn check_exact(expected: *u8, expected_len: u8, code: u8) {
 fn reset() {
     unsafe {
         OUTPUT_LEN = 0
+        RESULT_COUNT = 1
+        RESULT_INDEX = 0
         FIXTURE_DATE = 0
         FIXTURE_TIME = 0
         PARSE_CALLS = 0
@@ -257,6 +264,21 @@ fn main() {
     unsafe {
         if DIR_WIDE != 1 || PARSE_CALLS != 1 || DTA_CALLS != 1 || FIRST_CALLS != 1 || NEXT_CALLS != 1 { std.process.exit(16) }
     }
+    reset()
+    unsafe { RESULT_COUNT = 0 }
+    do_dir([13].as_ptr() as *mut u8)
+    check_exact("File not found".as_ptr(), 14, 17)
+    unsafe { if FIRST_CALLS != 1 || NEXT_CALLS != 0 { std.process.exit(18) } }
+
+    reset()
+    do_dir([13].as_ptr() as *mut u8)
+    check_exact("FOO      BAR205419896  \r\n1 File(s)\r\n".as_ptr(), 36, 19)
+
+    reset()
+    unsafe { RESULT_COUNT = 2 }
+    do_dir([13].as_ptr() as *mut u8)
+    check_exact("FOO      BAR205419896  \r\nFOO      BAR205419896  \r\n2 File(s)\r\n".as_ptr(), 61, 20)
+
     reset()
     unsafe { FIXTURE_DATE = (44 << 9) | (6 << 5) | 7; FIXTURE_TIME = (1 << 11) | (5 << 5) }
     do_dir([13].as_ptr() as *mut u8)
