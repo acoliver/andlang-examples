@@ -67,6 +67,7 @@ static mut READ_COL: [u8; 32] = [0; 32]
 static mut OUTPUT: [u8; 64] = [0xA5; 64]
 static mut PRINTER_OUTPUT: [u8; 16] = [0xA5; 16]
 static mut PRINTER_LEN: u16 = 0
+static mut PRINTER_READ_AT: u16 = 0
 static mut CALLER: [u8; 32] = [0xA5; 32]
 static mut CALLER_DS: u16 = 0x1234
 static mut CALLER_OFF: u16 = 0x0080
@@ -131,7 +132,7 @@ fn bios_peek() -> u8 {
 @unchecked
 fn bios_out(c: u8) { unsafe { if TRACE_ACTIVE { std.ptr.write(TRACE.as_mut_ptr().offset(TRACE_LEN as! isize), 3); TRACE_LEN = TRACE_LEN + 1 }; std.ptr.write(OUTPUT.as_mut_ptr().offset(OUTPUT_LEN as! isize), c); OUTPUT_LEN = OUTPUT_LEN + 1 } }
 @unchecked
-fn bios_print(c: u8) { unsafe { std.ptr.write(PRINTER_OUTPUT.as_mut_ptr().offset(PRINTER_LEN as! isize), c); PRINTER_LEN = PRINTER_LEN + 1 } }
+fn bios_print(c: u8) { unsafe { PRINTER_READ_AT = BIOS_READ_COUNT; std.ptr.write(PRINTER_OUTPUT.as_mut_ptr().offset(PRINTER_LEN as! isize), c); PRINTER_LEN = PRINTER_LEN + 1 } }
 @unchecked
 fn far_copy_from_seg(seg: u16, off: u16, dst: *mut u8, count: u16) {
     unsafe {
@@ -1411,7 +1412,35 @@ fn dispatch_buffered_check() {
         check((dispatch_buffered(Intpack { ds: CALLER_DS, dx: 65, ax: 0x05FF }) & 0xFF00) == 0x0500, 76)
         check(PRINTER_LEN == 1 && PRINTER_OUTPUT[0] == 65 && PRINTER_OUTPUT[1] == 0xA5, 77)
         check(OUTPUT_LEN == 0 && OUTPUT[0] == 0xA5 && CARPOS == 6 && KEYBOARD_POS == 0, 78)
-        PRINTER_LEN = 0; OUTPUT_LEN = 0; CARPOS = 6; PFLAG = 0
+
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 3; OUTPUT_LEN = 0; PRINTER_LEN = 0; CARPOS = 6; PFLAG = 0
+        BIOS_READ_COUNT = 0; PRINTER_READ_AT = 0
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 19); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 16); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 66)
+        std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr().offset(1), 0xA5)
+        check((dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0x00E1, ax: 0x05A7 }) & 0xFF00) == 0x0500, 251)
+        check(PRINTER_LEN == 1 && PRINTER_OUTPUT[0] == 0xE1 && PRINTER_OUTPUT[1] == 0xA5 && PRINTER_READ_AT == 2, 252)
+        check(PFLAG == 1 && KEYBOARD_POS == 2 && KEYBOARD[2] == 66 && BIOS_READ_COUNT == 2, 253)
+        check(OUTPUT_LEN == 0 && OUTPUT[0] == 0xA5 && CARPOS == 6, 254)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 90, ax: 0x02A7 }) == 0x025A, 255)
+        check(PRINTER_LEN == 2 && PRINTER_OUTPUT[1] == 90 && PRINTER_READ_AT == 2, 156)
+        check(OUTPUT_LEN == 1 && OUTPUT[0] == 90 && OUTPUT[1] == 0xA5 && CARPOS == 7, 157)
+        check(KEYBOARD_POS == 2 && KEYBOARD[2] == 66, 158)
+
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 3; OUTPUT_LEN = 0; PRINTER_LEN = 0; CARPOS = 6; PFLAG = 1
+        BIOS_READ_COUNT = 0; PRINTER_READ_AT = 0
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 19); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 14); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 66)
+        std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr().offset(1), 0xA5)
+        check((dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0x00E2, ax: 0x05A7 }) & 0xFF00) == 0x0500, 159)
+        check(PRINTER_LEN == 1 && PRINTER_OUTPUT[0] == 0xE2 && PRINTER_OUTPUT[1] == 0xA5 && PRINTER_READ_AT == 2, 160)
+        check(PFLAG == 0 && KEYBOARD_POS == 2 && KEYBOARD[2] == 66 && BIOS_READ_COUNT == 2, 161)
+        check(OUTPUT_LEN == 0 && OUTPUT[0] == 0xA5 && CARPOS == 6, 162)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 90, ax: 0x02A7 }) == 0x025A, 163)
+        check(PRINTER_LEN == 1 && PRINTER_OUTPUT[0] == 0xE2 && PRINTER_OUTPUT[1] == 0xA5, 164)
+        check(OUTPUT_LEN == 1 && OUTPUT[0] == 90 && OUTPUT[1] == 0xA5 && CARPOS == 7, 165)
+        check(KEYBOARD_POS == 2 && KEYBOARD[2] == 66, 166)
+
+        PRINTER_LEN = 0; OUTPUT_LEN = 0; CARPOS = 6; PFLAG = 0; KEYBOARD_POS = 0
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 65)
         i = 0
         while i < 4 { std.ptr.write(OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
         check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 9, ax: 0x02A7 }) == 0x0220, 150)
