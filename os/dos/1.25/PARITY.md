@@ -721,6 +721,26 @@ returns immediately for NUL (`2008-2022`). This adds host-extracted workhorse
 evidence only, not complete handler or guest execution, fresh linking or
 runtime stack-fit evidence.
 
+The same fixture exercises AH=21h through production `fcb_open` and `rnd_work`
+with an AUX FCB, `RECSIZ=4`, a scripted BIOS queue and guarded segmented DTA.
+At RR=127, `A,Ctrl-Z` returns status 3 with `A,1Ah,0,0`, preserves RR=127,
+sets NR/extent to 127/0, and changes DEVID from `FEh` to `BEh`. Repeating the
+random read returns EOF without another BIOS request and leaves the poisoned
+DTA unchanged. CLOSE/OPEN resets DEVID to `FEh`; the next AH=21h at RR=128
+consumes the queued bytes, returns a complete four-byte record, preserves
+RR=128 and derives NR/extent 0/1. Both DTA guards remain unchanged. This
+exposed that the device branch delegated to the sequential piece reader without
+positioning its cursor from RR or applying FINRND's final RR/NR/extent update.
+The fix brackets that device read with `fcb_store_rr`. Pinned `RNDRD` and
+`FINRND` at `MSDOS.ASM:1410-1463` establish the single-record call and cursor
+rules; `READDEV`, `ENDRDDEV` and `SETFCB` at `1817-1828` and `1955-1980`
+establish Ctrl-Z, EOF latch, partial status and zero padding. The complete
+parent source from `dff3c972a6b98786a3d86f1cbd4faee94e88dc8e` fails the new
+random cursor check; the current source passes. This is extracted host evidence
+with scripted BIOS and segmented-memory adapters, not guest execution, physical
+UART behavior or runtime stack-fit evidence. #80 guest verification still
+needs to connect runtime stack fit; C01 remains open.
+
 The same NUL fixture now extracts the production AH=27h and AH=28h block
 workhorses and their FCB/DTA staging. Starting from the same opened NUL FCB at
 `RR=127`, AH=27h with `CX=2` returns EOF (`AL=1`) and completed count zero;
@@ -1992,16 +2012,19 @@ remaining record-position bits (`1434-1451`). `SETUP` defaults a zero RECSIZ
 to 128 (`1471-1495`); its record-position and partial-transfer logic feeds
 `LOAD` and its EOF/padding result back through `DSKERR`.
 
-The guest AH=21h dispatch at `src/main.and:4397-4404` routes through
-`rnd_work` (`4790-4832`) to `fcb_read_random_far` (`3084-3150`),
-`fcb_read_random_piece` (`2764-2825`) and the sequential piece reader. The
+The guest AH=21h dispatch at `src/main.and:4445-4450` routes through
+`rnd_work` (`4850-4884`) to `fcb_read_random_far` (`3122-3182`),
+`fcb_read_random_piece` (`2801-2858`) and the sequential piece reader. The
 single-record bridge preserves the requested RR, maps the 127/128 boundary
 through NR/EXTENT, publishes a partial final record with zero padding, and
 leaves DTA and RR unchanged when the next request is at EOF. Unlike the block
-path, a successful single read does not advance RR. `tools/test-fcb-random-read-host.sh`
-extracts and executes production `rnd_work`, `fcb_read_random_far`,
-`fcb_read_random_piece`, `fcb_read_seq_piece`, `fat_get`, `fat_set`,
-`cluster_sector`, and the FCB/DTA staging helpers before compiling them.
+path, a successful single read does not advance RR. For devices it stages
+NR/EXTENT from RR before invoking the sequential device reader and restores
+the RR-derived cursor afterward, so AUX's sequential cursor does not replace
+the random position. `tools/test-fcb-random-read-host.sh` extracts and executes
+production `rnd_work`, `fcb_read_random_far`, `fcb_read_random_piece`,
+`fcb_read_seq_piece`, `fat_get`, `fat_set`, `cluster_sector`, and the FCB/DTA
+staging helpers before compiling them.
 In-memory caller memory and physical-sector read adapters are the only I/O
 substitutions. The FAT12 fixture uses the fragmented chain
 `2 -> 5 -> 7 -> 9 ... -> 67 -> FFFh`; decoy sectors distinguish the selected
@@ -2022,6 +2045,23 @@ input RR. The guest now keeps RR and recalculates NR/EXTENT on that path.
 These are host-extracted AndLang routines with synthetic memory and sector
 adapters; they do not execute a full INT 21h handler, real media, a linked
 kernel or measure runtime stack fit.
+
+The same `tools/test-fcb-nul-sequential-host.sh` fixture now exercises AUX
+through production `fcb_open` and `rnd_work` for AH=21h. At RR=127, a scripted
+four-byte read ends at Ctrl-Z after `A`, returns status 3, and publishes
+`A 1A 00 00`. It changes DEVID from FEh to BEh and leaves
+RR=127/NR=127/EXTENT=0. A
+repeated random read returns EOF without another BIOS request and leaves the
+poisoned DTA and guards untouched. CLOSE/OPEN restores FEh; with the same
+pending scripted response queue, RR=128 consumes the next record and returns
+status 0 with RR=128/NR=0/EXTENT=1. Pinned `MSDOS.ASM:1410-1412` and
+`1434-1451` require RNDRD to preserve RR and derive NR/EXTENT in FINRND;
+`ENDRDDEV` (`1805-1815`), `READDEV` (`1817-1828`) and `SETFCB`
+(`1955-1980`) establish AUX Ctrl-Z, EOF latching and partial-record padding.
+The complete parent source at `dff3c972a6b98786a3d86f1cbd4faee94e88dc8e`
+failed this fixture's check 260, which asserts the RR=127 cursor after the
+first random read. This evidence uses scripted BIOS and segmented-memory
+adapters, not UART or guest execution; runtime stack fit remains open.
 
 
 ### AH=27h FCB random block read

@@ -203,7 +203,7 @@ static mut FATDIRTY1: u8 = 0
 static mut FATDIRTY2: u8 = 0
 static mut FATDIRTY3: u8 = 0
 static mut DIRSECT: [u8; 512] = [0; 512]
-fn check(value: bool, code: u8) { if !value { print("NUL sequential failure {code}"); std.process.exit(code as! i32) } }
+fn check(value: bool, code: u16) { if !value { print("NUL sequential failure {code}"); std.process.exit(code as! i32) } }
 fn check_block(value: bool, code: u8, status: u8, cx: u16) { if !value { print("NUL block failure {code} status {status} CX {cx}"); std.process.exit(code as! i32) } }
 
 EOF
@@ -923,7 +923,58 @@ fn main() {
 
 
         check(fcb_close(0, fcb.as_mut_ptr()) == 0, 156)
-        print("PASS: NUL/AUX controls and CON sequential/block OPEN/read/CLOSE, AUX Ctrl-Z EOF latch and AH=27h boundary/partial records, timeout retry, DTA guards and no unintended I/O")
+        // AH=21h uses production OPEN and rnd_work staging for AUX. A partial
+        // Ctrl-Z record latches FEh to BEh while RNDRD preserves RR and derives
+        // NR/extent from it rather than the sequential cursor.
+        var random_aux_fcb: [u8; 37] = [0; 37]
+        random_aux_fcb[1] = 65; random_aux_fcb[2] = 85; random_aux_fcb[3] = 88
+        random_aux_fcb[4] = 32; random_aux_fcb[5] = 32; random_aux_fcb[6] = 32
+        random_aux_fcb[7] = 32; random_aux_fcb[8] = 32; random_aux_fcb[9] = 84
+        random_aux_fcb[10] = 88; random_aux_fcb[11] = 84
+        check(fcb_open(0, random_aux_fcb.as_mut_ptr()) == 0 && random_aux_fcb[24] == DEV_AUX, 256)
+        random_aux_fcb[14] = 4; random_aux_fcb[15] = 0
+        random_aux_fcb[12] = 0xEE; random_aux_fcb[13] = 0xDD; random_aux_fcb[32] = 0xAA
+        random_aux_fcb[33] = 127; random_aux_fcb[34] = 0; random_aux_fcb[35] = 0; random_aux_fcb[36] = 0
+        std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(0), 0x6041); std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(1), 0x601A); std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(2), 0x6042)
+        std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(3), 0x6043); std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(4), 0x6044); std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(5), 0x6045)
+        AUX_RESPONSE_COUNT = 6; AUX_RESPONSE_POS = 0; AUX_REQUESTS = 0
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6A00), 0xA5)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6A05), 0x5A)
+        i = 0
+        while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6A01 + i) as! isize), 0xCC); i = i + 1 }
+        far_copy_to_seg(0, 0x6900, random_aux_fcb.as_mut_ptr(), 37)
+        RND_DS = 0; RND_DX = 0x6900; RND_FN = 0x21; DMA_SEG = 0; DMA_OFF = 0x6A01
+        rnd_work()
+        check(RND_STATUS == 3 && AUX_REQUESTS == 2 && AUX_RESPONSE_POS == 2, 257)
+        far_copy_from_seg(0, 0x6900, random_aux_fcb.as_mut_ptr(), 37)
+        check(FAR_MEMORY[0x6A00] == 0xA5 && FAR_MEMORY[0x6A01] == 0x41 && FAR_MEMORY[0x6A02] == 0x1A && FAR_MEMORY[0x6A03] == 0 && FAR_MEMORY[0x6A04] == 0 && FAR_MEMORY[0x6A05] == 0x5A, 258)
+        check(random_aux_fcb[24] == 0xBE && random_aux_fcb[33] == 127 && random_aux_fcb[34] == 0 && random_aux_fcb[35] == 0 && random_aux_fcb[36] == 0, 259)
+        check(random_aux_fcb[12] == 0 && random_aux_fcb[13] == 0 && random_aux_fcb[32] == 127, 260)
+        i = 0
+        while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6A01 + i) as! isize), 0xCC); i = i + 1 }
+        far_copy_to_seg(0, 0x6900, random_aux_fcb.as_mut_ptr(), 37)
+        rnd_work()
+        check(RND_STATUS == 1 && AUX_REQUESTS == 2 && AUX_RESPONSE_POS == 2, 261)
+        check(FAR_MEMORY[0x6A00] == 0xA5 && FAR_MEMORY[0x6A01] == 0xCC && FAR_MEMORY[0x6A04] == 0xCC && FAR_MEMORY[0x6A05] == 0x5A, 262)
+        far_copy_from_seg(0, 0x6900, random_aux_fcb.as_mut_ptr(), 37)
+        check(random_aux_fcb[24] == 0xBE && random_aux_fcb[33] == 127 && random_aux_fcb[12] == 0 && random_aux_fcb[32] == 127, 263)
+        check(fcb_close(0, random_aux_fcb.as_mut_ptr()) == 0, 264)
+        check(fcb_open(0, random_aux_fcb.as_mut_ptr()) == 0 && random_aux_fcb[24] == DEV_AUX, 265)
+        random_aux_fcb[14] = 4; random_aux_fcb[15] = 0
+        random_aux_fcb[12] = 0xEE; random_aux_fcb[13] = 0xDD; random_aux_fcb[32] = 0xAA
+        random_aux_fcb[33] = 128; random_aux_fcb[34] = 0; random_aux_fcb[35] = 0; random_aux_fcb[36] = 0
+        AUX_RESPONSE_POS = 2; AUX_REQUESTS = 0
+        i = 0
+        while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6A01 + i) as! isize), 0xCC); i = i + 1 }
+        far_copy_to_seg(0, 0x6900, random_aux_fcb.as_mut_ptr(), 37)
+        rnd_work()
+        check(RND_STATUS == 0 && AUX_REQUESTS == 4 && AUX_RESPONSE_POS == 6, 266)
+        far_copy_from_seg(0, 0x6900, random_aux_fcb.as_mut_ptr(), 37)
+        check(FAR_MEMORY[0x6A00] == 0xA5 && FAR_MEMORY[0x6A01] == 0x42 && FAR_MEMORY[0x6A02] == 0x43 && FAR_MEMORY[0x6A03] == 0x44 && FAR_MEMORY[0x6A04] == 0x45 && FAR_MEMORY[0x6A05] == 0x5A, 267)
+        check(random_aux_fcb[24] == DEV_AUX && random_aux_fcb[33] == 128 && random_aux_fcb[34] == 0 && random_aux_fcb[35] == 0 && random_aux_fcb[36] == 0, 268)
+        check(random_aux_fcb[12] == 1 && random_aux_fcb[13] == 0 && random_aux_fcb[32] == 0, 269)
+        check(fcb_close(0, random_aux_fcb.as_mut_ptr()) == 0, 270)
+        print("PASS: NUL/AUX controls and CON sequential/block OPEN/read/CLOSE, AUX Ctrl-Z EOF latch, AH=21h RR preservation and AH=27h boundaries, timeout retry, DTA guards and no unintended I/O")
     }
 }
 EOF

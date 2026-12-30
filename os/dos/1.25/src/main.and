@@ -3147,6 +3147,8 @@ fn fcb_read_random_far(drv: u8, fcb: *mut u8, dta_seg: u16, dta_off: u16) -> u8 
             | ((std.ptr.read(fcb.offset(34)) as! u32) << 8)
             | ((std.ptr.read(fcb.offset(35)) as! u32) << 16)
             | (if size < 64 { (std.ptr.read(fcb.offset(36)) as! u32) << 24 } else { 0 })
+        const device_read = (std.ptr.read(fcb.offset(24)) & 0x80) != 0
+        if device_read { fcb_store_rr(fcb, rr, size as! u32) }
         var status: u8 = 0
         var done: u16 = 0
         while done < size {
@@ -3177,6 +3179,7 @@ fn fcb_read_random_far(drv: u8, fcb: *mut u8, dta_seg: u16, dta_off: u16) -> u8 
                 done = done + piece_len
             }
         }
+        if device_read { fcb_store_rr(fcb, rr, size as! u32) }
         if status == 0 && fcb_fit_trims(dta_off, size, 1) { 2 } else { status }
     }
 }
