@@ -854,6 +854,55 @@ fn main() {
         check(CON_INPUT_CALLS == 3 && FAR_MEMORY[0x6500] == 13 && FAR_MEMORY[0x6501] == 10 && FAR_MEMORY[0x6502] == 82 && FAR_MEMORY[0x6503] == 13, 194)
         far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
         check(fcb[33] == 3 && fcb[32] == 3, 202)
+        // A complete CON record is followed by a line whose first byte is
+        // Ctrl-Z. AH=27h must count the first record, return the padded EOF
+        // record, latch the device, and leave the next line for CLOSE/OPEN.
+        CON_INPUT_CALLS = 0; CON_LINE_LEN = 0; CON_LINE_POS = 0; CON_CTRLZ = false
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(0), 65)
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(1), 66)
+        std.ptr.write(CON_TEST_LENGTHS.as_mut_ptr().offset(0), 2)
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(8), 0x1A)
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(9), 88)
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(10), 89)
+        std.ptr.write(CON_TEST_LENGTHS.as_mut_ptr().offset(1), 3)
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(16), 80)
+        std.ptr.write(CON_TEST_LENGTHS.as_mut_ptr().offset(2), 1)
+        check(fcb_close(0, fcb.as_mut_ptr()) == 0, 250)
+        fcb[12] = 0; fcb[13] = 0; fcb[32] = 0
+        check(fcb_open(0, fcb.as_mut_ptr()) == 0 && fcb[24] == DEV_CON, 251)
+        fcb[14] = 4; fcb[15] = 0; fcb[33] = 127; fcb[34] = 0; fcb[35] = 0; fcb[36] = 0
+        fcb[12] = 0x55; fcb[13] = 0x66; fcb[32] = 0x77
+        i = 0
+        while i < 260 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6500 + i) as! isize), 0xCC); i = i + 1 }
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x64FF), 0xA5)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6604), 0x5A)
+        far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        BLOCK27_DS = 0; BLOCK27_DX = 0x6000; BLOCK27_CX = 2; DMA_SEG = 0; DMA_OFF = 0x6500
+        fcb_read_random_block27()
+        check_block(BLOCK27_STATUS == 3 && BLOCK27_ACTUAL == 2, 252, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        check(FAR_MEMORY[0x6500] == 65 && FAR_MEMORY[0x6501] == 66 && FAR_MEMORY[0x6502] == 13 && FAR_MEMORY[0x6503] == 10, 253)
+        check(FAR_MEMORY[0x6504] == 0x1A && FAR_MEMORY[0x6505] == 0 && FAR_MEMORY[0x6506] == 0 && FAR_MEMORY[0x6507] == 0, 254)
+        i = 8
+        while i < 16 { check(FAR_MEMORY[(0x6500 + i) as usize] == 0xCC, 265); i = i + 1 }
+        check(FAR_MEMORY[0x64FF] == 0xA5 && FAR_MEMORY[0x6604] == 0x5A, 255)
+        check(fcb[24] == 0xBF && fcb[33] == 129 && fcb[34] == 0 && fcb[35] == 0 && fcb[36] == 0 && fcb[32] == 1 && fcb[12] == 1 && fcb[13] == 0 && CON_INPUT_CALLS == 2, 256)
+        i = 0
+        while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6500 + i) as! isize), 0xCC); i = i + 1 }
+        far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        BLOCK27_CX = 1
+        fcb_read_random_block27()
+        check_block(BLOCK27_STATUS == 1 && BLOCK27_ACTUAL == 0, 255, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        i = 0
+        while i < 4 { check(FAR_MEMORY[(0x6500 + i) as usize] == 0xCC, 258); i = i + 1 }
+        check(fcb[24] == 0xBF && fcb[33] == 129 && fcb[34] == 0 && fcb[35] == 0 && fcb[36] == 0 && fcb[32] == 1 && fcb[12] == 1 && fcb[13] == 0 && CON_INPUT_CALLS == 2, 259)
+        check(fcb_close(0, fcb.as_mut_ptr()) == 0, 260)
+        fcb[12] = 0; fcb[13] = 0; fcb[32] = 0
+        check(fcb_open(0, fcb.as_mut_ptr()) == 0 && fcb[24] == DEV_CON, 261)
+        fcb[14] = 3; fcb[15] = 0
+        check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 0, 262)
+        check(FAR_MEMORY[0x6500] == 80 && FAR_MEMORY[0x6501] == 13 && FAR_MEMORY[0x6502] == 10, 263)
+        check(fcb[24] == DEV_CON && fcb[32] == 1 && CON_INPUT_CALLS == 3, 264)
         // OPEN and sequential reads use production AUX device routines. BIOS
         // timeout payload 41h is discarded; later bytes, including NUL and
         // high-bit values, are preserved. The second record uses the same queue.

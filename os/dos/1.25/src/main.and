@@ -3962,10 +3962,10 @@ fn read_con_record(buf: *mut u8, count: u16) -> u8 {
                 buffered_input(seg, off)
                 CON_LINE_LEN = std.ptr.read(CONBUF.as_mut_ptr().offset(1)) as! u16
                 CON_LINE_POS = 0
-                if CON_LINE_LEN == 1 && std.ptr.read(CONBUF.as_mut_ptr().offset(2)) == 0x1A {
-                    // A lone Ctrl-Z line marks EOF: return it as one
-                    // byte plus padding, like the first-character
-                    // path in READCON.
+                if CON_LINE_LEN > 0 && std.ptr.read(CONBUF.as_mut_ptr().offset(2)) == 0x1A {
+                    // A leading Ctrl-Z marks EOF: return it as one
+                    // byte plus padding, matching READCON's first-byte test.
+                    // The remainder of the entered line is discarded.
                     CON_CTRLZ = true
                     CON_LINE_POS = CON_LINE_LEN + 2
                     std.ptr.write(buf.offset(filled as! isize), 0x1A)
