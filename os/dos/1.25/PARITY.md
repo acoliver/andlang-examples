@@ -690,6 +690,23 @@ in the AUX device read path. These checks use extracted host code, not physical
 UART or guest INT 21h execution. #80 guest verification still needs to connect
 runtime stack fit; C01 remains open.
 
+A block-read case uses production `fcb_open` and `fcb_read_random_block27` with
+RECSIZ=4, RR=127 and CX=3. Scripted AUX bytes place Ctrl-Z at the end of record
+128, then inside record 129, followed by four pending bytes. The first AH=27h
+workhorse returns AL=3/CX=2, advances RR to 129 (NR=1, extent=1), stores the
+first full record and the second partial record with zero fill, and leaves both
+outer DTA guards unchanged. The next call returns AL=0/CX=1, consumes the four
+pending bytes as record 130, and advances RR to 130 (NR=2, extent=1). The test
+checks DEVID `FEh`, every byte of both transferred records, the untouched DTA
+tail, and exact BIOS request count. This follows `BLKRD`/`FINBLK` at
+`MSDOS.ASM:1420-1451`, `READDEV` at 1817-1828, and `SETFCB` at 1955-1980:
+a marker in the last requested byte counts as a full record, while a marker
+inside the next record yields status 3 and leaves subsequent AUX bytes for the
+next request. The fixture exercises extracted source with scripted BIOS and
+segmented-memory adapters, not guest execution or runtime stack-fit behavior.
+#80 guest verification still needs to connect runtime stack fit; C01 remains
+open.
+
 The fixture also extracts `rnd_work`, the production AH=21h/AH=22h single-
 record bridge, plus `fcb_read_random_far`, `fcb_write_random_far`, RR staging
 and DTA staging. It invokes the same opened NUL FCB at RR 127 and 128, performs
