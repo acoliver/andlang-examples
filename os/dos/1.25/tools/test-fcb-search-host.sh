@@ -13,7 +13,7 @@ mkdir -p "$work"
 export ANDLANG_CACHE_DIR="$work/cache"
 kernel_source="${KERNEL_SOURCE:-$script_dir/../src/main.and}"
 
-awk -v wanted=" fcb_search fcb_find_first fcb_find_next fcb_drive fcb_search1112 " '
+awk -v wanted=" device_id fcb_search fcb_find_first fcb_find_next fcb_drive fcb_search1112 " '
     /^fn [[:alnum:]_]+\(/ {
         name = $2; sub(/\(.*/, "", name)
         keep = index(wanted, " " name " ") != 0
@@ -33,6 +33,11 @@ sed -i '' 's/std\.x86\.far_copy_to_seg(DMA_SEG, DMA_OFF, SEARCH1112_DTA\.as_ptr(
 cat >"$work/harness.and" <<'EOF'
 struct Intpack { gs: u16, fs: u16, es: u16, ds: u16, di: u16, si: u16, bp: u16, sp: u16, bx: u16, dx: u16, cx: u16, ax: u16, ip: u16, cs: u16, flags: u32 }
 struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
+const DEV_PRN: u8 = 0xFB
+const DEV_LST: u8 = 0xFC
+const DEV_NUL: u8 = 0xFD
+const DEV_AUX: u8 = 0xFE
+const DEV_CON: u8 = 0xFF
 static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 0, fatcnt: 2, maxent: 32, firrec: 20, maxclus: 20, fatsiz: 1, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 0 }
 static mut DIRSECT: [u8; 512] = [0; 512]
 static mut MEDIA: [u8; 1024] = [0; 1024]
@@ -40,6 +45,9 @@ static mut READS: u16 = 0
 static mut FCBDATA: [u8; 44] = [0; 44]
 static mut INPUT_FCB: [u8; 44] = [0; 44]
 static mut DMA_RESULT: [u8; 40] = [0; 40]
+static mut DEVICE_DTA: [u8; 42] = [0xA5; 42]
+static mut DEVICE_DTA_LENGTH: u16 = 0
+static mut DEVICE_DTA_MODE: bool = false
 static mut SEARCH1112_DS: u16 = 0
 static mut SEARCH1112_DX: u16 = 0
 static mut SEARCH1112_FIRST: u8 = 0
@@ -51,8 +59,6 @@ static mut DMA_OFF: u16 = 0
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
 @unchecked
 fn off(_p: *mut u8) -> u16 { 0x1234 }
-@unchecked
-fn device_id(_name: *mut u8) -> u8 { 0 }
 @unchecked
 fn drive_count() -> u8 { 4 }
 @unchecked
@@ -75,8 +81,14 @@ fn fcb_stage_out(_r: Intpack) {
 @unchecked
 fn host_dta_copy(src: *u8, len: u16) {
     unsafe {
-        var i: u16 = 0
-        while i < len { std.ptr.write(DMA_RESULT.as_mut_ptr().offset(i as! isize), std.ptr.read(src.offset(i as! isize))); i = i + 1 }
+        if DEVICE_DTA_MODE {
+            DEVICE_DTA_LENGTH = len
+            var i: u16 = 0
+            while i < len { std.ptr.write(DEVICE_DTA.as_mut_ptr().offset((i + 1) as! isize), std.ptr.read(src.offset(i as! isize))); i = i + 1 }
+        } else {
+            var i: u16 = 0
+            while i < len { std.ptr.write(DMA_RESULT.as_mut_ptr().offset(i as! isize), std.ptr.read(src.offset(i as! isize))); i = i + 1 }
+        }
     }
 }
 @unchecked
@@ -249,7 +261,96 @@ fn main() {
         fcb_search1112()
         check(SEARCH1112_STATUS == 0xFF && INPUT_FCB[16] == 0xFF && INPUT_FCB[17] == 0xFF, 62)
         check(READS == reads_before_invalid, 63)
-        print("PASS: FCB exact/wildcard and extended AH=11h/12h searches, attributes, cross-sector continuation, 40-byte DTA, no match, exhausted cursor and invalid-drive rejection")
+
+        // Reserved-device SRCHDEV: normal FCB stores the device cursor in FILSIZ,
+        // returns its synthetic 33-byte record, and leaves the caller's name intact.
+        j = 0
+        while j < 44 { std.ptr.write(input.offset(j as! isize), 0xA7); j = j + 1 }
+        std.ptr.write(input, 0)
+        std.ptr.write(input.offset(1), 78); std.ptr.write(input.offset(2), 85); std.ptr.write(input.offset(3), 76)
+        j = 4
+        while j < 9 { std.ptr.write(input.offset(j as! isize), 32); j = j + 1 }
+        std.ptr.write(input.offset(9), 84); std.ptr.write(input.offset(10), 88); std.ptr.write(input.offset(11), 84)
+        DEVICE_DTA_MODE = true
+        j = 0
+        while j < 42 { std.ptr.write(DEVICE_DTA.as_mut_ptr().offset(j as! isize), 0xA5); j = j + 1 }
+        SEARCH1112_FIRST = 1
+        fcb_search1112()
+        if SEARCH1112_STATUS != 0 || DEVICE_DTA_LENGTH != 33 { print("device normal status {SEARCH1112_STATUS} length {DEVICE_DTA_LENGTH}"); std.process.exit(70) }
+        check(INPUT_FCB[1] == 78 && INPUT_FCB[2] == 85 && INPUT_FCB[3] == 76 && INPUT_FCB[9] == 84 && INPUT_FCB[10] == 88 && INPUT_FCB[11] == 84, 71)
+        check(INPUT_FCB[16] == 0 && INPUT_FCB[17] == DEV_NUL && INPUT_FCB[18] == 0 && INPUT_FCB[19] == 0, 72)
+        check(DEVICE_DTA[0] == 0xA5 && DEVICE_DTA[34] == 0xA5 && DEVICE_DTA[35] == 0xA5, 73)
+        check(DEVICE_DTA[1] == 0 && DEVICE_DTA[2] == 78 && DEVICE_DTA[3] == 85 && DEVICE_DTA[4] == 76, 74)
+        j = 5
+        while j < 13 { check(DEVICE_DTA[j as usize] == 32, 75); j = j + 1 }
+        j = 13
+        while j < 34 { check(DEVICE_DTA[j as usize] == 0, 76); j = j + 1 }
+        var device_reads = READS
+        j = 1
+        while j < 4 {
+            // Keep a snapshot of the complete DTA result across exhausted NEXT calls.
+            var k: u16 = 0
+            while k < 33 { std.ptr.write(DMA_RESULT.as_mut_ptr().offset(k as! isize), DEVICE_DTA[(k + 1) as usize]); k = k + 1 }
+            SEARCH1112_FIRST = 0
+            fcb_search1112()
+            check(SEARCH1112_STATUS == 0xFF && INPUT_FCB[16] == 0xFF && INPUT_FCB[17] == 0xFF, 77)
+            check(READS == device_reads, 78)
+            k = 0
+            while k < 33 { check(DEVICE_DTA[(k + 1) as usize] == DMA_RESULT[k as usize], 79); k = k + 1 }
+            j = j + 1
+        }
+        // Restart recognizes the same device; a near-name with an extension does not.
+        SEARCH1112_FIRST = 1
+        fcb_search1112()
+        check(SEARCH1112_STATUS == 0 && INPUT_FCB[16] == 0 && INPUT_FCB[17] == DEV_NUL, 80)
+        std.ptr.write(input.offset(3), 88)
+        SEARCH1112_FIRST = 1
+        const reads_before_near = READS
+        fcb_search1112()
+        check(SEARCH1112_STATUS == 0xFF && READS > reads_before_near, 81)
+        check(INPUT_FCB[1] == 78 && INPUT_FCB[2] == 85 && INPUT_FCB[3] == 88 && INPUT_FCB[9] == 84 && INPUT_FCB[10] == 88 && INPUT_FCB[11] == 84, 82)
+
+        // Extended-FCB AH=11h/12h adds the seven-byte header and copies 40 bytes.
+        j = 0
+        while j < 44 { std.ptr.write(input.offset(j as! isize), 0xA7); j = j + 1 }
+        std.ptr.write(input, 0xFF)
+        std.ptr.write(input.offset(6), 2)
+        std.ptr.write(input.offset(7), 0)
+        std.ptr.write(input.offset(8), 78); std.ptr.write(input.offset(9), 85); std.ptr.write(input.offset(10), 76)
+        j = 11
+        while j < 16 { std.ptr.write(input.offset(j as! isize), 32); j = j + 1 }
+        std.ptr.write(input.offset(16), 84); std.ptr.write(input.offset(17), 88); std.ptr.write(input.offset(18), 84)
+        j = 0
+        while j < 42 { std.ptr.write(DEVICE_DTA.as_mut_ptr().offset(j as! isize), 0x5A); j = j + 1 }
+        SEARCH1112_FIRST = 1
+        fcb_search1112()
+        check(SEARCH1112_STATUS == 0 && DEVICE_DTA_LENGTH == 40, 83)
+        check(INPUT_FCB[8] == 78 && INPUT_FCB[9] == 85 && INPUT_FCB[10] == 76 && INPUT_FCB[16] == 84 && INPUT_FCB[17] == 88 && INPUT_FCB[18] == 84, 84)
+        check(INPUT_FCB[23] == 0 && INPUT_FCB[24] == DEV_NUL && INPUT_FCB[25] == 0 && INPUT_FCB[26] == 0, 85)
+        check(DEVICE_DTA[0] == 0x5A && DEVICE_DTA[41] == 0x5A, 86)
+        check(DEVICE_DTA[1] == 0xFF && DEVICE_DTA[2] == 0 && DEVICE_DTA[3] == 0 && DEVICE_DTA[4] == 0 && DEVICE_DTA[5] == 0 && DEVICE_DTA[6] == 0 && DEVICE_DTA[7] == 2, 87)
+        check(DEVICE_DTA[8] == 0 && DEVICE_DTA[9] == 78 && DEVICE_DTA[10] == 85 && DEVICE_DTA[11] == 76, 88)
+        j = 12
+        while j < 20 { check(DEVICE_DTA[j as usize] == 32, 89); j = j + 1 }
+        j = 20
+        while j < 41 { check(DEVICE_DTA[j as usize] == 0, 90); j = j + 1 }
+        device_reads = READS
+        j = 0
+        while j < 3 {
+            var k: u16 = 0
+            while k < 40 { std.ptr.write(DMA_RESULT.as_mut_ptr().offset(k as! isize), DEVICE_DTA[(k + 1) as usize]); k = k + 1 }
+            SEARCH1112_FIRST = 0
+            fcb_search1112()
+            check(SEARCH1112_STATUS == 0xFF && INPUT_FCB[23] == 0xFF && INPUT_FCB[24] == 0xFF, 91)
+            check(READS == device_reads, 92)
+            k = 0
+            while k < 40 { check(DEVICE_DTA[(k + 1) as usize] == DMA_RESULT[k as usize], 93); k = k + 1 }
+            j = j + 1
+        }
+        SEARCH1112_FIRST = 1
+        fcb_search1112()
+        check(SEARCH1112_STATUS == 0 && DEVICE_DTA_LENGTH == 40, 94)
+        print("PASS: FCB exact/wildcard and reserved-device normal/extended searches, exact guarded DTA lengths, cursor exhaustion, restart and near-name controls")
     }
 }
 EOF
