@@ -4378,9 +4378,11 @@ fn dispatch21() -> u16 {
             // BIOS int 14h ah=2, port 0; AL is the character read.
             return aux_in() as! u16
         } else if fn_num == 4 {
-            // PUNCH (MSDOS.ASM:438): AL=DL, STATCHK then BIOSAUXOUT.
-            aux_out((r.dx & 0xFF) as! u8)
-            return 0
+            // PUNCH (MSDOS.ASM:438-445): AL=DL, STATCHK, then BIOSAUXOUT.
+            USER_CHAR = (r.dx & 0xFF) as! u8
+            const _ = statchk()
+            aux_out(USER_CHAR)
+            return USER_CHAR as! u16
         } else if fn_num == 5 {
             // LIST (MSDOS.ASM:3163): AL=DL, STATCHK then BIOSPRINT.
             const _ = statchk()
