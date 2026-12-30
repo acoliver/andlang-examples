@@ -1326,7 +1326,27 @@ preservation, with `BETA`, `ZETA` and the later record untouched. The fixture
 places the successful source at the end of directory sector 4 and the later
 collision in sector 5. Its synthetic adapter reloads and commits sectors
 independently, covering cross-sector saved-position behavior without claiming
-physical-media behavior.
+physical-media behavior. The dispatcher cases also stage the normal FCB's
+second drive byte at offset 16 as zero, distinct from the first name's drive
+byte at offset 0. Normal and extended `NUL.TXT` are tested against a seeded
+same-name disk entry and must return `17FFh` before directory reads or writes;
+`NU?.TXT` and `NUL1.TXT` take the disk path and rename to distinct
+non-device destinations. Literal `NUL.TXT` and wildcard substitution that
+forms `NUL.TXT` as a destination are rejected, with reserved disk entries and
+FAT unchanged. The test initially left the second drive byte as seeded `T`
+after staging the extended FCB, so `NU?.TXT` returned `17FFh` before any
+search. Once corrected, the near-name case exposed a fixture destination
+collision because `DELTA.DAT` already existed from the wildcard case; the
+control now uses `OMEGA.DAT`. These were fixture errors; no kernel change was
+needed.
+
+This follows `DEVNAME` (`MSDOS.ASM:516-543`), which compares the first four
+base-name bytes and requires the remaining base-name bytes to be spaces while
+ignoring the extension. `FINDNAME` checks `DEVNAME` before `STARTSRCH`
+(`580-606`); `RENAME` calls `FINDNAME` on the source before `RENFIL` checks a
+substituted destination (`744-802`). The harness uses synthetic directory
+sectors and an extracted dispatcher; it does not establish guest execution,
+physical-media behavior, fresh linking or runtime stack fit.
 
 The parent source at `b3894fea0c12b71f00555e25b61e1ff3341a1006` was extracted
 in full with `git show`. The baseline harness used its old three-argument

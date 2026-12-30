@@ -1246,10 +1246,19 @@ substitutes with `NEWNAM`, saves/restores `LASTENT` around the destination
 search, and calls `CHKDIRWRITE` before returning `FFh` on collision. The full
 source from `2922573` fails the synthetic wildcard case at assertion 6 because
 it rejects directory-attributed entries; the full branch parent
-`6546615fe84efb537ed33d73053a876bef1b9d89` passes. This test uses in-memory
-directory sectors and the extracted guest function; it does not exercise
-physical I/O, device-name recognition, fresh linking or runtime stack fit.
-Rename does not access FAT.
+`6546615fe84efb537ed33d73053a876bef1b9d89` passes. The dispatcher fixture
+also stages both normal-FCB drive bytes correctly, and checks exact
+`NUL.TXT` device rejection before directory I/O, wildcard `NU?.TXT` disk
+lookup, the `NUL1.TXT` near-name control, and literal and wildcard-derived
+reserved destinations. Its initial wildcard failure was an invalid second
+FCB drive byte left from seeded caller memory; a later near-name failure was
+a destination already created by the wildcard case. Both were fixture defects
+and no production source changed. The device rules follow pinned
+`MSDOS.ASM:516-543,580-606,744-802`: source `FINDNAME` checks `DEVNAME`
+before directory search and `RENFIL` checks the substituted destination.
+This test uses in-memory directory sectors and the extracted guest functions;
+it does not exercise physical I/O, fresh linking or runtime stack fit. Rename
+does not access FAT.
 
 
 `tools/test-fcb-create-extended-host.sh` extracts production AH=16h FCB
