@@ -42,6 +42,8 @@ static mut CALLER: [u8; 44] = [0; 44]
 static mut DIRSECT: [u8; 512] = [0; 512]
 static mut MEDIA_DIR: [u8; 512] = [0; 512]
 static mut DIR_BEFORE: [u8; 512] = [0; 512]
+static mut MEDIA_PAYLOAD: [u8; 5] = [78,85,76,33,10]
+static mut PAYLOAD_BEFORE: [u8; 5] = [0; 5]
 static mut FATIMG: [u8; 64] = [0; 64]
 static mut FAT_COPY: [u8; 64] = [0; 64]
 static mut FCBSEQ_DS: u16 = 0
@@ -54,14 +56,20 @@ static mut FATDIRTY2: u8 = 0
 static mut FATDIRTY3: u8 = 0
 static mut FAT_WRITES: u16 = 0
 static mut DIR_WRITES: u16 = 0
+static mut DIR_READS: u16 = 0
 static mut OPENED: u16 = 0xFFFF
 static mut CLOCK: u32 = 0x12345678
 static mut DMA_SEG: u16 = 0
 static mut DMA_OFF: u16 = 0
+const DEV_PRN: u8 = 0xFB
+const DEV_LST: u8 = 0xFC
+const DEV_NUL: u8 = 0xFD
+const DEV_AUX: u8 = 0xFE
+const DEV_CON: u8 = 0xFF
 @unchecked
-fn fcb_close_matching(_drv: u8, _fcb: *mut u8, _attr: u8) -> u8 { 0 }
+fn flush_dirty() -> u8 { 0 }
 @unchecked
-fn open_device(_fcb: *mut u8, _id: u8) {}
+fn find_file_matching(_drv: u8, _name: *mut u8, _attr: u8) -> u16 { 0xFFFF }
 
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
@@ -69,8 +77,6 @@ fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut
 fn get_current_drive() -> u8 { 0 }
 @unchecked
 fn drive_count() -> u8 { 2 }
-@unchecked
-fn device_id(_name: *mut u8) -> u8 { 0 }
 @unchecked
 fn load_fat(_drv: u8) -> u8 { 0 }
 @unchecked
@@ -85,6 +91,7 @@ fn write_fat(_drv: u8) -> u8 {
 @unchecked
 fn read_dir_sector(_drv: u8, sec: u16) -> u8 {
     unsafe {
+        DIR_READS = DIR_READS + 1
         if sec != 4 { return 1 }
         var i: u16 = 0
         while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), std.ptr.read(MEDIA_DIR.as_mut_ptr().offset(i as! isize))); i = i + 1 }
@@ -188,6 +195,71 @@ fn run_create(attr: u8, requested: u8, status: u8, out_attr: u8, release: bool) 
         }
     }
 }
+fn device_create_close(extended: bool) {
+    unsafe {
+        fixture(0, 0)
+        var i: u16 = 0
+        while i < 11 { std.ptr.write(MEDIA_DIR.as_mut_ptr().offset(i as! isize), [78,85,76,32,32,32,32,32,84,88,84][i as usize]); i = i + 1 }
+        std.ptr.write(MEDIA_DIR.as_mut_ptr().offset(11), 0x20)
+        std.ptr.write(MEDIA_DIR.as_mut_ptr().offset(26), 2)
+        std.ptr.write(MEDIA_DIR.as_mut_ptr().offset(27), 0)
+        std.ptr.write(MEDIA_DIR.as_mut_ptr().offset(28), 5)
+        std.ptr.write(MEDIA_DIR.as_mut_ptr().offset(29), 0)
+        std.ptr.write(MEDIA_DIR.as_mut_ptr().offset(30), 0)
+        std.ptr.write(MEDIA_DIR.as_mut_ptr().offset(31), 0)
+        i = 0
+        while i < 512 { std.ptr.write(DIR_BEFORE.as_mut_ptr().offset(i as! isize), std.ptr.read(MEDIA_DIR.as_mut_ptr().offset(i as! isize))); i = i + 1 }
+        i = 0
+        while i < 64 { std.ptr.write(FAT_COPY.as_mut_ptr().offset(i as! isize), std.ptr.read(FATIMG.as_mut_ptr().offset(i as! isize))); i = i + 1 }
+        i = 0
+        while i < 5 { std.ptr.write(PAYLOAD_BEFORE.as_mut_ptr().offset(i as! isize), std.ptr.read(MEDIA_PAYLOAD.as_mut_ptr().offset(i as! isize))); i = i + 1 }
+        var caller_off: u16 = 0
+        if extended {
+            while caller_off < 44 { std.ptr.write(CALLER.as_mut_ptr().offset(caller_off as! isize), 0xA0 + caller_off as! u8); caller_off = caller_off + 1 }
+            std.ptr.write(CALLER.as_mut_ptr(), 0xFF)
+            std.ptr.write(CALLER.as_mut_ptr().offset(6), 0)
+            std.ptr.write(CALLER.as_mut_ptr().offset(7), 0)
+            caller_off = 8
+        } else {
+            while caller_off < 37 { std.ptr.write(CALLER.as_mut_ptr().offset(caller_off as! isize), 0xA0 + caller_off as! u8); caller_off = caller_off + 1 }
+            std.ptr.write(CALLER.as_mut_ptr(), 0)
+            caller_off = 1
+        }
+        var n: u16 = 0
+        while n < 11 { std.ptr.write(CALLER.as_mut_ptr().offset((caller_off + n) as! isize), [78,85,76,32,32,32,32,32,84,88,84][n as usize]); n = n + 1 }
+        FCBSEQ_DS = 0; FCBSEQ_DX = 0x3000; FCBSEQ_FN = 0x16
+        FAT_WRITES = 0; DIR_WRITES = 0; DIR_READS = 0
+        fcb_seq_work()
+        check(FCBSEQ_STATUS == 0, 30)
+        const base = if extended { 7 } else { 0 }
+        check(CALLER[base + 24] == DEV_NUL && CALLER[base + 14] == 128 && CALLER[base + 15] == 0, 31)
+        check(CALLER[base + 16] == 0 && CALLER[base + 17] == 0 && CALLER[base + 18] == 0 && CALLER[base + 19] == 0, 32)
+        check(CALLER[base + 25] == 0xA0 + (base + 25) as! u8, 33)
+        FCBSEQ_FN = 0x10
+        fcb_seq_work()
+        check(FCBSEQ_STATUS == 0 && CALLER[base + 24] == (DEV_NUL | 0x40), 34)
+        check(DIR_READS == 0 && DIR_WRITES == 0 && FAT_WRITES == 0, 35)
+        i = 0
+        while i < 512 { check(std.ptr.read(MEDIA_DIR.as_mut_ptr().offset(i as! isize)) == std.ptr.read(DIR_BEFORE.as_mut_ptr().offset(i as! isize)), 36); i = i + 1 }
+        i = 0
+        while i < 64 { check(std.ptr.read(FATIMG.as_mut_ptr().offset(i as! isize)) == std.ptr.read(FAT_COPY.as_mut_ptr().offset(i as! isize)), 37); i = i + 1 }
+        check(CALLER[base + 26] == 0xA0 + (base + 26) as! u8, 40)
+        var guard: u16 = if extended { 1 } else { 27 }
+        const guard_end: u16 = if extended { 7 } else { 37 }
+        while guard < guard_end {
+            const expected = if extended && guard == 6 { 0 } else { 0xA0 + guard as! u8 }
+            check(CALLER[guard as usize] == expected, 41)
+            guard = guard + 1
+        }
+        guard = if extended { 34 } else { 27 }
+        const tail_end: u16 = if extended { 44 } else { 37 }
+        while guard < tail_end { check(CALLER[guard as usize] == 0xA0 + guard as! u8, 42); guard = guard + 1 }
+        var near_name: [u8; 11] = [78,85,76,49,32,32,32,32,84,88,84]
+        check(device_id(near_name.as_mut_ptr()) == 0, 39)
+        i = 0
+        while i < 5 { check(std.ptr.read(MEDIA_PAYLOAD.as_mut_ptr().offset(i as! isize)) == std.ptr.read(PAYLOAD_BEFORE.as_mut_ptr().offset(i as! isize)), 38); i = i + 1 }
+    }
+}
 fn main() {
     run_create(0, 0, 0, 0, true)
     run_create(1, 0x20, 0, 0x20, true)
@@ -198,10 +270,20 @@ fn main() {
     run_create(2, 2, 0, 2, true)
     run_create(4, 4, 0, 4, true)
     run_create(6, 6, 0, 6, true)
-    print("PASS: extended AH=16h dispatch, caller prefix preservation, exact attribute eligibility, directory bytes and released/preserved FAT chains")
+    device_create_close(false)
+    device_create_close(true)
+    print("PASS: AH=16h CREATE and AH=10h CLOSE, normal/extended NUL.TXT device collision, caller fields, zero media I/O, directory and FAT preservation")
 }
 EOF
 
-extract_functions "$kernel_source" fcb_drive fcb_normalize fcb_seq_work fcb_create fat_get fat_set >>"$work/harness.and"
+extract_functions "$kernel_source" fcb_drive fcb_normalize fcb_seq_work fcb_create fcb_close_matching device_id open_device fat_get fat_set >>"$work/harness.and"
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"
+sed 's/const id = device_id(fcb.offset(1))/const id = 0/' "$work/harness.and" >"$work/harness-disabled-device.and"
+"$ANDLANG" build "$work/harness-disabled-device.and" -o "$work/check-disabled-device"
+if "$work/check-disabled-device" >"$work/disabled-device.log" 2>&1; then
+    echo 'disabled CREATE device lookup unexpectedly passed' >&2
+    exit 1
+fi
+grep -Fq 'FAIL 30' "$work/disabled-device.log" || { cat "$work/disabled-device.log" >&2; exit 1; }
+printf 'PASS: scratch-only disabled CREATE device lookup is rejected by the NUL device assertion\n'

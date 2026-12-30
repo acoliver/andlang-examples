@@ -27,6 +27,18 @@ case with status `FFh`; the updated source succeeds with status `00h`. This is
 host-extracted code with in-memory sector adapters, not guest execution or
 physical disk I/O, and does not establish linking or runtime stack fit.
 
+The same fixture extracts `fcb_seq_work`, `device_id`, `open_device`, and
+`fcb_close_matching` for normal and extended `NUL.TXT` CREATE/CLOSE. A live
+same-name disk entry has a nonzero cluster and size. CREATE returns the NUL
+DEVID and initializes the device fields; CLOSE returns success. Both routes
+leave every root-sector byte and both FAT snapshots unchanged and perform no
+root reads or writes or FAT writes. The extended caller's header and trailing
+guards remain intact. This follows `CREATE` (`MSDOS.ASM:1123-1168`),
+`DEVNAME` (`516-543`), `OPENDEV` (`867-929`) and `CLOSE` (`1013-1053`). The
+host fixture does not execute device data I/O or physical media. Production
+FILESIZE host coverage separately routes `NUL1.TXT` through disk lookup, the
+near-name control for `NUL.TXT`.
+
 
 The full-root control now also covers replacement of an existing output. A
 full synthetic C: root has `MIXED.HEX` in slot 5 with an eight-cluster chain
