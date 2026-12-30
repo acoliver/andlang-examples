@@ -1206,6 +1206,39 @@ fn main() {
         check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0, 312)
         const prn_aux_before = AUX_OUT_LEN
         const prn_con_before = CON_OUT_LEN
+        PRN_OUT_LEN = 0
+        // READDEV treats PRN as immediate EOF. Repeated sequential reads
+        // leave the 128-byte DTA and FCB cursor untouched, and do not call
+        // a disk, console, AUX, or printer endpoint.
+        i = 0
+        while i < 130 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6F00 + i) as! isize), 0xCC); i = i + 1 }
+        prn_fcb[12] = 0x34; prn_fcb[13] = 0x12; prn_fcb[32] = 0x7E
+        var prn_read: u8 = 0
+        while prn_read < 3 {
+            check(fcb_read_seq_far(0, prn_fcb.as_mut_ptr(), 0, 0x6F01) == 1, 333)
+            check(prn_fcb[24] == DEV_PRN && prn_fcb[12] == 0x34 && prn_fcb[13] == 0x12 && prn_fcb[32] == 0x7E, 334)
+            check(FAR_MEMORY[0x6F00] == 0xCC && FAR_MEMORY[0x6F81] == 0xCC, 335)
+            i = 0
+            while i < 128 { check(FAR_MEMORY[(0x6F01 + i) as usize] == 0xCC, 336); i = i + 1 }
+            prn_read = prn_read + 1
+        }
+        prn_fcb[33] = 0x7E; prn_fcb[34] = 0; prn_fcb[35] = 0; prn_fcb[36] = 0
+        far_copy_to_seg(0, 0x6900, prn_fcb.as_mut_ptr(), 37)
+        BLOCK27_DS = 0; BLOCK27_DX = 0x6900; BLOCK27_CX = 2
+        DMA_SEG = 0; DMA_OFF = 0x6F01
+        fcb_read_random_block27()
+        check_block(BLOCK27_STATUS == 1 && BLOCK27_ACTUAL == 0, 180, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        far_copy_from_seg(0, 0x6900, prn_fcb.as_mut_ptr(), 37)
+        check(prn_fcb[24] == DEV_PRN, 184)
+        check(prn_fcb[12] == 0 && prn_fcb[13] == 0 && prn_fcb[32] == 0x7E, 185)
+        check(prn_fcb[33] == 0x7E && prn_fcb[34] == 0 && prn_fcb[35] == 0, 186)
+        check_block(FAR_MEMORY[0x6F00] == 0xCC && FAR_MEMORY[0x6F81] == 0xCC, 182, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        i = 0
+        while i < 128 { check_block(FAR_MEMORY[(0x6F01 + i) as usize] == 0xCC, 183, BLOCK27_STATUS, BLOCK27_ACTUAL); i = i + 1 }
+        check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CON_OUT_LEN == prn_con_before && AUX_OUT_LEN == prn_aux_before && PRN_OUT_LEN == 0, 341)
+        // The same opened PRN FCB proceeds into the existing write cases below.
+        prn_fcb[12] = 0; prn_fcb[13] = 0; prn_fcb[32] = 0
+        prn_fcb[33] = 0; prn_fcb[34] = 0; prn_fcb[35] = 0; prn_fcb[36] = 0
         std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6FFF), 0xA5)
         std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x7080), 0x5A)
         i = 0
