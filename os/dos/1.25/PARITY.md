@@ -614,6 +614,22 @@ returns immediately for NUL (`2008-2022`). This adds host-extracted workhorse
 evidence only, not complete handler or guest execution, fresh linking or
 runtime stack-fit evidence.
 
+The same NUL fixture now extracts the production AH=27h and AH=28h block
+workhorses and their FCB/DTA staging. Starting from the same opened NUL FCB at
+`RR=127`, AH=27h with `CX=2` returns EOF (`AL=1`) and completed count zero;
+RR remains 127 and NR/extent remain 127/0. AH=28h with `CX=2` succeeds with
+two completed records, advancing RR to 129 and deriving NR/extent 1/1. A
+following AH=27h returns EOF and zero completed records at RR 129. The test
+checks `DEVID=FDh`, all 256 guarded DMA bytes unchanged, and zero disk, FAT,
+directory or console operations. The pinned `BLKRD`/`BLKWRT`/`FINBLK` path
+(`MSDOS.ASM:1420-1451`) saves completed CX and adds it to RR only when nonzero;
+`LOAD` routes device reads to `READDEV` (`1865-1879`) and `WRTDEV` returns for
+NUL (`2011-2045`). A scratch-only off-by-one completed-count control reports
+three for the accepted two-record write and fails the runtime count assertion.
+This is extracted host evidence with synthetic memory and I/O adapters, not
+complete INT 21h execution, guest execution, physical-media behavior, linking
+or runtime stack-fit evidence.
+
 Pinned `MSDOS.ASM:867-929` routes the recognized device name through OPENDEV,
 which initializes FCB offsets 13-24 and stores the device ID. `LOAD` branches
 to READDEV for a device at `MSDOS.ASM:1865-1879`; for NUL, the two `INC BL`

@@ -52,6 +52,16 @@ static mut RND_DS: u16 = 0
 static mut RND_DX: u16 = 0
 static mut RND_FN: u8 = 0
 static mut RND_STATUS: u8 = 0
+static mut BLOCK27_DS: u16 = 0
+static mut BLOCK27_DX: u16 = 0
+static mut BLOCK27_CX: u16 = 0
+static mut BLOCK27_STATUS: u8 = 0
+static mut BLOCK27_ACTUAL: u16 = 0
+static mut BLOCK28_DS: u16 = 0
+static mut BLOCK28_DX: u16 = 0
+static mut BLOCK28_CX: u16 = 0
+static mut BLOCK28_STATUS: u8 = 0
+static mut BLOCK28_ACTUAL: u16 = 0
 static mut DMA_SEG: u16 = 0
 static mut DMA_OFF: u16 = 0
 static mut FCBDATA: [u8; 44] = [0; 44]
@@ -127,10 +137,11 @@ static mut FATDIRTY2: u8 = 0
 static mut FATDIRTY3: u8 = 0
 static mut DIRSECT: [u8; 512] = [0; 512]
 fn check(value: bool, code: u8) { if !value { print("NUL sequential failure {code}"); std.process.exit(code as! i32) } }
+fn check_block(value: bool, code: u8, status: u8, cx: u16) { if !value { print("NUL block failure {code} status {status} CX {cx}"); std.process.exit(code as! i32) } }
 
 EOF
 
-extract_functions "$kernel_source" device_id open_device read_device write_device fcb_open fcb_open_matching fcb_close_matching fcb_close fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_out fcb_piece_in fcb_advance_cursor fcb_read_seq_far fcb_read_seq_piece fcb_write_seq_far fcb_write_seq_piece fcb_read_random_piece fcb_read_random_far fcb_write_random_piece fcb_write_random_far fcb_store_rr fcb_stage_in fcb_stage_out fcb_drive rnd_work | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' >>"$work/harness.and"
+extract_functions "$kernel_source" device_id open_device read_device write_device fcb_open fcb_open_matching fcb_close_matching fcb_close fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_out fcb_piece_in fcb_advance_cursor fcb_read_seq_far fcb_read_seq_piece fcb_write_seq_far fcb_write_seq_piece fcb_read_random_piece fcb_read_random_far fcb_write_random_piece fcb_write_random_far fcb_read_random_block fcb_write_random_block fcb_write_block_eof fcb_read_random_block27 fcb_write_random_block28 fcb_store_rr fcb_stage_in fcb_stage_out fcb_normalize fcb_drive fcb_trim_count rnd_work | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' >>"$work/harness.and"
 
 cat >>"$work/harness.and" <<'EOF'
 fn main() {
@@ -215,6 +226,40 @@ fn main() {
             while i < 128 { check(FAR_MEMORY[(0x6201 + i) as usize] == 0xCC, 44); i = i + 1 }
             rr = rr + 1
         }
+        // Run the actual INT 21h AH=27h/28h workhorses on this same opened NUL FCB.
+        // BLKRD/BLKWRT operate at the normal DMA position and keep device I/O off disk.
+        i = 0
+        while i < 256 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6200 + i) as! isize), 0xCC); i = i + 1 }
+        fcb[33] = 127; fcb[34] = 0; fcb[35] = 0; fcb[36] = 0
+        far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        BLOCK27_DS = 0; BLOCK27_DX = 0x6000; BLOCK27_CX = 2
+        DMA_SEG = 0; DMA_OFF = 0x6200
+        fcb_read_random_block27()
+        check_block(BLOCK27_STATUS == 1 && BLOCK27_ACTUAL == 0, 45, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        check_block(fcb[24] == DEV_NUL && fcb[33] == 127 && fcb[34] == 0 && fcb[35] == 0, 46, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(fcb[32] == 127 && fcb[12] == 0 && fcb[13] == 0, 47, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        i = 0
+        while i < 256 { check_block(FAR_MEMORY[(0x6200 + i) as usize] == 0xCC, 48, BLOCK27_STATUS, BLOCK27_ACTUAL); i = i + 1 }
+        fcb[33] = 127; fcb[34] = 0; fcb[35] = 0; fcb[36] = 0
+        far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        BLOCK28_DS = 0; BLOCK28_DX = 0x6000; BLOCK28_CX = 2
+        fcb_write_random_block28()
+        check_block(BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 2, 49, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        check_block(fcb[24] == DEV_NUL && fcb[33] == 129 && fcb[34] == 0 && fcb[35] == 0, 50, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        check_block(fcb[32] == 1 && fcb[12] == 1 && fcb[13] == 0, 51, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        i = 0
+        while i < 256 { check_block(FAR_MEMORY[(0x6200 + i) as usize] == 0xCC, 52, BLOCK28_STATUS, BLOCK28_ACTUAL); i = i + 1 }
+        far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        BLOCK27_DS = 0; BLOCK27_DX = 0x6000; BLOCK27_CX = 2
+        fcb_read_random_block27()
+        check_block(BLOCK27_STATUS == 1 && BLOCK27_ACTUAL == 0, 53, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        check_block(fcb[24] == DEV_NUL && fcb[33] == 129 && fcb[34] == 0 && fcb[35] == 0, 54, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(fcb[32] == 1 && fcb[12] == 1 && fcb[13] == 0, 55, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        i = 0
+        while i < 256 { check_block(FAR_MEMORY[(0x6200 + i) as usize] == 0xCC, 56, BLOCK27_STATUS, BLOCK27_ACTUAL); i = i + 1 }
         check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CONSOLE_WRITES == 0, 42)
         check(fcb_close(0, fcb.as_mut_ptr()) == 0, 18)
         check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CONSOLE_WRITES == 0, 19)
@@ -228,7 +273,7 @@ fn main() {
         check(fcb_open(0, ordinary.as_mut_ptr()) == 0, 21)
         check(ordinary[24] == 0, 24)
         check(DIR_READS == before + 1 && FAT_LOADS == fat_before + 1 && DISK_READS == 0, 22)
-        print("PASS: OPEN NUL.TXT, sequential controls, AH=21h/AH=22h RR 127/128 device behavior, CLOSE, and NUL1.TXT disk lookup")
+        print("PASS: OPEN NUL.TXT, sequential/random controls, AH=27h/28h NUL block RR 127/129, CLOSE, and NUL1.TXT disk lookup")
     }
 }
 EOF
