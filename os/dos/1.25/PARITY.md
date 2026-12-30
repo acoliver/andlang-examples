@@ -1,3 +1,17 @@
+### INT 21h AH=0Ch console redispatch host fixture
+
+`tools/test-con-buffered-host.sh` extracts the production AH=0Ch flush branch,
+`raw_console`, and console input/editing routines. It scripts the BIOS keyboard
+boundary to prove stale bytes are drained before a fresh key reaches AH=01h,
+06h, 07h or 08h. Assertions compare exact returned AX with direct calls, check
+AH remains 0Ch after redispatch, verify 01h echo versus 06h/07h/08h silence,
+and cover AH=06h with DL=FFh both when a key is ready and when the queue is
+empty. Existing AH=0Ah buffer, output, keyboard-consumption and invalid-AL
+controls remain. The fixture runs production host-extracted code with BIOS and
+machine-boundary adapters; it is not guest execution and does not establish
+linked COM behavior or runtime stack fit. Guest verification remains open under
+#80, including stack fit; C01 remains open.
+
 ### ASM production main host harness
 
 For replacement attributes, pinned `MSDOS.ASM:619-628` rejects a match only

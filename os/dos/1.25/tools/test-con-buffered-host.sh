@@ -57,11 +57,14 @@ static mut KEYBOARD: [u8; 32] = [0; 32]
 static mut KEYBOARD_LEN: u16 = 0
 static mut KEYBOARD_POS: u16 = 0
 static mut REARM_KEYBOARD: u8 = 0
+static mut REARM_CHAR: u8 = 0
 static mut READ_COL: [u8; 32] = [0; 32]
 static mut OUTPUT: [u8; 64] = [0xA5; 64]
 static mut CALLER: [u8; 32] = [0xA5; 32]
 static mut CALLER_DS: u16 = 0x1234
 static mut CALLER_OFF: u16 = 0x0080
+static mut USER_SS: u16 = 0x1234
+static mut USER_BP: u16 = 0x0064
 static mut BLOCK27_DS: u16 = 0
 static mut BLOCK27_DX: u16 = 0
 static mut USER_CHAR: u8 = 0
@@ -76,6 +79,11 @@ fn bios_in() -> u8 {
                 std.ptr.write(KEYBOARD.as_mut_ptr(), 27)
                 std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 85)
                 std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 13)
+                REARM_KEYBOARD = 0
+            } else if REARM_KEYBOARD == 4 {
+                KEYBOARD_POS = 0
+                KEYBOARD_LEN = 1
+                std.ptr.write(KEYBOARD.as_mut_ptr(), REARM_CHAR)
                 REARM_KEYBOARD = 0
             } else { std.process.exit(99) }
         }
@@ -96,7 +104,9 @@ fn bios_in() -> u8 {
 fn bios_stat() -> u8 {
     unsafe {
         if KEYBOARD_POS < KEYBOARD_LEN { return 0xFF }
+        if REARM_KEYBOARD == 4 { return 0xFF }
         if REARM_KEYBOARD == 1 { REARM_KEYBOARD = 2 }
+        if REARM_KEYBOARD == 3 { REARM_KEYBOARD = 4 }
         0
     }
 }
@@ -1182,7 +1192,7 @@ EOF
 # Compile the production functions and the helpers they call. In particular,
 # BIOS input and output are the only substituted endpoints: keyboard bytes are
 # scripted at bios_in, and bios_out records the actual production echo path.
-extract_functions "$kernel_source" buffered_input read_con_record in_chk in_ con_out buf_out back_mes backstep copy_each find_old esc_copy nl_pad store_line | \
+extract_functions "$kernel_source" buffered_input read_con_record in_chk in_ con_out raw_console buf_out back_mes backstep copy_each find_old esc_copy nl_pad store_line | \
     sed -e 's/std\.x86\.far_copy_from_seg(/far_copy_from_seg(/g' \
         -e 's/std\.x86\.far_copy_to_seg(/far_copy_to_seg(/g' \
         -e 's/std\.x86\.get_ds()/get_ds()/g' \
@@ -1207,25 +1217,27 @@ awk '
         if (depth == 0) exit
     }
 ' "$kernel_source" >>"$work/harness.and"
-awk '
-    /^fn dispatch21\(/ { in_dispatch = 1 }
-    in_dispatch && index($0, "} else if fn_num == 9 || fn_num == 10 {") {
-        active = 1
-        print "        if fn_num == 10 {"
-        next
-    }
-    active && index($0, "} else if fn_num == 0x0F {") { exit }
-    active && index($0, "if USER_CHAR == 9 {") { next }
-    active && index($0, "str_out(") { next }
-    active && index($0, "} else {") { next }
-    active && drop_close { drop_close = 0; next }
-    active && index($0, "buffered_input(") { print; drop_close = 1; next }
-    active { print }
-' "$kernel_source" >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
-        }
+    if fn_num == 1 {
+        USER_CHAR = in_()
+        con_out(USER_CHAR)
+        return (r.ax & 0xFF00) | (USER_CHAR as! u16)
+    } else if fn_num == 6 {
+        return (r.ax & 0xFF00) | raw_console(r.dx as! u8)
+    } else if fn_num == 7 || fn_num == 8 {
+        if fn_num == 7 { return (r.ax & 0xFF00) | (bios_in() as! u16) }
+        return (r.ax & 0xFF00) | (in_() as! u16)
+    } else if fn_num == 10 {
+        BLOCK27_DS = r.ds
+        BLOCK27_DX = r.dx
+        USER_CHAR = fn_num
+        buffered_input(r.ds, r.dx)
+        return (r.ax & 0xFF00) | 0x24
+    }
     0
 }
+EOF
+cat >>"$work/harness.and" <<'EOF'
 @unchecked
 fn dispatch_buffered_check() {
     unsafe {
@@ -1273,6 +1285,42 @@ fn dispatch_buffered_check() {
         check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: CALLER_OFF, ax: 0x0C02 }) == 0x0C00, 75)
         check(KEYBOARD_POS == 3 && KEYBOARD[3] == 0xA5 && OUTPUT_LEN == 0 && OUTPUT[0] == 0xA5 && OUTPUT[1] == 0xA5 && CARPOS == 4, 76)
         check(CALLER[0] == 0 && CALLER[1] == 7 && CALLER[2] == 0xA5 && CALLER[3] == 0xA5, 77)
+
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 2; OUTPUT_LEN = 0; REARM_KEYBOARD = 3; REARM_CHAR = 81
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 65); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 66)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x0C01 }) == 0x0C51, 78)
+        check(KEYBOARD_POS == 1 && REARM_KEYBOARD == 0 && OUTPUT_LEN == 1 && OUTPUT[0] == 81 && OUTPUT[1] == 0xA5, 79)
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 1; OUTPUT_LEN = 0
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 81)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x0100 }) == 0x0151, 80)
+        check(KEYBOARD_POS == 1 && OUTPUT_LEN == 1 && OUTPUT[0] == 81, 81)
+
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 1; OUTPUT_LEN = 0; REARM_KEYBOARD = 3; REARM_CHAR = 82
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 65)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0x00FF, ax: 0x0C06 }) == 0x0C52, 82)
+        check(KEYBOARD_POS == 1 && REARM_KEYBOARD == 0 && OUTPUT_LEN == 0, 83)
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 1; OUTPUT_LEN = 0
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 82)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0x00FF, ax: 0x0600 }) == 0x0652, 84)
+        check(KEYBOARD_POS == 1 && OUTPUT_LEN == 0, 85)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0x00FF, ax: 0x0600 }) == 0x0600, 86)
+
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 1; OUTPUT_LEN = 0; REARM_KEYBOARD = 3; REARM_CHAR = 83
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 65)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x0C07 }) == 0x0C53, 87)
+        check(KEYBOARD_POS == 1 && REARM_KEYBOARD == 0 && OUTPUT_LEN == 0, 88)
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 1; OUTPUT_LEN = 0
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 83)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x0700 }) == 0x0753, 93)
+        check(KEYBOARD_POS == 1 && OUTPUT_LEN == 0, 94)
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 1; OUTPUT_LEN = 0; REARM_KEYBOARD = 3; REARM_CHAR = 84
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 65)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x0C08 }) == 0x0C54, 89)
+        check(KEYBOARD_POS == 1 && REARM_KEYBOARD == 0 && OUTPUT_LEN == 0, 90)
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 1; OUTPUT_LEN = 0
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 84)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x0800 }) == 0x0854, 91)
+        check(KEYBOARD_POS == 1 && OUTPUT_LEN == 0, 92)
     }
 }
 EOF
