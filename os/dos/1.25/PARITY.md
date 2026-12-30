@@ -1,3 +1,7 @@
+### INT 21h AH=0Bh CONSTAT host fixture
+
+`tools/test-con-buffered-host.sh` now extracts the production AH=0Bh dispatch branch and its `bios_stat` adapter alongside the existing console checks. With one scripted pending `A`, two polls each return `AX=0BFFh` and leave the key queued; `BIOS_POLL_COUNT=2`, `BIOS_READ_COUNT=0`, output remains empty, and the starting cursor column remains 6. A direct AH=08h read returns `AX=0841h` and consumes the key once. The final poll returns `AX=0B00h`; totals are three polls and one read, with no echo, no cursor change, and output guards intact. Pinned `MSDOS.ASM:3122-3126` calls `STATCHK`, sets AL to zero, then sets AL to FFh when ready. `LEAVE` at 324-343 restores the caller's AX and replaces saved AL. These checks run production-extracted host code with scripted BIOS input/status and in-memory output, not the guest interrupt path or runtime stack fit. #80 guest verification still needs to link runtime stack fit; C01 remains open.
+
 ### INT 21h AH=06h output and AH=0Ch console redispatch host fixture
 
 `tools/test-con-buffered-host.sh` extracts the production AH=0Ch flush branch,

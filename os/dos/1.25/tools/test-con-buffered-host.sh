@@ -56,6 +56,8 @@ static mut IN_ABORT_FLAG: u8 = 0
 static mut KEYBOARD: [u8; 32] = [0; 32]
 static mut KEYBOARD_LEN: u16 = 0
 static mut KEYBOARD_POS: u16 = 0
+static mut BIOS_POLL_COUNT: u16 = 0
+static mut BIOS_READ_COUNT: u16 = 0
 static mut REARM_KEYBOARD: u8 = 0
 static mut REARM_CHAR: u8 = 0
 static mut READ_COL: [u8; 32] = [0; 32]
@@ -74,6 +76,7 @@ static mut OUTPUT_LEN: u16 = 0
 @unchecked
 fn bios_in() -> u8 {
     unsafe {
+        BIOS_READ_COUNT = BIOS_READ_COUNT + 1
         if KEYBOARD_POS >= KEYBOARD_LEN {
             if REARM_KEYBOARD == 2 {
                 KEYBOARD_POS = 0
@@ -105,6 +108,7 @@ fn bios_in() -> u8 {
 @unchecked
 fn bios_stat() -> u8 {
     unsafe {
+        BIOS_POLL_COUNT = BIOS_POLL_COUNT + 1
         if KEYBOARD_POS < KEYBOARD_LEN { return 0xFF }
         if REARM_KEYBOARD == 4 { return 0xFF }
         if REARM_KEYBOARD == 1 { REARM_KEYBOARD = 2 }
@@ -1245,10 +1249,22 @@ awk '
     active && index($0, "} else if fn_num == 0x0F {") { print "}"; exit }
     active { print }
 ' "$kernel_source" >>"$work/harness.and"
-
-printf '    0
-}
-' >>"$work/harness.and"
+printf '    0\n}\n' >>"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
+@unchecked
+fn production_console_status(fn_num: u8) -> u16 {
+EOF
+awk '
+    /^fn dispatch21\(/ { in_dispatch = 1 }
+    in_dispatch && index($0, "} else if fn_num == 0x0B {") {
+        print "if fn_num == 0x0B {"
+        active = 1
+        next
+    }
+    active && index($0, "} else if fn_num == 7 || fn_num == 8 {") { print "}"; exit }
+    active { print }
+' "$kernel_source" >>"$work/harness.and"
+printf '    0\n}\n' >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
 @unchecked
 fn dispatch_buffered(r: Intpack) -> u16 {
@@ -1274,6 +1290,8 @@ cat >>"$work/harness.and" <<'EOF'
         return (r.ax & 0xFF00) | production_con_output(r)
     } else if fn_num == 6 {
         return (r.ax & 0xFF00) | production_raw_output(r, fn_num)
+    } else if fn_num == 0x0B {
+        return (r.ax & 0xFF00) | production_console_status(fn_num)
     } else if fn_num == 7 || fn_num == 8 {
         if fn_num == 7 { return (r.ax & 0xFF00) | (bios_in() as! u16) }
         return (r.ax & 0xFF00) | (in_() as! u16)
@@ -1287,6 +1305,23 @@ cat >>"$work/harness.and" <<'EOF'
 @unchecked
 fn dispatch_buffered_check() {
     unsafe {
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 1; OUTPUT_LEN = 0; CARPOS = 6
+        BIOS_POLL_COUNT = 0; BIOS_READ_COUNT = 0
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 65)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 0xA5)
+        std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(1), 0xA5)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x0B37 }) == 0x0BFF, 240)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x0B12 }) == 0x0BFF, 241)
+        check(BIOS_POLL_COUNT == 2 && BIOS_READ_COUNT == 0, 242)
+        check(KEYBOARD_POS == 0 && KEYBOARD[0] == 65 && KEYBOARD[1] == 0xA5, 243)
+        check(OUTPUT_LEN == 0 && OUTPUT[0] == 0xA5 && OUTPUT[1] == 0xA5 && CARPOS == 6, 244)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x0800 }) == 0x0841, 245)
+        check(BIOS_READ_COUNT == 1 && BIOS_POLL_COUNT == 2, 246)
+        check(KEYBOARD_POS == 1 && KEYBOARD[1] == 0xA5, 247)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x0B00 }) == 0x0B00, 248)
+        check(BIOS_POLL_COUNT == 3 && BIOS_READ_COUNT == 1, 249)
+        check(KEYBOARD_POS == 1 && OUTPUT_LEN == 0 && OUTPUT[0] == 0xA5 && OUTPUT[1] == 0xA5 && CARPOS == 6, 250)
+
         var i: u16 = 0
         while i < 16 { std.ptr.write(CALLER.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
         std.ptr.write(CALLER.as_mut_ptr(), 8); std.ptr.write(CALLER.as_mut_ptr().offset(1), 3)
