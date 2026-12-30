@@ -255,16 +255,23 @@ complete parent guest source at `d9d2771cd2a1d642cd12d5a5fd68873cbb99e89b`
 fails the new Ctrl-A tab assertion 43; current source passes. This narrow
 fixture supplements, but does not replace, the sequential FCB and NUL/CON
 checks above.
-An Escape re-edit case starts at column 5, enters `OLD`, sends ESC/`E` to
-clear the line, then ESC/`J`, replacement `NEW`, and CR. The extracted
-production editor stores length 3 and `4E 45 57 0D`, consumes eleven scripted
-bytes, and captures `4F 4C 44 0D 0A`, five spaces, `40 0D 0A`, six spaces, and
-`4E 45 57 0D`; guards stay intact and `CARPOS` returns to zero. Pinned
-`ESCTAB` dispatches `E` and `J` to KILNEW and REEDIT
-(`MSDOS.ASM:2767-2776,2803-2811,2939-2954`). KILNEW restarts at STARTPOS;
-REEDIT saves the empty edit as the new template and restarts through PUTNEW.
-PUTNEW emits CR/LF and uses STARTPOS for prompt padding. This tests host
-production code only, not a guest run or runtime stack fit.
+The active MSVER configuration is `NOT IBM`: `ESCCH=1Bh`, `CANCEL='X'-'@'`
+(Ctrl-X), and `TOGLINS=FALSE` (`MSDOS.ASM:42-61`). The non-IBM `ESCTAB` maps
+ESC/`E` to KILNEW, ESC/`J` to REEDIT and ESC/`R` to TWOESC; plain ESC needs a
+following key (`221-252,2767-2776,2874-2876,2939-2971`). Starting at column 5,
+`OLD`, ESC/`E`, ESC/`J`, `NEW`, CR stores length 3 and `4E 45 57 0D`, consumes
+eleven keys, and emits exactly 23 bytes: `4F 4C 44 5C 0D 0A`, five `20`
+bytes, `40 0D 0A`, five `20` bytes, then `4E 45 57 0D`. Guards stay intact.
+This corrects the earlier expected output, which omitted the backslash and
+counted six padding spaces after `@`. KILNEW outputs `5Ch` before CR/LF and
+padding, then restarts at NEWLIN; NEWLIN saves the current `CARPOS` as
+`STARTPOS` (`2724-2733,2803-2811`). REEDIT saves the current edit as the new
+template, outputs `@`, and restarts through PUTNEW, whose padding uses the
+saved STARTPOS (`2942-2954`). Additional extracted production cases check ESC/`U`
+template reuse, cancel-on-empty via Ctrl-X, five-cell column restoration at the
+next keyboard read, exact output, stored bytes, sentinels and final cursor.
+ESC/`R` also verifies the literal-ESC alternative, echoed as `5E 5B 0D`.
+This tests host production code only, not a guest run or runtime stack fit.
 
 The fixture also exercises explicit production BUFIN capacities 0, 1 and 3.
 The pinned maximum sets `DL=AL-1`, reserving one byte for CR; AL zero returns

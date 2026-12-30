@@ -760,18 +760,27 @@ Assertions check exact output, stored control bytes, input position, line
 length, final column, guards and the deferred LF where the record fills before
 LF. `BUFIN` stores the Ctrl-Z byte in these cases; that is distinct from a
 line beginning with Ctrl-Z, which `READCON` returns as `1Ah` and latches as EOF.
-A separate Escape case starts at column 5, enters `OLD`, sends ESC/`E` to clear
-the line, then ESC/`J` (`REEDIT`), replacement `NEW`, and CR. Production
-stores an eight-byte buffer with length 3 and bytes `4E 45 57 0D`; it consumes
-all eleven scripted keys. The exact BIOS output is `4F 4C 44 0D 0A`, five
-spaces, `40 0D 0A`, six spaces, then `4E 45 57 0D`; the output guard is
-unchanged and `CARPOS` returns to zero. Pinned `BUFIN` dispatches ESC through
-`ESCTAB` to `KILNEW` and `REEDIT` at `MSDOS.ASM:2767-2776,2939-2954`.
-`KILNEW` clears the current edit and restarts at `STARTPOS`; `REEDIT` then
-saves the empty edit as the new template, outputs `@`, and restarts through
-`PUTNEW`. `PUTNEW` emits CR/LF and uses `STARTPOS` for prompt padding
-(`2803-2811,2942-2954`). The check covers the empty-template case and
-replacement entry after both restart paths.
+Escape checks start at column 5 and distinguish the actual keys. The active
+MSVER configuration is `NOT IBM`: `ESCCH=1Bh`, `CANCEL='X'-'@'` (Ctrl-X), and
+`TOGLINS=FALSE` (`MSDOS.ASM:42-61`). The non-IBM `ESCTAB` maps `E` to
+`KILNEW`, `J` to `REEDIT`, and `R` to `TWOESC`; plain ESC is not a command
+without a following key (`221-252,2767-2776,2874-2876,2939-2971`). With
+`OLD`, ESC/`E`, ESC/`J`, `NEW`, CR, production stores length 3 and
+`4E 45 57 0D`, consumes eleven keys, and emits exactly 23 bytes:
+`4F 4C 44 5C 0D 0A`, five `20` bytes, `40 0D 0A`, five `20` bytes, and
+`4E 45 57 0D`. Guards remain intact. This corrects the prior fixture's missing
+`5C`, six-space padding, and confusion between byte count and the emitted
+sequence. `KILNEW` emits backslash, carries the original five-cell
+`STARTPOS` through CR/LF padding, then restarts at `NEWLIN`; `NEWLIN` saves
+`CARPOS` as the next `STARTPOS` (`2803-2811,2724-2733`). `REEDIT` stores the
+current line as the new template, emits `@`, and restarts through `PUTNEW`,
+which uses the original `STARTPOS` (`2942-2954`). Further cases verify that
+ESC/`U` reuses the `OLD` template after ESC/`J`, ESC/`E` clears the edit
+without changing that template, and Ctrl-X on an empty line emits the same
+backslash/CRLF/five-space sequence before accepting `X`. ESC/`R` is tested as
+the alternate literal-ESC path and echoes `5E 5B 0D`. The BIOS adapter records
+column 5 at the next keyboard read, and each case checks exact bytes, length,
+stored data, input sentinel, and final column.
 
 The regression changes the tab erase start to the visual column after
 scanning the prefix, so caret-echoed controls before the tab do not get erased

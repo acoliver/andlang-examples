@@ -49,12 +49,14 @@ static mut IN_ABORT_FLAG: u8 = 0
 static mut KEYBOARD: [u8; 16] = [0; 16]
 static mut KEYBOARD_LEN: u16 = 0
 static mut KEYBOARD_POS: u16 = 0
+static mut READ_COL: [u8; 16] = [0; 16]
 static mut OUTPUT: [u8; 64] = [0xA5; 64]
 static mut OUTPUT_LEN: u16 = 0
 @unchecked
 fn bios_in() -> u8 {
     unsafe {
         if KEYBOARD_POS >= KEYBOARD_LEN { return 0 }
+        std.ptr.write(READ_COL.as_mut_ptr().offset(KEYBOARD_POS as! isize), CARPOS)
         const c = KEYBOARD[KEYBOARD_POS as usize]
         KEYBOARD_POS = KEYBOARD_POS + 1
         c
@@ -264,15 +266,57 @@ fn main() {
         check(CONBUF[0] == 8 && CONBUF[1] == 3 && CONBUF[2] == 78 && CONBUF[3] == 69 && CONBUF[4] == 87 && CONBUF[5] == 13, 91)
         check(CONBUF[10] == 0xA5 && CONBUF[11] == 0xA5 && KEYBOARD_POS == 11 && KEYBOARD[11] == 0xA5, 92)
         check(OUTPUT_LEN == 23 && CARPOS == 0, 93)
-        check(OUTPUT[0] == 79 && OUTPUT[1] == 76 && OUTPUT[2] == 68 && OUTPUT[3] == 13 && OUTPUT[4] == 10, 94)
-        edit_i = 5
-        while edit_i < 10 { check(OUTPUT[edit_i as usize] == 32, 95); edit_i = edit_i + 1 }
-        check(OUTPUT[10] == 64 && OUTPUT[11] == 13 && OUTPUT[12] == 10, 96)
-        edit_i = 13
+        check(READ_COL[5] == 5, 99)
+        check(OUTPUT[0] == 79 && OUTPUT[1] == 76 && OUTPUT[2] == 68 && OUTPUT[3] == 92 && OUTPUT[4] == 13 && OUTPUT[5] == 10, 94)
+        edit_i = 6
+        while edit_i < 11 { check(OUTPUT[edit_i as usize] == 32, 95); edit_i = edit_i + 1 }
+        check(OUTPUT[11] == 64 && OUTPUT[12] == 13 && OUTPUT[13] == 10, 96)
+        edit_i = 14
         while edit_i < 19 { check(OUTPUT[edit_i as usize] == 32, 97); edit_i = edit_i + 1 }
         check(OUTPUT[19] == 78 && OUTPUT[20] == 69 && OUTPUT[21] == 87 && OUTPUT[22] == 13 && OUTPUT[23] == 0xA5, 98)
+
+        KEYBOARD_POS = 0; OUTPUT_LEN = 0; CARPOS = 5; CON_LINE_LEN = 0; CON_LINE_POS = 0
+        var escape_i: u16 = 0
+        while escape_i < 32 { std.ptr.write(OUTPUT.as_mut_ptr().offset(escape_i as! isize), 0xA5); escape_i = escape_i + 1 }
+        std.ptr.write(CONBUF.as_mut_ptr(), 8); std.ptr.write(CONBUF.as_mut_ptr().offset(1), 0)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(10), 0xA5); std.ptr.write(CONBUF.as_mut_ptr().offset(11), 0xA5)
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 79); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 76); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 68); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 74); std.ptr.write(KEYBOARD.as_mut_ptr().offset(5), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(6), 69); std.ptr.write(KEYBOARD.as_mut_ptr().offset(7), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(8), 85); std.ptr.write(KEYBOARD.as_mut_ptr().offset(9), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(10), 0xA5); KEYBOARD_LEN = 10
+        buffered_input(0, 0)
+        check(CONBUF[0] == 8 && CONBUF[1] == 3 && CONBUF[2] == 79 && CONBUF[3] == 76 && CONBUF[4] == 68 && CONBUF[5] == 13, 100)
+        check(KEYBOARD_POS == 10 && KEYBOARD[10] == 0xA5 && OUTPUT_LEN == 23 && CARPOS == 0, 101)
+        check(READ_COL[5] == 5 && READ_COL[7] == 5, 102)
+        check(OUTPUT[0] == 79 && OUTPUT[1] == 76 && OUTPUT[2] == 68 && OUTPUT[3] == 64, 103)
+        escape_i = 4
+        while escape_i < 11 { check(OUTPUT[escape_i as usize] == if escape_i == 4 { 13 } else if escape_i == 5 { 10 } else { 32 }, 104); escape_i = escape_i + 1 }
+        check(OUTPUT[11] == 92 && OUTPUT[12] == 13 && OUTPUT[13] == 10, 105)
+        escape_i = 14
+        while escape_i < 19 { check(OUTPUT[escape_i as usize] == 32, 106); escape_i = escape_i + 1 }
+        check(OUTPUT[19] == 79 && OUTPUT[20] == 76 && OUTPUT[21] == 68 && OUTPUT[22] == 13 && OUTPUT[23] == 0xA5, 107)
+
+        KEYBOARD_POS = 0; OUTPUT_LEN = 0; CARPOS = 5; CON_LINE_LEN = 0; CON_LINE_POS = 0
+        escape_i = 0
+        while escape_i < 16 { std.ptr.write(OUTPUT.as_mut_ptr().offset(escape_i as! isize), 0xA5); escape_i = escape_i + 1 }
+        std.ptr.write(CONBUF.as_mut_ptr(), 8); std.ptr.write(CONBUF.as_mut_ptr().offset(1), 0)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(10), 0xA5); std.ptr.write(CONBUF.as_mut_ptr().offset(11), 0xA5)
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 24); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 88); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 0xA5); KEYBOARD_LEN = 3
+        buffered_input(0, 0)
+        check(CONBUF[0] == 8 && CONBUF[1] == 1 && CONBUF[2] == 88 && CONBUF[3] == 13 && CONBUF[10] == 0xA5 && CONBUF[11] == 0xA5, 108)
+        check(KEYBOARD_POS == 3 && KEYBOARD[3] == 0xA5 && READ_COL[1] == 5 && OUTPUT_LEN == 10 && CARPOS == 0, 109)
+        check(OUTPUT[0] == 92 && OUTPUT[1] == 13 && OUTPUT[2] == 10, 110)
+        escape_i = 3
+        while escape_i < 8 { check(OUTPUT[escape_i as usize] == 32, 111); escape_i = escape_i + 1 }
+        check(OUTPUT[8] == 88 && OUTPUT[9] == 13 && OUTPUT[10] == 0xA5, 112)
+        KEYBOARD_POS = 0; OUTPUT_LEN = 0; CARPOS = 5; CON_LINE_LEN = 0; CON_LINE_POS = 0
+        escape_i = 0
+        while escape_i < 8 { std.ptr.write(OUTPUT.as_mut_ptr().offset(escape_i as! isize), 0xA5); escape_i = escape_i + 1 }
+        std.ptr.write(CONBUF.as_mut_ptr(), 8); std.ptr.write(CONBUF.as_mut_ptr().offset(1), 0)
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 82); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 0xA5); KEYBOARD_LEN = 3
+        buffered_input(0, 0)
+        check(CONBUF[0] == 8 && CONBUF[1] == 1 && CONBUF[2] == 27 && CONBUF[3] == 13, 113)
+        check(KEYBOARD_POS == 3 && KEYBOARD[3] == 0xA5 && OUTPUT_LEN == 3 && OUTPUT[0] == 94 && OUTPUT[1] == 91 && OUTPUT[2] == 13 && OUTPUT[3] == 0xA5 && CARPOS == 0, 114)
     }
-    print("PASS: buffered CON boundaries, caret-control tab deletion, embedded Ctrl-Z data, Escape re-edit/template, EOF, guards, and BIOS echo")
+
+    print("PASS: buffered CON boundaries, Escape cancel/re-edit/template, caret-control tab deletion, embedded Ctrl-Z data, EOF, guards, and BIOS echo")
 }
 EOF
 
