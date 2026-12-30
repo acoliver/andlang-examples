@@ -459,7 +459,11 @@ fn check_selection() {
     root_entry(3, "FOO     TXT".as_ptr(), 0, 17)
     root_entry(4, "GONE    TXT".as_ptr(), 0, 5)
     root_entry(5, "OTHER   TXT".as_ptr(), 0, 6)
-    root_entry(7, "FOO     END".as_ptr(), 0, 7)
+    root_entry(6, "FILLER  TMP".as_ptr(), 0, 7)
+    root_entry(7, "FILLER2 TMP".as_ptr(), 0, 8)
+    root_entry(8, "NUL     TXT".as_ptr(), 0, 73)
+    root_entry(9, "NUL1    TXT".as_ptr(), 0, 91)
+    root_entry(18, "FOO     END".as_ptr(), 0, 9)
     unsafe {
         std.ptr.write(DIR_ROOT_A.as_mut_ptr().offset(128), 0xE5)
         std.ptr.write(DIR_ROOT_A.as_mut_ptr().offset(17 * 32), 0)
@@ -488,11 +492,32 @@ fn check_selection() {
     do_dir("NUL.*\r".as_ptr() as *mut u8)
     check_exact("NUL                 0  \r\n        1 File(s)".as_ptr(), 42, 120)
     unsafe { if ROOT_READ_COUNT != 0 || AH12_CALLS != 1 { std.process.exit(121) } }
-    unsafe { ROOT_READ_COUNT = 0; AH12_CALLS = 0 }
+    unsafe { ROOT_READ_COUNT = 0; AH12_CALLS = 0; ROOT_CURSOR_COUNT = 0 }
+    reset()
+    do_dir("NUL.TXT\r".as_ptr() as *mut u8)
+    check_exact("NUL                 0  \r\n        1 File(s)".as_ptr(), 42, 122)
+    unsafe { if ROOT_READ_COUNT != 0 || AH12_CALLS != 1 { std.process.exit(123) } }
+    unsafe { ROOT_READ_COUNT = 0; AH12_CALLS = 0; ROOT_CURSOR_COUNT = 0 }
     reset()
     do_dir("NUL1.TXT\r".as_ptr() as *mut u8)
-    check_exact("File not found".as_ptr(), 14, 130)
-    unsafe { if ROOT_READ_COUNT == 0 || AH12_CALLS != 0 { std.process.exit(131) } }
+    check_exact("NUL1     TXT       91  \r\n        1 File(s)".as_ptr(), 42, 130)
+    unsafe { if ROOT_READ_COUNT == 0 || AH12_CALLS != 1 || ROOT_CURSOR_COUNT != 2 || ROOT_CURSOR_TRACE[0] != 9 || ROOT_CURSOR_TRACE[1] != 0xFFFF { std.process.exit(131) } }
+    unsafe { ROOT_READ_COUNT = 0; AH12_CALLS = 0; ROOT_CURSOR_COUNT = 0 }
+    reset()
+    do_dir("NU?.TXT\r".as_ptr() as *mut u8)
+    check_exact("NUL      TXT       73  \r\n        1 File(s)".as_ptr(), 42, 132)
+    unsafe { if ROOT_READ_COUNT == 0 || AH12_CALLS != 1 || ROOT_CURSOR_COUNT != 2 || ROOT_CURSOR_TRACE[0] != 8 || ROOT_CURSOR_TRACE[1] != 0xFFFF { std.process.exit(133) } }
+    unsafe { ROOT_READ_COUNT = 0; AH12_CALLS = 0; ROOT_CURSOR_COUNT = 0 }
+    reset()
+    do_dir("*.TXT\r".as_ptr() as *mut u8)
+    check_exact("FOO      TXT       17  \r\nOTHER    TXT        6  \r\nNUL      TXT       73  \r\nNUL1     TXT       91  \r\n        4 File(s)".as_ptr(), 117, 134)
+    unsafe { if ROOT_READ_COUNT == 0 || AH12_CALLS != 4 || ROOT_CURSOR_COUNT != 5 || ROOT_CURSOR_TRACE[0] != 3 || ROOT_CURSOR_TRACE[1] != 5 || ROOT_CURSOR_TRACE[2] != 8 || ROOT_CURSOR_TRACE[3] != 9 || ROOT_CURSOR_TRACE[4] != 0xFFFF { std.process.exit(135) } }
+    unsafe { ROOT_READ_COUNT = 0; AH12_CALLS = 0; ROOT_CURSOR_COUNT = 0 }
+    reset()
+    do_dir("NUL?.TXT\r".as_ptr() as *mut u8)
+    check_exact("NUL      TXT       73  \r\nNUL1     TXT       91  \r\n        2 File(s)".as_ptr(), 67, 136)
+    unsafe { if ROOT_READ_COUNT == 0 || AH12_CALLS != 2 || ROOT_CURSOR_COUNT != 3 || ROOT_CURSOR_TRACE[0] != 8 || ROOT_CURSOR_TRACE[1] != 9 || ROOT_CURSOR_TRACE[2] != 0xFFFF { std.process.exit(137) } }
+    unsafe { ROOT_READ_COUNT = 0; AH12_CALLS = 0; ROOT_CURSOR_COUNT = 0 }
     reset()
     do_dir("foo.txt\r".as_ptr() as *mut u8)
     check_exact("FOO      TXT       17  \r\n        1 File(s)".as_ptr(), 42, 90)
@@ -512,6 +537,7 @@ fn check_selection() {
     root_entry(4, "GONE    TXT".as_ptr(), 0, 5)
     root_entry(5, "OTHER   TXT".as_ptr(), 0, 6)
     // Slot 6 is the end marker. A later matching record must not leak out.
+    unsafe { std.ptr.write(DIR_ROOT_A.as_mut_ptr().offset(6 * 32), 0) }
     root_entry(7, "FOO     END".as_ptr(), 0, 7)
     unsafe {
         std.ptr.write(DIR_ROOT_A.as_mut_ptr().offset(128), 0xE5)

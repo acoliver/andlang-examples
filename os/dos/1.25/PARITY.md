@@ -2273,3 +2273,16 @@ and marking the saved device cursor for AH=12h exhaustion. This is extracted
 host evidence with synthetic roots, not guest COMMAND execution, physical
 media, fresh guest linking or runtime stack-fit evidence. C01 and #80 guest
 verification remain open.
+
+The synthetic root now contains both `NUL.TXT` (disk size 73) and `NUL1.TXT`
+(size 91). The production `do_dir` -> AH=29h parser -> AH=11h/AH=12h search
+path asserts exact rows and cursor order for `NUL.TXT`, `NUL.*`, `NU?.TXT`,
+`*.TXT`, `NUL1.TXT` and `NUL?.TXT`. Exact `NUL.TXT` and `NUL.*` return the
+zero-size device row without directory reads; wildcard and near-name patterns
+return disk rows with positive reads, including size 73 for wildcard `NUL.TXT`.
+Search results exhaust to `FFFFh` in directory order. The size-73 fixture is
+also a negative control: changing only that disk size to 74 in a scratch copy
+leaves the device result intact and fails the wildcard row assertion. Running
+the complete host suite with both sources checked out from parent
+`740847045a9ef60f2165465d94f6b15fae98ca4f` produces the same passing results,
+so no production change is indicated by this collision case.
