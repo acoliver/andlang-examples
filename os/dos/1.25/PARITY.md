@@ -811,11 +811,15 @@ behavior only, not guest execution or runtime stack fit.
 The same fixture exercises active MSVER `ESC/T` (copy to character) and
 `ESC/W` (skip to character) with production `buffered_input`, the prior
 caller-buffer template, and scripted BIOS input/output. For template
-`A B A C`, ESC/T with delimiter `A` reads six keys (ESC, `T`, `A`, ESC, `U`,
-CR), returns length 4 and stores `A B A C CR`; the delimiter at the current
-cursor is not tested, so the later repeated `A` is matched. ESC/U then copies
-from that cursor, proving the match was retained. Echo is exactly
-`A B A C CR`, with caller guards, keyboard sentinel, and cursor checked. For template `A B C B D`, ESC/W with
+`A B A C`, the isolated ESC/T case reads four keys (ESC, `T`, `A`, CR),
+returns length 2 and stores `A B CR`; exact echo is `A B CR`. It checks caller
+and output guards, keyboard sentinel, consumed input count and BIOS cursor.
+This distinguishes the expected prefix from a search that incorrectly tests
+the current character. The separate ESC/T then ESC/U case reads six keys,
+returns length 4 and stores `A B A C CR`; the later repeated `A` is matched
+because `FINDOLD` starts beyond the current cursor. ESC/U copies from that
+cursor, proving the match was retained, and exact echo is `A B A C CR`. For
+template `A B C B D`, ESC/W with
 `B` leaves the first matching `B` at the template cursor; ESC/U then copies
 `B C B D`, proving the skipped delimiter is retained and a repeated later
 `B` is not selected. It reads six keys, stores length 4 plus CR, and echoes
