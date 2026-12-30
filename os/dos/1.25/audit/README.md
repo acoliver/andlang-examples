@@ -219,6 +219,18 @@ Pinned `MSDOS.ASM:1785-1880` traces READCON/ENDRDDEV and `909-929` traces
 OPENDEV; NUL `FDh` does not consume console input or clear its device bit.
 Segmented-memory, console-input and physical-I/O endpoints are adapters, not
 device read/write logic.
+A dedicated AH=27h case feeds one edited line `ABCD,1Ah,X` plus CR/LF into
+four-byte records from RR=127. The block `CX=2` read returns exactly
+`41 42 43 44 1A 58 0D 0A`, AL/CX `0/2`, RR/NR/extent `129/1/1`, DEVID `FFh`,
+and one input fetch. Two successive `CX=1` reads without resetting CON line
+state return `0/1` each, with the same bytes/cursor and still one fetch. Both
+paths next consume a fresh `Q` line as `51 0D 0A` after setting RECSIZ=3,
+with RR=130 and two total input fetches. DTA guards and the unused suffix
+remain intact. Pinned `BLKRD`/`FINBLK` (`MSDOS.ASM:1420-1451`) account completed
+records and derive cursor fields, while `READCON`/`TRANBUF` (`1791-1857`) keep
+Ctrl-Z ordinary when it is the first byte of a later record in the same
+buffered line. This is extracted guest code with scripted input and segmented
+memory, not guest execution.
 
 The same fixture now extracts production `aux_in` with only INT 14h replaced by
 an adapter that enforces AH=02h and port zero. After production `fcb_open`

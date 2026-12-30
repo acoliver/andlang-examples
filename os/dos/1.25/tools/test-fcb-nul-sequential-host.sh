@@ -959,6 +959,66 @@ fn main() {
             check(fcb[24] == DEV_CON && fcb[32] == 1 && CON_INPUT_CALLS == 3, 381)
             con_block_request = con_block_request + 1
         }
+        // One edited line crosses two records. Ctrl-Z is the first byte of
+        // record two, but READCON only tests the first byte of a fresh line.
+        var edited_line_case: u8 = 0
+        while edited_line_case < 2 {
+            check(fcb_close(0, fcb.as_mut_ptr()) == 0, 382)
+            fcb[12] = 0; fcb[13] = 0; fcb[32] = 0
+            CON_INPUT_CALLS = 0; CON_LINE_LEN = 0; CON_LINE_POS = 0; CON_CTRLZ = false
+            std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(0), 65)
+            std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(1), 66)
+            std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(2), 67)
+            std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(3), 68)
+            std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(4), 0x1A)
+            std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(5), 88)
+            std.ptr.write(CON_TEST_LENGTHS.as_mut_ptr().offset(0), 6)
+            std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(8), 81)
+            std.ptr.write(CON_TEST_LENGTHS.as_mut_ptr().offset(1), 1)
+            check(fcb_open(0, fcb.as_mut_ptr()) == 0 && fcb[24] == DEV_CON, 383)
+            fcb[14] = 4; fcb[15] = 0
+            fcb[33] = 127; fcb[34] = 0; fcb[35] = 0; fcb[36] = 0
+            i = 0
+            while i < 10 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6500 + i) as! isize), 0xCC); i = i + 1 }
+            std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x64FF), 0xA5)
+            std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6508), 0x5A)
+            far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+            BLOCK27_DS = 0; BLOCK27_DX = 0x6000; DMA_SEG = 0; DMA_OFF = 0x6500
+            if edited_line_case == 0 {
+                BLOCK27_CX = 2
+                fcb_read_random_block27()
+                check_block(BLOCK27_STATUS == 0 && BLOCK27_ACTUAL == 2, 238, BLOCK27_STATUS, BLOCK27_ACTUAL)
+                check(CON_INPUT_CALLS == 1, 385)
+            } else {
+                BLOCK27_CX = 1
+                fcb_read_random_block27()
+                check_block(BLOCK27_STATUS == 0 && BLOCK27_ACTUAL == 1, 239, BLOCK27_STATUS, BLOCK27_ACTUAL)
+                check(CON_INPUT_CALLS == 1, 387)
+                far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+                check(fcb[33] == 128 && fcb[32] == 0 && fcb[12] == 1 && fcb[13] == 0, 388)
+                far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+                BLOCK27_CX = 1; DMA_OFF = 0x6504
+                fcb_read_random_block27()
+                check_block(BLOCK27_STATUS == 0 && BLOCK27_ACTUAL == 1, 240, BLOCK27_STATUS, BLOCK27_ACTUAL)
+                check(CON_INPUT_CALLS == 1, 390)
+            }
+            far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+            check(FAR_MEMORY[0x6500] == 65 && FAR_MEMORY[0x6501] == 66 && FAR_MEMORY[0x6502] == 67 && FAR_MEMORY[0x6503] == 68, 391)
+            check(FAR_MEMORY[0x6504] == 0x1A && FAR_MEMORY[0x6505] == 88 && FAR_MEMORY[0x6506] == 13 && FAR_MEMORY[0x6507] == 10, 392)
+            check(FAR_MEMORY[0x64FF] == 0xA5 && FAR_MEMORY[0x6508] == 0x5A && FAR_MEMORY[0x6509] == 0xCC, 393)
+            check(fcb[24] == DEV_CON && fcb[33] == 129 && fcb[34] == 0 && fcb[35] == 0 && fcb[36] == 0 && fcb[32] == 1 && fcb[12] == 1 && fcb[13] == 0, 394)
+            check(CON_INPUT_CALLS == 1, 395)
+            fcb[14] = 3; fcb[15] = 0
+            far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+            BLOCK27_CX = 1; DMA_OFF = 0x6500
+            fcb_read_random_block27()
+            check_block(BLOCK27_STATUS == 0 && BLOCK27_ACTUAL == 1, 241, BLOCK27_STATUS, BLOCK27_ACTUAL)
+            far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+            check(FAR_MEMORY[0x6500] == 81 && FAR_MEMORY[0x6501] == 13 && FAR_MEMORY[0x6502] == 10, 397)
+            check(fcb[24] == DEV_CON && fcb[33] == 130 && fcb[32] == 2 && fcb[12] == 1 && fcb[13] == 0 && CON_INPUT_CALLS == 2, 398)
+            check(FAR_MEMORY[0x64FF] == 0xA5 && FAR_MEMORY[0x6508] == 0x5A && FAR_MEMORY[0x6509] == 0xCC, 399)
+            edited_line_case = edited_line_case + 1
+        }
         // OPEN and sequential reads use production AUX device routines. BIOS
         // timeout payload 41h is discarded; later bytes, including NUL and
         // high-bit values, are preserved. The second record uses the same queue.

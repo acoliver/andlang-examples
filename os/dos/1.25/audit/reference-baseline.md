@@ -121,7 +121,9 @@ guards. Column 0, 3 and 7 cases erase eight, five and one cells; a prior-tab
 case retains the first tab and `X`. The caret-control tab cases distinguish
 control width from input-byte count: Ctrl-A at column zero echoes two cells,
 then a tab emits six spaces and deletion emits six erase triplets (initial
-BACKUP plus five TABBAK iterations). Printable `A` followed by embedded
+BACKUP plus five TABBAK iterations).
+
+
 Ctrl-Z places the tab at column three, so it emits and erases five cells.
 Assertions check exact spaces and erase bytes, stored BUFIN control bytes,
 input position, record data, deferred LF and guards. Embedded Ctrl-Z remains
@@ -143,6 +145,17 @@ though `FINDOLD` has no later search candidate; following ESC/U copies that
 same byte. In the exhausted case, ESC/W consumes `X`, typed `Y` remains input,
 and subsequent ESC/U copies nothing. Exact saved lengths and bytes, BIOS echo,
 keyboard consumption, cursor columns and caller/output sentinels are checked.
+
+The focused CON AH=27h fixture also traces one edited input line `ABCD,1Ah,X`
+plus CR/LF through two four-byte records at RR=127. A single `CX=2` read
+returns `41 42 43 44 1A 58 0D 0A`, `AL/CX=0/2`, and RR/NR/extent `129/1/1`.
+Two separate `CX=1` reads with no line-state reset return `0/1` twice and
+reach the same cursor with one input fetch; the Ctrl-Z at record two's first
+byte remains data. Both paths then read the fresh `Q` line as `51 0D 0A` at
+RECSIZ=3, with exactly two input fetches. DEVID stays `FFh`; DTA guards and
+unused bytes remain unchanged. This exercises the extracted production
+READCON/TRANBUF and BLKRD/FINBLK paths against scripted input, not the source-
+built reference guest.
 The reference order is `ESC` reading the suffix before table dispatch
 (`MSDOS.ASM:2767-2776`), followed by `COPYSTR`/`SKIPSTR` and `FINDOLD`
 (`2874-2876,2939-2971`); `FINDOLD` calls `IN` before its zero/one remainder
