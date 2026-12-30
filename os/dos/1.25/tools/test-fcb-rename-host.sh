@@ -317,7 +317,7 @@ fn main() {
         i = 0
         while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         entry(0, alpha_txt.as_mut_ptr(), 0, 0x10203040, 0x5678, 9)
-        entry(1, nul1_txt.as_mut_ptr(), 0, 0x87654321, 0x1234, 8)
+        entry(1, nul_txt.as_mut_ptr(), 0, 0x87654321, 0x1234, 8)
         std.ptr.write(DIRSECT.as_mut_ptr().offset(64), 0)
         std.ptr.write(CALLER.as_mut_ptr(), 0)
         std.ptr.write(CALLER.as_mut_ptr().offset(16), 0)
@@ -331,8 +331,9 @@ fn main() {
         while i < 11 { std.ptr.write(CALLER.as_mut_ptr().offset((i + 1) as! isize), nul_txt[i as usize]); std.ptr.write(CALLER.as_mut_ptr().offset((i + 17) as! isize), nul_txt[i as usize]); i = i + 1 }
         std.ptr.write(CALLER.as_mut_ptr().offset(3), 0x3F)
         std.ptr.write(CALLER.as_mut_ptr().offset(19), 0x3F)
+        READS = 0
         check(dispatch_fcb_mutation(regs) == 0x17FF, 51)
-        check(WRITES == 0 && DIRSECT[0] == 65 && DIRSECT[32] == 78, 52)
+        check(READS > 0 && WRITES == 0 && DIRSECT[0] == 65 && DIRSECT[32] == 78, 52)
         i = 0
         while i < 64 { check(FAT[i as usize] == fat_before[i as usize], 53); i = i + 1 }
         print("PASS: FCB RENAME exact, wildcard substitution/multiple matches, device collisions, near-name, reserved destinations, metadata and FAT preservation")
