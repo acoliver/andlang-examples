@@ -1204,7 +1204,7 @@ fn main() {
         string_output_checks()
     }
 
-    print("PASS: buffered CON boundaries, physical Ctrl-F ignore in overwrite/insert mode and at full capacity, literal Ctrl-F ESC/T delimiter through FINDOLD, zero-byte ESC/S and ESC/U insert-mode reset at full capacity and exhausted template, ESC/V no-copy mode control, ESC/R overwrite/insert template position and ESC/U copies, ESC/S and ESC/T reset insert mode, ESC/V and ESC/W preserve it, missing-delimiter insert mode, capacity BEL and backspace, full-capacity rejected-byte cursor preservation in insert/overwrite modes, prior-template copy at capacity, ESC/S tab and Ctrl-F template copy, BAKTAB/control Backspace and ESC/U recall, Escape copy/skip and insert/overwrite transitions, physical newline retention, raw DEL, BS and ESC/D template backspace, cancel/re-edit, saved edited template recall and shortening, empty ESC/J zero-length template versus ESC/E preservation with ESC/U, insert-mode reset across ESC/E, Ctrl-X and ESC/J restart, full-buffer ESC/E cancellation with template preservation and no BEL, caret-control tab deletion, embedded Ctrl-Z data, unknown and lowercase Escape suffixes, repeated Escape, zero/one-remaining ESC/T and ESC/W delimiter consumption, EOF, guards, and BIOS echo, consecutive read_con_record template persistence across split CR/LF, ESC/U recall without reseeding, changed-template recall, DTA and output guards, AH=06h direct and AH=0Ch redispatched printable/tab byte output, AH=02h printable/TAB/CR/LF/BS exact output and AL/column/keyboard/guard checks, Ctrl-S status polling and output pause/resume with exact AX, BIOS event order, Ctrl-P/N resume flags, queued ordinary sentinel and guards, plus TAB printer echo and AH=09h dollar-terminated output with DS:DX, controls, TAB, CR/LF, printer echo, AX and guards")
+    print("PASS: buffered CON boundaries, physical Ctrl-F ignore in overwrite/insert mode and at full capacity, literal Ctrl-F ESC/T delimiter through FINDOLD, zero-byte ESC/S and ESC/U insert-mode reset at full capacity and exhausted template, ESC/V no-copy mode control, ESC/R overwrite/insert template position and ESC/U copies, ESC/S and ESC/T reset insert mode, ESC/V and ESC/W preserve it, missing-delimiter insert mode, capacity BEL and backspace, full-capacity rejected-byte cursor preservation in insert/overwrite modes, prior-template copy at capacity, ESC/S tab and Ctrl-F template copy, BAKTAB/control Backspace and ESC/U recall, Escape copy/skip and insert/overwrite transitions, physical newline retention, raw DEL, BS and ESC/D template backspace, cancel/re-edit, saved edited template recall and shortening, empty ESC/J zero-length template versus ESC/E preservation with ESC/U, insert-mode reset across ESC/E, Ctrl-X and ESC/J restart, full-buffer ESC/E cancellation with template preservation and no BEL, caret-control tab deletion, embedded Ctrl-Z data, unknown and lowercase Escape suffixes, repeated Escape, zero/one-remaining ESC/T and ESC/W delimiter consumption, EOF, guards, and BIOS echo, consecutive read_con_record template persistence across split CR/LF, ESC/U recall without reseeding, changed-template recall, DTA and output guards, AH=06h direct and AH=0Ch redispatched printable/tab byte output, AH=02h printable/TAB/CR/LF/BS exact output and AL/column/keyboard/guard checks, Ctrl-S status polling and output pause/resume with exact AX, BIOS event order, Ctrl-P resume toggle and Ctrl-N data behavior across AH=01h/08h versus raw AH=07h, repeated Ctrl-P, exact AX, key sentinels, display/printer output and persistence, Ctrl-P status resume, queued ordinary sentinel and guards, plus TAB printer echo and AH=09h dollar-terminated output with DS:DX, controls, TAB, CR/LF, printer echo, AX and guards")
 }
 EOF
 
@@ -1279,6 +1279,36 @@ awk '
 printf '    0\n}\n' >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
 @unchecked
+fn production_conin(fn_num: u8) -> u16 {
+EOF
+awk '
+    /^fn dispatch21\(/ { in_dispatch = 1 }
+    in_dispatch && index($0, "} else if fn_num == 1 {") {
+        print "if fn_num == 1 {"
+        active = 1
+        next
+    }
+    active && index($0, "} else if fn_num == 6 {") { print "}"; exit }
+    active { print }
+' "$kernel_source" >>"$work/harness.and"
+printf '    0\n}\n' >>"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
+@unchecked
+fn production_direct_input(fn_num: u8) -> u16 {
+EOF
+awk '
+    /^fn dispatch21\(/ { in_dispatch = 1 }
+    in_dispatch && index($0, "} else if fn_num == 7 || fn_num == 8 {") {
+        print "if fn_num == 7 || fn_num == 8 {"
+        active = 1
+        next
+    }
+    active && index($0, "} else if fn_num == 0x0D {") { print "}"; exit }
+    active { print }
+' "$kernel_source" >>"$work/harness.and"
+printf '    0\n}\n' >>"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
+@unchecked
 fn dispatch_buffered(r: Intpack) -> u16 {
 
     var fn_num = ((r.ax >> 8) & 0xFF) as! u8
@@ -1295,9 +1325,7 @@ awk '
 ' "$kernel_source" >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
     if fn_num == 1 {
-        USER_CHAR = in_()
-        con_out(USER_CHAR)
-        return (r.ax & 0xFF00) | (USER_CHAR as! u16)
+        return (r.ax & 0xFF00) | (production_conin(fn_num) & 0xFF)
     } else if fn_num == 2 {
         return (r.ax & 0xFF00) | production_con_output(r)
     } else if fn_num == 6 {
@@ -1305,8 +1333,7 @@ cat >>"$work/harness.and" <<'EOF'
     } else if fn_num == 0x0B {
         return (r.ax & 0xFF00) | production_console_status(fn_num)
     } else if fn_num == 7 || fn_num == 8 {
-        if fn_num == 7 { return (r.ax & 0xFF00) | (bios_in() as! u16) }
-        return (r.ax & 0xFF00) | (in_() as! u16)
+        return (r.ax & 0xFF00) | (production_direct_input(fn_num) & 0xFF)
     } else if fn_num == 9 || fn_num == 10 {
         return production_string_dispatch(r, fn_num)
     }
@@ -1520,6 +1547,7 @@ fn dispatch_buffered_check() {
         std.ptr.write(KEYBOARD.as_mut_ptr(), 19)
         std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 16)
         std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 66)
+
         std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5)
         check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x0B00 }) == 0x0BFF, 47)
         check(PFLAG == 1 && KEYBOARD_POS == 2 && KEYBOARD[2] == 66, 48)
@@ -1530,11 +1558,71 @@ fn dispatch_buffered_check() {
         std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 14)
         std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 66)
         std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5)
-        std.ptr.write(PRINTER_OUTPUT.as_mut_ptr(), 0xA5)
+        std.ptr.write(PRINTER_OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr().offset(1), 0xA5)
         check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 90, ax: 0x0255 }) == 0x025A, 50)
-        check(PFLAG == 0 && KEYBOARD_POS == 2 && KEYBOARD[2] == 66, 51)
+        check(PFLAG == 1 && KEYBOARD_POS == 2 && KEYBOARD[2] == 66, 51)
         check(BIOS_READ_COUNT == 4 && OUTPUT_LEN == 1 && OUTPUT[0] == 90 && OUTPUT[1] == 0xA5, 52)
-        check(PRINTER_LEN == 0 && PRINTER_OUTPUT[0] == 0xA5 && CARPOS == 3, 53)
+        check(PRINTER_LEN == 1, 230)
+        check(PRINTER_OUTPUT[0] == 90, 231)
+        check(PRINTER_OUTPUT[1] == 0xA5, 232)
+        check(CARPOS == 3, 233)
+
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 3; OUTPUT_LEN = 0; PRINTER_LEN = 0; CARPOS = 0; PFLAG = 0
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 16); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 65); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 66)
+        std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(1), 0xA5)
+        std.ptr.write(PRINTER_OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr().offset(1), 0xA5)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x01A7 }) == 0x0141, 210)
+        check(PFLAG == 1 && KEYBOARD_POS == 2 && KEYBOARD[2] == 66, 211)
+        check(OUTPUT_LEN == 1 && OUTPUT[0] == 65 && OUTPUT[1] == 0xA5 && CARPOS == 1, 212)
+        check(PRINTER_LEN == 1 && PRINTER_OUTPUT[0] == 65 && PRINTER_OUTPUT[1] == 0xA5, 213)
+
+
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 4; OUTPUT_LEN = 0; PRINTER_LEN = 0; CARPOS = 0; PFLAG = 0
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 16); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 16); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 65); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 66)
+        std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr(), 0xA5)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x01A7 }) == 0x0141, 214)
+        check(PFLAG == 0 && KEYBOARD_POS == 3 && KEYBOARD[3] == 66, 215)
+        check(OUTPUT_LEN == 1 && OUTPUT[0] == 65 && OUTPUT[1] == 0xA5 && CARPOS == 1, 216)
+        check(PRINTER_LEN == 0 && PRINTER_OUTPUT[0] == 0xA5, 217)
+
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 3; OUTPUT_LEN = 0; PRINTER_LEN = 0; CARPOS = 0; PFLAG = 1
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 14); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 65); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 66)
+        std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(1), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(2), 0xA5)
+        std.ptr.write(PRINTER_OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr().offset(1), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr().offset(2), 0xA5)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x01A7 }) == 0x010E, 218)
+        check(PFLAG == 1 && KEYBOARD_POS == 1 && KEYBOARD[1] == 65, 219)
+        check(OUTPUT_LEN == 1 && OUTPUT[0] == 14 && OUTPUT[1] == 0xA5, 220)
+        check(PRINTER_LEN == 1 && PRINTER_OUTPUT[0] == 14 && PRINTER_OUTPUT[1] == 0xA5, 221)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x08A7 }) == 0x0841, 222)
+        check(PFLAG == 1 && KEYBOARD_POS == 2 && KEYBOARD[2] == 66, 223)
+        check(OUTPUT_LEN == 1 && PRINTER_LEN == 1 && OUTPUT[1] == 0xA5 && PRINTER_OUTPUT[1] == 0xA5, 224)
+
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 3; OUTPUT_LEN = 0; PRINTER_LEN = 0; PFLAG = 0
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 16); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 65); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 66)
+        std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr(), 0xA5)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x07A7 }) == 0x0710, 225)
+        check(PFLAG == 0 && KEYBOARD_POS == 1 && KEYBOARD[1] == 65, 226)
+        check(OUTPUT_LEN == 0 && PRINTER_LEN == 0 && OUTPUT[0] == 0xA5 && PRINTER_OUTPUT[0] == 0xA5, 227)
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 3
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 14); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 65); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 66)
+        std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr(), 0xA5)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x07A7 }) == 0x070E, 228)
+        check(PFLAG == 0 && KEYBOARD_POS == 1 && KEYBOARD[1] == 65 && OUTPUT_LEN == 0 && PRINTER_LEN == 0, 229)
+        check(OUTPUT[0] == 0xA5 && PRINTER_OUTPUT[0] == 0xA5, 240)
+
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 3; OUTPUT_LEN = 0; PRINTER_LEN = 0; PFLAG = 0
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 16); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 65); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 66)
+        std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr(), 0xA5)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x08A7 }) == 0x0841, 234)
+        check(PFLAG == 1 && KEYBOARD_POS == 2 && KEYBOARD[2] == 66, 235)
+        check(OUTPUT_LEN == 0 && PRINTER_LEN == 0 && OUTPUT[0] == 0xA5 && PRINTER_OUTPUT[0] == 0xA5, 236)
+
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 3; OUTPUT_LEN = 0; PRINTER_LEN = 0; PFLAG = 1
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 14); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 65); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 66)
+        std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr(), 0xA5)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x08A7 }) == 0x080E, 237)
+        check(PFLAG == 1 && KEYBOARD_POS == 1 && KEYBOARD[1] == 65, 238)
+        check(OUTPUT_LEN == 0 && PRINTER_LEN == 0 && OUTPUT[0] == 0xA5 && PRINTER_OUTPUT[0] == 0xA5, 239)
     }
 }
 EOF

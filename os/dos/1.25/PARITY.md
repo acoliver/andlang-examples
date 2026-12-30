@@ -2904,23 +2904,35 @@ and caller-buffer sentinels. Pinned `NEWLIN` saves `STARTPOS` (`MSDOS.ASM:2724-2
 execution or runtime stack-fit evidence. #80 guest verification still needs
 to connect runtime stack fit, and C01 remains open.
 
-The AH=0Bh and AH=02h controls now follow pinned `STATCHK`, `OUT` and
-`CONSTAT` (`MSDOS.ASM:3017-3042,3122-3126`). Both status and output call
-`STATCHK`. With Ctrl-S, it consumes Ctrl-S and one ordinary resume key; AH=0Bh
-then returns `AX=0BFFh`, while AH=02h emits its pending character afterward.
-The fixture leaves its following `B` sentinel queued after each stop/resume
-path. An ordinary `B` at the queue head remains untouched by both status and
-output. The checked AX values are `0BFFh`, `025Ah`, `0259h`, `0BFFh`, and
-`0252h`. It checks BIOS poll/peek/read/output order, two reads for each
-Ctrl-S/resume pair, zero reads for ordinary-key status/output, output bytes,
-cursor and guards. Resume Ctrl-P sets PFLAG; resume Ctrl-N clears PFLAG before
-the pending output, so that byte is not printer-echoed. The queued `B` remains
-available after both stop/resume pairs. With no resume key queued, the pinned
-`INCHK` path calls blocking `BIOSIN` again; the host adapter exits on an
-unexpected empty read rather than modeling a keyboard wait. The complete
-parent source at `cfa36d8` fails assertion 31: AH=0Bh reports ready but does
-not consume Ctrl-S or the resume key. The updated source passes. This host
-fixture extracts production dispatch and console helpers and adapts only BIOS
-and segmented machine operations. It is not guest execution or runtime
-stack-fit evidence. #80 guest verification still needs to connect runtime
+The AH=0Bh and AH=02h controls follow pinned `STATCHK`, `OUT` and `CONSTAT`
+(`MSDOS.ASM:3017-3042,3122-3126`). Both status and output call `STATCHK`.
+With Ctrl-S, it consumes Ctrl-S and one resume byte; AH=0Bh then reports
+`AX=0BFFh`, while AH=02h emits its pending character afterward. On this
+MSVER build, `TOGLPRN` is true (`MSDOS.ASM:51`; the separate-key build selects
+false at line 58). The shared `INCHK` path at 3039-3075 toggles PFLAG on Ctrl-P
+and treats Ctrl-N as input data. A Ctrl-P resume toggles printer echo on; a
+Ctrl-N resume leaves an already-on PFLAG set, so the pending `Z` is printed
+both to the console and printer. The fixture leaves its following `B` sentinel
+queued after each resume. An ordinary `B` at the queue head remains untouched
+by status and output. It checks the exact AX results, BIOS poll/peek/read/output
+order, output bytes, cursor, printer bytes and guards. With no resume key
+queued, pinned `INCHK` calls blocking `BIOSIN` again; the host adapter exits on
+an unexpected empty read rather than modeling a keyboard wait.
+
+The same fixture now extracts the production AH=01h, AH=07h and AH=08h
+branches with the input/output helpers. For AH=01h, Ctrl-P then `A` returns
+`0141h`, consumes two keys, echoes `A`, and prints `A`; two Ctrl-P bytes toggle
+back off before `A`, leaving the following `B` queued and producing no printer
+byte. Ctrl-N then returns `010Eh`, echoes the literal `0Eh`, leaves PFLAG on and
+`A` next in the input queue, and printer-echoes that byte; the next AH=08h returns `0841h` without echo and leaves `B` queued. For
+AH=08h, Ctrl-P then `A` returns `0841h` and toggles PFLAG without display or
+printer output; Ctrl-N returns `080Eh` without changing PFLAG, and leaves `A`
+queued. Raw AH=07h returns Ctrl-P as `0710h` or Ctrl-N as `070Eh`, changes no
+PFLAG, emits no bytes, and leaves the following `A` queued. Each case checks
+the remaining queue, output sentinels and exact AX. The complete parent source
+at `8209383` fails assertion 51: Ctrl-N resume is consumed as a mode command,
+clears PFLAG, and consumes the following byte instead of returning Ctrl-N as
+data. These are host-extracted routines and dispatch branches with BIOS and
+machine-memory boundaries only, not guest execution or runtime stack-fit
+evidence. #80 guest verification still needs to connect runtime
 stack fit, and C01 remains open.
