@@ -921,6 +921,23 @@ a targeted scratch regression that reads the template from edited INBUF fails
 at case 131. This is host-extracted evidence, not a guest run or runtime
 stack-fit proof.
 
+Zero-byte copies now have separate mode-transition checks. In a capacity-7
+`ABCDE\r` case, ESC/V establishes a nonzero template position, ESC/P enables
+insert mode, and `XABCDE` fills the text area. ESC/S transfers zero bytes at
+full capacity; Backspace and ESC/U then store `XABCDA\r`, showing that ESC/S
+cleared insert mode before COPYEACH stopped. Another case skips to the end of
+the template first, fills the line in insert mode, then exercises zero-byte
+ESC/U, Backspace and ESC/U; it stores `XABCDE\r`, showing the same reset when
+the template is exhausted. The no-copy ESC/V control leaves insert mode set;
+Backspace and ESC/U copy `C`, yielding `XABCDC\r`. The fixture checks exact
+BIOS echo, no BEL, length and caller bytes, 16/24/16 consumed keys, cursor
+observations and guards. Pinned COPYONE/COPYLIN enter COPYEACH, whose `MOV AH,0`
+precedes the capacity and template-end checks; SKIPONE changes BH/SI without
+changing AH (`MSDOS.ASM:2874-2906`). A targeted scratch mutation that suppresses
+the zero-byte reset fails assertion 242. No production change was indicated.
+These remain host-extracted results, not guest or stack-fit evidence; #80 guest
+verification still needs to connect runtime stack fit, and C01 remains open.
+
 The same extraction now checks REEDIT against the caller-buffer template.
 Starting at column 5, `OLD`, ESC/P, `X`, ESC/U, ESC/J, `Z`, ESC/E, ESC/U, CR
 stores four bytes `XOLD\r`: ESC/J saves the inserted text plus the copied old

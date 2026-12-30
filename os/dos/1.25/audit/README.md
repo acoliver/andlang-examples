@@ -333,6 +333,26 @@ W and failed T retain it. This is host-extracted editor evidence, not guest
 execution or runtime stack-fit verification. #80 guest verification must link
 runtime stack fit, and C01 remains open.
 
+Zero-transfer paths now distinguish COPYEACH from skip commands. With a
+seven-byte buffer and valid `ABCDE\r` template, ESC/V advances to a nonzero
+template position, ESC/P enters insert mode, and `XABCDE` fills the text area.
+ESC/S then transfers zero bytes because DH equals DL. Backspace and ESC/U store
+`XABCDA\r`, proving ESC/S cleared insert mode and Backspace moved the template
+cursor from B back to A. A second case skips to the exhausted template position
+before insert-mode entry; after filling the line, zero-byte ESC/U plus
+Backspace and another ESC/U stores `XABCDE\r`, showing the same mode reset at
+BL. A no-copy ESC/V control at full capacity preserves insert mode; after
+Backspace, ESC/U copies C and stores `XABCDC\r`. The three cases assert
+captured echo (including no BEL), lengths, caller bytes, consumed input counts
+16/24/16, cursor observations and guards. Pinned `COPYONE`/`COPYLIN` enter
+`COPYEACH`, whose initial `MOV AH,0` runs even when the capacity or template
+tests immediately branch to `GETCH2`; `SKIPONE` changes BH/SI without touching
+AH (`MSDOS.ASM:2874-2906`). A targeted host-source mutation that suppresses the
+mode reset for zero-byte copies fails assertion 242. These are extracted
+production routines with BIOS endpoints, not guest execution or stack-fit
+evidence; #80 guest verification still needs to connect runtime stack fit, and
+C01 remains open.
+
 
 
 Initial directory
