@@ -599,6 +599,21 @@ routing and the production sequential bridge/piece routines run in the host
 harness. It does not run the complete INT 21h handler or establish guest
 execution, fresh linking or runtime stack fit.
 
+The fixture also extracts `rnd_work`, the production AH=21h/AH=22h single-
+record bridge, plus `fcb_read_random_far`, `fcb_write_random_far`, RR staging
+and DTA staging. It invokes the same opened NUL FCB at RR 127 and 128, performs
+two repeated random reads per RR followed by one write, and checks EOF/success
+status, unchanged RR, NR/extent derived from the original RR, the `FDh` DEVID,
+caller-FCB sentinels and guarded DTA bytes. NUL reads leave the poisoned DTA
+unchanged and writes do not consume its bytes. Disk reads/writes, FAT loads,
+directory reads and console output remain zero. Pinned `MSDOS.ASM:1410-1418`
+shows RNDRD/RNDWRT calling `GETRRPOS1`, which sets `CX=1`; both reach
+`FINRND` without the block-transfer increment. `FINRND` writes RR and derives
+NR/extent (`1434-1463`). `LOAD` routes device reads (`1865-1878`), and `WRTDEV`
+returns immediately for NUL (`2008-2022`). This adds host-extracted workhorse
+evidence only, not complete handler or guest execution, fresh linking or
+runtime stack-fit evidence.
+
 Pinned `MSDOS.ASM:867-929` routes the recognized device name through OPENDEV,
 which initializes FCB offsets 13-24 and stores the device ID. `LOAD` branches
 to READDEV for a device at `MSDOS.ASM:1865-1879`; for NUL, the two `INC BL`

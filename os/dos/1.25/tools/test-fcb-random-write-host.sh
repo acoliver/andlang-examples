@@ -35,6 +35,7 @@ extract_functions() {
 }
 
 cat >"$work/harness.and" <<'EOF'
+const DEV_CON: u8 = 0xFF
 struct Intpack { gs: u16, fs: u16, es: u16, ds: u16, di: u16, si: u16, bp: u16, sp: u16, bx: u16, dx: u16, cx: u16, ax: u16, ip: u16, cs: u16, flags: u32 }
 struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
 static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 10, fatcnt: 1, maxent: 64, firrec: 20, maxclus: 40, fatsiz: 1, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 128 }
