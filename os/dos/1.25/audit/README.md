@@ -1264,11 +1264,19 @@ extracts `device_id`, `open_device`, and `fcb_close_matching` for normal and
 extended `NUL.TXT` CREATE/CLOSE against a live same-name disk entry. Device
 CREATE initializes NUL's DEVID and returns success; CLOSE returns success
 without directory reads/writes or FAT writes. The complete root sector and FAT
-snapshot remain unchanged. The FILESIZE fixture separately routes `NUL1.TXT`
-through production disk matching as the near-name control. This follows
-`DEVNAME` (`MSDOS.ASM:516-543`), `OPENDEV` (`867-929`) and the device return in
-`CLOSE` (`1013-1053`). Synthetic sectors and the host staging adapter do not
-establish guest execution, physical disk I/O, linking or runtime stack fit.
+snapshot remain unchanged. The same focused CREATE fixture now seeds live
+`NUL1.TXT` on that root with a distinct size and a two-cluster chain, then calls
+production AH=16h CREATE and AH=10h CLOSE without reseeding. It verifies the
+ordinary disk result, slot-1
+replacement with zero size/cluster, release in both persisted FAT copies,
+packed neighbor preservation, and unchanged reserved `NUL.TXT`, payload and
+root guards. A scratch build using only a three-character NUL prefix fails at
+the direct NUL1 CREATE assertion. The FILESIZE fixture separately routes
+`NUL1.TXT` through production disk matching. These follow `DEVNAME`
+(`MSDOS.ASM:516-543`), CREATE replacement/release (`1123-1186`), `OPENDEV`
+(`867-929`) and the device return in CLOSE (`1013-1053`). Synthetic sectors
+and the host staging adapter do not establish guest execution, physical disk
+I/O, linking or runtime stack fit.
 
 `tools/test-fcb-file-size-host.sh` extracts the guest AH=23h FILESIZE helper,
 FCB staging and drive decode, plus production FCB open dispatch. Directory

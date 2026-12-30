@@ -255,9 +255,73 @@ fn device_create_close(extended: bool) {
         const tail_end: u16 = if extended { 44 } else { 37 }
         while guard < tail_end { check(CALLER[guard as usize] == 0xA0 + guard as! u8, 42); guard = guard + 1 }
         var near_name: [u8; 11] = [78,85,76,49,32,32,32,32,84,88,84]
-        check(device_id(near_name.as_mut_ptr()) == 0, 39)
         i = 0
         while i < 5 { check(std.ptr.read(MEDIA_PAYLOAD.as_mut_ptr().offset(i as! isize)) == std.ptr.read(PAYLOAD_BEFORE.as_mut_ptr().offset(i as! isize)), 38); i = i + 1 }
+    }
+}
+fn near_name_create_close() {
+    unsafe {
+        fixture(0, 0)
+        var i: u16 = 0
+        while i < 11 { std.ptr.write(MEDIA_DIR.as_mut_ptr().offset(i as! isize), [78,85,76,32,32,32,32,32,84,88,84][i as usize]); i = i + 1 }
+        std.ptr.write(MEDIA_DIR.as_mut_ptr().offset(11), 0x20)
+        std.ptr.write(MEDIA_DIR.as_mut_ptr().offset(26), 4)
+        std.ptr.write(MEDIA_DIR.as_mut_ptr().offset(28), 0x49)
+        std.ptr.write(MEDIA_DIR.as_mut_ptr().offset(29), 0x02)
+        std.ptr.write(MEDIA_DIR.as_mut_ptr().offset(30), 0x34)
+        std.ptr.write(MEDIA_DIR.as_mut_ptr().offset(31), 0x12)
+        i = 0
+        while i < 11 { std.ptr.write(MEDIA_DIR.as_mut_ptr().offset((32 + i) as! isize), [78,85,76,49,32,32,32,32,84,88,84][i as usize]); i = i + 1 }
+        std.ptr.write(MEDIA_DIR.as_mut_ptr().offset(43), 0x20)
+        std.ptr.write(MEDIA_DIR.as_mut_ptr().offset(58), 6)
+        std.ptr.write(MEDIA_DIR.as_mut_ptr().offset(59), 0)
+        std.ptr.write(MEDIA_DIR.as_mut_ptr().offset(60), 0x34)
+        std.ptr.write(MEDIA_DIR.as_mut_ptr().offset(61), 0x12)
+        std.ptr.write(MEDIA_DIR.as_mut_ptr().offset(62), 0x78)
+        std.ptr.write(MEDIA_DIR.as_mut_ptr().offset(63), 0x56)
+        fat_set(FATIMG.as_mut_ptr(), 6, 7)
+        fat_set(FATIMG.as_mut_ptr(), 7, 0xFFF)
+        i = 0
+        while i < 512 { std.ptr.write(DIR_BEFORE.as_mut_ptr().offset(i as! isize), std.ptr.read(MEDIA_DIR.as_mut_ptr().offset(i as! isize))); i = i + 1 }
+        i = 0
+        while i < 64 { std.ptr.write(FAT_COPY.as_mut_ptr().offset(i as! isize), std.ptr.read(FATIMG.as_mut_ptr().offset(i as! isize))); i = i + 1 }
+        i = 0
+        while i < 5 { std.ptr.write(PAYLOAD_BEFORE.as_mut_ptr().offset(i as! isize), std.ptr.read(MEDIA_PAYLOAD.as_mut_ptr().offset(i as! isize))); i = i + 1 }
+        std.ptr.write(CALLER.as_mut_ptr(), 0)
+        i = 0
+        while i < 11 { std.ptr.write(CALLER.as_mut_ptr().offset((i + 1) as! isize), [78,85,76,49,32,32,32,32,84,88,84][i as usize]); i = i + 1 }
+        FCBSEQ_DS = 0; FCBSEQ_DX = 0x3000; FCBSEQ_FN = 0x16
+        FAT_WRITES = 0; DIR_WRITES = 0; DIR_READS = 0; OPENED = 0xFFFF
+        fcb_seq_work()
+        check(FCBSEQ_STATUS == 0, 50)
+        check(OPENED == 1, 68)
+        check(CALLER[24] == 0x40 && CALLER[25] == 1, 51)
+        check(MEDIA_DIR[0] == 78 && MEDIA_DIR[1] == 85 && MEDIA_DIR[2] == 76 && MEDIA_DIR[3] == 32 && MEDIA_DIR[8] == 84 && MEDIA_DIR[9] == 88 && MEDIA_DIR[10] == 84, 52)
+        check(MEDIA_DIR[11] == 0x20 && MEDIA_DIR[26] == 4 && MEDIA_DIR[28] == 0x49 && MEDIA_DIR[29] == 0x02 && MEDIA_DIR[30] == 0x34 && MEDIA_DIR[31] == 0x12, 53)
+        i = 32
+        while i < 64 {
+            const expected = if i < 43 { [78,85,76,49,32,32,32,32,84,88,84][(i - 32) as usize] } else if i == 54 { 0x78 } else if i == 55 { 0x56 } else if i == 56 { 0x34 } else if i == 57 { 0x12 } else { 0 }
+            check(std.ptr.read(MEDIA_DIR.as_mut_ptr().offset(i as! isize)) == expected, 54)
+            i = i + 1
+        }
+        i = 64
+        while i < 512 { check(MEDIA_DIR[i as usize] == DIR_BEFORE[i as usize], 55); i = i + 1 }
+        check(fat_get(FATIMG.as_mut_ptr(), 6) == 0 && fat_get(FATIMG.as_mut_ptr(), 7) == 0, 56)
+        check(fat_get(FAT_COPY.as_mut_ptr(), 6) == 0 && fat_get(FAT_COPY.as_mut_ptr(), 7) == 0, 57)
+        check(fat_get(FATIMG.as_mut_ptr(), 5) == 0x789 && fat_get(FAT_COPY.as_mut_ptr(), 5) == 0x789, 58)
+        check(FAT_WRITES == 1 && DIR_WRITES == 1, 59)
+        FCBSEQ_FN = 0x10
+        fcb_seq_work()
+        check(FCBSEQ_STATUS == 0, 60)
+        check(MEDIA_DIR[58] == 0 && MEDIA_DIR[59] == 0 && MEDIA_DIR[60] == 0 && MEDIA_DIR[61] == 0 && MEDIA_DIR[62] == 0 && MEDIA_DIR[63] == 0, 61)
+        check(fat_get(FATIMG.as_mut_ptr(), 6) == 0 && fat_get(FATIMG.as_mut_ptr(), 7) == 0 && fat_get(FAT_COPY.as_mut_ptr(), 6) == 0 && fat_get(FAT_COPY.as_mut_ptr(), 7) == 0, 62)
+        check(fat_get(FATIMG.as_mut_ptr(), 5) == 0x789 && fat_get(FAT_COPY.as_mut_ptr(), 5) == 0x789, 63)
+        check(FAT_WRITES == 1 && DIR_WRITES == 1, 64)
+        i = 0
+        while i < 512 { check(MEDIA_DIR[i as usize] == (if i >= 32 && i < 64 { if i < 43 { [78,85,76,49,32,32,32,32,84,88,84][(i - 32) as usize] } else if i == 54 { 0x78 } else if i == 55 { 0x56 } else if i == 56 { 0x34 } else if i == 57 { 0x12 } else { 0 } } else { DIR_BEFORE[i as usize] }), 65); i = i + 1 }
+        i = 0
+        while i < 5 { check(MEDIA_PAYLOAD[i as usize] == PAYLOAD_BEFORE[i as usize], 66); i = i + 1 }
+        check(MEDIA_DIR[0] == 78 && MEDIA_DIR[26] == 4 && MEDIA_DIR[27] == 0 && MEDIA_DIR[28] == 0x49, 67)
     }
 }
 fn main() {
@@ -272,7 +336,8 @@ fn main() {
     run_create(6, 6, 0, 6, true)
     device_create_close(false)
     device_create_close(true)
-    print("PASS: AH=16h CREATE and AH=10h CLOSE, normal/extended NUL.TXT device collision, caller fields, zero media I/O, directory and FAT preservation")
+    near_name_create_close()
+    print("PASS: AH=16h CREATE and AH=10h CLOSE, normal/extended NUL.TXT device collision, NUL1.TXT disk replacement, caller fields, directory/FAT/payload preservation")
 }
 EOF
 
@@ -285,5 +350,13 @@ if "$work/check-disabled-device" >"$work/disabled-device.log" 2>&1; then
     echo 'disabled CREATE device lookup unexpectedly passed' >&2
     exit 1
 fi
+sed 's/c0 == 0x4E \&\& c1 == 0x55 \&\& c2 == 0x4C \&\& c3 == 0x20/c0 == 0x4E \&\& c1 == 0x55 \&\& c2 == 0x4C/' "$work/harness.and" >"$work/harness-prefix-device.and"
+"$ANDLANG" build "$work/harness-prefix-device.and" -o "$work/check-prefix-device"
+if "$work/check-prefix-device" >"$work/prefix-device.log" 2>&1; then
+    echo 'prefix-only NUL device lookup unexpectedly passed NUL1 CREATE' >&2
+    exit 1
+fi
+grep -Fq 'FAIL 68' "$work/prefix-device.log" || { cat "$work/prefix-device.log" >&2; exit 1; }
+printf 'PASS: scratch prefix-only NUL lookup is rejected by the direct NUL1.TXT CREATE assertion\n'
 grep -Fq 'FAIL 30' "$work/disabled-device.log" || { cat "$work/disabled-device.log" >&2; exit 1; }
 printf 'PASS: scratch-only disabled CREATE device lookup is rejected by the NUL device assertion\n'

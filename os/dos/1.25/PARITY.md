@@ -1851,6 +1851,20 @@ host-extracted production behavior with synthetic adapters; it does not run a
 live guest interrupt or establish physical-media behavior, fresh linking or
 runtime stack fit.
 
+The focused `tools/test-fcb-create-extended-host.sh` also keeps a reserved
+`NUL.TXT` entry beside a live `NUL1.TXT` disk entry on the same synthetic root.
+The latter has a distinct 32-bit size and a two-cluster chain. Production
+AH=16h CREATE must choose slot 1 as an ordinary disk file, zero its size and
+first cluster, release both FAT entries in both persisted mirrors, preserve
+the packed cluster-5 neighbor, and leave slot 0's `NUL.TXT`, payload and sector
+guards intact. AH=10h CLOSE then runs without reseeding and the persisted root
+and FAT snapshots are checked again. A scratch build that changes NUL matching
+to a three-character prefix fails at the ordinary-file CREATE assertion. The
+pinned comparison is `DEVNAME` (`MSDOS.ASM:516-543`) for exact name-field
+matching, `CREATE` (`1123-1186`) for existing-entry replacement and chain
+release, and `CLOSE` (`1013-1053`) for the clean FCB return. This remains
+extracted host code with synthetic media, not guest execution or physical I/O.
+
 The same ASM-main host harness now covers the caller's sequential write route.
 It passes a normal FCB with drive byte zero through production AH=16h CREATE
 while A: is current and verifies that CREATE stores drive byte 1. The caller
