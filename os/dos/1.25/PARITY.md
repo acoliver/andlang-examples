@@ -2926,9 +2926,12 @@ printer output, and leaves `B` queued. For AH=08h, Ctrl-P then `A` returns
 `0841h` and sets PFLAG without display or printer output; Ctrl-N then `A`
 returns `0841h`, clears PFLAG, and leaves `B` queued. Raw AH=07h returns Ctrl-P
 as `0710h` or Ctrl-N as `070Eh`, changes no PFLAG, emits no bytes, and leaves
-the following `A` queued. Each case checks
-the remaining queue, output sentinels and exact AX. A targeted external-scratch variant that incorrectly toggles PFLAG on
-Ctrl-P fails assertion 215 on the second Ctrl-P. The complete parent source
+the following `A` queued. Pinned `CONIN` (`MSDOS.ASM:3129-3133`) calls `IN`
+then `OUT`; `IN` (`3138-3141`) loops through `INCHK`, while `RAWINP`
+(`3156-3158`) calls BIOSIN directly. `LEAVE` (`324-343`) restores the caller's
+AH and returns the service result in AL. Each case checks the remaining queue,
+output sentinels and exact AX. A targeted external-scratch variant that
+incorrectly toggles PFLAG on Ctrl-P fails assertion 215 on the second Ctrl-P. The complete parent source
 at `8209383` matches the pinned active configuration for these cases. These
 are host-extracted routines and dispatch branches with BIOS and machine-memory
 boundaries only, not guest execution or runtime stack-fit evidence. #80 guest verification still needs to connect runtime
