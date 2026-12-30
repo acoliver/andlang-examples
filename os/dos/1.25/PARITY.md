@@ -2168,7 +2168,7 @@ It first checks exact 12-byte drive/name/extension patterns for empty, `B:`,
 fixture then sends the resulting saved FCB through production `fcb_search` and
 `fcb_find_first`/`fcb_find_next` against a synthetic root sector. Entries
 include extensionless `FOO` (size 1), hidden `FOO.HID`, `OTHER.BIN`,
-`FOO.TXT` (size 4), deleted `GONE.TXT`, `OTHER.TXT` (size 6), an end marker,
+`FOO.TXT` (size 17), deleted `GONE.TXT`, `OTHER.TXT` (size 6), an end marker,
 and a matching entry after that marker. Exact `do_dir` output checks `foo`
 selecting `FOO` then `FOO.TXT`, `foo.` selecting only `FOO`, and `*.txt`
 selecting `FOO.TXT` then `OTHER.TXT`; `missing` emits exactly `File not found`.
@@ -2177,6 +2177,8 @@ matching, DTA results, hidden/deleted filtering and end-marker stop together.
 The existing formatter, exact-byte date/time rows, normal mode, `/W`, and `/P`
 boundary controls remain. Directory-sector reads are synthetic adapters; this
 is host-extracted guest source, not physical disk I/O, guest COM execution,
+The integrated fixture now routes AH=11h/12h host calls through extracted production `fcb_drive` and `fcb_search`, replacing the former drive-zero-only adapter. Separate A: and B: DPBs use root sectors 4 and 10. Their matching `FOO.TXT` entries have distinct sizes 17 and 29 bytes; B: also has `BAR.TXT` at 31 bytes. Exact output checks unqualified lowercase `foo.txt` on default A:, `B:foo.txt`, lowercase `b:foo.txt`, and drive-only `B:` listing only the two B: files. The fixture retains the previous matching, parser, end-marker and formatter cases. Pinned `MSDOS.ASM:2494-2524` has SRCHFRST call GETFILE and SAVPLCE save the drive pointer and entry before copying the root result to DTA; `2554-2570` has SRCHNXT restore DRVBP and the saved cursor before continuing. `COMMAND.ASM:1029-1059,1128-1153` parses the default `*.*` pattern and routes each CATALOG result through SRCHFRST/NEXT. Drive changes occur between DIR calls here; independent saved-DPB interleaving remains covered by `test-asm-main-host.sh`. This is synthetic host evidence, not physical-media or guest execution.
+
 fresh linking or runtime stack-fit evidence.
 
 The trailing-dot result follows the pinned source rather than a special-case

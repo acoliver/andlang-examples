@@ -205,27 +205,43 @@ fn parse29_dir(input: *mut u8, fcb: *mut u8) -> Parse29Result {
 @unchecked
 fn set_dta(p: *mut u8) { unsafe { DTA_CALLS = DTA_CALLS + 1 } }
 fn pause_key() { unsafe { PAUSE_CALLS = PAUSE_CALLS + 1; con_out(75) } }
-// Two in-memory root sectors on the default drive. The kernel owns matching,
-// attribute filtering, the saved search position and the 33-byte DTA copy.
+// Independent in-memory roots exercise production drive selection and search.
 struct Dpb { secsize: u16, maxent: u16, firdir: u16 }
-static mut DPB: Dpb = Dpb { secsize: 512, maxent: 32, firdir: 4 }
-static mut DIR_ROOT: [u8; 1024] = [0; 1024]
+static mut DPB_A: Dpb = Dpb { secsize: 512, maxent: 32, firdir: 4 }
+static mut DPB_B: Dpb = Dpb { secsize: 512, maxent: 16, firdir: 10 }
+static mut DIR_ROOT_A: [u8; 1024] = [0; 1024]
+static mut DIR_ROOT_B: [u8; 512] = [0; 512]
 static mut DIRSECT: [u8; 512] = [0; 512]
 static mut SEARCH_ROOT: bool = false
+static mut CURRENT_DRIVE: u8 = 0
 static mut ROOT_CURSOR_TRACE: [u16; 4] = [0; 4]
 static mut ROOT_CURSOR_COUNT: u8 = 0
 fn device_id(_name: *mut u8) -> u8 { 0 }
-fn off(_p: *mut u8) -> u16 { 0x1234 }
-fn get_dpb(drv: u8) -> *mut Dpb {
-    if drv != 0 { std.process.exit(90) }
-    unsafe { std.ptr.addr_of_mut(mut DPB) }
+fn off(p: *mut u8) -> u16 {
+    unsafe {
+        if p == std.ptr.addr_of_mut(mut DPB_A) as *mut u8 { 0x1234 }
+        else if p == std.ptr.addr_of_mut(mut DPB_B) as *mut u8 { 0x5678 }
+        else { std.process.exit(89) }
+    }
 }
+fn get_dpb(drv: u8) -> *mut Dpb {
+    unsafe {
+        if drv == 0 { std.ptr.addr_of_mut(mut DPB_A) }
+        else if drv == 1 { std.ptr.addr_of_mut(mut DPB_B) }
+        else { std.process.exit(90) }
+    }
+}
+fn get_current_drive() -> u8 { unsafe { CURRENT_DRIVE } }
 fn read_dir_sector(drv: u8, sector: u16) -> u8 {
-    if drv != 0 || sector < 4 || sector > 5 { std.process.exit(91) }
+    const base = if drv == 0 { 4 } else if drv == 1 { 10 } else { std.process.exit(91); 0 }
+    const limit = if drv == 0 { 6 } else { 11 }
+    if sector < base || sector >= limit { std.process.exit(91) }
     unsafe {
         var i: u16 = 0
         while i < 512 {
-            std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), DIR_ROOT[((sector - 4) * 512 + i) as usize])
+            const source = if drv == 0 { DIR_ROOT_A.as_mut_ptr().offset(((sector - base) * 512 + i) as! isize) }
+                else { DIR_ROOT_B.as_mut_ptr().offset(((sector - base) * 512 + i) as! isize) }
+            std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), std.ptr.read(source))
             i = i + 1
         }
     }
@@ -236,7 +252,9 @@ fn find_call(ah: u16, fcb: *mut u8) -> u8 {
     unsafe {
         if SEARCH_ROOT {
             if ah != 0x11 && ah != 0x12 { std.process.exit(92) }
-            const status = fcb_search(0, fcb, DTA.as_mut_ptr(), 0, ah == 0x11)
+            const (valid, drv) = fcb_drive(fcb)
+            if !valid { return 0xFF }
+            const status = fcb_search(drv, fcb, DTA.as_mut_ptr(), 0, ah == 0x11)
             if ROOT_CURSOR_COUNT < 4 {
                 std.ptr.write(ROOT_CURSOR_TRACE.as_mut_ptr().offset(ROOT_CURSOR_COUNT as! isize),
                     (std.ptr.read(fcb.offset(16)) as! u16) | ((std.ptr.read(fcb.offset(17)) as! u16) << 8))
@@ -277,7 +295,7 @@ extract_functions "$source" scan_dir_switches print_u32 print_dta_name print_dta
 sed -i '' 's/var r: Regs = Regs { ax: 0x0C08, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }/pause_key()/; /std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r))/d' "$work/production.and"
 
 awk '/^static mut PARSE29_DS:/ { copy=1 } copy { print } /^static mut PARSE29_FCB:/ { exit }' "$kernel_source" >>"$work/production.and"
-extract_functions "$kernel_source" fcb_search parse29 parse29_field is_parse_skip_delim is_parse_delim is_parse_ctrl upper_parse \
+extract_functions "$kernel_source" fcb_drive fcb_search parse29 parse29_field is_parse_skip_delim is_parse_delim is_parse_ctrl upper_parse \
     | sed 's/^fn parse29(/fn kernel_parse29(/; s/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' >>"$work/production.and"
 cat >>"$work/production.and" <<'EOF'
 @unchecked
@@ -372,7 +390,7 @@ fn check_pattern(expected: *u8, code: u8) {
 }
 fn root_entry(slot: u16, name: *u8, attr: u8, size: u8) {
     unsafe {
-        const entry = DIR_ROOT.as_mut_ptr().offset((slot * 32) as! isize)
+        const entry = DIR_ROOT_A.as_mut_ptr().offset((slot * 32) as! isize)
         var i: isize = 0
         while i < 11 {
             std.ptr.write(entry.offset(i), std.ptr.read(name.offset(i)))
@@ -383,29 +401,66 @@ fn root_entry(slot: u16, name: *u8, attr: u8, size: u8) {
     }
 }
 
+fn root_entry_b(slot: u16, name: *u8, size: u8) {
+    unsafe {
+        const entry = DIR_ROOT_B.as_mut_ptr().offset((slot * 32) as! isize)
+        var i: isize = 0
+        while i < 11 { std.ptr.write(entry.offset(i), std.ptr.read(name.offset(i))); i = i + 1 }
+        std.ptr.write(entry.offset(28), size)
+    }
+}
+
 fn check_selection() {
+    root_entry_b(0, "FOO     TXT".as_ptr(), 29)
+    root_entry_b(1, "BAR     TXT".as_ptr(), 31)
+    unsafe { std.ptr.write(DIR_ROOT_B.as_mut_ptr().offset(64), 0) }
     root_entry(0, "FOO        ".as_ptr(), 0, 1)
     root_entry(1, "FOO     HID".as_ptr(), 2, 2)
     root_entry(2, "OTHER   BIN".as_ptr(), 0, 3)
-    root_entry(3, "FOO     TXT".as_ptr(), 0, 4)
+    root_entry(3, "FOO     TXT".as_ptr(), 0, 17)
+    root_entry(4, "GONE    TXT".as_ptr(), 0, 5)
+    root_entry(5, "OTHER   TXT".as_ptr(), 0, 6)
+    root_entry(7, "FOO     END".as_ptr(), 0, 7)
+    unsafe {
+        std.ptr.write(DIR_ROOT_A.as_mut_ptr().offset(128), 0xE5)
+        std.ptr.write(DIR_ROOT_A.as_mut_ptr().offset(17 * 32), 0)
+        SEARCH_ROOT = true
+        CURRENT_DRIVE = 0
+    }
+    reset()
+    do_dir("foo.txt\r".as_ptr() as *mut u8)
+    check_exact("FOO      TXT       17  \r\n        1 File(s)".as_ptr(), 42, 90)
+    reset()
+    do_dir("B:foo.txt\r".as_ptr() as *mut u8)
+    check_exact("FOO      TXT       29  \r\n        1 File(s)".as_ptr(), 42, 91)
+    reset()
+    do_dir("b:foo.txt\r".as_ptr() as *mut u8)
+    check_exact("FOO      TXT       29  \r\n        1 File(s)".as_ptr(), 42, 92)
+    reset()
+    do_dir("B:\r".as_ptr() as *mut u8)
+    check_exact("FOO      TXT       29  \r\nBAR      TXT       31  \r\n        2 File(s)".as_ptr(), 67, 93)
+    root_entry(0, "FOO        ".as_ptr(), 0, 1)
+    root_entry(1, "FOO     HID".as_ptr(), 2, 2)
+    root_entry(2, "OTHER   BIN".as_ptr(), 0, 3)
+    root_entry(3, "FOO     TXT".as_ptr(), 0, 17)
     root_entry(4, "GONE    TXT".as_ptr(), 0, 5)
     root_entry(5, "OTHER   TXT".as_ptr(), 0, 6)
     // Slot 6 is the end marker. A later matching record must not leak out.
     root_entry(7, "FOO     END".as_ptr(), 0, 7)
     unsafe {
-        std.ptr.write(DIR_ROOT.as_mut_ptr().offset(128), 0xE5)
+        std.ptr.write(DIR_ROOT_A.as_mut_ptr().offset(128), 0xE5)
         SEARCH_ROOT = true
         ROOT_CURSOR_COUNT = 0
     }
     reset()
     do_dir("foo\r".as_ptr() as *mut u8)
-    check_exact("FOO                 1  \r\nFOO      TXT        4  \r\n        2 File(s)".as_ptr(), 67, 93)
+    check_exact("FOO                 1  \r\nFOO      TXT       17  \r\n        2 File(s)".as_ptr(), 67, 94)
     reset()
     do_dir("foo.\r".as_ptr() as *mut u8)
     check_exact("FOO                 1  \r\n        1 File(s)".as_ptr(), 42, 94)
     reset()
     do_dir("*.txt\r".as_ptr() as *mut u8)
-    check_exact("FOO      TXT        4  \r\nOTHER    TXT        6  \r\n        2 File(s)".as_ptr(), 67, 95)
+    check_exact("FOO      TXT       17  \r\nOTHER    TXT        6  \r\n        2 File(s)".as_ptr(), 67, 95)
     reset()
     do_dir("missing\r".as_ptr() as *mut u8)
     check_exact("File not found".as_ptr(), 14, 96)
@@ -418,7 +473,7 @@ fn check_selection() {
     }
     root_entry(15, "FOO1    TXT".as_ptr(), 0, 8)
     root_entry(16, "FOO2    TXT".as_ptr(), 0, 9)
-    unsafe { std.ptr.write(DIR_ROOT.as_mut_ptr().offset(17 * 32), 0) }
+    unsafe { std.ptr.write(DIR_ROOT_A.as_mut_ptr().offset(17 * 32), 0) }
     root_entry(18, "FOO3    TXT".as_ptr(), 0, 10)
     unsafe { ROOT_CURSOR_COUNT = 0 }
     reset()
