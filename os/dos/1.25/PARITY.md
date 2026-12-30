@@ -719,22 +719,10 @@ bytes, no input request on repeated EOF, CLOSE, and reopen to `AFTER,LF`.
 The kernel's buffered input endpoint reports text length without the CR and
 leaves CR at `CONBUF+2+length` (`buffered_input`, `src/main.and:866-950`). The
 reference `READCON` enters `TRANBUF` at `MSDOS.ASM:1831-1852`; `TRANBUF` copies
-CR to the destination, writes LF into the following buffer byte, then stops on
-that LF (`1791-1807`). CR is retained. The host fixture executes production
+CR to the destination, writes LF into the following buffer byte, then resets SI and fetches another buffered line when CX remains nonzero
+(`1791-1807`). CR is retained. The host fixture executes production
 `read_con_record`, `read_device`, sequential FCB read and OPEN, while its
-`buffered_input` endpoint supplies text, length and CR as above. With
-four-byte records it checks an empty line as `CR LF 00 00` (status 3), `AB CR
-LF` exactly fitting (status 0), `ABC CR` followed by an `LF 00 00 00` record
-(statuses 0 and 3), and a subsequent fresh `Q CR LF 00` line (status 3).
-Every transfer checks the exact DTA bytes, guards, DEVID, NR and input-call
-count; the fixture also verifies the continued-line Ctrl-Z case, leading
-Ctrl-Z EOF, repeated EOF and no disk, FAT, directory or console I/O. The
-previous implementation synthesized only LF, omitted LF when CR ended a
-record, and treated an empty line as EOF. The test fails against the complete
-parent guest source at the updated CR/LF assertion, then passes with production
-line state tracking text, CR and LF across FCB record boundaries. This is
-host-extracted evidence with synthetic keyboard and media endpoints, not full
-INT 21h or guest execution. In contrast, NUL opens as `FDh`; the
+`buffered_input` endpoint supplies text, length and CR as above. With four-byte records it checks an empty line followed by text, split CR/LF, a line longer than the record, and a fresh buffered line after exact-boundary LF. AH=27h controls verify two complete buffered lines fill a two-record request; a partial record ends that block without padding or consuming the next buffered line. Checks assert exact DTA bytes and surplus, guards, status/count, DEVID, NR and input-call count, along with leading Ctrl-Z EOF, repeated EOF and no disk, FAT, directory or console I/O. The complete parent source at `a4c64852e58ad46f618700382f642b8377c99b7c` fails the updated sequential assertion 128; production source passes. This is host-extracted evidence with synthetic keyboard and media endpoints, not full INT 21h or guest execution. In contrast, NUL opens as `FDh`; the
 `LOAD`/`READDEV` increments reach `ENDRDDEV` without clearing its EOF bit,
 touching DTA or consuming console input. The same fixture preserves repeated
 NUL reads, writes, random and block controls, CLOSE, zero disk/FAT/directory/

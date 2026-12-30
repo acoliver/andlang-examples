@@ -3936,7 +3936,10 @@ fn read_con_record(buf: *mut u8, count: u16) -> u8 {
             CON_LINE_POS = CON_LINE_POS + 1
             std.ptr.write(buf.offset(filled as! isize), c)
             filled = filled + 1
-            if c == 10 { break }
+            if c == 10 {
+                if filled < count { continue }
+                break
+            }
         }
         if filled < count {
             var j: u16 = filled
