@@ -105,11 +105,18 @@ backspace-at-start, ordinary `AB`/backspace/`C`, and Ctrl-Z/backspace/`X`
 cases check exact stored records, echo bytes, input positions and guards.
 Backspace at the start emits no erase. Ordinary correction stores `AC\r` and
 emits `41 42 08 20 08 43 0D 0A`; Ctrl-Z correction stores `X\r` and emits
-`5E 5A 08 20 08 08 20 08 58 0D 0A`. Pinned `BACKSP`/`BACKUP`/`BACKMES`
-(`MSDOS.ASM:2813-2875`) has `BACKUP` decrement `DH` and `DI` then fall through
-to `BACKMES`, with non-tab control bytes calling `BACKMES` again. Tab erase
-uses `BAKTAB`. The production port now matches these echo paths. These checks
-do not establish guest execution.
+`5E 5A 08 20 08 08 20 08 58 0D 0A`. Tab deletion checks starting columns 0,
+3 and 7, a prior tab, and caret-echoed Ctrl-Z. It checks exact tab spaces,
+every `08 20 08` erase triplet, stored text, final column, consumed keys and
+guards. At column 0 the tab echo is eight spaces and deletion emits eight
+erase triplets, counting BACKUP's first triplet plus seven TABBAK iterations;
+columns 3 and 7 erase five and one cells. The prior-tab record retains the
+first tab and `X`; Ctrl-Z remains stored while its two caret cells are erased
+with the deleted tab. Pinned `BACKSP`/`BACKUP`/`BAKTAB`/`BACKMES`
+(`MSDOS.ASM:2813-2874`) has `BACKUP` decrement `DH` and `DI` then fall through
+to `BACKMES`; `BAKTAB` computes the repeat count from `STARTPOS` and preceding
+input. The port now computes the visible erase span from that start column and
+buffer prefix. These checks do not establish guest execution.
 
 `MSDOS.ASM` OPENDEV instead starts at offset 13 and writes through offset 24;
 this leaves NR/RR and other later FCB bytes alone. The K07 sentinels make the

@@ -746,17 +746,22 @@ stores `AC` plus CR and echoes `41 42 08 20 08 43 0D 0A`; and Ctrl-Z,
 backspace, `X`, CR stores `X` plus CR and echoes
 `5E 5A 08 20 08 08 20 08 58 0D 0A`. Each
 checks consumed input, line length, stored text, record guards and output
-sentinels. In pinned `MSDOS.ASM:2813-2875`, `BACKSP` calls `BACKUP` when `DH`
+sentinels. Pinned `MSDOS.ASM:2813-2874` has `BACKSP` call `BACKUP` when `DH`
 is nonzero; `BACKUP` decrements `DH` and `DI` and falls through to `BACKMES`,
 which emits `08 20 08`. For non-tab control bytes, `BACKSP` calls `BACKMES`
-a second time. Tab erase continues through `BAKTAB` and its repeated
-`BACKMES` calls. The port now follows that flow. The pinned flow also includes
-`BUFIN`/`BUFOUT` (`2705-2800,2992-3014`), `READCON`/`TRANBUF` (`1791-1857`),
-and `OUT` (`3017-3040`). No production discrepancy was found in these cases.
-This focused test is host-extracted evidence, not a complete INT 21h or guest
-run. The broader sequential FCB fixture separately covers NUL and CON; #80
-guest verification still needs to connect runtime stack fit, and C01 remains
-open.
+a second time. `BAKTAB` computes repeat count from `STARTPOS` and scans the
+preceding input, then loops through `BACKMES`. Tab cases now start at columns
+0, 3 and 7, follow a prior tab, or follow caret-echoed Ctrl-Z. The checks
+cover eight, five and one erase cells at the three columns, eight cells after
+a prior tab, eight cells for the caret-control prefix plus tab, exact echo and
+stored bytes, final column, input consumption and guards. The column-zero
+case's eight erases are BACKUP's first `BACKMES` plus seven TABBAK calls. The
+port calculates that visible span from `STARTPOS` and the input prefix. The
+pinned flow also includes `BUFIN`/`BUFOUT` (`2705-2800,2992-3014`),
+`READCON`/`TRANBUF` (`1791-1857`), and `OUT` (`3017-3040`). The focused test
+is host-extracted evidence, not a complete INT 21h or guest run. The broader
+sequential FCB fixture separately covers NUL and CON; #80 guest verification
+still needs to connect runtime stack fit, and C01 remains open.
 
 Console line editing has not been compared key by key with `BUFIN` and
 `ESCTAB`. Derive input sequences from those tables and check the edited

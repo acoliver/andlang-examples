@@ -133,8 +133,75 @@ fn main() {
         check(control_corrected[0] == 88 && control_corrected[1] == 13 && control_corrected[2] == 10 && control_corrected[3] == 9, 22)
         check(KEYBOARD_POS == 4 && OUTPUT_LEN == 11 && CON_LINE_LEN == 1 && !CON_CTRLZ, 23)
         check(OUTPUT[0] == 94 && OUTPUT[1] == 90 && OUTPUT[2] == 8 && OUTPUT[3] == 32 && OUTPUT[4] == 8 && OUTPUT[5] == 8 && OUTPUT[6] == 32 && OUTPUT[7] == 8 && OUTPUT[8] == 88 && OUTPUT[9] == 13 && OUTPUT[10] == 10 && OUTPUT[11] == 0xA5, 24)
+
+        KEYBOARD_POS = 0; OUTPUT_LEN = 0; CARPOS = 0
+        var tab_i: u16 = 0
+        while tab_i < 16 { std.ptr.write(OUTPUT.as_mut_ptr().offset(tab_i as! isize), 0xA5); tab_i = tab_i + 1 }
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 9); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 8); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 88); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 0xA5); KEYBOARD_LEN = 5
+        var tab_removed: [u8; 4] = [9; 4]
+        check(read_con_record(tab_removed.as_mut_ptr(), 3) == 0, 25)
+        check(tab_removed[0] == 88 && tab_removed[1] == 13 && tab_removed[2] == 10 && tab_removed[3] == 9, 26)
+        check(KEYBOARD_POS == 4 && KEYBOARD[4] == 0xA5 && CON_LINE_LEN == 1 && CARPOS == 0, 27)
+        check(OUTPUT_LEN == 35 && OUTPUT[0] == 32 && OUTPUT[7] == 32 && OUTPUT[8] == 8 && OUTPUT[9] == 32 && OUTPUT[10] == 8 && OUTPUT[11] == 8 && OUTPUT[12] == 32 && OUTPUT[13] == 8 && OUTPUT[31] == 8 && OUTPUT[32] == 88 && OUTPUT[33] == 13 && OUTPUT[34] == 10 && OUTPUT[35] == 0xA5, 28)
+
+        var col_case: u8 = 3
+        while col_case <= 7 {
+            KEYBOARD_POS = 0; OUTPUT_LEN = 0; CARPOS = col_case
+            var oi: u16 = 0
+            while oi < 40 { std.ptr.write(OUTPUT.as_mut_ptr().offset(oi as! isize), 0xA5); oi = oi + 1 }
+            std.ptr.write(KEYBOARD.as_mut_ptr(), 9); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 8); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 88); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 13); KEYBOARD_LEN = 4
+            var col_record: [u8; 3] = [0; 3]
+            check(read_con_record(col_record.as_mut_ptr(), 3) == 0, 29)
+            check(col_record[0] == 88 && col_record[1] == 13 && col_record[2] == 10, 30)
+            const width = (8 - col_case) as! u16
+            check(KEYBOARD_POS == 4 && KEYBOARD[4] == 0xA5 && OUTPUT_LEN == width * 4 + 3 && CARPOS == 0, 31)
+            oi = 0
+            while oi < width { check(OUTPUT[oi as usize] == 32, 32); oi = oi + 1 }
+            while oi < width * 4 {
+                const phase = (oi - width) % 3
+                check(OUTPUT[oi as usize] == if phase == 0 { 8 } else if phase == 1 { 32 } else { 8 }, 33)
+                oi = oi + 1
+            }
+            check(OUTPUT[oi as usize] == 88 && OUTPUT[(oi + 1) as usize] == 13 && OUTPUT[(oi + 2) as usize] == 10 && OUTPUT[(oi + 3) as usize] == 0xA5, 34)
+            col_case = col_case + 4
+        }
+
+        KEYBOARD_POS = 0; OUTPUT_LEN = 0; CARPOS = 0
+        var oi2: u16 = 0
+        while oi2 < 48 { std.ptr.write(OUTPUT.as_mut_ptr().offset(oi2 as! isize), 0xA5); oi2 = oi2 + 1 }
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 9); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 9); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 8); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 88); std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(5), 0xA5); KEYBOARD_LEN = 5
+        var prior_tab_record: [u8; 4] = [0; 4]
+        check(read_con_record(prior_tab_record.as_mut_ptr(), 4) == 0, 35)
+        check(prior_tab_record[0] == 9 && prior_tab_record[1] == 88 && prior_tab_record[2] == 13 && prior_tab_record[3] == 10, 36)
+        check(KEYBOARD_POS == 5 && KEYBOARD[5] == 0xA5 && OUTPUT_LEN == 43 && CARPOS == 0, 37)
+        oi2 = 0
+        while oi2 < 16 { check(OUTPUT[oi2 as usize] == 32, 38); oi2 = oi2 + 1 }
+        while oi2 < 40 {
+            const phase2 = (oi2 - 16) % 3
+            check(OUTPUT[oi2 as usize] == if phase2 == 0 { 8 } else if phase2 == 1 { 32 } else { 8 }, 39)
+            oi2 = oi2 + 1
+        }
+        check(OUTPUT[40] == 88 && OUTPUT[41] == 13 && OUTPUT[42] == 10 && OUTPUT[43] == 0xA5, 40)
+
+        KEYBOARD_POS = 0; OUTPUT_LEN = 0; CARPOS = 0
+        oi2 = 0
+        while oi2 < 40 { std.ptr.write(OUTPUT.as_mut_ptr().offset(oi2 as! isize), 0xA5); oi2 = oi2 + 1 }
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 0x1A); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 9); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 8); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 88); std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(5), 0xA5); KEYBOARD_LEN = 5
+        var control_tab_record: [u8; 4] = [0; 4]
+        check(read_con_record(control_tab_record.as_mut_ptr(), 4) == 0, 41)
+        check(control_tab_record[0] == 0x1A && control_tab_record[1] == 88 && control_tab_record[2] == 13 && control_tab_record[3] == 10, 42)
+        check(KEYBOARD_POS == 5 && KEYBOARD[5] == 0xA5 && OUTPUT_LEN == 35 && CARPOS == 0, 43)
+        check(OUTPUT[0] == 94 && OUTPUT[1] == 90, 44)
+        oi2 = 2
+        while oi2 < 8 { check(OUTPUT[oi2 as usize] == 32, 45); oi2 = oi2 + 1 }
+        while oi2 < 32 {
+            const phase3 = (oi2 - 8) % 3
+            check(OUTPUT[oi2 as usize] == if phase3 == 0 { 8 } else if phase3 == 1 { 32 } else { 8 }, 46)
+            oi2 = oi2 + 1
+        }
+        check(OUTPUT[32] == 88 && OUTPUT[33] == 13 && OUTPUT[34] == 10 && OUTPUT[35] == 0xA5, 47)
     }
-    print("PASS: buffered CON boundaries, backspace at start, correction, caret-control deletion, EOF, guards, and BIOS echo")
+    print("PASS: buffered CON boundaries, backspace at start, correction, caret-control deletion, tab deletion, EOF, guards, and BIOS echo")
 }
 EOF
 

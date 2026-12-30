@@ -771,21 +771,21 @@ fn back_mes() {
 }
 
 @unchecked
-fn backstep(ib: *mut u8, ah: u8, dh: u16, bh: u16) -> u16 {
+fn backstep(ib: *mut u8, ah: u8, dh: u16, bh: u16, startpos: u8) -> u16 {
     unsafe {
         if dh == 0 { return (dh << 8) | (bh & 0xFF) }
         const last = std.ptr.read(ib.offset((dh - 1) as! isize))
         back_mes()
         if last < 32 && last != 9 { back_mes() }
         else if last == 9 {
-            var cells: u16 = 1
-            var scan: u16 = dh - 1
-            while scan > 0 {
-                scan = scan - 1
+            var col = startpos as! u16; var erase_from = col
+            var scan: u16 = 0; while scan < dh - 1 {
                 const c2 = std.ptr.read(ib.offset(scan as! isize))
-                if c2 == 9 { break }
-                if c2 >= 32 { cells = cells + 1 }
+                if c2 == 9 { col = (col + 8) & 0xFFF8; erase_from = col }
+                else if c2 < 32 { col = col + 2 } else { col = col + 1 }
+                scan = scan + 1
             }
+            var cells = (CARPOS as! u16 + 1) - erase_from; if cells > 0 { cells = cells - 1 }
             while cells > 0 { back_mes(); cells = cells - 1 }
         }
         const b = if ah == 0 && bh > 0 { bh - 1 } else { bh }
@@ -908,7 +908,7 @@ fn buffered_input(seg: u16, off: u16) {
                     nl_pad(startpos)
                     continue
                 } else if k == 68 { // D
-                    const packed = backstep(ib, ah, dh, bh)
+                    const packed = backstep(ib, ah, dh, bh, startpos)
                     dh = (packed >> 8) as! u16
                     bh = packed & 255
                 } else if k == 80 { // P
@@ -925,7 +925,7 @@ fn buffered_input(seg: u16, off: u16) {
                 continue
             }
             if ch == 127 || ch == 8 {
-                const packed = backstep(ib, ah, dh, bh)
+                const packed = backstep(ib, ah, dh, bh, startpos)
                 dh = (packed >> 8) as! u16
                 bh = packed & 255
                 continue

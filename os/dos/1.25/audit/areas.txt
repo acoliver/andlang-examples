@@ -11,7 +11,7 @@
 168 I01 - - BIOS far entry offsets and optional IBM base
 196 K01 int21_handler interrupts Saved frame layout
 213 B01 main boot DOS entry transfer
-220 K03 esc_copy,buffered_input - Editor dispatch bytes in both variants
+220 K03 esc_copy,buffered_input con-buffered-host Editor dispatch bytes in both variants; extracted editor path checks BACKSP/BAKTAB tab erasure and CON echo
 253 B01 main - Banner and build suffixes
 266 K01 int20_handler,int21_handler,dispatch21 call5,interrupts Exit, AH and CL bounds, stack conversion, redispatch and restore
 349 K01 dispatch21 - Indexed services, shared zero stubs (see services.txt)
@@ -57,10 +57,10 @@
 2683 K04 get_current_drive drive Default drive
 2688 K07 fcb_set_random_record fcb-set-random-record-host SETRNDREC extent/NR conversion, record-width boundary and RR3 preservation
 2698 K04 dispatch21,drive_count drive Select and return count
-2705 K03 buffered_input,store_line - Initial template, bell, escape, cancel and new line
-2813 K03 backstep,back_mes - Tab and control width erasure
+2705 K03 buffered_input,store_line con-buffered-host Initial template, bell, escape, cancel and new line; BIOS adapters capture actual TAB expansion
+2813 K03 backstep,back_mes con-buffered-host Tab and control width erasure, with BACKUP and TABBAK echo counts
 2874 K03 esc_copy,find_old,copy_each - Copy, skip, re-edit and insert modes
-2988 K03 buf_out,con_out,in_chk,ctrlc - Ctrl-Z, pause, printer echo, break, tab and cursor state
+2988 K03 buf_out,con_out,in_chk,ctrlc con-buffered-host Ctrl-Z, pause, printer echo, break, tab and cursor state
 3122 K03 bios_stat,in_,raw_console,bios_print,str_out auxprn Status, echo, ZF, raw, list and dollar terminator
 3189 K06 parse29,parse29_field,is_parse_delim,is_parse_skip_delim dir-switches Defaults, device and drive syntax, wildcard fill, separators and returned SI
 3342 K01 dispatch21 critical Set and replace IVT entry

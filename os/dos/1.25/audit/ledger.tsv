@@ -171,39 +171,39 @@ MSDOS.ASM	216	216	-	directive	-	ORG     0	213	B01	main:6570	boot
 MSDOS.ASM	217	217	CODSTRT	directive	-	EQU     $	213	B01	main:6570	boot
 MSDOS.ASM	218	218	-	edge	-	JMP     DOSINIT	213	B01	main:6570	boot
 MSDOS.ASM	219	219	-	blank	-	-	213	B01	main:6570	boot
-MSDOS.ASM	220	220	ESCCHAR	data	-	DB      ESCCH	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	221	221	ESCTAB	label	-	-	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	222	222	-	switch	-	IF      NOT IBM	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	223	223	-	data	     NOT IBM	DB      "S"	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	224	224	-	data	     NOT IBM	DB      "V"	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	225	225	-	data	     NOT IBM	DB      "T"	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	226	226	-	data	     NOT IBM	DB      "W"	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	227	227	-	data	     NOT IBM	DB      "U"	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	228	228	-	data	     NOT IBM	DB      "E"	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	229	229	-	data	     NOT IBM	DB      "J"	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	230	230	-	data	     NOT IBM	DB      "D"	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	231	231	-	data	     NOT IBM	DB      "P"	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	232	232	-	data	     NOT IBM	DB      "Q"	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	233	233	-	data	     NOT IBM	DB      "R"	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	234	234	-	data	     NOT IBM	DB      "R"	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	235	235	-	switch	     NOT IBM	ENDIF	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	236	236	-	switch	-	IF      IBM	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	237	237	-	data	     IBM	DB      64	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	238	238	-	data	     IBM	DB      77	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	239	239	-	data	     IBM	DB      59	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	240	240	-	data	     IBM	DB      83	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	241	241	-	data	     IBM	DB      60	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	242	242	-	data	     IBM	DB      62	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	243	243	-	data	     IBM	DB      61	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	244	244	-	data	     IBM	DB      61	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	245	245	-	data	     IBM	DB      63	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	246	246	-	data	     IBM	DB      75	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	247	247	-	data	     IBM	DB      82	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	248	248	-	data	     IBM	DB      65	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	249	249	-	data	     IBM	DB      65	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	250	250	-	switch	     IBM	ENDIF	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	251	251	-	blank	-	-	220	K03	esc_copy:851,buffered_input:867	-
-MSDOS.ASM	252	252	ESCTABLEN	directive	-	EQU   $-ESCTAB	220	K03	esc_copy:851,buffered_input:867	-
+MSDOS.ASM	220	220	ESCCHAR	data	-	DB      ESCCH	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	221	221	ESCTAB	label	-	-	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	222	222	-	switch	-	IF      NOT IBM	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	223	223	-	data	     NOT IBM	DB      "S"	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	224	224	-	data	     NOT IBM	DB      "V"	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	225	225	-	data	     NOT IBM	DB      "T"	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	226	226	-	data	     NOT IBM	DB      "W"	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	227	227	-	data	     NOT IBM	DB      "U"	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	228	228	-	data	     NOT IBM	DB      "E"	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	229	229	-	data	     NOT IBM	DB      "J"	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	230	230	-	data	     NOT IBM	DB      "D"	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	231	231	-	data	     NOT IBM	DB      "P"	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	232	232	-	data	     NOT IBM	DB      "Q"	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	233	233	-	data	     NOT IBM	DB      "R"	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	234	234	-	data	     NOT IBM	DB      "R"	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	235	235	-	switch	     NOT IBM	ENDIF	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	236	236	-	switch	-	IF      IBM	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	237	237	-	data	     IBM	DB      64	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	238	238	-	data	     IBM	DB      77	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	239	239	-	data	     IBM	DB      59	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	240	240	-	data	     IBM	DB      83	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	241	241	-	data	     IBM	DB      60	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	242	242	-	data	     IBM	DB      62	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	243	243	-	data	     IBM	DB      61	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	244	244	-	data	     IBM	DB      61	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	245	245	-	data	     IBM	DB      63	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	246	246	-	data	     IBM	DB      75	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	247	247	-	data	     IBM	DB      82	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	248	248	-	data	     IBM	DB      65	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	249	249	-	data	     IBM	DB      65	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	250	250	-	switch	     IBM	ENDIF	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	251	251	-	blank	-	-	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
+MSDOS.ASM	252	252	ESCTABLEN	directive	-	EQU   $-ESCTAB	220	K03	esc_copy:851,buffered_input:867	con-buffered-host
 MSDOS.ASM	253	253	-	switch	-	IF      NOT IBM	253	B01	main:6570	-
 MSDOS.ASM	254	254	HEADER	data	     NOT IBM	DB      13,10,"MS-DOS version 1.25"	253	B01	main:6570	-
 MSDOS.ASM	255	255	-	switch	     NOT IBM	IF      HIGHMEM	253	B01	main:6570	-
@@ -1582,131 +1582,131 @@ MSDOS.ASM	2701	2701	-	edge	-	JNB     RET17	2698	K04	dispatch21:4328,drive_count:
 MSDOS.ASM	2702	2702	-	code	-	MOV	2698	K04	dispatch21:4328,drive_count:1792	drive
 MSDOS.ASM	2703	2703	RET17	edge	-	RET	2698	K04	dispatch21:4328,drive_count:1792	drive
 MSDOS.ASM	2704	2704	-	blank	-	-	2698	K04	dispatch21:4328,drive_count:1792	drive
-MSDOS.ASM	2705	2705	BUFIN	label	-	-	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2706	2711	-	code	-	MOV,MOV,MOV,MOV,LODSW,OR	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2712	2712	-	edge	-	JZ      RET17	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2713	2715	-	code	-	MOV,MOV,CMP	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2716	2716	-	edge	-	JBE     NOEDIT	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2717	2717	-	code	-	CMP	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2718	2718	-	edge	-	JZ      EDITON	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2719	2719	NOEDIT	label	-	-	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2720	2720	-	code	-	MOV	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2721	2721	EDITON	label	-	-	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2722	2723	-	code	-	MOV,DEC	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2724	2724	NEWLIN	label	-	-	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2725	2731	-	code	-	MOV,MOV,PUSH,MOV,MOV,MOV,MOV	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2732	2732	GETCH	label	-	-	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2733	2733	-	edge	-	CALL    IN	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2734	2734	-	code	-	CMP	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2735	2735	-	edge	-	JZ      GETCH	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2736	2736	-	code	-	CMP	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2737	2737	-	edge	-	JZ      ESC	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2738	2738	-	code	-	CMP	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2739	2739	-	edge	-	JZ      BACKSP	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2740	2740	-	code	-	CMP	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2741	2741	-	edge	-	JZ      BACKSP	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2742	2742	-	code	-	CMP	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2743	2743	-	edge	-	JZ      ENDLIN	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2744	2744	-	code	-	CMP	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2745	2745	-	edge	-	JZ      PHYCRLF	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2746	2746	-	code	-	CMP	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2747	2747	-	edge	-	JZ      KILNEW	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2748	2748	SAVCH	label	-	-	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2749	2749	-	code	-	CMP	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2750	2750	-	edge	-	JAE     BUFFUL	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2751	2752	-	code	-	STOSB,INC	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2753	2753	-	edge	-	CALL    BUFOUT	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2754	2754	-	code	-	OR	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2755	2755	-	edge	-	JNZ     GETCH	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2756	2756	-	code	-	CMP	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2757	2757	-	edge	-	JAE     GETCH	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2758	2759	-	code	-	INC,INC	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2760	2760	-	edge	-	JMP     SHORT GETCH	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2761	2761	-	blank	-	-	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2762	2762	BUFFUL	label	-	-	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2763	2763	-	code	-	MOV	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2764	2764	-	edge	-	CALL    OUT	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2765	2765	-	edge	-	JMP     SHORT GETCH	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2766	2766	-	blank	-	-	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2767	2767	ESC	label	-	-	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2768	2768	-	edge	-	CALL    IN	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2769	2775	-	code	-	MOV,PUSH,MOV,REPNE,POP,SHL,MOV	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2776	2776	-	edge	-	JMP     [BP+OFFSET DOSGROUP:ESCFUNC]	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2777	2777	-	blank	-	-	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2778	2778	ENDLIN	label	-	-	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2779	2779	-	code	-	STOSB	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2780	2780	-	edge	-	CALL    OUT	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2781	2783	-	code	-	POP,MOV,INC	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2784	2784	COPYNEW	label	-	-	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2785	2791	-	code	-	MOV,MOV,MOV,MOV,MOV,MOV,REP	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2792	2792	-	edge	-	RET	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2793	2793	CRLF	label	-	-	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2794	2794	-	code	-	MOV	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2795	2795	-	edge	-	CALL    OUT	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2796	2796	-	code	-	MOV	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2797	2797	-	edge	-	JMP     OUT	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2798	2798	-	blank	-	-	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2799	2799	PHYCRLF	label	-	-	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2800	2800	-	edge	-	CALL    CRLF	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2801	2801	-	edge	-	JMP     SHORT GETCH	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2802	2802	-	blank	-	-	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2803	2803	KILNEW	label	-	-	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2804	2804	-	code	-	MOV	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2805	2805	-	edge	-	CALL    OUT	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2806	2806	-	code	-	POP	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2807	2807	PUTNEW	label	-	-	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2808	2808	-	edge	-	CALL    CRLF	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2809	2809	-	code	-	MOV	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2810	2810	-	edge	-	CALL    TAB	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2811	2811	-	edge	-	JMP     NEWLIN	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2812	2812	-	blank	-	-	2705	K03	buffered_input:867,store_line:825	-
-MSDOS.ASM	2813	2813	BACKSP	label	-	-	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2814	2814	-	code	-	OR	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2815	2815	-	edge	-	JZ      OLDBAK	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2816	2816	-	edge	-	CALL    BACKUP	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2817	2818	-	code	-	MOV,CMP	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2819	2819	-	edge	-	JAE     OLDBAK	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2820	2820	-	code	-	CMP	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2821	2821	-	edge	-	JZ      BAKTAB	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2822	2822	-	edge	-	CALL    BACKMES	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2823	2823	OLDBAK	label	-	-	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2824	2824	-	code	-	OR	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2825	2825	-	edge	-	JNZ     GETCH1	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2826	2826	-	code	-	OR	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2827	2827	-	edge	-	JZ      GETCH1	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2828	2829	-	code	-	DEC,DEC	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2830	2830	GETCH1	label	-	-	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2831	2831	-	edge	-	JMP     GETCH	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2832	2832	BAKTAB	label	-	-	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2833	2839	-	code	-	PUSH,DEC,STD,MOV,MOV,PUSH,MOV	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2840	2840	-	edge	-	JCXZ    FIGTAB	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2841	2841	FNDPOS	label	-	-	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2842	2842	-	code	-	SCASB	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2843	2843	-	edge	-	JNA     CHKCNT	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2844	2844	-	code	-	CMP	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2845	2845	-	edge	-	JZ      HAVTAB	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2846	2846	-	code	-	DEC	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2847	2847	CHKCNT	label	-	-	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2848	2848	-	edge	-	LOOP    FNDPOS	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2849	2849	FIGTAB	label	-	-	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2850	2850	-	code	-	SUB	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2851	2851	HAVTAB	label	-	-	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2852	2857	-	code	-	SUB,ADD,AND,CLD,POP,POP	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2858	2858	-	edge	-	JZ      OLDBAK	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2859	2859	TABBAK	label	-	-	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2860	2860	-	edge	-	CALL    BACKMES	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2861	2861	-	edge	-	LOOP    TABBAK	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2862	2862	-	edge	-	JMP     SHORT OLDBAK	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2863	2863	BACKUP	label	-	-	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2864	2865	-	code	-	DEC,DEC	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2866	2866	BACKMES	label	-	-	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2867	2867	-	code	-	MOV	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2868	2868	-	edge	-	CALL    OUT	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2869	2869	-	code	-	MOV	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2870	2870	-	edge	-	CALL    OUT	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2871	2871	-	code	-	MOV	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2872	2872	-	edge	-	JMP     OUT	2813	K03	backstep:774,back_mes:765	-
-MSDOS.ASM	2873	2873	-	blank	-	-	2813	K03	backstep:774,back_mes:765	-
+MSDOS.ASM	2705	2705	BUFIN	label	-	-	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2706	2711	-	code	-	MOV,MOV,MOV,MOV,LODSW,OR	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2712	2712	-	edge	-	JZ      RET17	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2713	2715	-	code	-	MOV,MOV,CMP	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2716	2716	-	edge	-	JBE     NOEDIT	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2717	2717	-	code	-	CMP	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2718	2718	-	edge	-	JZ      EDITON	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2719	2719	NOEDIT	label	-	-	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2720	2720	-	code	-	MOV	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2721	2721	EDITON	label	-	-	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2722	2723	-	code	-	MOV,DEC	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2724	2724	NEWLIN	label	-	-	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2725	2731	-	code	-	MOV,MOV,PUSH,MOV,MOV,MOV,MOV	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2732	2732	GETCH	label	-	-	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2733	2733	-	edge	-	CALL    IN	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2734	2734	-	code	-	CMP	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2735	2735	-	edge	-	JZ      GETCH	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2736	2736	-	code	-	CMP	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2737	2737	-	edge	-	JZ      ESC	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2738	2738	-	code	-	CMP	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2739	2739	-	edge	-	JZ      BACKSP	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2740	2740	-	code	-	CMP	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2741	2741	-	edge	-	JZ      BACKSP	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2742	2742	-	code	-	CMP	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2743	2743	-	edge	-	JZ      ENDLIN	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2744	2744	-	code	-	CMP	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2745	2745	-	edge	-	JZ      PHYCRLF	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2746	2746	-	code	-	CMP	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2747	2747	-	edge	-	JZ      KILNEW	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2748	2748	SAVCH	label	-	-	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2749	2749	-	code	-	CMP	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2750	2750	-	edge	-	JAE     BUFFUL	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2751	2752	-	code	-	STOSB,INC	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2753	2753	-	edge	-	CALL    BUFOUT	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2754	2754	-	code	-	OR	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2755	2755	-	edge	-	JNZ     GETCH	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2756	2756	-	code	-	CMP	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2757	2757	-	edge	-	JAE     GETCH	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2758	2759	-	code	-	INC,INC	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2760	2760	-	edge	-	JMP     SHORT GETCH	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2761	2761	-	blank	-	-	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2762	2762	BUFFUL	label	-	-	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2763	2763	-	code	-	MOV	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2764	2764	-	edge	-	CALL    OUT	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2765	2765	-	edge	-	JMP     SHORT GETCH	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2766	2766	-	blank	-	-	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2767	2767	ESC	label	-	-	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2768	2768	-	edge	-	CALL    IN	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2769	2775	-	code	-	MOV,PUSH,MOV,REPNE,POP,SHL,MOV	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2776	2776	-	edge	-	JMP     [BP+OFFSET DOSGROUP:ESCFUNC]	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2777	2777	-	blank	-	-	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2778	2778	ENDLIN	label	-	-	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2779	2779	-	code	-	STOSB	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2780	2780	-	edge	-	CALL    OUT	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2781	2783	-	code	-	POP,MOV,INC	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2784	2784	COPYNEW	label	-	-	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2785	2791	-	code	-	MOV,MOV,MOV,MOV,MOV,MOV,REP	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2792	2792	-	edge	-	RET	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2793	2793	CRLF	label	-	-	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2794	2794	-	code	-	MOV	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2795	2795	-	edge	-	CALL    OUT	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2796	2796	-	code	-	MOV	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2797	2797	-	edge	-	JMP     OUT	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2798	2798	-	blank	-	-	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2799	2799	PHYCRLF	label	-	-	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2800	2800	-	edge	-	CALL    CRLF	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2801	2801	-	edge	-	JMP     SHORT GETCH	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2802	2802	-	blank	-	-	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2803	2803	KILNEW	label	-	-	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2804	2804	-	code	-	MOV	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2805	2805	-	edge	-	CALL    OUT	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2806	2806	-	code	-	POP	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2807	2807	PUTNEW	label	-	-	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2808	2808	-	edge	-	CALL    CRLF	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2809	2809	-	code	-	MOV	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2810	2810	-	edge	-	CALL    TAB	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2811	2811	-	edge	-	JMP     NEWLIN	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2812	2812	-	blank	-	-	2705	K03	buffered_input:867,store_line:825	con-buffered-host
+MSDOS.ASM	2813	2813	BACKSP	label	-	-	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2814	2814	-	code	-	OR	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2815	2815	-	edge	-	JZ      OLDBAK	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2816	2816	-	edge	-	CALL    BACKUP	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2817	2818	-	code	-	MOV,CMP	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2819	2819	-	edge	-	JAE     OLDBAK	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2820	2820	-	code	-	CMP	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2821	2821	-	edge	-	JZ      BAKTAB	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2822	2822	-	edge	-	CALL    BACKMES	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2823	2823	OLDBAK	label	-	-	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2824	2824	-	code	-	OR	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2825	2825	-	edge	-	JNZ     GETCH1	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2826	2826	-	code	-	OR	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2827	2827	-	edge	-	JZ      GETCH1	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2828	2829	-	code	-	DEC,DEC	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2830	2830	GETCH1	label	-	-	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2831	2831	-	edge	-	JMP     GETCH	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2832	2832	BAKTAB	label	-	-	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2833	2839	-	code	-	PUSH,DEC,STD,MOV,MOV,PUSH,MOV	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2840	2840	-	edge	-	JCXZ    FIGTAB	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2841	2841	FNDPOS	label	-	-	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2842	2842	-	code	-	SCASB	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2843	2843	-	edge	-	JNA     CHKCNT	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2844	2844	-	code	-	CMP	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2845	2845	-	edge	-	JZ      HAVTAB	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2846	2846	-	code	-	DEC	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2847	2847	CHKCNT	label	-	-	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2848	2848	-	edge	-	LOOP    FNDPOS	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2849	2849	FIGTAB	label	-	-	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2850	2850	-	code	-	SUB	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2851	2851	HAVTAB	label	-	-	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2852	2857	-	code	-	SUB,ADD,AND,CLD,POP,POP	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2858	2858	-	edge	-	JZ      OLDBAK	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2859	2859	TABBAK	label	-	-	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2860	2860	-	edge	-	CALL    BACKMES	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2861	2861	-	edge	-	LOOP    TABBAK	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2862	2862	-	edge	-	JMP     SHORT OLDBAK	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2863	2863	BACKUP	label	-	-	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2864	2865	-	code	-	DEC,DEC	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2866	2866	BACKMES	label	-	-	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2867	2867	-	code	-	MOV	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2868	2868	-	edge	-	CALL    OUT	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2869	2869	-	code	-	MOV	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2870	2870	-	edge	-	CALL    OUT	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2871	2871	-	code	-	MOV	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2872	2872	-	edge	-	JMP     OUT	2813	K03	backstep:774,back_mes:765	con-buffered-host
+MSDOS.ASM	2873	2873	-	blank	-	-	2813	K03	backstep:774,back_mes:765	con-buffered-host
 MSDOS.ASM	2874	2874	TWOESC	label	-	-	2874	K03	esc_copy:851,find_old:836,copy_each:797	-
 MSDOS.ASM	2875	2875	-	code	-	MOV	2874	K03	esc_copy:851,find_old:836,copy_each:797	-
 MSDOS.ASM	2876	2876	-	edge	-	JMP     SAVCH	2874	K03	esc_copy:851,find_old:836,copy_each:797	-
@@ -1798,114 +1798,114 @@ MSDOS.ASM	2984	2984	-	blank	-	-	2874	K03	esc_copy:851,find_old:836,copy_each:797
 MSDOS.ASM	2985	2985	-	switch	-	IF      IBM	2874	K03	esc_copy:851,find_old:836,copy_each:797	-
 MSDOS.ASM	2986	2986	-	data	     IBM	DW      COPYONE	2874	K03	esc_copy:851,find_old:836,copy_each:797	-
 MSDOS.ASM	2987	2987	-	data	     IBM	DW      CTRLZ	2874	K03	esc_copy:851,find_old:836,copy_each:797	-
-MSDOS.ASM	2988	2988	CTRLZ	label	     IBM	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	2989	2989	-	code	     IBM	MOV	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	2990	2990	-	edge	     IBM	JMP     SAVCH	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	2991	2991	-	switch	     IBM	ENDIF	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	2992	2992	BUFOUT	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	2993	2993	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	2994	2994	-	edge	-	JAE     OUT	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	2995	2995	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	2996	2996	-	edge	-	JZ      OUT	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	2997	2998	-	code	-	PUSH,MOV	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	2999	2999	-	edge	-	CALL    OUT	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3000	3001	-	code	-	POP,OR	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3002	3002	-	edge	-	JMP     SHORT OUT	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3003	3003	-	blank	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3004	3004	NOSTOP	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3005	3005	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3006	3006	-	edge	-	JZ      INCHK	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3007	3007	-	switch	-	IF      NOT TOGLPRN	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3008	3008	-	code	     NOT TOGLPRN	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3009	3009	-	edge	     NOT TOGLPRN	JZ      INCHK	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3010	3010	-	switch	     NOT TOGLPRN	ENDIF	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3011	3011	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3012	3012	-	edge	-	JZ      INCHK	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3013	3013	-	edge	-	RET	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3014	3014	-	blank	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3015	3015	CONOUT	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3016	3016	-	code	-	MOV	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3017	3017	OUT	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3018	3018	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3019	3019	-	edge	-	JB      CTRLOUT	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3020	3020	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3021	3021	-	edge	-	JZ      OUTCH	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3022	3022	-	code	-	INC	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3023	3023	OUTCH	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3024	3024	-	code	-	PUSH	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3025	3025	-	edge	-	CALL    STATCHK	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3026	3026	-	code	-	POP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3027	3027	-	edge	-	CALL    FAR PTR BIOSOUT	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3028	3028	-	code	-	TEST	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3029	3029	-	edge	-	JZ      RET18	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3030	3030	-	edge	-	CALL    FAR PTR BIOSPRINT	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3031	3031	RET18	edge	-	RET	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3032	3032	-	blank	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3033	3033	STATCHK	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3034	3034	-	edge	-	CALL    FAR PTR BIOSSTAT	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3035	3035	-	edge	-	JZ      RET18	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3036	3036	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3037	3037	-	edge	-	JNZ     NOSTOP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3038	3038	-	edge	-	CALL    FAR PTR BIOSIN	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3039	3039	INCHK	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3040	3040	-	edge	-	CALL    FAR PTR BIOSIN	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3041	3041	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3042	3042	-	edge	-	JZ      PRINTON	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3043	3043	-	switch	-	IF      NOT TOGLPRN	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3044	3044	-	code	     NOT TOGLPRN	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3045	3045	-	edge	     NOT TOGLPRN	JZ      PRINTOFF	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3046	3046	-	switch	     NOT TOGLPRN	ENDIF	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3047	3047	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3048	3048	-	edge	-	JNZ     RET18	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3049	3057	-	note	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3058	3058	-	code	-	MOV	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3059	3059	-	edge	-	CALL    BUFOUT	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3060	3060	-	edge	-	CALL    CRLF	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3061	3072	-	code	-	CLI,MOV,MOV,POP,POP,POP,POP,POP,POP,POP,POP,POP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3073	3073	-	edge	-	INT     CONTC	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3074	3074	-	edge	-	JMP     COMMAND	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3075	3075	-	blank	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3076	3076	PRINTON	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3077	3077	-	switch	-	IF      TOGLPRN	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3078	3078	-	code	     TOGLPRN	NOT	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3079	3079	-	edge	     TOGLPRN	RET	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3080	3080	-	switch	     TOGLPRN	ENDIF	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3081	3081	-	switch	-	IF      NOT TOGLPRN	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3082	3082	-	code	     NOT TOGLPRN	MOV	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3083	3083	-	edge	     NOT TOGLPRN	RET	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3084	3084	-	blank	     NOT TOGLPRN	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3085	3085	PRINTOFF	label	     NOT TOGLPRN	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3086	3086	-	code	     NOT TOGLPRN	MOV	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3087	3087	-	edge	     NOT TOGLPRN	RET	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3088	3088	-	switch	     NOT TOGLPRN	ENDIF	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3089	3089	-	blank	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3090	3090	CTRLOUT	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3091	3091	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3092	3092	-	edge	-	JZ      ZERPOS	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3093	3093	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3094	3094	-	edge	-	JZ      BACKPOS	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3095	3095	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3096	3096	-	edge	-	JNZ     OUTCHJ	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3097	3099	-	code	-	MOV,OR,NEG	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3100	3100	TAB	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3101	3103	-	code	-	PUSH,MOV,MOV	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3104	3104	-	edge	-	JCXZ    POPTAB	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3105	3105	TABLP	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3106	3106	-	code	-	MOV	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3107	3107	-	edge	-	CALL    OUT	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3108	3108	-	edge	-	LOOP    TABLP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3109	3109	POPTAB	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3110	3110	-	code	-	POP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3111	3111	RET19	edge	-	RET	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3112	3112	-	blank	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3113	3113	ZERPOS	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3114	3114	-	code	-	MOV	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3115	3115	OUTCHJ	edge	-	JMP     OUTCH	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3116	3116	-	blank	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3117	3117	BACKPOS	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3118	3118	-	code	-	DEC	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3119	3119	-	edge	-	JMP     OUTCH	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
-MSDOS.ASM	3120	3121	-	blank	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	-
+MSDOS.ASM	2988	2988	CTRLZ	label	     IBM	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	2989	2989	-	code	     IBM	MOV	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	2990	2990	-	edge	     IBM	JMP     SAVCH	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	2991	2991	-	switch	     IBM	ENDIF	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	2992	2992	BUFOUT	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	2993	2993	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	2994	2994	-	edge	-	JAE     OUT	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	2995	2995	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	2996	2996	-	edge	-	JZ      OUT	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	2997	2998	-	code	-	PUSH,MOV	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	2999	2999	-	edge	-	CALL    OUT	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3000	3001	-	code	-	POP,OR	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3002	3002	-	edge	-	JMP     SHORT OUT	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3003	3003	-	blank	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3004	3004	NOSTOP	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3005	3005	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3006	3006	-	edge	-	JZ      INCHK	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3007	3007	-	switch	-	IF      NOT TOGLPRN	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3008	3008	-	code	     NOT TOGLPRN	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3009	3009	-	edge	     NOT TOGLPRN	JZ      INCHK	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3010	3010	-	switch	     NOT TOGLPRN	ENDIF	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3011	3011	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3012	3012	-	edge	-	JZ      INCHK	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3013	3013	-	edge	-	RET	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3014	3014	-	blank	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3015	3015	CONOUT	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3016	3016	-	code	-	MOV	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3017	3017	OUT	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3018	3018	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3019	3019	-	edge	-	JB      CTRLOUT	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3020	3020	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3021	3021	-	edge	-	JZ      OUTCH	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3022	3022	-	code	-	INC	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3023	3023	OUTCH	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3024	3024	-	code	-	PUSH	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3025	3025	-	edge	-	CALL    STATCHK	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3026	3026	-	code	-	POP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3027	3027	-	edge	-	CALL    FAR PTR BIOSOUT	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3028	3028	-	code	-	TEST	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3029	3029	-	edge	-	JZ      RET18	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3030	3030	-	edge	-	CALL    FAR PTR BIOSPRINT	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3031	3031	RET18	edge	-	RET	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3032	3032	-	blank	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3033	3033	STATCHK	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3034	3034	-	edge	-	CALL    FAR PTR BIOSSTAT	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3035	3035	-	edge	-	JZ      RET18	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3036	3036	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3037	3037	-	edge	-	JNZ     NOSTOP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3038	3038	-	edge	-	CALL    FAR PTR BIOSIN	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3039	3039	INCHK	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3040	3040	-	edge	-	CALL    FAR PTR BIOSIN	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3041	3041	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3042	3042	-	edge	-	JZ      PRINTON	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3043	3043	-	switch	-	IF      NOT TOGLPRN	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3044	3044	-	code	     NOT TOGLPRN	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3045	3045	-	edge	     NOT TOGLPRN	JZ      PRINTOFF	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3046	3046	-	switch	     NOT TOGLPRN	ENDIF	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3047	3047	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3048	3048	-	edge	-	JNZ     RET18	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3049	3057	-	note	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3058	3058	-	code	-	MOV	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3059	3059	-	edge	-	CALL    BUFOUT	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3060	3060	-	edge	-	CALL    CRLF	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3061	3072	-	code	-	CLI,MOV,MOV,POP,POP,POP,POP,POP,POP,POP,POP,POP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3073	3073	-	edge	-	INT     CONTC	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3074	3074	-	edge	-	JMP     COMMAND	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3075	3075	-	blank	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3076	3076	PRINTON	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3077	3077	-	switch	-	IF      TOGLPRN	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3078	3078	-	code	     TOGLPRN	NOT	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3079	3079	-	edge	     TOGLPRN	RET	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3080	3080	-	switch	     TOGLPRN	ENDIF	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3081	3081	-	switch	-	IF      NOT TOGLPRN	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3082	3082	-	code	     NOT TOGLPRN	MOV	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3083	3083	-	edge	     NOT TOGLPRN	RET	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3084	3084	-	blank	     NOT TOGLPRN	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3085	3085	PRINTOFF	label	     NOT TOGLPRN	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3086	3086	-	code	     NOT TOGLPRN	MOV	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3087	3087	-	edge	     NOT TOGLPRN	RET	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3088	3088	-	switch	     NOT TOGLPRN	ENDIF	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3089	3089	-	blank	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3090	3090	CTRLOUT	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3091	3091	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3092	3092	-	edge	-	JZ      ZERPOS	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3093	3093	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3094	3094	-	edge	-	JZ      BACKPOS	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3095	3095	-	code	-	CMP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3096	3096	-	edge	-	JNZ     OUTCHJ	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3097	3099	-	code	-	MOV,OR,NEG	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3100	3100	TAB	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3101	3103	-	code	-	PUSH,MOV,MOV	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3104	3104	-	edge	-	JCXZ    POPTAB	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3105	3105	TABLP	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3106	3106	-	code	-	MOV	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3107	3107	-	edge	-	CALL    OUT	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3108	3108	-	edge	-	LOOP    TABLP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3109	3109	POPTAB	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3110	3110	-	code	-	POP	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3111	3111	RET19	edge	-	RET	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3112	3112	-	blank	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3113	3113	ZERPOS	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3114	3114	-	code	-	MOV	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3115	3115	OUTCHJ	edge	-	JMP     OUTCH	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3116	3116	-	blank	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3117	3117	BACKPOS	label	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3118	3118	-	code	-	DEC	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3119	3119	-	edge	-	JMP     OUTCH	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
+MSDOS.ASM	3120	3121	-	blank	-	-	2988	K03	buf_out:753,con_out:686,in_chk:711,ctrlc:729	con-buffered-host
 MSDOS.ASM	3122	3122	CONSTAT	label	-	-	3122	K03	bios_stat:612,in_:742,raw_console:621,bios_print:641,str_out:975	auxprn
 MSDOS.ASM	3123	3123	-	edge	-	CALL    STATCHK	3122	K03	bios_stat:612,in_:742,raw_console:621,bios_print:641,str_out:975	auxprn
 MSDOS.ASM	3124	3124	-	code	-	MOV	3122	K03	bios_stat:612,in_:742,raw_console:621,bios_print:641,str_out:975	auxprn
