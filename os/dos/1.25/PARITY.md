@@ -661,6 +661,23 @@ routing and the production sequential bridge/piece routines run in the host
 harness. It does not run the complete INT 21h handler or establish guest
 execution, fresh linking or runtime stack fit.
 
+The same fixture now extracts production `aux_in` and replaces only its INT 14h
+endpoint with a bounded response queue. It opens `AUX.TXT` through production
+`fcb_open`/`open_device`, then reads two four-byte records through
+`fcb_read_seq_far`, `fcb_read_seq_piece` and `read_device`, without reseeding
+between records. The first response has timeout status `8041h`; its `41h`
+payload is discarded. The retry request is again AH=02h on port zero and
+returns NUL, `E1h`, `F2h`, and `80h` as a full successful record. The next read
+uses the same queue for `B7h D1h C3h 44h`. Both reads return status zero; DTA
+bytes, guards, DEVID, cursor and exact request/response counts are checked, as
+are zero disk, FAT, directory and console operations. Pinned `MSDOS.ASM:433-437`
+shows AUXIN calling STATCHK then BIOSAUXIN, and `1817-1828` shows READDEV
+storing each AUXIN byte through Ctrl-Z or the record count. DOS source does not
+specify INT 14h bit-7 timeout interpretation; that retry policy is specific to
+the port's BIOS adapter. The host harness does not establish physical UART
+behavior, complete INT 21h guest execution or runtime stack fit. #80 guest
+verification still needs to connect runtime stack fit; C01 remains open.
+
 The fixture also extracts `rnd_work`, the production AH=21h/AH=22h single-
 record bridge, plus `fcb_read_random_far`, `fcb_write_random_far`, RR staging
 and DTA staging. It invokes the same opened NUL FCB at RR 127 and 128, performs

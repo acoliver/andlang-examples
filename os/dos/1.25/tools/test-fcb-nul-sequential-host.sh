@@ -57,6 +57,16 @@ static mut CON_INPUT_CALLS: u8 = 0
 static mut CON_TEST_MODE: u8 = 0
 static mut CON_TEST_DATA: [u8; 48] = [0; 48]
 static mut CON_TEST_LENGTHS: [u8; 6] = [0; 6]
+static mut AUX_RESPONSES: [u16; 9] = [0; 9]
+static mut AUX_RESPONSE_COUNT: u16 = 0
+static mut AUX_RESPONSE_POS: u16 = 0
+static mut AUX_REQUESTS: u16 = 0
+static mut AUX_LAST_AH: u8 = 0
+static mut AUX_LAST_PORT: u16 = 0xFFFF
+struct Regs { ax: u16, bx: u16, cx: u16, dx: u16, si: u16, di: u16, bp: u16, sp: u16 }
+@unchecked
+fn bios_aux_interrupt(r: *mut Regs) -> u16 { unsafe { AUX_LAST_AH = (std.ptr.read(r).ax >> 8) as! u8; AUX_LAST_PORT = std.ptr.read(r).dx; AUX_REQUESTS = AUX_REQUESTS + 1; if AUX_LAST_AH != 2 || AUX_LAST_PORT != 0 || AUX_RESPONSE_POS >= AUX_RESPONSE_COUNT { std.process.exit(249) }; const response = AUX_RESPONSES[AUX_RESPONSE_POS as usize]; AUX_RESPONSE_POS = AUX_RESPONSE_POS + 1; std.ptr.write(r, Regs { ax: response, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }); 0 }
+}
 struct Intpack { gs: u16, fs: u16, es: u16, ds: u16, di: u16, si: u16, bp: u16, sp: u16, bx: u16, dx: u16, cx: u16, ax: u16, ip: u16, cs: u16, flags: u32 }
 static mut RND_DS: u16 = 0
 static mut RND_DX: u16 = 0
@@ -85,8 +95,6 @@ fn date16() -> u32 { 0x12345678 }
 fn get_current_drive() -> u8 { 0 }
 @unchecked
 fn drive_count() -> u8 { 4 }
-@unchecked
-fn aux_in() -> u8 { 0 }
 @unchecked
 fn buffered_input(_seg: u16, _off: u16) {
     unsafe {
@@ -200,7 +208,7 @@ fn check_block(value: bool, code: u8, status: u8, cx: u16) { if !value { print("
 
 EOF
 
-extract_functions "$kernel_source" device_id open_device read_device read_con_record write_device fcb_open fcb_open_matching fcb_close_matching fcb_close fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_out fcb_piece_in fcb_advance_cursor fcb_read_seq_far fcb_read_seq_piece fcb_write_seq_far fcb_write_seq_piece fcb_read_random_piece fcb_read_random_far fcb_write_random_piece fcb_write_random_far fcb_read_random_block fcb_write_random_block fcb_write_block_eof fcb_read_random_block27 fcb_write_random_block28 fcb_store_rr fcb_stage_in fcb_stage_out fcb_normalize fcb_drive fcb_trim_count rnd_work | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' -e 's/std.x86.get_ds()/0/g' >>"$work/harness.and"
+extract_functions "$kernel_source" device_id open_device aux_in read_device read_con_record write_device fcb_open fcb_open_matching fcb_close_matching fcb_close fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_out fcb_piece_in fcb_advance_cursor fcb_read_seq_far fcb_read_seq_piece fcb_write_seq_far fcb_write_seq_piece fcb_read_random_piece fcb_read_random_far fcb_write_random_piece fcb_write_random_far fcb_read_random_block fcb_write_random_block fcb_write_block_eof fcb_read_random_block27 fcb_write_random_block28 fcb_store_rr fcb_stage_in fcb_stage_out fcb_normalize fcb_drive fcb_trim_count rnd_work | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' -e 's/std.x86.get_ds()/0/g' -e 's/std.x86.interrupt(0x14, rp)/bios_aux_interrupt(rp)/g' >>"$work/harness.and"
 
 cat >>"$work/harness.and" <<'EOF'
 fn main() {
@@ -782,8 +790,43 @@ fn main() {
         check(CON_INPUT_CALLS == 3 && FAR_MEMORY[0x6500] == 13 && FAR_MEMORY[0x6501] == 10 && FAR_MEMORY[0x6502] == 82 && FAR_MEMORY[0x6503] == 13, 194)
         far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
         check(fcb[33] == 3 && fcb[32] == 3, 202)
+        // OPEN and sequential reads use production AUX device routines. BIOS
+        // timeout payload 41h is discarded; later bytes, including NUL and
+        // high-bit values, are preserved. The second record uses the same queue.
+        var aux_fcb: [u8; 37] = [0; 37]
+        aux_fcb[1] = 65; aux_fcb[2] = 85; aux_fcb[3] = 88; aux_fcb[4] = 32
+        aux_fcb[5] = 32; aux_fcb[6] = 32; aux_fcb[7] = 32; aux_fcb[8] = 32
+        aux_fcb[9] = 84; aux_fcb[10] = 88; aux_fcb[11] = 84
+        std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(0), 0x8041); std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(1), 0x6000)
+        std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(2), 0x60E1); std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(3), 0x60F2)
+        std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(4), 0x6080); std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(5), 0x60B7)
+        std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(6), 0x60D1); std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(7), 0x60C3)
+        std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(8), 0x6044)
+        AUX_RESPONSE_COUNT = 9; AUX_RESPONSE_POS = 0; AUX_REQUESTS = 0
+        DISK_READS = 0; DISK_WRITES = 0; FAT_LOADS = 0; DIR_READS = 0; CONSOLE_WRITES = 0
+        check(fcb_open(0, aux_fcb.as_mut_ptr()) == 0 && aux_fcb[24] == DEV_AUX, 205)
+        check(AUX_REQUESTS == 0 && AUX_RESPONSE_POS == 0, 206)
+        check(aux_fcb[14] == 128 && aux_fcb[15] == 0 && aux_fcb[12] == 0 && aux_fcb[13] == 0 && aux_fcb[32] == 0, 207)
+        aux_fcb[14] = 4
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x65FF), 0xA5)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6604), 0x5A)
+        i = 0
+        while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6600 + i) as! isize), 0xCC); i = i + 1 }
+        check(fcb_read_seq_far(0, aux_fcb.as_mut_ptr(), 0, 0x6600) == 0, 208)
+        check(FAR_MEMORY[0x6600] == 0 && FAR_MEMORY[0x6601] == 0xE1 && FAR_MEMORY[0x6602] == 0xF2 && FAR_MEMORY[0x6603] == 0x80, 209)
+        check(FAR_MEMORY[0x65FF] == 0xA5 && FAR_MEMORY[0x6604] == 0x5A, 210)
+        check(aux_fcb[24] == DEV_AUX && aux_fcb[32] == 1 && aux_fcb[12] == 0 && aux_fcb[13] == 0, 211)
+        check(AUX_REQUESTS == 5 && AUX_RESPONSE_POS == 5 && AUX_LAST_AH == 2 && AUX_LAST_PORT == 0, 212)
+        i = 0
+        while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6600 + i) as! isize), 0xCC); i = i + 1 }
+        check(fcb_read_seq_far(0, aux_fcb.as_mut_ptr(), 0, 0x6600) == 0, 213)
+        check(FAR_MEMORY[0x6600] == 0xB7 && FAR_MEMORY[0x6601] == 0xD1 && FAR_MEMORY[0x6602] == 0xC3 && FAR_MEMORY[0x6603] == 0x44, 214)
+        check(FAR_MEMORY[0x65FF] == 0xA5 && FAR_MEMORY[0x6604] == 0x5A, 215)
+        check(aux_fcb[24] == DEV_AUX && aux_fcb[32] == 2 && aux_fcb[12] == 0 && aux_fcb[13] == 0, 216)
+        check(AUX_REQUESTS == 9 && AUX_RESPONSE_POS == 9 && AUX_LAST_AH == 2 && AUX_LAST_PORT == 0, 217)
+        check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CONSOLE_WRITES == 0, 218)
         check(fcb_close(0, fcb.as_mut_ptr()) == 0, 156)
-        print("PASS: NUL controls and CON sequential/block OPEN/read/CLOSE, exact-boundary continuation, partial and empty lines, buffered continuation, Ctrl-Z EOF, DTA guards and input consumption")
+        print("PASS: NUL/AUX controls and CON sequential/block OPEN/read/CLOSE, AUX timeout retry and consecutive records, DTA guards, exact input consumption and no unintended I/O")
     }
 }
 EOF

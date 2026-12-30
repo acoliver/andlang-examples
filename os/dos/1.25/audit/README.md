@@ -220,6 +220,19 @@ OPENDEV; NUL `FDh` does not consume console input or clear its device bit.
 Segmented-memory, console-input and physical-I/O endpoints are adapters, not
 device read/write logic.
 
+The same fixture now extracts production `aux_in` with only INT 14h replaced by
+an adapter that enforces AH=02h and port zero. After production `fcb_open`
+opens `AUX.TXT`, the first four-byte sequential read receives `8041h` (timeout
+with discarded `41h`), then `6000h`, `60E1h`, `60F2h` and `6080h`; it returns
+`00 E1 F2 80`, status zero, and cursor one. A second read, without reseeding,
+returns `B7 D1 C3 44`, status zero, and cursor two. Exact DTA bytes/guards,
+request and response counts (five then nine), DEVID and no disk/FAT/directory/
+console I/O are asserted. `MSDOS.ASM:433-437` routes AUXIN through STATCHK to
+BIOSAUXIN; `1817-1828` stores READDEV bytes through Ctrl-Z or record completion.
+Bit-7 timeout handling is a port-specific BIOS policy, not a rule established
+by DOS assembly. This extracted host harness does not establish physical UART
+behavior, guest INT 21h execution or runtime stack fit.
+
 The CON fixture captures output separately from returned FCB data. Its input
 adapter models BUFIN echo as entered text (control-Z as `^Z`) followed by CR;
 production `read_con_record` supplies LF only when it consumes that byte from
