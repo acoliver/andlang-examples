@@ -63,6 +63,8 @@ static mut AUX_RESPONSE_POS: u16 = 0
 static mut AUX_REQUESTS: u16 = 0
 static mut AUX_LAST_AH: u8 = 0
 static mut AUX_LAST_PORT: u16 = 0xFFFF
+static mut AUX_OUTBUF: [u8; 64] = [0; 64]
+static mut AUX_OUT_LEN: u16 = 0
 struct Regs { ax: u16, bx: u16, cx: u16, dx: u16, si: u16, di: u16, bp: u16, sp: u16 }
 @unchecked
 fn bios_aux_interrupt(r: *mut Regs) -> u16 { unsafe { AUX_LAST_AH = (std.ptr.read(r).ax >> 8) as! u8; AUX_LAST_PORT = std.ptr.read(r).dx; AUX_REQUESTS = AUX_REQUESTS + 1; if AUX_LAST_AH != 2 || AUX_LAST_PORT != 0 || AUX_RESPONSE_POS >= AUX_RESPONSE_COUNT { std.process.exit(249) }; const response = AUX_RESPONSES[AUX_RESPONSE_POS as usize]; AUX_RESPONSE_POS = AUX_RESPONSE_POS + 1; std.ptr.write(r, Regs { ax: response, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }); 0 }
@@ -189,7 +191,7 @@ fn con_out(c: u8) {
     }
 }
 @unchecked
-fn aux_out(_c: u8) { unsafe { CONSOLE_WRITES = CONSOLE_WRITES + 1 } }
+fn aux_out(c: u8) { unsafe { std.ptr.write(AUX_OUTBUF.as_mut_ptr().offset(AUX_OUT_LEN as! isize), c); AUX_OUT_LEN = AUX_OUT_LEN + 1 } }
 @unchecked
 fn bios_print(_c: u8) { unsafe { CONSOLE_WRITES = CONSOLE_WRITES + 1 } }
 static mut FATIMG: [u8; 64] = [0; 64]
@@ -974,7 +976,60 @@ fn main() {
         check(random_aux_fcb[24] == DEV_AUX && random_aux_fcb[33] == 128 && random_aux_fcb[34] == 0 && random_aux_fcb[35] == 0 && random_aux_fcb[36] == 0, 268)
         check(random_aux_fcb[12] == 1 && random_aux_fcb[13] == 0 && random_aux_fcb[32] == 0, 269)
         check(fcb_close(0, random_aux_fcb.as_mut_ptr()) == 0, 270)
-        print("PASS: NUL/AUX controls and CON sequential/block OPEN/read/CLOSE, AUX Ctrl-Z EOF latch, AH=21h RR preservation and AH=27h boundaries, timeout retry, DTA guards and no unintended I/O")
+        // AH=22h must route the random record through WRTDEV. AUX sends
+        // bytes through Ctrl-Z inclusive, then stops; RR remains the caller's
+        // random record while NR/extent are derived from it.
+        var write_aux_fcb: [u8; 37] = [0; 37]
+        const aux_disk_reads = DISK_READS
+        const aux_disk_writes = DISK_WRITES
+        const aux_fat_loads = FAT_LOADS
+        const aux_dir_reads = DIR_READS
+        const aux_console_writes = CONSOLE_WRITES
+        write_aux_fcb[1] = 65; write_aux_fcb[2] = 85; write_aux_fcb[3] = 88
+        write_aux_fcb[4] = 32; write_aux_fcb[5] = 32; write_aux_fcb[6] = 32
+        write_aux_fcb[7] = 32; write_aux_fcb[8] = 32; write_aux_fcb[9] = 84
+        write_aux_fcb[10] = 88; write_aux_fcb[11] = 84
+        check(fcb_open(0, write_aux_fcb.as_mut_ptr()) == 0 && write_aux_fcb[24] == DEV_AUX, 271)
+        write_aux_fcb[14] = 4; write_aux_fcb[15] = 0
+        write_aux_fcb[25] = 0xA1; write_aux_fcb[26] = 0xB2; write_aux_fcb[27] = 0xC3
+        write_aux_fcb[28] = 0xD4; write_aux_fcb[29] = 0xE5; write_aux_fcb[30] = 0xF6; write_aux_fcb[31] = 0x17
+        write_aux_fcb[33] = 127; write_aux_fcb[34] = 0; write_aux_fcb[35] = 0; write_aux_fcb[36] = 0
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6AFF), 0xA5)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6B04), 0x5A)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6B00), 0x00)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6B01), 0x80)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6B02), 0x1A)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6B03), 0x99)
+        far_copy_to_seg(0, 0x6900, write_aux_fcb.as_mut_ptr(), 37)
+        RND_DS = 0; RND_DX = 0x6900; RND_FN = 0x22; DMA_SEG = 0; DMA_OFF = 0x6B00
+        AUX_OUT_LEN = 0
+        rnd_work()
+        check(RND_STATUS == 0 && AUX_OUT_LEN == 3, 272)
+        check(AUX_OUTBUF[0] == 0x00 && AUX_OUTBUF[1] == 0x80 && AUX_OUTBUF[2] == 0x1A, 273)
+        far_copy_from_seg(0, 0x6900, write_aux_fcb.as_mut_ptr(), 37)
+        check(write_aux_fcb[24] == DEV_AUX && write_aux_fcb[33] == 127 && write_aux_fcb[34] == 0 && write_aux_fcb[35] == 0 && write_aux_fcb[36] == 0, 274)
+        check(write_aux_fcb[32] == 127 && write_aux_fcb[12] == 0 && write_aux_fcb[13] == 0, 275)
+        check(write_aux_fcb[14] == 4 && write_aux_fcb[15] == 0 && write_aux_fcb[25] == 0xA1 && write_aux_fcb[26] == 0xB2 && write_aux_fcb[27] == 0xC3 && write_aux_fcb[28] == 0xD4 && write_aux_fcb[29] == 0xE5 && write_aux_fcb[30] == 0xF6 && write_aux_fcb[31] == 0x17, 285)
+        check(FAR_MEMORY[0x6AFF] == 0xA5 && FAR_MEMORY[0x6B04] == 0x5A, 276)
+        check(FAR_MEMORY[0x6B00] == 0x00 && FAR_MEMORY[0x6B01] == 0x80 && FAR_MEMORY[0x6B02] == 0x1A && FAR_MEMORY[0x6B03] == 0x99, 277)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6B00), 0xFF)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6B01), 0x00)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6B02), 0x81)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6B03), 0x7F)
+        write_aux_fcb[33] = 128; write_aux_fcb[34] = 0; write_aux_fcb[35] = 0; write_aux_fcb[36] = 0
+        far_copy_to_seg(0, 0x6900, write_aux_fcb.as_mut_ptr(), 37)
+        AUX_OUT_LEN = 0
+        rnd_work()
+        check(RND_STATUS == 0 && AUX_OUT_LEN == 4, 278)
+        check(AUX_OUTBUF[0] == 0xFF && AUX_OUTBUF[1] == 0x00 && AUX_OUTBUF[2] == 0x81 && AUX_OUTBUF[3] == 0x7F, 279)
+        far_copy_from_seg(0, 0x6900, write_aux_fcb.as_mut_ptr(), 37)
+        check(write_aux_fcb[24] == DEV_AUX && write_aux_fcb[33] == 128 && write_aux_fcb[34] == 0 && write_aux_fcb[35] == 0 && write_aux_fcb[36] == 0, 280)
+        check(write_aux_fcb[32] == 0 && write_aux_fcb[12] == 1 && write_aux_fcb[13] == 0, 281)
+        check(write_aux_fcb[14] == 4 && write_aux_fcb[15] == 0 && write_aux_fcb[25] == 0xA1 && write_aux_fcb[26] == 0xB2 && write_aux_fcb[27] == 0xC3 && write_aux_fcb[28] == 0xD4 && write_aux_fcb[29] == 0xE5 && write_aux_fcb[30] == 0xF6 && write_aux_fcb[31] == 0x17, 286)
+        check(FAR_MEMORY[0x6AFF] == 0xA5 && FAR_MEMORY[0x6B04] == 0x5A, 282)
+        check(DISK_READS == aux_disk_reads && DISK_WRITES == aux_disk_writes && FAT_LOADS == aux_fat_loads && DIR_READS == aux_dir_reads && CONSOLE_WRITES == aux_console_writes, 283)
+        check(fcb_close(0, write_aux_fcb.as_mut_ptr()) == 0, 284)
+        print("PASS: NUL/AUX controls and CON sequential/block OPEN/read/CLOSE, AUX Ctrl-Z EOF latch, AH=21h/22h RR preservation, byte-exact AUX output and AH=27h boundaries, DTA guards and no unintended I/O")
     }
 }
 EOF

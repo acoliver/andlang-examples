@@ -2330,6 +2330,25 @@ handling (`2067-2090`), `WRTEOF` (`2189-2225`), and `CLOSE` (`1013-1098`).
 The check is extracted host production code with synthetic sector and segment
 adapters, not live guest I/O or runtime stack-fit evidence.
 
+The same `tools/test-fcb-nul-sequential-host.sh` now opens `AUX.TXT` through
+production OPEN and sends two records through extracted AH=22h `rnd_work`,
+random-write bridge and device routines. At RR 127, `00 80 1A 99` transmits
+exactly `00 80 1A`: NUL and the high-bit byte pass through, Ctrl-Z is sent
+before WRTDEV stops, and the trailing `99` is not sent. At RR 128, `FF 00 81
+7F` transmits all four bytes. Both calls return success, preserve caller RR,
+derive NR/EXTENT as 127/0 and 0/1, retain RECSIZ and FCB guard bytes, and
+leave DTA guards and payload unchanged. Disk, FAT, directory and console
+counters do not change. `STORE` routes an FCB with the device bit set to
+`WRTDEV` before disk allocation (`MSDOS.ASM:2067-2084`); `WRTDEV` reaches
+`WRTAUX` only for AUX's `FEh` DEVID, calls `AUXOUT` before testing AL for
+`1Ah`, and returns `RECCNT` through `ENDWRDEV` (`2011-2045`). `PUNCH` is a
+separate AH=04h path through `BIOSAUXOUT` (`438-445`), not the FCB write
+route. This host fixture uses scripted output capture and segmented-memory
+adapters, not physical serial I/O, complete interrupt-handler execution or
+guest execution. It is test-only evidence; no production discrepancy was
+confirmed. #80 guest verification still needs to connect runtime stack fit,
+and C01 remains open.
+
 
 ### AH=28h WRTEOF record-to-byte targets beyond 64 KiB
 

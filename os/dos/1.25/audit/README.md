@@ -1921,3 +1921,16 @@ output and keyboard sentinels are checked. Pinned `NEWLIN` saves STARTPOS
 (`2803-2811,3100-3108`). This is extracted host code only, not guest execution
 or runtime stack-fit evidence; #80 guest verification still needs to connect
 runtime stack fit, and C01 remains open.
+
+The NUL sequential host fixture also runs actual production OPEN and `rnd_work`
+for AH=22h on AUX. RR 127 sends `00 80 1A` from `00 80 1A 99`, proving the
+terminator is transmitted before the loop stops; RR 128 sends `FF 00 81 7F`.
+Both preserve caller RR, derive NR/EXTENT at the 127/128 boundary, retain FCB
+and DTA guards, and leave disk/FAT/directory/console counters unchanged. The
+pinned `STORE` device branch is `MSDOS.ASM:2067-2084`; WRTDEV's AUX selection,
+`AUXOUT`-then-Ctrl-Z check, and `ENDWRDEV` return are `2011-2045`. AH=04h
+PUNCH separately calls `BIOSAUXOUT` at `438-445`. The output endpoint is a
+capture adapter, so this establishes extracted host behavior only, not serial
+hardware or guest execution. No production difference was confirmed. #80
+guest verification still needs to connect runtime stack fit, and C01 remains
+open.
