@@ -273,6 +273,22 @@ next keyboard read, exact output, stored bytes, sentinels and final cursor.
 ESC/`R` also verifies the literal-ESC alternative, echoed as `5E 5B 0D`.
 This tests host production code only, not a guest run or runtime stack fit.
 
+The fixture also starts with `OLD` at column 5, enables insert mode, types `X`,
+copies the original suffix with ESC/U and saves `XOLD` as a replacement template
+with ESC/J. It then types `Z`, cancels with ESC/E and recalls `XOLD` with ESC/U;
+the caller buffer contains length 4 and `XOLD\r`, with guards intact and all 13
+keys consumed. A second case begins with `ABCDE`, copies it, backspaces `E`,
+saves the shorter `ABCD` via ESC/J, then cancels `Z` and recalls `ABCD`; the
+stored length is 4 and no stale `E` is echoed. It checks the exact 26-byte BIOS
+stream, start columns 3 at both restarts, caller/output guards and input count.
+Pinned `BUFIN` initializes SI from the caller template and DI to INBUF
+(`MSDOS.ASM:2711-2765`). ENDLIN writes the line length, and COPYNEW copies
+DH bytes back to the caller (`2778-2800`). REEDIT emits `@`, calls COPYNEW,
+sets BL from DH and enters PUTNEW (`2942-2954`). KILNEW emits backslash and
+also enters PUTNEW; PUTNEW pads from STARTPOS before NEWLIN saves the new
+CARPOS (`2803-2811,2724-2733`). The fixture extracts production editor code
+with scripted BIOS endpoints; it does not run a guest or measure stack fit.
+
 The fixture also exercises explicit production BUFIN capacities 0, 1 and 3.
 The pinned maximum sets `DL=AL-1`, reserving one byte for CR; AL zero returns
 without reading a key (`MSDOS.ASM:2705-2723`). At `DH >= DL`, BUFFUL emits BEL

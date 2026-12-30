@@ -870,8 +870,26 @@ INBUF itself, so inserted text could overwrite the template before ESC/U or
 ESC/S copied it. Production copy now reads from the caller's template offset
 and preserves its source; the complete parent source fails this fixture at
 case 131. This is host-extracted evidence, not a guest run or runtime stack-fit
-proof. #80 guest verification still needs to connect runtime stack fit, and
-C01 remains open.
+proof.
+
+The same extraction now checks REEDIT against the caller-buffer template.
+Starting at column 5, `OLD`, ESC/P, `X`, ESC/U, ESC/J, `Z`, ESC/E, ESC/U, CR
+stores four bytes `XOLD\r`: ESC/J saves the inserted text plus the copied old
+suffix as the new template, ESC/E discards `Z`, and ESC/U recalls the latest
+saved text. It consumes all 13 scripted keys and checks the BIOS echo byte for
+byte, including `@`, backslash and both five-space restart pads. A second case
+starts with `ABCDE`, copies it, deletes `E`, saves the shorter `ABCD` with
+ESC/J, then cancels `Z` and recalls only `ABCD`; the stored length is 4, the
+stale `E` suffix is not emitted, and the exact 26-byte echo, guards, input
+position and column-3 restarts are checked. Pinned `BUFIN` retains caller
+`SI` as the template source while `DI` writes `INBUF` (`MSDOS.ASM:2711-2765`);
+`ENDLIN` and `COPYNEW` publish the current line and length (`2778-2800`).
+`REEDIT` emits `@`, calls `COPYNEW`, sets `BL=DH` and enters `PUTNEW`; `PUTNEW`
+uses the saved `STARTPOS` before `NEWLIN` captures the restarted column
+(`MSDOS.ASM:2724-2733,2942-2954`). `KILNEW` emits backslash and also restarts
+through `PUTNEW` (`2803-2811`). This is host-extracted production code, not a
+guest run or runtime stack-fit proof. #80 guest verification still needs to
+connect runtime stack fit, and C01 remains open.
 The other `ESCTAB` paths and printer echo have not been compared key by key.
 
 ### COPY
