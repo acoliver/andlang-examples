@@ -88,6 +88,15 @@ The complete parent source fails the DEVID transition assertion. This is
 synthetic-host evidence, not guest execution; #80 runtime-stack verification
 and C01 remain open.
 
+The CON/NUL host fixture now captures output separately from the DTA. It models
+BUFIN echo as entered text (control-Z rendered `^Z`) and CR, then checks the
+production READCON output: LF follows LF consumption, not CR when the pair is
+split across records. A leading Ctrl-Z produces one trailing LF and repeated
+EOF produces no further output. The complete c5cda5e parent source fails this
+capture assertion because its CON read path omits both READCON `CALL OUT` sites.
+Pinned source: `TRANBUF`/`READCON` at `MSDOS.ASM:1791-1857`, BUFIN text/CR at
+`2705-2790`, Ctrl-Z echo in BUFOUT at `2992-3014`, and OUT at `3017-3040`.
+
 `MSDOS.ASM` OPENDEV instead starts at offset 13 and writes through offset 24;
 this leaves NR/RR and other later FCB bytes alone. The K07 sentinels make the
 previous implementation fail on NR/RR and the unchanged post-DEVID fields.

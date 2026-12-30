@@ -219,6 +219,16 @@ Pinned `MSDOS.ASM:1785-1880` traces READCON/ENDRDDEV and `909-929` traces
 OPENDEV; NUL `FDh` does not consume console input or clear its device bit.
 Segmented-memory, console-input and physical-I/O endpoints are adapters, not
 device read/write logic.
+
+The CON fixture captures output separately from returned FCB data. Its input
+adapter models BUFIN echo as entered text (control-Z as `^Z`) followed by CR;
+production `read_con_record` supplies LF only when it consumes that byte from
+TRANBUF's CR/LF pair, including the leading-Ctrl-Z READCON path. Assertions
+cover CR and LF split across records, one LF per consumed line, and no output
+on repeated EOF. The full c5cda5e parent fails captured-output assertion 203,
+which detects its missing READCON LF. This follows pinned `MSDOS.ASM:1791-1857`,
+BUFIN text/CR handling at `2705-2790`, Ctrl-Z echo in BUFOUT at `2992-3014`,
+and OUT at `3017-3040`.
 Initial directory
 entries are slots 0-5: deleted
 `TEST.ASM`, `TEST.ASM`, `TEST1234.ASM`, `TEST.TXT`, `MIXED.ASM`, and
