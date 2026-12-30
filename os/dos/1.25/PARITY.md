@@ -734,7 +734,20 @@ verification still needs to connect runtime stack fit, and C01 remains open.
 `tools/test-con-buffered-host.sh` separately extracts production
 `buffered_input` and `read_con_record` before compilation. Its only substituted
 endpoints are `bios_in` and `bios_out`; it does not implement the line editor's
-echo. With a four-byte request, `ABC` plus CR returns exactly `ABC`, leaves
+echo. The appended Ctrl-F cases follow pinned `GETCH` (`MSDOS.ASM:2732-2735`):
+physical Ctrl-F is consumed before ESC, backspace, line-end or capacity logic.
+Ctrl-F before and after ESC/P preserves insert mode and template position; X
+plus ESC/U stores `XABC` from template `ABC`, with exact echo, consumed keys,
+cursor and guards. At maximum text length, Ctrl-F on either side of the last
+accepted character is consumed without echo or BEL, and the final bytes and
+guards remain exact. Separately, the ESC/T test supplies Ctrl-F to `FINDOLD`
+(`MSDOS.ASM:2917-2940`), whose direct `IN` call bypasses GETCH filtering. It
+matches the literal template delimiter, copies the two bytes preceding it,
+leaves Ctrl-F at the template cursor, and checks exact storage, echo, keyboard
+consumption and cursor. No production discrepancy was found; this is extracted
+host evidence, not guest execution or stack-fit verification.
+
+With a four-byte request, `ABC` plus CR returns exactly `ABC`, leaves
 LF for the next one-byte request, then returns and emits exactly one LF. It
 checks that the first call consumed four of five scripted input bytes, the
 second consumes the buffered LF while keyboard position stays at four and the

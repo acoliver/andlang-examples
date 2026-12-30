@@ -254,7 +254,15 @@ Ctrl-Z is separately recognized by READCON as EOF and returns `1Ah`. The
 complete parent guest source at `d9d2771cd2a1d642cd12d5a5fd68873cbb99e89b`
 fails the new Ctrl-A tab assertion 43; current source passes. This narrow
 fixture supplements, but does not replace, the sequential FCB and NUL/CON
-checks above.
+checks above. The focused fixture also sends physical Ctrl-F through GETCH
+before and after entering insert mode, then through a full input buffer. The
+input byte is consumed without changing the template cursor or insert state,
+and it produces no echo or BEL. With template `ABC`, subsequent `X` and ESC/U
+store `XABC`. A separate ESC/T test supplies Ctrl-F as FINDOLD's literal
+delimiter; pinned `GETCH` filters only the ordinary path (`MSDOS.ASM:2732-2735`),
+while `FINDOLD` calls `IN` directly (`2917-2940`). Assertions cover exact
+bytes, output, keyboard position, cursor and guards. This is extracted host
+evidence, not guest execution or runtime stack-fit proof.
 The active MSVER configuration is `NOT IBM`: `ESCCH=1Bh`, `CANCEL='X'-'@'`
 (Ctrl-X), and `TOGLINS=FALSE` (`MSDOS.ASM:42-61`). The non-IBM `ESCTAB` maps
 

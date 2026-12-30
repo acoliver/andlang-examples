@@ -154,7 +154,13 @@ zero. Capacity 1 stores zero text bytes plus CR after rejecting `A`; capacity
 0 leaves `A` pending and emits nothing. Guard bytes are checked around the
 CON buffer and captured output. No production edit was needed: the implementation
 matches the pinned capacity and full-buffer paths. This is host-extracted
-coverage, not guest execution or stack-fit evidence.
+coverage, not guest execution or stack-fit evidence. Physical Ctrl-F now has
+scripted controls through production `buffered_input`: ordinary GETCH input is
+ignored without echo, BEL, template movement, insert-mode change or cursor
+movement, including at full capacity. ESC/T's literal Ctrl-F delimiter is read
+by FINDOLD's direct IN call and remains distinct from GETCH filtering. Exact
+stored and echoed bytes, keyboard consumption, cursor and guards are asserted
+against pinned `MSDOS.ASM:2732-2735,2917-2940`.
 
 `MSDOS.ASM` OPENDEV instead starts at offset 13 and writes through offset 24;
 this leaves NR/RR and other later FCB bytes alone. The K07 sentinels make the

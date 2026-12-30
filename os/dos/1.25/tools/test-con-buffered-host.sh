@@ -883,10 +883,48 @@ fn main() {
             }
             restart_case = restart_case + 1
         }
+        KEYBOARD_POS = 0; OUTPUT_LEN = 0; CARPOS = 4; CON_LINE_LEN = 0; CON_LINE_POS = 0
+        var ctrl_f_i: u16 = 0
+        while ctrl_f_i < 20 { std.ptr.write(OUTPUT.as_mut_ptr().offset(ctrl_f_i as! isize), 0xA5); ctrl_f_i = ctrl_f_i + 1 }
+        std.ptr.write(CONBUF.as_mut_ptr(), 8); std.ptr.write(CONBUF.as_mut_ptr().offset(1), 3)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(2), 65); std.ptr.write(CONBUF.as_mut_ptr().offset(3), 66); std.ptr.write(CONBUF.as_mut_ptr().offset(4), 67); std.ptr.write(CONBUF.as_mut_ptr().offset(5), 13)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(6), 0xA5); std.ptr.write(CONBUF.as_mut_ptr().offset(7), 0xA5)
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 6); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 80); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 6); std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 88); std.ptr.write(KEYBOARD.as_mut_ptr().offset(5), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(6), 85); std.ptr.write(KEYBOARD.as_mut_ptr().offset(7), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(8), 0xA5); KEYBOARD_LEN = 8
+        buffered_input(0, 0)
+        check(CONBUF[0] == 8 && CONBUF[1] == 4 && CONBUF[2] == 88 && CONBUF[3] == 65 && CONBUF[4] == 66 && CONBUF[5] == 67 && CONBUF[6] == 13, 200)
+        check(CONBUF[7] == 0xA5 && CONBUF[8] == 0xA5 && KEYBOARD_POS == 8 && KEYBOARD[8] == 0xA5 && READ_COL[0] == 4 && READ_COL[3] == 4, 201)
+        check(OUTPUT_LEN == 5 && OUTPUT[0] == 88 && OUTPUT[1] == 65 && OUTPUT[2] == 66 && OUTPUT[3] == 67 && OUTPUT[4] == 13 && OUTPUT[5] == 0xA5 && CARPOS == 0, 202)
+        check(CON_LINE_LEN == 0 && CON_LINE_POS == 0, 203)
+
+        KEYBOARD_POS = 0; OUTPUT_LEN = 0; CARPOS = 5; CON_LINE_LEN = 0; CON_LINE_POS = 0
+        var full_i: u16 = 0
+        while full_i < 8 { std.ptr.write(OUTPUT.as_mut_ptr().offset(full_i as! isize), 0xA5); full_i = full_i + 1 }
+        std.ptr.write(CONBUF.as_mut_ptr(), 2); std.ptr.write(CONBUF.as_mut_ptr().offset(1), 0)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(4), 0xA5); std.ptr.write(CONBUF.as_mut_ptr().offset(5), 0xA5)
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 6); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 65); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 6); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 0xA5); KEYBOARD_LEN = 4
+        buffered_input(0, 0)
+        check(CONBUF[0] == 2 && CONBUF[1] == 1 && CONBUF[2] == 65 && CONBUF[3] == 13, 204)
+        check(CONBUF[4] == 0xA5 && CONBUF[5] == 0xA5 && KEYBOARD_POS == 4 && KEYBOARD[4] == 0xA5 && READ_COL[0] == 5 && READ_COL[2] == 6, 205)
+        check(OUTPUT_LEN == 2 && OUTPUT[0] == 65 && OUTPUT[1] == 13 && OUTPUT[2] == 0xA5 && CARPOS == 0, 206)
+
+        KEYBOARD_POS = 0; OUTPUT_LEN = 0; CARPOS = 2; CON_LINE_LEN = 0; CON_LINE_POS = 0
+        var delimiter_i: u16 = 0
+        while delimiter_i < 16 { std.ptr.write(OUTPUT.as_mut_ptr().offset(delimiter_i as! isize), 0xA5); delimiter_i = delimiter_i + 1 }
+        std.ptr.write(CONBUF.as_mut_ptr(), 8); std.ptr.write(CONBUF.as_mut_ptr().offset(1), 5)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(2), 65); std.ptr.write(CONBUF.as_mut_ptr().offset(3), 66); std.ptr.write(CONBUF.as_mut_ptr().offset(4), 6); std.ptr.write(CONBUF.as_mut_ptr().offset(5), 67); std.ptr.write(CONBUF.as_mut_ptr().offset(6), 68); std.ptr.write(CONBUF.as_mut_ptr().offset(7), 13)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(8), 0xA5); std.ptr.write(CONBUF.as_mut_ptr().offset(9), 0xA5)
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 84); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 6); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 0xA5); KEYBOARD_LEN = 4
+        buffered_input(0, 0)
+        check(CONBUF[0] == 8 && CONBUF[1] == 2, 207)
+        check(CONBUF[2] == 65 && CONBUF[3] == 66 && CONBUF[4] == 13, 211)
+        check(CONBUF[5] == 67 && CONBUF[6] == 68 && CONBUF[7] == 13 && CONBUF[8] == 0xA5, 208)
+        check(KEYBOARD_POS == 4 && KEYBOARD[4] == 0xA5 && READ_COL[2] == 2, 209)
+        check(OUTPUT_LEN == 3 && OUTPUT[0] == 65 && OUTPUT[1] == 66 && OUTPUT[2] == 13 && OUTPUT[3] == 0xA5 && CARPOS == 0, 210)
+
     }
     }
 
-    print("PASS: buffered CON boundaries, zero-byte ESC/S and ESC/U insert-mode reset at full capacity and exhausted template, ESC/V no-copy mode control, ESC/R overwrite/insert template position and ESC/U copies, ESC/S and ESC/T reset insert mode, ESC/V and ESC/W preserve it, missing-delimiter insert mode, capacity BEL and backspace, prior-template copy at capacity, Escape copy/skip and insert/overwrite transitions, physical newline retention, raw DEL, BS and ESC/D template backspace, cancel/re-edit, saved edited template recall and shortening, insert-mode reset across ESC/E, Ctrl-X and ESC/J restart, caret-control tab deletion, embedded Ctrl-Z data, unknown and lowercase Escape suffixes, repeated Escape, zero/one-remaining ESC/T and ESC/W delimiter consumption, EOF, guards, and BIOS echo")
+    print("PASS: buffered CON boundaries, physical Ctrl-F ignore in overwrite/insert mode and at full capacity, literal Ctrl-F ESC/T delimiter through FINDOLD, zero-byte ESC/S and ESC/U insert-mode reset at full capacity and exhausted template, ESC/V no-copy mode control, ESC/R overwrite/insert template position and ESC/U copies, ESC/S and ESC/T reset insert mode, ESC/V and ESC/W preserve it, missing-delimiter insert mode, capacity BEL and backspace, prior-template copy at capacity, Escape copy/skip and insert/overwrite transitions, physical newline retention, raw DEL, BS and ESC/D template backspace, cancel/re-edit, saved edited template recall and shortening, insert-mode reset across ESC/E, Ctrl-X and ESC/J restart, caret-control tab deletion, embedded Ctrl-Z data, unknown and lowercase Escape suffixes, repeated Escape, zero/one-remaining ESC/T and ESC/W delimiter consumption, EOF, guards, and BIOS echo")
 }
 EOF
 
