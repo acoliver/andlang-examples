@@ -205,12 +205,15 @@ fn parse29_dir(input: *mut u8, fcb: *mut u8) -> Parse29Result {
 @unchecked
 fn set_dta(p: *mut u8) { unsafe { DTA_CALLS = DTA_CALLS + 1 } }
 fn pause_key() { unsafe { PAUSE_CALLS = PAUSE_CALLS + 1; con_out(75) } }
-// One in-memory root sector on the default drive. The kernel owns matching,
+// Two in-memory root sectors on the default drive. The kernel owns matching,
 // attribute filtering, the saved search position and the 33-byte DTA copy.
 struct Dpb { secsize: u16, maxent: u16, firdir: u16 }
-static mut DPB: Dpb = Dpb { secsize: 512, maxent: 16, firdir: 4 }
+static mut DPB: Dpb = Dpb { secsize: 512, maxent: 32, firdir: 4 }
+static mut DIR_ROOT: [u8; 1024] = [0; 1024]
 static mut DIRSECT: [u8; 512] = [0; 512]
 static mut SEARCH_ROOT: bool = false
+static mut ROOT_CURSOR_TRACE: [u16; 4] = [0; 4]
+static mut ROOT_CURSOR_COUNT: u8 = 0
 fn device_id(_name: *mut u8) -> u8 { 0 }
 fn off(_p: *mut u8) -> u16 { 0x1234 }
 fn get_dpb(drv: u8) -> *mut Dpb {
@@ -218,7 +221,14 @@ fn get_dpb(drv: u8) -> *mut Dpb {
     unsafe { std.ptr.addr_of_mut(mut DPB) }
 }
 fn read_dir_sector(drv: u8, sector: u16) -> u8 {
-    if drv != 0 || sector != 4 { std.process.exit(91) }
+    if drv != 0 || sector < 4 || sector > 5 { std.process.exit(91) }
+    unsafe {
+        var i: u16 = 0
+        while i < 512 {
+            std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), DIR_ROOT[((sector - 4) * 512 + i) as usize])
+            i = i + 1
+        }
+    }
     0
 }
 @unchecked
@@ -226,7 +236,13 @@ fn find_call(ah: u16, fcb: *mut u8) -> u8 {
     unsafe {
         if SEARCH_ROOT {
             if ah != 0x11 && ah != 0x12 { std.process.exit(92) }
-            return fcb_search(0, fcb, DTA.as_mut_ptr(), 0, ah == 0x11)
+            const status = fcb_search(0, fcb, DTA.as_mut_ptr(), 0, ah == 0x11)
+            if ROOT_CURSOR_COUNT < 4 {
+                std.ptr.write(ROOT_CURSOR_TRACE.as_mut_ptr().offset(ROOT_CURSOR_COUNT as! isize),
+                    (std.ptr.read(fcb.offset(16)) as! u16) | ((std.ptr.read(fcb.offset(17)) as! u16) << 8))
+                ROOT_CURSOR_COUNT = ROOT_CURSOR_COUNT + 1
+            }
+            return status
         }
         if ah == 0x11 {
             FIRST_CALLS = FIRST_CALLS + 1
@@ -356,7 +372,7 @@ fn check_pattern(expected: *u8, code: u8) {
 }
 fn root_entry(slot: u16, name: *u8, attr: u8, size: u8) {
     unsafe {
-        const entry = DIRSECT.as_mut_ptr().offset((slot * 32) as! isize)
+        const entry = DIR_ROOT.as_mut_ptr().offset((slot * 32) as! isize)
         var i: isize = 0
         while i < 11 {
             std.ptr.write(entry.offset(i), std.ptr.read(name.offset(i)))
@@ -377,8 +393,9 @@ fn check_selection() {
     // Slot 6 is the end marker. A later matching record must not leak out.
     root_entry(7, "FOO     END".as_ptr(), 0, 7)
     unsafe {
-        std.ptr.write(DIRSECT.as_mut_ptr().offset(128), 0xE5)
+        std.ptr.write(DIR_ROOT.as_mut_ptr().offset(128), 0xE5)
         SEARCH_ROOT = true
+        ROOT_CURSOR_COUNT = 0
     }
     reset()
     do_dir("foo\r".as_ptr() as *mut u8)
@@ -392,6 +409,24 @@ fn check_selection() {
     reset()
     do_dir("missing\r".as_ptr() as *mut u8)
     check_exact("File not found".as_ptr(), 14, 96)
+
+    root_entry(3, "OTHER   TXT".as_ptr(), 0, 4)
+    var slot: u16 = 6
+    while slot < 15 {
+        root_entry(slot, "UNRELATED  ".as_ptr(), 0, slot as! u8)
+        slot = slot + 1
+    }
+    root_entry(15, "FOO1    TXT".as_ptr(), 0, 8)
+    root_entry(16, "FOO2    TXT".as_ptr(), 0, 9)
+    unsafe { std.ptr.write(DIR_ROOT.as_mut_ptr().offset(17 * 32), 0) }
+    root_entry(18, "FOO3    TXT".as_ptr(), 0, 10)
+    unsafe { ROOT_CURSOR_COUNT = 0 }
+    reset()
+    do_dir("foo?.txt\r".as_ptr() as *mut u8)
+    check_exact("FOO1     TXT        8  \r\nFOO2     TXT        9  \r\n        2 File(s)".as_ptr(), 67, 97)
+    unsafe {
+        if ROOT_CURSOR_COUNT != 3 || ROOT_CURSOR_TRACE[0] != 15 || ROOT_CURSOR_TRACE[1] != 16 || ROOT_CURSOR_TRACE[2] != 0xFFFF { std.process.exit(98) }
+    }
     unsafe { SEARCH_ROOT = false }
 }
 
