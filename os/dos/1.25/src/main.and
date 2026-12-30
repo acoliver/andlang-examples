@@ -682,7 +682,7 @@ fn aux_in() -> u8 {
         const rp = std.ptr.addr_of_mut(mut r)
         loop {
             const _ = std.x86.interrupt(0x14, rp)
-            if (r.ax >> 8) & 1 != 0 { break }
+            if ((r.ax >> 8) & 1) != 0 { break }
         }
         (r.ax & 0xFF) as! u8
     }
@@ -4374,8 +4374,8 @@ fn dispatch21() -> u16 {
             if USER_CHAR == 9 { return 0x20 }
             return USER_CHAR as! u16
         } else if fn_num == 3 {
-            // READER (MSDOS.ASM:432): STATCHK then BIOSAUXIN. aux_in is
-            // BIOS int 14h ah=2, port 0; AL is the character read.
+            // READER (MSDOS.ASM:432): STATCHK then BIOSAUXIN.
+            const _ = statchk()
             return aux_in() as! u16
         } else if fn_num == 4 {
             // PUNCH (MSDOS.ASM:438-445): AL=DL, STATCHK, then BIOSAUXOUT.

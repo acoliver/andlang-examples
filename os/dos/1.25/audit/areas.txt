@@ -17,7 +17,7 @@
 349 K01 dispatch21 - Indexed services, shared zero stubs (see services.txt)
 407 K05 verify_lba auxprn Verify latch and low bit
 412 K03 dispatch21,bios_stat - Flush and restricted redispatch
-432 K03 aux_in,aux_out auxprn,con-buffered-host Reader and punch; AH=04h production dispatch passes DL raw through STATCHK then AUX output, with printable/TAB/high-byte, PFLAG, Ctrl-S resume, pending-key, exact AX and side-effect checks
+432 K03 aux_in,aux_out auxprn,con-buffered-host Reader and punch; AH=03h production dispatch checks STATCHK before BIOS AUX input with printable/NUL/high-bit bytes, pending-key and Ctrl-S resume, exact AX and no console side effects; AH=04h passes DL raw through STATCHK then AUX output with printable/TAB/high-byte, PFLAG, Ctrl-S resume, pending-key, exact AX and side-effect checks
 448 K05 fat_get,critical_error fat-recovery FAT12 extraction, invalid link and bad FAT interrupt
 484 K05 fat_set rndwrt Neighbour nibble and dirty state
 516 K03 device_id devices Name lookup, aliases, COM1 case
