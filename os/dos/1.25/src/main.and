@@ -4383,6 +4383,7 @@ fn dispatch21() -> u16 {
             return 0
         } else if fn_num == 5 {
             // LIST (MSDOS.ASM:3163): AL=DL, STATCHK then BIOSPRINT.
+            const _ = statchk()
             bios_print((r.dx & 0xFF) as! u8)
             return 0
         } else if fn_num == 0x2E {

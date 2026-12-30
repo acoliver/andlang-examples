@@ -1204,7 +1204,7 @@ fn main() {
         string_output_checks()
     }
 
-    print("PASS: buffered CON boundaries, physical Ctrl-F ignore in overwrite/insert mode and at full capacity, literal Ctrl-F ESC/T delimiter through FINDOLD, zero-byte ESC/S and ESC/U insert-mode reset at full capacity and exhausted template, ESC/V no-copy mode control, ESC/R overwrite/insert template position and ESC/U copies, ESC/S and ESC/T reset insert mode, ESC/V and ESC/W preserve it, missing-delimiter insert mode, capacity BEL and backspace, full-capacity rejected-byte cursor preservation in insert/overwrite modes, prior-template copy at capacity, ESC/S tab and Ctrl-F template copy, BAKTAB/control Backspace and ESC/U recall, Escape copy/skip and insert/overwrite transitions, physical newline retention, raw DEL, BS and ESC/D template backspace, cancel/re-edit, saved edited template recall and shortening, empty ESC/J zero-length template versus ESC/E preservation with ESC/U, insert-mode reset across ESC/E, Ctrl-X and ESC/J restart, full-buffer ESC/E cancellation with template preservation and no BEL, caret-control tab deletion, embedded Ctrl-Z data, unknown and lowercase Escape suffixes, repeated Escape, zero/one-remaining ESC/T and ESC/W delimiter consumption, EOF, guards, and BIOS echo, consecutive read_con_record template persistence across split CR/LF, ESC/U recall without reseeding, changed-template recall, DTA and output guards, AH=06h direct and AH=0Ch redispatched printable/tab byte output, AH=02h printable/TAB/CR/LF/BS exact output and AL/column/keyboard/guard checks, Ctrl-S status polling and output pause/resume with exact AX, BIOS event order, Ctrl-P set and Ctrl-N disable behavior across AH=01h/08h versus raw AH=07h, repeated Ctrl-P, exact AX, key sentinels, display/printer output and persistence, Ctrl-P status resume, queued ordinary sentinel and guards, plus TAB printer echo and AH=09h dollar-terminated output with DS:DX, controls, TAB, CR/LF, printer echo, AX and guards")
+    print("PASS: buffered CON boundaries, physical Ctrl-F ignore in overwrite/insert mode and at full capacity, literal Ctrl-F ESC/T delimiter through FINDOLD, zero-byte ESC/S and ESC/U insert-mode reset at full capacity and exhausted template, ESC/V no-copy mode control, ESC/R overwrite/insert template position and ESC/U copies, ESC/S and ESC/T reset insert mode, ESC/V and ESC/W preserve it, missing-delimiter insert mode, capacity BEL and backspace, full-capacity rejected-byte cursor preservation in insert/overwrite modes, prior-template copy at capacity, ESC/S tab and Ctrl-F template copy, BAKTAB/control Backspace and ESC/U recall, Escape copy/skip and insert/overwrite transitions, physical newline retention, raw DEL, BS and ESC/D template backspace, cancel/re-edit, saved edited template recall and shortening, empty ESC/J zero-length template versus ESC/E preservation with ESC/U, insert-mode reset across ESC/E, Ctrl-X and ESC/J restart, full-buffer ESC/E cancellation with template preservation and no BEL, caret-control tab deletion, embedded Ctrl-Z data, unknown and lowercase Escape suffixes, repeated Escape, zero/one-remaining ESC/T and ESC/W delimiter consumption, EOF, guards, and BIOS echo, consecutive read_con_record template persistence across split CR/LF, ESC/U recall without reseeding, changed-template recall, DTA and output guards, AH=06h direct and AH=0Ch redispatched printable/tab byte output, AH=02h printable/TAB/CR/LF/BS exact output and AL/column/keyboard/guard checks, Ctrl-S status polling and output pause/resume with exact AX, BIOS event order, Ctrl-P set and Ctrl-N disable behavior across AH=01h/08h versus raw AH=07h, repeated Ctrl-P, exact AX, key sentinels, display/printer output and persistence, Ctrl-P status resume, queued ordinary sentinel and guards, plus AH=05h direct printer output of printable and TAB bytes regardless of PFLAG, exact BIOSPRINT bytes, unchanged display/cursor and pending keyboard, status-poll/read counts, and AH=02h display/TAB equivalence with printer echo on/off; AH=09h dollar-terminated output with DS:DX, controls, TAB, CR/LF, printer echo, AX and guards")
 }
 EOF
 
@@ -1309,6 +1309,22 @@ awk '
 printf '    0\n}\n' >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
 @unchecked
+fn production_list_output(r: Intpack) -> u16 {
+    const fn_num: u8 = 5
+EOF
+awk '
+    /^fn dispatch21\(/ { in_dispatch = 1 }
+    in_dispatch && index($0, "} else if fn_num == 5 {") {
+        print "if fn_num == 5 {"
+        active = 1
+        next
+    }
+    active && index($0, "} else if fn_num == 0x2E {") { print "}"; exit }
+    active { print }
+' "$kernel_source" >>"$work/harness.and"
+printf '    0\n}\n' >>"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
+@unchecked
 fn dispatch_buffered(r: Intpack) -> u16 {
 
     var fn_num = ((r.ax >> 8) & 0xFF) as! u8
@@ -1328,6 +1344,8 @@ cat >>"$work/harness.and" <<'EOF'
         return (r.ax & 0xFF00) | (production_conin(fn_num) & 0xFF)
     } else if fn_num == 2 {
         return (r.ax & 0xFF00) | production_con_output(r)
+    } else if fn_num == 5 {
+        return (r.ax & 0xFF00) | production_list_output(r)
     } else if fn_num == 6 {
         return (r.ax & 0xFF00) | production_raw_output(r, fn_num)
     } else if fn_num == 0x0B {
@@ -1344,6 +1362,70 @@ cat >>"$work/harness.and" <<'EOF'
 @unchecked
 fn dispatch_buffered_check() {
     unsafe {
+        var i: u16 = 0
+        while i < 8 { std.ptr.write(OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
+        while i < 16 { std.ptr.write(PRINTER_OUTPUT.as_mut_ptr().offset((i - 8) as! isize), 0xA5); i = i + 1 }
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 2; OUTPUT_LEN = 0; PRINTER_LEN = 0; CARPOS = 6; PFLAG = 0
+        BIOS_POLL_COUNT = 0; BIOS_READ_COUNT = 0
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 65); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 66)
+        check((dispatch_buffered(Intpack { ds: CALLER_DS, dx: 65, ax: 0x05A7 }) & 0xFF00) == 0x0500, 56)
+        check(PRINTER_LEN == 1 && PRINTER_OUTPUT[0] == 65 && PRINTER_OUTPUT[1] == 0xA5, 57)
+        check(OUTPUT_LEN == 0 && OUTPUT[0] == 0xA5 && CARPOS == 6, 58)
+        check(KEYBOARD_POS == 0 && KEYBOARD[0] == 65 && KEYBOARD[1] == 66, 59)
+        check(BIOS_POLL_COUNT == 1 && BIOS_READ_COUNT == 0 && PFLAG == 0, 60)
+
+        PRINTER_LEN = 0; OUTPUT_LEN = 0; CARPOS = 6; PFLAG = 1
+        i = 0
+        while i < 2 { std.ptr.write(OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
+        check((dispatch_buffered(Intpack { ds: CALLER_DS, dx: 9, ax: 0x05FF }) & 0xFF00) == 0x0500, 61)
+        check(PRINTER_LEN == 1 && PRINTER_OUTPUT[0] == 9 && PRINTER_OUTPUT[1] == 0xA5, 62)
+        check(OUTPUT_LEN == 0 && OUTPUT[0] == 0xA5 && CARPOS == 6, 63)
+        check(KEYBOARD_POS == 0 && KEYBOARD[0] == 65 && KEYBOARD[1] == 66, 64)
+        check(BIOS_POLL_COUNT == 2 && BIOS_READ_COUNT == 0 && PFLAG == 1, 65)
+
+        PRINTER_LEN = 0; OUTPUT_LEN = 0; CARPOS = 6; PFLAG = 0
+        i = 0
+        while i < 2 { std.ptr.write(OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
+        check((dispatch_buffered(Intpack { ds: CALLER_DS, dx: 9, ax: 0x05FF }) & 0xFF00) == 0x0500, 66)
+        check(PRINTER_LEN == 1 && PRINTER_OUTPUT[0] == 9 && PRINTER_OUTPUT[1] == 0xA5, 67)
+        check(OUTPUT_LEN == 0 && OUTPUT[0] == 0xA5 && CARPOS == 6 && PFLAG == 0, 68)
+
+        PRINTER_LEN = 0; OUTPUT_LEN = 0; CARPOS = 6; PFLAG = 1
+        i = 0
+        while i < 4 { std.ptr.write(OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 9, ax: 0x02FF }) == 0x0220, 69)
+        check(OUTPUT_LEN == 2 && OUTPUT[0] == 32 && OUTPUT[1] == 32 && OUTPUT[2] == 0xA5 && CARPOS == 8, 70)
+        check(PRINTER_LEN == 2 && PRINTER_OUTPUT[0] == 32 && PRINTER_OUTPUT[1] == 32 && PRINTER_OUTPUT[2] == 0xA5, 71)
+        check(KEYBOARD_POS == 0 && KEYBOARD[0] == 65 && BIOS_READ_COUNT == 0 && PFLAG == 1, 72)
+
+        PRINTER_LEN = 0; OUTPUT_LEN = 0; CARPOS = 6; PFLAG = 0
+        i = 0
+        while i < 2 { std.ptr.write(OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 65, ax: 0x02FF }) == 0x0241, 73)
+        check(OUTPUT_LEN == 1 && OUTPUT[0] == 65 && OUTPUT[1] == 0xA5 && CARPOS == 7, 74)
+        check(PRINTER_LEN == 0 && PRINTER_OUTPUT[0] == 0xA5 && KEYBOARD_POS == 0, 75)
+
+        PRINTER_LEN = 0; OUTPUT_LEN = 0; CARPOS = 6; PFLAG = 1
+        i = 0
+        while i < 2 { std.ptr.write(OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
+        check((dispatch_buffered(Intpack { ds: CALLER_DS, dx: 65, ax: 0x05FF }) & 0xFF00) == 0x0500, 76)
+        check(PRINTER_LEN == 1 && PRINTER_OUTPUT[0] == 65 && PRINTER_OUTPUT[1] == 0xA5, 77)
+        check(OUTPUT_LEN == 0 && OUTPUT[0] == 0xA5 && CARPOS == 6 && KEYBOARD_POS == 0, 78)
+        PRINTER_LEN = 0; OUTPUT_LEN = 0; CARPOS = 6; PFLAG = 0
+        i = 0
+        while i < 4 { std.ptr.write(OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 9, ax: 0x02A7 }) == 0x0220, 150)
+        check(OUTPUT_LEN == 2 && OUTPUT[0] == 32 && OUTPUT[1] == 32 && OUTPUT[2] == 0xA5 && CARPOS == 8, 151)
+        check(PRINTER_LEN == 0 && PRINTER_OUTPUT[0] == 0xA5 && KEYBOARD_POS == 0, 152)
+
+        PRINTER_LEN = 0; OUTPUT_LEN = 0; CARPOS = 6; PFLAG = 1
+        i = 0
+        while i < 2 { std.ptr.write(OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 65, ax: 0x02A7 }) == 0x0241, 153)
+        check(OUTPUT_LEN == 1 && OUTPUT[0] == 65 && OUTPUT[1] == 0xA5 && CARPOS == 7, 154)
+        check(PRINTER_LEN == 1 && PRINTER_OUTPUT[0] == 65 && PRINTER_OUTPUT[1] == 0xA5 && KEYBOARD_POS == 0, 155)
+
+
         KEYBOARD_POS = 0; KEYBOARD_LEN = 1; OUTPUT_LEN = 0; CARPOS = 6
         BIOS_POLL_COUNT = 0; BIOS_READ_COUNT = 0
         std.ptr.write(KEYBOARD.as_mut_ptr(), 65)
