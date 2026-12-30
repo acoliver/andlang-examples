@@ -1236,6 +1236,48 @@ fn main() {
         i = 0
         while i < 128 { check_block(FAR_MEMORY[(0x6F01 + i) as usize] == 0xCC, 183, BLOCK27_STATUS, BLOCK27_ACTUAL); i = i + 1 }
         check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CON_OUT_LEN == prn_con_before && AUX_OUT_LEN == prn_aux_before && PRN_OUT_LEN == 0, 341)
+        // AH=21h on the same opened PRN FCB returns EOF at RR 127 and 128.
+        // Then AH=22h writes records without resetting between read and write;
+        // PRN emits TAB as a raw byte and excludes Ctrl-Z and later bytes.
+        var prn_rr: u16 = 127
+        while prn_rr < 129 {
+            prn_fcb[12] = 0xEE; prn_fcb[13] = 0xDD; prn_fcb[32] = 0xAA
+            prn_fcb[33] = prn_rr as! u8; prn_fcb[34] = (prn_rr >> 8) as! u8
+            prn_fcb[35] = 0; prn_fcb[36] = 0
+            std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x7000), 0xA5)
+            std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x7081), 0x5A)
+            i = 0
+            while i < 128 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x7001 + i) as! isize), 0xCC); i = i + 1 }
+            far_copy_to_seg(0, 0x6900, prn_fcb.as_mut_ptr(), 37)
+            RND_DS = 0; RND_DX = 0x6900; RND_FN = 0x21
+            DMA_SEG = 0; DMA_OFF = 0x7001
+            rnd_work()
+            check(RND_STATUS == 1, 342)
+            far_copy_from_seg(0, 0x6900, prn_fcb.as_mut_ptr(), 37)
+            check(prn_fcb[24] == DEV_PRN && prn_fcb[33] == prn_rr as! u8 && prn_fcb[34] == 0 && prn_fcb[35] == 0 && prn_fcb[36] == 0, 343)
+            check(prn_fcb[32] == (prn_rr % 128) as! u8 && prn_fcb[12] == (prn_rr / 128) as! u8 && prn_fcb[13] == 0, 344)
+            check(FAR_MEMORY[0x7000] == 0xA5 && FAR_MEMORY[0x7081] == 0x5A, 345)
+            i = 0
+            while i < 128 { check(FAR_MEMORY[(0x7001 + i) as usize] == 0xCC, 346); i = i + 1 }
+            i = 0
+            while i < 128 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x7001 + i) as! isize), 0x58); i = i + 1 }
+            std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x7001), 0x41)
+            std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x7002), 0x09)
+            std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x7003), 0x42)
+            std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x7004), 0x1A)
+            std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x7005), 0x59)
+            far_copy_to_seg(0, 0x6900, prn_fcb.as_mut_ptr(), 37)
+            RND_FN = 0x22; PRN_OUT_LEN = 0
+            rnd_work()
+            check(RND_STATUS == 0 && PRN_OUT_LEN == 3, 347)
+            check(PRN_OUTBUF[0] == 0x41 && PRN_OUTBUF[1] == 0x09 && PRN_OUTBUF[2] == 0x42, 348)
+            far_copy_from_seg(0, 0x6900, prn_fcb.as_mut_ptr(), 37)
+            check(prn_fcb[24] == DEV_PRN && prn_fcb[33] == prn_rr as! u8 && prn_fcb[34] == 0 && prn_fcb[35] == 0 && prn_fcb[36] == 0, 349)
+            check(prn_fcb[32] == (prn_rr % 128) as! u8 && prn_fcb[12] == (prn_rr / 128) as! u8 && prn_fcb[13] == 0, 350)
+            check(FAR_MEMORY[0x7000] == 0xA5 && FAR_MEMORY[0x7081] == 0x5A, 351)
+            check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CON_OUT_LEN == prn_con_before && AUX_OUT_LEN == prn_aux_before, 352)
+            prn_rr = prn_rr + 1
+        }
         // The same opened PRN FCB proceeds into the existing write cases below.
         prn_fcb[12] = 0; prn_fcb[13] = 0; prn_fcb[32] = 0
         prn_fcb[33] = 0; prn_fcb[34] = 0; prn_fcb[35] = 0; prn_fcb[36] = 0
