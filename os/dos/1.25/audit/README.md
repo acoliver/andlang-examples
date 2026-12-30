@@ -312,11 +312,26 @@ The template-copy capacity case adds `ESC/P`, inserted text and ESC/U/ESC/S
 checks against the pinned source offsets above. The caller's template remains
 the copy source while `INBUF` is the edit destination. Capacity 5 exercises a
 partial ESC/U, a no-room ESC/S, Backspace recovery and copying the final byte;
-capacity 4 checks one-byte ESC/S at the last text slot. Exact `XABD\r` and
-`XYA\r` results, BEL absence, echo, input consumption, column and guards are
-asserted. The branch parent passes case 131; a targeted scratch regression that reads
-template bytes from edited `INBUF` fails there. This does not verify the guest
-or stack fit.
+capacity 4 checks one-byte ESC/S at the last text slot. The capacity-5 result
+is `XABC\\r`: ESC/U resets insert mode, then Backspace moves the template cursor
+before ESC/S. Capacity 4 yields `XYA\\r`. BEL absence, echo, input consumption,
+column and guards are asserted. The branch parent passes case 131; a targeted
+scratch regression that reads template bytes from edited `INBUF` fails there.
+This does not verify the guest or stack fit.
+
+The same fixture distinguishes mode changes in active MSVER ESC commands.
+`ESCTAB` maps S/V/T/W to COPYONE/SKIPONE/COPYSTR/SKIPSTR; COPYONE and
+COPYSTR enter COPYEACH, whose first instruction clears AH, while SKIPONE and
+SKIPSTR leave AH alone (`MSDOS.ASM:221-252,2874-2971`). A found ESC/T therefore
+clears insert mode, but a missing delimiter returns through FINDOLD without
+changing it. Production-extracted cases on `ABAC\\r` enter insert mode, run
+ESC/S, ESC/V, ESC/T B, ESC/W B, or missing ESC/T Z, then type X and use ESC/U.
+They check `AXAC\\r` for S/T, `XBAC\\r` for V/W, and `XABAC\\r` for the miss,
+with exact echo, lengths, cursor columns, input count and guards. The guest now
+matches this transition: S/U clear mode, T clears only after a match, while V,
+W and failed T retain it. This is host-extracted editor evidence, not guest
+execution or runtime stack-fit verification. #80 guest verification must link
+runtime stack fit, and C01 remains open.
 
 
 

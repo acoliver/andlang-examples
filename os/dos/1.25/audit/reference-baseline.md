@@ -349,9 +349,10 @@ coverage only, not guest execution or stack-fit evidence.
 
 The capacity fixture also enters insert mode before copying a prior template.
 A capacity-5 `ABCD\r` template with `X` inserted leaves room for only `ABC`;
-ESC/S at the full line has no echo or BEL, Backspace restores one slot, and
-ESC/S copies `D`, yielding exact `XABD\r`. At capacity 4, `XY` plus ESC/S
-copies exactly `A` into the last text slot, then CR is stored in the reserved
+ESC/S at the full line has no echo or BEL. ESC/U resets insert mode through
+COPYEACH; Backspace then moves the template cursor and ESC/S copies `C`, yielding
+exact `XABC\r`. At capacity 4, `XY` plus ESC/S copies exactly `A` into the last
+text slot, then CR is stored in the reserved
 slot. Exact echo, stored bytes, keyboard consumption, column and guards are
 checked. In pinned BUFIN, SI remains the caller template while DI points to
 INBUF (`MSDOS.ASM:2711-2747`); COPYEACH stops at DL and advances SI/BH per byte

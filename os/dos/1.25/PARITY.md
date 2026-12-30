@@ -860,6 +860,9 @@ This is host-extracted guest code with BIOS endpoints, not guest execution or
 runtime stack-fit evidence. #80 guest verification still needs to connect
 runtime stack fit, and C01 remains open.
 
+The active insert-mode copy/skip transition now has a direct production-extraction comparison. Pinned `ESCTAB` maps `S` to `COPYONE`, `V` to `SKIPONE`, `T` to `COPYSTR`, and `W` to `SKIPSTR` (`MSDOS.ASM:221-252,2970-2983`). `COPYEACH` starts with `MOV AH,0` before its capacity or source checks (`2878-2897`), so ESC/S, ESC/T on a found delimiter, and ESC/U leave insert mode. `SKIPONE`, `SKIPSTR`, and a failed `FINDOLD` do not write AH (`2904-2971`), so ESC/V, ESC/W, and a missing ESC/T delimiter preserve insert mode. The extracted fixture starts in insert mode on `ABAC\\r`, invokes each command, types `X`, and recalls the remaining template with ESC/U. ESC/S and successful ESC/T store and echo `AXAC\\r`; ESC/V and ESC/W store and echo `XBAC\\r`; missing ESC/T for `Z` stores and echoes `XABAC\\r`. It checks exact length and bytes, BIOS output, command/typed-key cursor columns, all consumed keys, and caller/output/keyboard guards. The guest had left AH unchanged in `esc_copy`; it now clears it only for S/U and a found T delimiter, matching COPYEACH while leaving skip and missing-delimiter paths untouched. The complete parent source from `643cfd0b34dfaaadd7cb4ba95de18ba7d3a99c12` fails the expanded fixture at assertion 181: after ESC/U, Backspace plus ESC/S copies `D` instead of `C` because the parent retained insert mode. This is host-extracted source evidence, not guest execution or runtime stack-fit evidence. #80 guest verification still needs to connect runtime stack fit, and C01 remains open.
+
+
 The fixture now covers the active MSVER insert switch as well. `MSDOS.ASM:42-61`
 sets `TOGLINS=FALSE`; the non-IBM `ESCTAB` maps `P` and `Q` to `ENTERINS` and
 `EXITINS` (`221-252,2956-2976`). `ENTERINS` sets AH to -1 and `EXITINS` clears
@@ -882,7 +885,8 @@ A tight-capacity follow-up exercises those template paths after inserted text.
 With capacity 5, the valid `ABCD\r` template and ESC/P, `X`, ESC/U, ESC/S,
 Backspace, ESC/S, CR, the first ESC/U copies only `ABC` into the remaining
 space. ESC/S at full text capacity emits no BEL; Backspace erases `C`, then
-ESC/S copies the remaining template `D`. The result is exactly `XABD\r`.
+ESC/S copies the remaining template `C`. ESC/U reset insert mode, so Backspace
+moves the template cursor before ESC/S. The result is exactly `XABC\r`.
 With capacity 4, `X`, `Y`, ESC/S copies one template byte `A` into the final
 text slot and produces `XYA\r` without BEL. Guards, CR reservation, output,
 column and consumed keyboard bytes are asserted. Pinned BUFIN keeps SI on the

@@ -848,15 +848,17 @@ fn find_old(seg: u16, template_off: u16, bh: u16, bl: u16, needle: u8) -> u16 {
 }
 
 @unchecked
-fn esc_copy(ib: *mut u8, seg: u16, template_off: u16, dh: u16, bh: u16, bl: u16, dl: u16, k: u8) -> u16 {
+fn esc_copy(ib: *mut u8, seg: u16, template_off: u16, dh: u16, bh: u16, bl: u16, dl: u16, k: u8, mode: *mut u8) -> u16 {
     unsafe {
         if k == 83 || k == 85 { // S / U
+            std.ptr.write(mode, 0)
             const cnt = if k == 83 { 1 } else { bl - bh }
             return copy_each(ib, seg, template_off, dh, bh, bl, cnt, dl)
         }
         const hit = find_old(seg, template_off, bh, bl, in_())
         if hit == 0xFFFF { return 0 }
         if k == 84 { // T
+            std.ptr.write(mode, 0)
             return copy_each(ib, seg, template_off, dh, bh, bl, hit, dl)
         }
         (bh + hit) | ((dh & 0xFF) << 8)
@@ -887,7 +889,7 @@ fn buffered_input(seg: u16, off: u16) {
             if ch == ESCCHR {
                 const k = in_()
                 if k == 83 || k == 85 || k == 84 || k == 87 {
-                    const packed = esc_copy(ib, seg, off + 2, dh, bh, bl, dl, k)
+                    const packed = esc_copy(ib, seg, off + 2, dh, bh, bl, dl, k, std.ptr.addr_of_mut(mut ah))
                     if packed != 0 {
                         dh = (packed >> 8) as! u16
                         bh = packed & 255
