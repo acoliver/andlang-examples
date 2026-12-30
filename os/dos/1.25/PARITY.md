@@ -868,9 +868,10 @@ stops when `DH=DL` and advances SI/BH only for copied bytes
 (`2748-2765`). The old host implementation read template bytes from the edited
 INBUF itself, so inserted text could overwrite the template before ESC/U or
 ESC/S copied it. Production copy now reads from the caller's template offset
-and preserves its source; the complete parent source fails this fixture at
-case 131. This is host-extracted evidence, not a guest run or runtime stack-fit
-proof.
+and preserves its source. The exact branch parent passes the case-131 scenario;
+a targeted scratch regression that reads the template from edited INBUF fails
+at case 131. This is host-extracted evidence, not a guest run or runtime
+stack-fit proof.
 
 The same extraction now checks REEDIT against the caller-buffer template.
 Starting at column 5, `OLD`, ESC/P, `X`, ESC/U, ESC/J, `Z`, ESC/E, ESC/U, CR

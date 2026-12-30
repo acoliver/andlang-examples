@@ -314,8 +314,9 @@ the copy source while `INBUF` is the edit destination. Capacity 5 exercises a
 partial ESC/U, a no-room ESC/S, Backspace recovery and copying the final byte;
 capacity 4 checks one-byte ESC/S at the last text slot. Exact `XABD\r` and
 `XYA\r` results, BEL absence, echo, input consumption, column and guards are
-asserted. The parent production source fails case 131; current extracted
-production code passes. This does not verify the guest or stack fit.
+asserted. The branch parent passes case 131; a targeted scratch regression that reads
+template bytes from edited `INBUF` fails there. This does not verify the guest
+or stack fit.
 
 
 
