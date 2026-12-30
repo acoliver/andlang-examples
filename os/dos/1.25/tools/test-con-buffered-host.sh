@@ -711,10 +711,47 @@ fn main() {
             erase_kind = erase_kind + 1
         }
 
+        KEYBOARD_POS = 0; OUTPUT_LEN = 0; CARPOS = 4; CON_LINE_LEN = 0; CON_LINE_POS = 0
+        var edge_i: u16 = 0
+        while edge_i < 16 { std.ptr.write(OUTPUT.as_mut_ptr().offset(edge_i as! isize), 0xA5); edge_i = edge_i + 1 }
+        std.ptr.write(CONBUF.as_mut_ptr(), 8); std.ptr.write(CONBUF.as_mut_ptr().offset(1), 3)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(2), 65); std.ptr.write(CONBUF.as_mut_ptr().offset(3), 66); std.ptr.write(CONBUF.as_mut_ptr().offset(4), 67); std.ptr.write(CONBUF.as_mut_ptr().offset(5), 13)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(10), 0xA5); std.ptr.write(CONBUF.as_mut_ptr().offset(11), 0xA5)
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 86)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 86)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(5), 84)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(6), 67)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(7), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(8), 85)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(9), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(10), 0xA5); KEYBOARD_LEN = 10
+        buffered_input(0, 0)
+        check(CONBUF[0] == 8 && CONBUF[1] == 1 && CONBUF[2] == 67 && CONBUF[3] == 13, 220)
+        check(CONBUF[10] == 0xA5 && CONBUF[11] == 0xA5 && KEYBOARD_POS == 10 && KEYBOARD[10] == 0xA5, 221)
+        check(OUTPUT_LEN == 2 && OUTPUT[0] == 67 && OUTPUT[1] == 13 && OUTPUT[2] == 0xA5 && CARPOS == 0, 222)
+        check(READ_COL[6] == 4 && READ_COL[8] == 4, 223)
+
+        KEYBOARD_POS = 0; OUTPUT_LEN = 0; CARPOS = 6; CON_LINE_LEN = 0; CON_LINE_POS = 0
+        edge_i = 0
+        while edge_i < 16 { std.ptr.write(OUTPUT.as_mut_ptr().offset(edge_i as! isize), 0xA5); edge_i = edge_i + 1 }
+        std.ptr.write(CONBUF.as_mut_ptr(), 8); std.ptr.write(CONBUF.as_mut_ptr().offset(1), 3)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(2), 65); std.ptr.write(CONBUF.as_mut_ptr().offset(3), 66); std.ptr.write(CONBUF.as_mut_ptr().offset(4), 67); std.ptr.write(CONBUF.as_mut_ptr().offset(5), 13)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(10), 0xA5); std.ptr.write(CONBUF.as_mut_ptr().offset(11), 0xA5)
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 86)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 86)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(5), 86)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(6), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(7), 87)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(8), 88); std.ptr.write(KEYBOARD.as_mut_ptr().offset(9), 89)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(10), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(11), 85)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(12), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(13), 0xA5); KEYBOARD_LEN = 13
+        buffered_input(0, 0)
+        check(CONBUF[0] == 8 && CONBUF[1] == 1 && CONBUF[2] == 89 && CONBUF[3] == 13, 224)
+        check(CONBUF[10] == 0xA5 && CONBUF[11] == 0xA5 && KEYBOARD_POS == 13 && KEYBOARD[13] == 0xA5, 225)
+        check(OUTPUT_LEN == 2 && OUTPUT[0] == 89 && OUTPUT[1] == 13 && OUTPUT[2] == 0xA5 && CARPOS == 0, 226)
+        check(READ_COL[8] == 6 && READ_COL[9] == 6 && READ_COL[12] == 7, 227)
+
         }
     }
 
-    print("PASS: buffered CON boundaries, ESC/R overwrite/insert template position and ESC/U copies, capacity BEL and backspace, prior-template copy at capacity in insert mode, Escape copy/skip and insert/overwrite transitions, physical newline retention, raw DEL, BS and ESC/D template backspace, cancel/re-edit, saved edited template recall and shortening, caret-control tab deletion, embedded Ctrl-Z data, unknown and lowercase Escape suffixes, repeated Escape, EOF, guards, and BIOS echo")
+    print("PASS: buffered CON boundaries, ESC/R overwrite/insert template position and ESC/U copies, capacity BEL and backspace, prior-template copy at capacity in insert mode, Escape copy/skip and insert/overwrite transitions, physical newline retention, raw DEL, BS and ESC/D template backspace, cancel/re-edit, saved edited template recall and shortening, caret-control tab deletion, embedded Ctrl-Z data, unknown and lowercase Escape suffixes, repeated Escape, zero/one-remaining ESC/T and ESC/W delimiter consumption, EOF, guards, and BIOS echo")
 }
 EOF
 

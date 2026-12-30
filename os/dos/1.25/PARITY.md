@@ -836,6 +836,30 @@ while `SKIPSTR` advances by that distance, so the found delimiter remains at
 These are host-extracted production routines with scripted BIOS endpoints,
 not guest execution or runtime stack-fit evidence.
 
+
+The zero- and one-byte remainder cases now check delimiter consumption when no
+search candidate can follow the current template cursor. In the one-byte case,
+`AB` are skipped from template `ABC`, ESC/T reads `C` as its suffix, and ESC/U
+then copies the still-current `C`; the stored line and echo are `C CR`, with 10
+keyboard bytes consumed. In the exhausted case, three ESC/V commands move past
+`ABC`, ESC/W consumes distinctive suffix `X`, typed `Y` is retained, and a
+following ESC/U copies nothing; the result and echo are `Y CR`, with 13 bytes
+consumed. Both cases assert caller-buffer and output sentinels, template-copy
+results and BIOS cursor columns.
+
+The pinned path is `BUFIN`'s `ESC` (`MSDOS.ASM:2767-2776`), which reads the
+suffix before `ESCTAB` selects ESC/T or ESC/W (`221-252`). ESC/T dispatches to
+`COPYSTR` and ESC/W to `SKIPSTR` (`2970-2983`); both call `FINDOLD`
+(`2874-2876`). `FINDOLD` calls `IN` for the delimiter before calculating
+`BL-BH`, and returns not-found when that remainder is zero or one
+(`2939-2971`). For longer remainders it searches from `SI+1`, so the current
+template byte is excluded. The extracted guest follows that order: the
+`in_()` delimiter argument is evaluated before `find_old` checks its range.
+The measured cases match the reference. No production change was indicated.
+This is host-extracted guest code with BIOS endpoints, not guest execution or
+runtime stack-fit evidence. #80 guest verification still needs to connect
+runtime stack fit, and C01 remains open.
+
 The fixture now covers the active MSVER insert switch as well. `MSDOS.ASM:42-61`
 sets `TOGLINS=FALSE`; the non-IBM `ESCTAB` maps `P` and `Q` to `ENTERINS` and
 `EXITINS` (`221-252,2956-2976`). `ENTERINS` sets AH to -1 and `EXITINS` clears

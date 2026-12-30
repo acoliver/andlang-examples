@@ -125,6 +125,22 @@ scanning the prefix. The full parent at `d9d2771cd2a1d642cd12d5a5fd68873cbb99e89
 fails the Ctrl-A tab assertion 43; updated source passes. These checks do not
 establish guest execution.
 
+
+
+The delimiter boundary cases exercise extracted `buffered_input` with one
+prior-template byte remaining and with the cursor already exhausted. In the
+first, ESC/T consumes the current final template byte as its suffix even
+though `FINDOLD` has no later search candidate; following ESC/U copies that
+same byte. In the exhausted case, ESC/W consumes `X`, typed `Y` remains input,
+and subsequent ESC/U copies nothing. Exact saved lengths and bytes, BIOS echo,
+keyboard consumption, cursor columns and caller/output sentinels are checked.
+The reference order is `ESC` reading the suffix before table dispatch
+(`MSDOS.ASM:2767-2776`), followed by `COPYSTR`/`SKIPSTR` and `FINDOLD`
+(`2874-2876,2939-2971`); `FINDOLD` calls `IN` before its zero/one remainder
+returns. The extracted guest matches, so this adds comparison coverage without
+a production edit. The evidence remains host-extracted, not guest execution or
+runtime stack-fit proof; #80 guest verification still needs to connect runtime
+stack fit, and C01 remains open.
 The focused fixture also invokes extracted `buffered_input` with explicit
 capacities 0, 1 and 3. In pinned BUFIN, `AL=0` returns before reading input
 (`MSDOS.ASM:2705-2712`); positive `AL` sets `DL=AL-1`, reserving the final
