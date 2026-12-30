@@ -1111,6 +1111,19 @@ reference is pinned `MOVNAME`/`DOOPEN` (`MSDOS.ASM:804-833,867-906`) and
 
 The integrated `test-command-dir-host.sh` fixture routes production `do_dir` AH=11h/AH=12h calls through the kernel's extracted `fcb_search1112`. Separate A:/B: DPBs and root sectors contain FOO.TXT at sizes 17 and 29 bytes. Existing exact-output controls cover default A:, explicit B:, lowercase `b:foo.txt`, and drive-only `B:` with a second B: file. In the new interleaving case, unqualified A: `*.txt` returns two exact A: rows at sizes 17 and 6; after AH=11h, the harness changes current drive to B: before the first AH=12h. The production routine resolves the saved A: DPB for both NEXT calls, and stores `FFFFh` in the cursor on exhaustion. A fresh unqualified command resolves B: and returns its two exact rows at sizes 29 and 31. A scratch negative control restores the former adapter, which selects the current drive on NEXT and fails the A: row assertion. Pinned `MSDOS.ASM:2494-2524,2554-2570` traces SRCHFRST/SAVPLCE and SRCHNXT restoring `DRVBP`; `COMMAND.ASM:1029-1059,1128-1153` traces CATALOG parsing and its repeated search loop. This is synthetic host evidence, not guest or physical-media execution; fresh linking and runtime stack fit remain open.
 
+
+The same integration harness extracts the production kernel `device_id` and
+constants. It compares exact DIR bytes for `NUL`, `CON.TXT` and `NUL.*`, checks
+all 33 bytes of NUL's returned DTA, verifies AH=12h reaches the `FFFFh` cursor
+without any root-sector reads, and uses `NUL1.TXT` as a near-name miss that
+must read the root. Pinned `MSDOS.ASM:516-543` checks only the remaining four
+bytes of the eight-byte name field after a device stem, not the extension;
+`2494-2550` saves and materializes the device result, and `2554-2570` exhausts
+the negative cursor on the next search. The complete parent kernel source
+fails with the old 14-byte `File not found` output for NUL; the changed source
+passes. These are synthetic host tests, not guest COMMAND execution, physical
+media or runtime stack-fit evidence. C01 and #80 guest verification remain
+open.
 `tools/test-fcb-open-host.sh` extracts the production AH=29 parser, `find_file_matching`, `fcb_open` and `fcb_close`, plus ASM's `set_ext`; directory reads, open completion, FAT loading, flush and writes are adapters. Hidden and system duplicate `TEST.ASM` entries precede an ordinary entry. Exact `TEST.ASM`, wildcard `TEST*.ASM`, and `*.*` open ordinary slot 3; hidden-only and system-only exact names return not found; read-only `TEST1234.ASM` opens slot 4. The close fixture dirties the wildcard-opened FCB and asserts that only slot 3's metadata is updated, both skipped entries' bytes remain identical, and CLOSE returns success and sets the clean flag. Clean close succeeds without a write; wrong-drive and missing-name dirty close return `FFh`. Deleted, end-marker, empty-basename, missing-name, wrong-extension and selector cases remain. The full parent guest source at `47e134bb051db62112998b43c3400d563e01dc3d` fails the close assertion with exit 74 because unfiltered lookup picks the hidden entry; changed source passes. This host harness does not prove physical media behavior, guest execution, linking or runtime stack fit.
 
 

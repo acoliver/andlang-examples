@@ -2246,3 +2246,30 @@ and continues after an unrecognized letter, and `CATALOG`'s `/W` and `/P`
 checks at 1045-1053 and 1128-1153. The extracted host fixture runs the parser,
 production `do_dir`, `fcb_search` and synthetic root sectors; it does not
 establish guest COM execution, fresh linking or runtime stack fit.
+
+### DIR reserved-device search
+
+The integrated `tools/test-command-dir-host.sh` now extracts production
+`device_id` and its device constants before compilation instead of stubbing
+lookup. Exact output checks cover `NUL`, `CON.TXT` and `NUL.*`; `NUL`'s returned
+33-byte DTA is checked byte-for-byte, its AH=12h call exhausts to `FFFFh`, and
+all three searches must perform zero directory-sector reads. `NUL1.TXT` is a
+near-name control: it returns `File not found` only after the production root
+search reads a directory sector.
+
+Pinned `MSDOS.ASM:516-543` (`DEVNAME`) compares a four-byte device name and
+checks only the remaining four bytes of the eight-byte FCB name for spaces;
+the extension is not part of the device check. `SRCHFRST`/`SAVPLCE`
+(`2494-2533`) route the device result through `SRCHDEV` (`2535-2550`), which
+writes the zero drive byte, device spelling, blank remainder and zeroed
+metadata. `SRCHNXT` (`2554-2570`) sees the negative device cursor and exhausts
+through `KILLSRCH1`. `COMMAND.ASM:1029-1059,1128-1153` (`CATALOG`,
+`SHOWDIR`, `SCROLL`) consumes that first result and next-search exhaustion.
+The parent kernel at `abde5301664ff837a159e9ffb21d0c6c17450e56` fails the new
+NUL output assertion with a 14-byte `File not found` result instead of the
+42-byte device listing. The guest now matches the reference by ignoring the
+extension during device recognition, emitting a blank extension in the DTA,
+and marking the saved device cursor for AH=12h exhaustion. This is extracted
+host evidence with synthetic roots, not guest COMMAND execution, physical
+media, fresh guest linking or runtime stack-fit evidence. C01 and #80 guest
+verification remain open.

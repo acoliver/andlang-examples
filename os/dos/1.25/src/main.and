@@ -2218,14 +2218,18 @@ fn fcb_search(drv: u8, fcb: *mut u8, dta: *mut u8, attr: u8, first: bool) -> u8 
         if first {
             const id = device_id(fcb.offset(1))
             if id != 0 {
-                std.ptr.write(fcb.offset(16), id)
-                std.ptr.write(fcb.offset(17), 0)
+                std.ptr.write(fcb.offset(16), 0)
+                std.ptr.write(fcb.offset(17), id)
                 std.ptr.write(fcb.offset(18), 0)
                 std.ptr.write(fcb.offset(19), 0)
                 std.ptr.write(dta, 0)
                 var i: u8 = 1
-                while i < 12 {
+                while i < 5 {
                     std.ptr.write(dta.offset(i as! isize), std.ptr.read(fcb.offset(i as! isize)))
+                    i = i + 1
+                }
+                while i < 12 {
+                    std.ptr.write(dta.offset(i as! isize), 0x20)
                     i = i + 1
                 }
                 var j: u8 = 12
@@ -2245,6 +2249,11 @@ fn fcb_search(drv: u8, fcb: *mut u8, dta: *mut u8, attr: u8, first: bool) -> u8 
                 ((std.ptr.read(fcb.offset(19)) as! u16) << 8)
             entry_index = (std.ptr.read(fcb.offset(16)) as! u16) |
                 ((std.ptr.read(fcb.offset(17)) as! u16) << 8)
+            if (entry_index >> 8) >= 0x80 {
+                std.ptr.write(fcb.offset(16), 0xFF)
+                std.ptr.write(fcb.offset(17), 0xFF)
+                return 0xFF
+            }
             if saved_dpb != dpb_id || entry_index == 0xFFFF {
                 return 0xFF
             }
@@ -3809,9 +3818,9 @@ fn device_id(name: *mut u8) -> u8 {
         const c1 = std.ptr.read(name.offset(1))
         const c2 = std.ptr.read(name.offset(2))
         const c3 = std.ptr.read(name.offset(3))
-        // The seven bytes after the four-letter stem must be blanks.
+        // DEVNAME checks only the remaining four name bytes, not the extension.
         var i: u8 = 4
-        while i < 11 {
+        while i < 8 {
             if std.ptr.read(name.offset(i as! isize)) != 0x20 { return 0 }
             i = i + 1
         }

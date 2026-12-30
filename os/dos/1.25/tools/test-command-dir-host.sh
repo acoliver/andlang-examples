@@ -228,7 +228,6 @@ static mut HARNESS_FCB: [u8; 37] = [0; 37]
 static mut SWITCH_TO_B: u8 = 0
 static mut AH12_CALLS: u8 = 0
 static mut ROOT_READ_COUNT: u8 = 0
-fn device_id(_name: *mut u8) -> u8 { 0 }
 fn off(p: *mut u8) -> u16 {
     unsafe {
         if p == std.ptr.addr_of_mut(mut DPB_A) as *mut u8 { 0x1234 }
@@ -240,7 +239,7 @@ fn get_dpb(drv: u8) -> *mut Dpb {
     unsafe {
         if drv == 0 { std.ptr.addr_of_mut(mut DPB_A) }
         else if drv == 1 { std.ptr.addr_of_mut(mut DPB_B) }
-        else { std.process.exit(90) }
+        else { std.process.exit(140 + drv as! i32) }
     }
 }
 fn get_current_drive() -> u8 { unsafe { CURRENT_DRIVE } }
@@ -319,8 +318,9 @@ extract_functions "$source" scan_dir_switches print_u32 print_dta_name print_dta
 sed -i '' 's/var r: Regs = Regs { ax: 0x0C08, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }/pause_key()/; /std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r))/d' "$work/production.and"
 
 awk '/^static mut PARSE29_DS:/ { copy=1 } copy { print } /^static mut PARSE29_FCB:/ { exit }' "$kernel_source" >>"$work/production.and"
-extract_functions "$kernel_source" fcb_drive fcb_search fcb_search1112 parse29 parse29_field is_parse_skip_delim is_parse_delim is_parse_ctrl upper_parse \
+extract_functions "$kernel_source" device_id fcb_drive fcb_search fcb_search1112 parse29 parse29_field is_parse_skip_delim is_parse_delim is_parse_ctrl upper_parse \
     | sed -e 's/^fn parse29(/fn kernel_parse29(/' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/SEARCH1112_DTA.as_ptr()/SEARCH1112_DTA.as_mut_ptr()/g' >>"$work/production.and"
+sed -n '155,159p' "$kernel_source" >>"$work/production.and"
 cat >>"$work/production.and" <<'EOF'
 @unchecked
 fn fcb_stage_in(_regs: Intpack) -> *mut u8 { HARNESS_FCB.as_mut_ptr() }
@@ -346,7 +346,7 @@ fn far_copy_from_seg(_seg: u16, off: u16, dst: *mut u8, len: u16) {
     }
 }
 @unchecked
-fn drive_count() -> u8 { 4 }
+fn drive_count() -> u8 { 2 }
 EOF
 
 cat >>"$work/production.and" <<'EOF'
@@ -466,6 +466,33 @@ fn check_selection() {
         SEARCH_ROOT = true
         CURRENT_DRIVE = 0
     }
+    unsafe { ROOT_READ_COUNT = 0; AH12_CALLS = 0 }
+    reset()
+    do_dir("NUL\r".as_ptr() as *mut u8)
+    check_exact("NUL                 0  \r\n        1 File(s)".as_ptr(), 42, 100)
+    unsafe {
+        if ROOT_READ_COUNT != 0 || AH12_CALLS != 1 || HARNESS_FCB[16] != 0xFF || HARNESS_FCB[17] != 0xFF { std.process.exit(94) }
+        if SEARCH1112_DTA[0] != 0 || SEARCH1112_DTA[1] != 78 || SEARCH1112_DTA[2] != 85 || SEARCH1112_DTA[3] != 76 || SEARCH1112_DTA[4] != 32 { std.process.exit(101) }
+        var i: u8 = 5
+        while i < 12 { if SEARCH1112_DTA[i as usize] != 32 { std.process.exit(92) }; i = i + 1 }
+        i = 12
+        while i < 33 { if SEARCH1112_DTA[i as usize] != 0 { std.process.exit(93) }; i = i + 1 }
+    }
+    unsafe { ROOT_READ_COUNT = 0; AH12_CALLS = 0 }
+    reset()
+    do_dir("CON.TXT\r".as_ptr() as *mut u8)
+    check_exact("CON                 0  \r\n        1 File(s)".as_ptr(), 42, 110)
+    unsafe { if ROOT_READ_COUNT != 0 || AH12_CALLS != 1 { std.process.exit(111) } }
+    unsafe { ROOT_READ_COUNT = 0; AH12_CALLS = 0 }
+    reset()
+    do_dir("NUL.*\r".as_ptr() as *mut u8)
+    check_exact("NUL                 0  \r\n        1 File(s)".as_ptr(), 42, 120)
+    unsafe { if ROOT_READ_COUNT != 0 || AH12_CALLS != 1 { std.process.exit(121) } }
+    unsafe { ROOT_READ_COUNT = 0; AH12_CALLS = 0 }
+    reset()
+    do_dir("NUL1.TXT\r".as_ptr() as *mut u8)
+    check_exact("File not found".as_ptr(), 14, 130)
+    unsafe { if ROOT_READ_COUNT == 0 || AH12_CALLS != 0 { std.process.exit(131) } }
     reset()
     do_dir("foo.txt\r".as_ptr() as *mut u8)
     check_exact("FOO      TXT       17  \r\n        1 File(s)".as_ptr(), 42, 90)
