@@ -920,8 +920,8 @@ fn buffered_input(seg: u16, off: u16) {
                     if dh < dl {
                         std.ptr.write(ib.offset(dh as! isize), ESCCHR)
                         dh = dh + 1
-                        buf_out(ESCCHR)
-                    }
+                        buf_out(ESCCHR); if ah == 0 && bh < bl { bh = bh + 1 }
+                    } else { con_out(7) }
                 }
                 continue
             }
