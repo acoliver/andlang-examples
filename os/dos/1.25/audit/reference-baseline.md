@@ -68,11 +68,15 @@ The compatibility defect was in the port's prior `open_device` loop, which
 zeroed offsets 12 through 36 before filling selected fields. Upstream
 The K07 fixture also exercises NUL sequential read/write, random read/write,
 and block read/write. NUL reads report EOF without changing the DTA, DEVID, or
-sequential cursor. Random EOF still applies FINRND's derived extent/NR cursor,
-and successful random writes restore the caller's RR after the sequential
-device path. Block reads report zero records at EOF, while block writes accept
-the requested record count. The reference and rebuilt port both pass these
-assertions while retaining the original marker,
+sequential cursor. The focused host fixture now exercises three AH=14h EOF
+reads, two AH=15h writes and a subsequent EOF read on one opened FCB. Both
+writes return success and advance NR; the later EOF preserves that cursor and
+the guarded DTA. It requires no disk or console output and closes successfully.
+Random EOF still applies FINRND's derived extent/NR cursor, and successful
+random writes restore the caller's RR after the sequential device path. Block
+reads report zero records at EOF, while block writes accept the requested
+record count. The reference and rebuilt port both pass these assertions while
+retaining the original marker,
 `KABCDEFGHIJKL MNOPQRSTUVWXYZ0123`.
 
 `MSDOS.ASM` OPENDEV instead starts at offset 13 and writes through offset 24;

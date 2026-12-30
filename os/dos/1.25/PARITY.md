@@ -584,28 +584,37 @@ mitigates the fault. The warnings remain until the compiler can omit that
 prologue load for tiny-model builds. [build-command.sh](tools/build-command.sh)
 fails on any count other than three.
 
-### NUL sequential FCB reads
+### NUL sequential FCB reads and writes
 
-`tools/test-fcb-nul-sequential-host.sh` extracts the production device lookup,
-`fcb_open`, `open_device`, `read_device`, sequential-read bridge and piece
-engine, plus CLOSE. It opens `NUL.TXT`, makes three sequential AH=14h reads,
-and checks EOF status on each call, unchanged poisoned DTA bytes, the caller's
-NR/extent/RR sentinels and DEVID `FDh`, then closes successfully. The counters
-require no directory/FAT/data-sector reads or writes during NUL OPEN, reads or
-CLOSE. `NUL1.TXT` is a near-name control and must use the disk lookup path.
-The fixture substitutes only segmented-memory and physical-I/O boundaries; the
-production device read and sequential dispatch logic run in the harness.
+`tools/test-fcb-nul-sequential-host.sh` extracts production device lookup,
+`fcb_open`/`open_device`, `read_device`, `write_device`, sequential read/write
+bridges and piece engines, and CLOSE. It opens `NUL.TXT`, performs three AH=14h
+EOF reads, then two successful AH=15h writes on the same FCB and another AH=14h
+EOF read. Assertions cover each returned status, the NR/extent cursor after
+each write and the final EOF, DEVID `FDh`, poisoned/guarded DTA bytes, and zero
+directory/FAT/data-sector or console output. CLOSE succeeds without I/O.
+`NUL1.TXT` remains a disk-lookup control. The fixture uses synthetic caller
+memory, segmented-memory transfer and physical-I/O/output endpoints; device
+routing and the production sequential bridge/piece routines run in the host
+harness. It does not run the complete INT 21h handler or establish guest
+execution, fresh linking or runtime stack fit.
 
 Pinned `MSDOS.ASM:867-929` routes the recognized device name through OPENDEV,
 which initializes FCB offsets 13-24 and stores the device ID. `LOAD` branches
 to READDEV for a device at `MSDOS.ASM:1865-1879`; for NUL, the two `INC BL`
-steps reach `ENDRDDEV` without writing the DTA or clearing DEVID. The clear at
-`MSDOS.ASM:1840` is reached from the console-input path, not generic device
-EOF. The previous port cleared DEVID bit 40h for every status-1 device read,
-so the first NUL EOF changed `FDh` to `BDh`. The fixture reproduced that failure
-against the complete parent implementation; the port now limits that bit clear
-to CON. It remains extracted-host evidence with synthetic memory and I/O, not
-guest execution, fresh linking, physical media or runtime stack-fit evidence.
+steps reach `ENDRDDEV` without writing the DTA or clearing DEVID. In the write
+path, `STORE` selects WRTDEV at `MSDOS.ASM:2067-2095`; WRTDEV reaches
+`ENDWRDEV` and restores `CX` from `RECCNT` at `MSDOS.ASM:2011-2045`, then
+enters `ADDREC` (`MSDOS.ASM:1990-2004`), advancing the caller's record cursor even though NUL
+discarded the data. The focused fixture confirms two writes advance NR twice,
+then a further NUL read returns EOF without advancing it or changing the DTA.
+A scratch-only negative control that bypasses the write cursor update fails the
+NR assertion, so the fixture detects that regression. The clear at
+`MSDOS.ASM:1840` is reached from the console-input path, not
+generic device EOF. The previous port cleared DEVID bit 40h for every status-1
+device read, so the first NUL EOF changed `FDh` to `BDh`; the fixture reproduced
+that failure against the complete parent implementation, and the port now
+limits that bit clear to CON.
 
 Console line editing has not been compared key by key with `BUFIN` and
 `ESCTAB`. Derive input sequences from those tables and check the edited

@@ -46,6 +46,7 @@ static mut DISK_READS: u16 = 0
 static mut DISK_WRITES: u16 = 0
 static mut FAT_LOADS: u16 = 0
 static mut DIR_READS: u16 = 0
+static mut CONSOLE_WRITES: u16 = 0
 struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
 static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 16, firrec: 4, maxclus: 40, fatsiz: 1, firdir: 2, fat: 0, spt: 0, heads: 0, sectors: 40 }
 @unchecked
@@ -90,6 +91,18 @@ fn read_dir_sector(_drv: u8, _sec: u16) -> u8 { unsafe { DIR_READS = DIR_READS +
 fn fat_get(_fat: *mut u8, _cluster: u16) -> u16 { 0xFFF }
 @unchecked
 fn cluster_sector(_dpb: *mut Dpb, _cluster: u16) -> u16 { 4 }
+@unchecked
+fn find_file(_drv: u8, _name: *mut u8) -> u16 { 0xFFFF }
+@unchecked
+fn alloc_cluster(_drv: u8) -> u16 { 0 }
+@unchecked
+fn fat_set(_fat: *mut u8, _cluster: u16, _value: u16) {}
+@unchecked
+fn con_out(_c: u8) { unsafe { CONSOLE_WRITES = CONSOLE_WRITES + 1 } }
+@unchecked
+fn aux_out(_c: u8) { unsafe { CONSOLE_WRITES = CONSOLE_WRITES + 1 } }
+@unchecked
+fn bios_print(_c: u8) { unsafe { CONSOLE_WRITES = CONSOLE_WRITES + 1 } }
 static mut FATIMG: [u8; 64] = [0; 64]
 static mut SECTBUF: [u8; 512] = [0; 512]
 static mut FATDRV: u8 = 0
@@ -105,7 +118,7 @@ fn check(value: bool, code: u8) { if !value { print("NUL sequential failure {cod
 
 EOF
 
-extract_functions "$kernel_source" device_id open_device read_device fcb_open fcb_open_matching fcb_close_matching fcb_close fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_out fcb_advance_cursor fcb_read_seq_far fcb_read_seq_piece | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
+extract_functions "$kernel_source" device_id open_device read_device write_device fcb_open fcb_open_matching fcb_close_matching fcb_close fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_out fcb_piece_in fcb_advance_cursor fcb_read_seq_far fcb_read_seq_piece fcb_write_seq_far fcb_write_seq_piece | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
 
 cat >>"$work/harness.and" <<'EOF'
 fn main() {
@@ -144,9 +157,21 @@ fn main() {
             while i < 128 { check(FAR_MEMORY[(0x6100 + i) as usize] == 0xCC, 15); i = i + 1 }
             attempt = attempt + 1
         }
-        check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0, 17)
+        i = 0
+        while i < 128 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6100 + i) as! isize), (i ^ 0xA5) as! u8); i = i + 1 }
+        check(fcb_write_seq_far(0, fcb.as_mut_ptr(), 0x1234, 0x6100) == 0, 25)
+        check(fcb[24] == DEV_NUL && fcb[12] == 0x5A && fcb[13] == 0 && fcb[32] == 0x29, 26)
+        check(fcb_write_seq_far(0, fcb.as_mut_ptr(), 0x1234, 0x6100) == 0, 27)
+        check(fcb[24] == DEV_NUL && fcb[12] == 0x5A && fcb[13] == 0 && fcb[32] == 0x2A, 28)
+        check(FAR_MEMORY[0x60FF] == 0 && FAR_MEMORY[0x6180] == 0, 29)
+        check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0x1234, 0x6100) == 1, 30)
+        check(fcb[24] == DEV_NUL && fcb[12] == 0x5A && fcb[13] == 0 && fcb[32] == 0x2A, 31)
+        i = 0
+        while i < 128 { check(FAR_MEMORY[(0x6100 + i) as usize] == ((i ^ 0xA5) as! u8), 32); i = i + 1 }
+        check(FAR_MEMORY[0x60FF] == 0 && FAR_MEMORY[0x6180] == 0, 33)
+        check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CONSOLE_WRITES == 0, 17)
         check(fcb_close(0, fcb.as_mut_ptr()) == 0, 18)
-        check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0, 19)
+        check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CONSOLE_WRITES == 0, 19)
         var near: [u8; 11] = [78,85,76,49,32,32,32,32,84,88,84]
         check(device_id(near.as_mut_ptr()) == 0, 20)
         var ordinary: [u8; 37] = [0; 37]
@@ -157,7 +182,7 @@ fn main() {
         check(fcb_open(0, ordinary.as_mut_ptr()) == 0, 21)
         check(ordinary[24] == 0, 24)
         check(DIR_READS == before + 1 && FAT_LOADS == fat_before + 1 && DISK_READS == 0, 22)
-        print("PASS: OPEN NUL.TXT, repeated sequential device EOF reads, guarded DTA/cursor preservation, CLOSE, and NUL1.TXT disk lookup")
+        print("PASS: OPEN NUL.TXT, repeated sequential EOF reads, two writes with cursor advance, later EOF preservation, CLOSE, and NUL1.TXT disk lookup")
     }
 }
 EOF

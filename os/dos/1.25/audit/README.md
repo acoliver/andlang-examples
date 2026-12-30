@@ -203,10 +203,11 @@ valid symbol value. These checks do not run ASM.COM.
 `load_source`, both passes and output formatting. Synthetic source sectors
 back sequential DTA reads; directory metadata, sector I/O and DOS device
 boundaries are adapters. `tools/test-fcb-nul-sequential-host.sh` separately
-extracts the production NUL OPEN/read/CLOSE path and verifies repeated
-sequential EOF behavior, poisoned DTA and cursor/DEVID preservation, no disk
-I/O, and the `NUL1.TXT` disk-name control. Its x86, segmented-memory and
-physical-I/O endpoints are adapters, not device-read logic. Initial directory
+extracts the production NUL OPEN, sequential read/write and CLOSE paths. On one caller FCB it checks
+repeated AH=14h EOF reads, two successful AH=15h writes and a later EOF read,
+including status, cursor/DEVID, DTA guards, and no disk or console output.
+`NUL1.TXT` remains the disk-name control. Segmented-memory, physical-I/O and
+output endpoints are adapters, not device read/write logic. Initial directory
 entries are slots 0-5: deleted
 `TEST.ASM`, `TEST.ASM`, `TEST1234.ASM`, `TEST.TXT`, `MIXED.ASM`, and
 `OTHER.TXT`; slot 6 is the first end marker. In the small success case, HEX
