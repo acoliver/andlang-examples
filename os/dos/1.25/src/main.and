@@ -3791,7 +3791,7 @@ fn fcb_write_random_block(drv: u8, fcb: *mut u8, dta: *mut u8, dta_capacity: u32
             var dev_done: u16 = 0
             var dev_result: u8 = 0
             while dev_done < requested {
-                const status = write_device(std.ptr.read(fcb.offset(24)), dta.offset((dev_done as u32 * recsize) as! isize), recsize as! u16)
+                const status = write_device(std.ptr.read(fcb.offset(24)) | 0x40, dta.offset((dev_done as u32 * recsize) as! isize), recsize as! u16)
                 if status != 0 { dev_result = status; break }
                 dev_done = dev_done + 1
             }

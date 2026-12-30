@@ -2363,9 +2363,24 @@ counters do not change. `STORE` routes an FCB with the device bit set to
 separate AH=04h path through `BIOSAUXOUT` (`438-445`), not the FCB write
 route. This host fixture uses scripted output capture and segmented-memory
 adapters, not physical serial I/O, complete interrupt-handler execution or
-guest execution. It is test-only evidence; no production discrepancy was
-confirmed. #80 guest verification still needs to connect runtime stack fit,
-and C01 remains open.
+guest execution. A follow-up on that same open FCB first reads `A 1A` to
+latch DEVID as BEh, then writes `a b 1A c` through production AH=15h. AUX
+receives exactly `a b 1A`, DEVID remains BEh, and the sequential cursor moves
+to NR=0/EXTENT=1. Production AH=28h then writes two 4-byte records from RR
+127, each containing Ctrl-Z before its final byte. AUX receives
+`P Q 1A S T 1A`: Ctrl-Z stops the current WRTDEV record, but does not stop
+the enclosing multi-record block. The call returns AL/CX=0/2 with RR=129,
+NR=1/EXTENT=1, and leaves DEVID BEh. The next AH=21h returns EOF without
+consuming the queued AUX response or changing guarded DTA bytes. No printer,
+console, disk, FAT or directory output occurs. This exposed that the block
+writer passed BEh directly to `write_device`, which recognized only FEh as
+AUX and sent the bytes to the printer path. It now sets STORE's transient
+40h bit before each device-record write, matching the sequential path and
+reference `STORE`/`WRTDEV` routing. The complete parent source fails the new
+AH=28h AUX-byte assertion; the updated routine passes. This host fixture uses
+scripted AUX and memory adapters, not physical serial I/O or guest execution.
+#80 guest verification still needs to connect runtime stack fit, and C01
+remains open.
 
 
 ### AH=28h WRTEOF record-to-byte targets beyond 64 KiB
