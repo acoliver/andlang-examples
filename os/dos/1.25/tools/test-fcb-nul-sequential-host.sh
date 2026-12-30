@@ -53,8 +53,8 @@ static mut CON_CTRLZ: bool = false
 static mut CONBUF: [u8; 131] = [0; 131]
 static mut CON_INPUT_CALLS: u8 = 0
 static mut CON_TEST_MODE: u8 = 0
-static mut CON_TEST_DATA: [u8; 32] = [0; 32]
-static mut CON_TEST_LENGTHS: [u8; 4] = [0; 4]
+static mut CON_TEST_DATA: [u8; 48] = [0; 48]
+static mut CON_TEST_LENGTHS: [u8; 6] = [0; 6]
 struct Intpack { gs: u16, fs: u16, es: u16, ds: u16, di: u16, si: u16, bp: u16, sp: u16, bx: u16, dx: u16, cx: u16, ax: u16, ip: u16, cs: u16, flags: u32 }
 static mut RND_DS: u16 = 0
 static mut RND_DX: u16 = 0
@@ -98,6 +98,7 @@ fn buffered_input(_seg: u16, _off: u16) {
                 std.ptr.write(CONBUF.as_mut_ptr().offset((i + 2) as! isize), CON_TEST_DATA[(index * 8) + i as usize])
                 i = i + 1
             }
+            std.ptr.write(CONBUF.as_mut_ptr().offset((len + 2) as! isize), 13)
         } else if CON_INPUT_CALLS == 1 {
             std.ptr.write(CONBUF.as_mut_ptr().offset(1), 1)
             std.ptr.write(CONBUF.as_mut_ptr().offset(2), 0x1A)
@@ -505,7 +506,7 @@ fn main() {
         check(fcb_open(0, fcb.as_mut_ptr()) == 0 && fcb[24] == DEV_CON, 113)
         check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 3, 114)
         check(CON_INPUT_CALLS == 2 && fcb[24] == DEV_CON && fcb[32] == 1, 115)
-        check(FAR_MEMORY[0x6500] == 0x53 && FAR_MEMORY[0x6501] == 10 && FAR_MEMORY[0x6502] == 0, 116)
+        check(FAR_MEMORY[0x6500] == 0x53 && FAR_MEMORY[0x6501] == 13 && FAR_MEMORY[0x6502] == 10, 116)
         check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == fat_before + 1 && DIR_READS == before + 1 && CONSOLE_WRITES == 0, 117)
 
         // READCON checks Ctrl-Z only in the first input position. Embedded
@@ -526,15 +527,15 @@ fn main() {
         i = 0
         while i < 128 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6500 + i) as! isize), 0xCC); i = i + 1 }
         check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 3, 119)
-        check(FAR_MEMORY[0x6500] == 65 && FAR_MEMORY[0x6501] == 0x1A && FAR_MEMORY[0x6502] == 66 && FAR_MEMORY[0x6503] == 10, 120)
-        i = 4
+        check(FAR_MEMORY[0x6500] == 65 && FAR_MEMORY[0x6501] == 0x1A && FAR_MEMORY[0x6502] == 66 && FAR_MEMORY[0x6503] == 13 && FAR_MEMORY[0x6504] == 10, 120)
+        i = 5
         while i < 128 { check(FAR_MEMORY[(0x6500 + i) as usize] == 0, 121); i = i + 1 }
         check(FAR_MEMORY[0x64FF] == 0xA5 && FAR_MEMORY[0x6581] == 0x5A && fcb[24] == DEV_CON && fcb[32] == 1, 122)
         i = 0
         while i < 128 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6500 + i) as! isize), 0xCC); i = i + 1 }
         check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 3, 123)
-        check(FAR_MEMORY[0x6500] == 78 && FAR_MEMORY[0x6501] == 69 && FAR_MEMORY[0x6502] == 88 && FAR_MEMORY[0x6503] == 84 && FAR_MEMORY[0x6504] == 10, 124)
-        i = 5
+        check(FAR_MEMORY[0x6500] == 78 && FAR_MEMORY[0x6501] == 69 && FAR_MEMORY[0x6502] == 88 && FAR_MEMORY[0x6503] == 84 && FAR_MEMORY[0x6504] == 13 && FAR_MEMORY[0x6505] == 10, 124)
+        i = 6
         while i < 128 { check(FAR_MEMORY[(0x6500 + i) as usize] == 0, 125); i = i + 1 }
         check(fcb[24] == DEV_CON && fcb[32] == 2 && CON_INPUT_CALLS == 2, 126)
         check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 3, 127)
@@ -549,7 +550,7 @@ fn main() {
         fcb[12] = 0; fcb[13] = 0; fcb[32] = 0
         check(fcb_open(0, fcb.as_mut_ptr()) == 0 && fcb[24] == DEV_CON, 133)
         check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 3, 134)
-        check(FAR_MEMORY[0x6500] == 65 && FAR_MEMORY[0x6501] == 70 && FAR_MEMORY[0x6502] == 84 && FAR_MEMORY[0x6503] == 69 && FAR_MEMORY[0x6504] == 82 && FAR_MEMORY[0x6505] == 10, 135)
+        check(FAR_MEMORY[0x6500] == 65 && FAR_MEMORY[0x6501] == 70 && FAR_MEMORY[0x6502] == 84 && FAR_MEMORY[0x6503] == 69 && FAR_MEMORY[0x6504] == 82 && FAR_MEMORY[0x6505] == 13 && FAR_MEMORY[0x6506] == 10, 135)
         check(fcb[24] == DEV_CON && fcb[32] == 1 && CON_INPUT_CALLS == 4, 136)
         check(FAR_MEMORY[0x64FF] == 0xA5 && FAR_MEMORY[0x6581] == 0x5A, 137)
         // A short record boundary inside one buffered line must not treat
@@ -579,22 +580,73 @@ fn main() {
         i = 0
         while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6500 + i) as! isize), 0xCC); i = i + 1 }
         check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 0, 144)
-        check(FAR_MEMORY[0x6500] == 0x1A && FAR_MEMORY[0x6501] == 69 && FAR_MEMORY[0x6502] == 70 && FAR_MEMORY[0x6503] == 10, 145)
+        check(FAR_MEMORY[0x6500] == 0x1A && FAR_MEMORY[0x6501] == 69 && FAR_MEMORY[0x6502] == 70 && FAR_MEMORY[0x6503] == 13, 145)
         check(FAR_MEMORY[0x64FF] == 0xA5 && FAR_MEMORY[0x6504] == 0x5A, 146)
         check(fcb[24] == DEV_CON && fcb[32] == 2 && CON_INPUT_CALLS == 1, 147)
         i = 0
         while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6500 + i) as! isize), 0xCC); i = i + 1 }
         check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 3, 148)
-        check(FAR_MEMORY[0x6500] == 0x1A && FAR_MEMORY[0x6501] == 0 && FAR_MEMORY[0x6502] == 0 && FAR_MEMORY[0x6503] == 0, 149)
+        check(FAR_MEMORY[0x6500] == 10 && FAR_MEMORY[0x6501] == 0 && FAR_MEMORY[0x6502] == 0 && FAR_MEMORY[0x6503] == 0, 149)
         check(FAR_MEMORY[0x64FF] == 0xA5 && FAR_MEMORY[0x6504] == 0x5A, 150)
-        check(fcb[24] == 0xBF && fcb[32] == 3 && CON_INPUT_CALLS == 2, 151)
+        check(fcb[24] == DEV_CON && fcb[32] == 3 && CON_INPUT_CALLS == 1, 151)
         i = 0
         while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6500 + i) as! isize), 0xCC); i = i + 1 }
-        check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 1, 152)
-        i = 0
-        while i < 4 { check(FAR_MEMORY[(0x6500 + i) as usize] == 0xCC, 153); i = i + 1 }
+        check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 3, 152)
+        check(FAR_MEMORY[0x6500] == 0x1A && FAR_MEMORY[0x6501] == 0 && FAR_MEMORY[0x6502] == 0 && FAR_MEMORY[0x6503] == 0, 153)
         check(FAR_MEMORY[0x64FF] == 0xA5 && FAR_MEMORY[0x6504] == 0x5A, 154)
-        check(fcb[24] == 0xBF && fcb[32] == 3 && CON_INPUT_CALLS == 2, 155)
+        check(fcb[24] == 0xBF && fcb[32] == 4 && CON_INPUT_CALLS == 2, 155)
+        i = 0
+        while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6500 + i) as! isize), 0xCC); i = i + 1 }
+        check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 1, 157)
+        i = 0
+        while i < 4 { check(FAR_MEMORY[(0x6500 + i) as usize] == 0xCC, 158); i = i + 1 }
+        check(fcb[24] == 0xBF && fcb[32] == 4 && CON_INPUT_CALLS == 2, 159)
+        // Empty input is CR LF, not EOF. Then verify an exact-fit CRLF,
+        // a CR/LF split across records, and a fresh buffered line afterward.
+        CON_INPUT_CALLS = 0; CON_LINE_LEN = 0; CON_LINE_POS = 0; CON_CTRLZ = false
+        std.ptr.write(CON_TEST_LENGTHS.as_mut_ptr().offset(0), 0)
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(8), 65)
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(9), 66)
+        std.ptr.write(CON_TEST_LENGTHS.as_mut_ptr().offset(1), 2)
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(16), 65)
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(17), 66)
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(18), 67)
+        std.ptr.write(CON_TEST_LENGTHS.as_mut_ptr().offset(2), 3)
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(24), 81)
+        std.ptr.write(CON_TEST_LENGTHS.as_mut_ptr().offset(3), 1)
+        fcb[12] = 0; fcb[13] = 0; fcb[32] = 0
+        check(fcb_close(0, fcb.as_mut_ptr()) == 0, 160)
+        check(fcb_open(0, fcb.as_mut_ptr()) == 0 && fcb[24] == DEV_CON, 161)
+        fcb[14] = 4; fcb[15] = 0
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x64FF), 0xA5)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6504), 0x5A)
+        i = 0
+        while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6500 + i) as! isize), 0xCC); i = i + 1 }
+        check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 3, 162)
+        check(FAR_MEMORY[0x6500] == 13 && FAR_MEMORY[0x6501] == 10 && FAR_MEMORY[0x6502] == 0 && FAR_MEMORY[0x6503] == 0, 163)
+        check(fcb[24] == DEV_CON && fcb[32] == 1 && CON_INPUT_CALLS == 1, 164)
+        i = 0
+        while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6500 + i) as! isize), 0xCC); i = i + 1 }
+        check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 0, 165)
+        check(FAR_MEMORY[0x6500] == 65 && FAR_MEMORY[0x6501] == 66 && FAR_MEMORY[0x6502] == 13 && FAR_MEMORY[0x6503] == 10, 166)
+        check(fcb[24] == DEV_CON && fcb[32] == 2 && CON_INPUT_CALLS == 2, 167)
+        i = 0
+        while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6500 + i) as! isize), 0xCC); i = i + 1 }
+        check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 0, 168)
+        check(FAR_MEMORY[0x6500] == 65 && FAR_MEMORY[0x6501] == 66 && FAR_MEMORY[0x6502] == 67 && FAR_MEMORY[0x6503] == 13, 169)
+        check(fcb[24] == DEV_CON && fcb[32] == 3 && CON_INPUT_CALLS == 3, 170)
+        i = 0
+        while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6500 + i) as! isize), 0xCC); i = i + 1 }
+        check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 3, 171)
+        check(FAR_MEMORY[0x6500] == 10 && FAR_MEMORY[0x6501] == 0 && FAR_MEMORY[0x6502] == 0 && FAR_MEMORY[0x6503] == 0, 172)
+        check(fcb[24] == DEV_CON && fcb[32] == 4 && CON_INPUT_CALLS == 3, 173)
+        i = 0
+        while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6500 + i) as! isize), 0xCC); i = i + 1 }
+        check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 3, 174)
+        check(FAR_MEMORY[0x6500] == 81 && FAR_MEMORY[0x6501] == 13 && FAR_MEMORY[0x6502] == 10 && FAR_MEMORY[0x6503] == 0, 175)
+        check(fcb[24] == DEV_CON && fcb[32] == 5 && CON_INPUT_CALLS == 4, 176)
+        check(FAR_MEMORY[0x64FF] == 0xA5 && FAR_MEMORY[0x6504] == 0x5A, 177)
+        check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == fat_before + 1 && DIR_READS == before + 1 && CONSOLE_WRITES == 0, 178)
         check(fcb_close(0, fcb.as_mut_ptr()) == 0, 156)
         print("PASS: NUL controls and CON sequential OPEN/read/CLOSE, short-record continuation, Ctrl-Z EOF, DTA guards, input consumption and reopen")
     }

@@ -716,22 +716,25 @@ The extended sequence checks records `A,1Ah,B,LF` and `NEXT,LF`; embedded Ctrl-Z
 is ordinary data, while a leading Ctrl-Z yields one partial record and latches
 EOF. It checks exact zero padding, the FCB NR cursor and DEVID, guarded DTA
 bytes, no input request on repeated EOF, CLOSE, and reopen to `AFTER,LF`.
-The same harness also sets the opened CON FCB record size to four bytes. A
-single seven-byte buffered line `A,B,C,D,1Ah,E,F` returns first as `A..D`,
-then as `1Ah,E,F,LF`; the Ctrl-Z at the start of that second sequential record
-is ordinary data because READCON checks only the first byte of a newly fetched
-line. Both reads return full-record status, preserve `DEVID=FFh`, advance NR
-once each, and leave the DTA guards intact without another buffered-input call.
-The next read fetches a fresh one-byte Ctrl-Z line, returns `1Ah` with three
-zero bytes and partial-record status, advances NR to three, and changes DEVID
-to `BFh`. A repeated read returns EOF without touching the poisoned DTA or
-requesting input. CLOSE succeeds. This matches pinned `READCON`'s first-byte
-check and `TRANBUF`'s `LOOPNZ`/CR-to-LF flow at `MSDOS.ASM:1791-1857`; no
-production discrepancy was confirmed.
-Against complete parent source `fd885480fa4a7b73715213daefa646f1a9567f3b`,
-the fixture fails at the embedded-Ctrl-Z bytes assertion. This follows
-`READCON`/`ENDRDCON` at `MSDOS.ASM:1785-1863`, `READDEV`/`ENDRDDEV` at
-`1865-1880`, and `OPENDEV` at `909-929`. In contrast, NUL opens as `FDh`; the
+The kernel's buffered input endpoint reports text length without the CR and
+leaves CR at `CONBUF+2+length` (`buffered_input`, `src/main.and:866-950`). The
+reference `READCON` enters `TRANBUF` at `MSDOS.ASM:1831-1852`; `TRANBUF` copies
+CR to the destination, writes LF into the following buffer byte, then stops on
+that LF (`1791-1807`). CR is retained. The host fixture executes production
+`read_con_record`, `read_device`, sequential FCB read and OPEN, while its
+`buffered_input` endpoint supplies text, length and CR as above. With
+four-byte records it checks an empty line as `CR LF 00 00` (status 3), `AB CR
+LF` exactly fitting (status 0), `ABC CR` followed by an `LF 00 00 00` record
+(statuses 0 and 3), and a subsequent fresh `Q CR LF 00` line (status 3).
+Every transfer checks the exact DTA bytes, guards, DEVID, NR and input-call
+count; the fixture also verifies the continued-line Ctrl-Z case, leading
+Ctrl-Z EOF, repeated EOF and no disk, FAT, directory or console I/O. The
+previous implementation synthesized only LF, omitted LF when CR ended a
+record, and treated an empty line as EOF. The test fails against the complete
+parent guest source at the updated CR/LF assertion, then passes with production
+line state tracking text, CR and LF across FCB record boundaries. This is
+host-extracted evidence with synthetic keyboard and media endpoints, not full
+INT 21h or guest execution. In contrast, NUL opens as `FDh`; the
 `LOAD`/`READDEV` increments reach `ENDRDDEV` without clearing its EOF bit,
 touching DTA or consuming console input. The same fixture preserves repeated
 NUL reads, writes, random and block controls, CLOSE, zero disk/FAT/directory/

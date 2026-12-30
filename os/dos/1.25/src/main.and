@@ -3899,39 +3899,23 @@ fn read_device(id: u8, buf: *mut u8, count: u16) -> u8 {
 fn read_con_record(buf: *mut u8, count: u16) -> u8 {
     unsafe {
         CON_CTRLZ = false
-        // BUFIN reads one line into CONBUF (capacity 128). The
-        // stored length excludes the CR, so the CR is handled
-        // synthetically at line end: TRANBUF emits it as LF and
-        // stops (the record is partial unless it filled exactly).
-        // A record longer than the line continues with the next
-        // line; the CONTPOS mechanism carries a line across
-        // records when a record ends mid-line.
+        // BUFIN's length excludes CR, but TRANBUF retains CR and consumes
+        // the LF inserted after it as the record terminator.
         var filled: u16 = 0
         while filled < count {
-            if CON_LINE_POS >= CON_LINE_LEN {
+            if CON_LINE_POS >= CON_LINE_LEN + 2 || (CON_LINE_LEN == 0 && CON_LINE_POS == 0) {
                 std.ptr.write(CONBUF.as_mut_ptr(), 128)
                 const seg = std.x86.get_ds()
                 const off = off(CONBUF.as_mut_ptr())
                 buffered_input(seg, off)
                 CON_LINE_LEN = std.ptr.read(CONBUF.as_mut_ptr().offset(1)) as! u16
                 CON_LINE_POS = 0
-                if CON_LINE_LEN == 0 {
-                    // An empty line still yields its CR-as-LF, like
-                    // TRANBUF's CR branch: one LF byte, then the
-                    // record ends. With no bytes gathered yet, the
-                    // original's OR AL,1 path reports EOF instead
-                    // of a partial record.
-                    if filled == 0 {
-                        return 1
-                    }
-                    break
-                }
                 if CON_LINE_LEN == 1 && std.ptr.read(CONBUF.as_mut_ptr().offset(2)) == 0x1A {
                     // A lone Ctrl-Z line marks EOF: return it as one
                     // byte plus padding, like the first-character
                     // path in READCON.
                     CON_CTRLZ = true
-                    CON_LINE_POS = CON_LINE_LEN
+                    CON_LINE_POS = CON_LINE_LEN + 2
                     std.ptr.write(buf.offset(filled as! isize), 0x1A)
                     filled = filled + 1
                     var j: u16 = filled
@@ -3942,19 +3926,17 @@ fn read_con_record(buf: *mut u8, count: u16) -> u8 {
                     return if filled < count { 3 } else { 0 }
                 }
             }
-            const c = std.ptr.read(CONBUF.as_mut_ptr().offset((CON_LINE_POS + 2) as! isize))
+            const c = if CON_LINE_POS < CON_LINE_LEN {
+                std.ptr.read(CONBUF.as_mut_ptr().offset((CON_LINE_POS + 2) as! isize))
+            } else if CON_LINE_POS == CON_LINE_LEN {
+                13
+            } else {
+                10
+            }
             CON_LINE_POS = CON_LINE_POS + 1
             std.ptr.write(buf.offset(filled as! isize), c)
             filled = filled + 1
-            if CON_LINE_POS >= CON_LINE_LEN {
-                // Line exhausted: TRANBUF's CR branch writes LF
-                // and stops the record.
-                if filled < count {
-                    std.ptr.write(buf.offset(filled as! isize), 10)
-                    filled = filled + 1
-                }
-                break
-            }
+            if c == 10 { break }
         }
         if filled < count {
             var j: u16 = filled
@@ -3998,12 +3980,10 @@ fn write_device(id: u8, buf: *mut u8, count: u16) -> u8 {
     }
 }
 
-// CON line state for read_con_record: the current BUFIN line and the
-// position within it. CON_LINE_LEN counts the characters BUFIN
-// stored (excluding the trailing CR); CON_LINE_POS is the next one
-// to hand out. DGROUP statics keep the state across records.
-// CONBUF is the BUFIN staging area (131 bytes, as in the original's
-// CONBUF): byte 0 capacity, byte 1 length, then text and CR.
+// CON line state for read_con_record. CON_LINE_LEN counts BUFIN text,
+// excluding CR; CON_LINE_POS walks that text followed by CR and LF so
+// either terminator byte can cross an FCB-record boundary.
+// CONBUF is BUFIN's 131-byte staging area: capacity, length, text, CR.
 static mut CON_LINE_LEN: u16 = 0
 static mut CON_LINE_POS: u16 = 0
 static mut CON_CTRLZ: bool = false
