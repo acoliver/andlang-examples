@@ -1438,7 +1438,7 @@ fn aux_input_checks() {
             KEYBOARD_POS = 0; KEYBOARD_LEN = 2; OUTPUT_LEN = 0; PRINTER_LEN = 0; AUX_INPUT_POS = 0; AUX_INPUT_LEN = 1
             BIOS_POLL_COUNT = 0; BIOS_READ_COUNT = 0; TRACE_LEN = 0; TRACE_ACTIVE = true
             CARPOS = 6; PFLAG = 1
-            std.ptr.write(AUX_INPUT.as_mut_ptr(), 0x0100 | (if byte_case == 0 { 65 } else if byte_case == 1 { 0 } else { 0xE1 }) as! u16)
+            std.ptr.write(AUX_INPUT.as_mut_ptr(), 0x6000 | (if byte_case == 0 { 65 } else if byte_case == 1 { 0 } else { 0xE1 }) as! u16)
             std.ptr.write(KEYBOARD.as_mut_ptr(), 66); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 67)
             std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr(), 0xA5)
             const byte = AUX_INPUT[0] & 0xFF
@@ -1458,8 +1458,8 @@ fn aux_input_checks() {
             KEYBOARD_POS = 0; KEYBOARD_LEN = 1; OUTPUT_LEN = 0; PRINTER_LEN = 0; AUX_INPUT_POS = 0; AUX_INPUT_LEN = 2
             BIOS_POLL_COUNT = 0; BIOS_READ_COUNT = 0; TRACE_LEN = 0; TRACE_ACTIVE = true
             CARPOS = 6; PFLAG = 1
-            std.ptr.write(AUX_INPUT.as_mut_ptr(), if timeout_case == 0 { 0x7E41 } else { 0x7E00 })
-            std.ptr.write(AUX_INPUT.as_mut_ptr().offset(1), 0x0100 | (if timeout_case == 0 { 0 } else { 0xE1 }))
+            std.ptr.write(AUX_INPUT.as_mut_ptr(), if timeout_case == 0 { 0x8041 } else { 0xE000 })
+            std.ptr.write(AUX_INPUT.as_mut_ptr().offset(1), if timeout_case == 0 { 0x6000 } else { 0x60E1 })
             std.ptr.write(KEYBOARD.as_mut_ptr(), 66)
             std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr(), 0xA5)
             const byte = AUX_INPUT[1] & 0xFF
@@ -1477,10 +1477,10 @@ fn aux_input_checks() {
         AUX_INPUT_POS = 0; AUX_INPUT_LEN = 4; AUX_BIOS_REQUESTS = 0
         BIOS_POLL_COUNT = 0; BIOS_READ_COUNT = 0; TRACE_LEN = 0; TRACE_ACTIVE = true
         CARPOS = 6; PFLAG = 1
-        std.ptr.write(AUX_INPUT.as_mut_ptr(), 0x7E41)
-        std.ptr.write(AUX_INPUT.as_mut_ptr().offset(1), 0x7C00)
-        std.ptr.write(AUX_INPUT.as_mut_ptr().offset(2), 0x01E1)
-        std.ptr.write(AUX_INPUT.as_mut_ptr().offset(3), 0x035A)
+        std.ptr.write(AUX_INPUT.as_mut_ptr(), 0x8041)
+        std.ptr.write(AUX_INPUT.as_mut_ptr().offset(1), 0xE000)
+        std.ptr.write(AUX_INPUT.as_mut_ptr().offset(2), 0x60E1)
+        std.ptr.write(AUX_INPUT.as_mut_ptr().offset(3), 0x605A)
         std.ptr.write(KEYBOARD.as_mut_ptr(), 66); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 67)
         std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr(), 0xA5)
         check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0x00A7, ax: 0x03C5 }) == 0x03E1, 163)

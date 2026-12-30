@@ -671,11 +671,8 @@ fn aux_out(c: u8) {
 }
 
 // Auxiliary input: BIOS int 14h, ah=2 (read), returns AL.
-// SeaBIOS returns at once with the data-available bit clear when
-// the UART FIFO is empty, whereas the IBM BIOS waits. Poll the
-// status byte (AH bit 0) so a caller that reads right after a
-// write does not consume a phantom zero. Each read returns status
-// in AH, so restore the INT 14h read function before retrying.
+// INT 14h reports receive errors and timeouts in AH bit 7. Each
+// read returns status in AH, so restore the receive selector before retrying.
 @unchecked
 fn aux_in() -> u8 {
     unsafe {
@@ -684,7 +681,7 @@ fn aux_in() -> u8 {
         loop {
             r.ax = 0x0200
             const _ = std.x86.interrupt(0x14, rp)
-            if ((r.ax >> 8) & 1) != 0 { break }
+            if ((r.ax & 0x8000) == 0) { break }
         }
         (r.ax & 0xFF) as! u8
     }
