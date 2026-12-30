@@ -47,6 +47,11 @@ static mut DISK_WRITES: u16 = 0
 static mut FAT_LOADS: u16 = 0
 static mut DIR_READS: u16 = 0
 static mut CONSOLE_WRITES: u16 = 0
+static mut CON_LINE_LEN: u16 = 0
+static mut CON_LINE_POS: u16 = 0
+static mut CON_CTRLZ: bool = false
+static mut CONBUF: [u8; 131] = [0; 131]
+static mut CON_INPUT_CALLS: u8 = 0
 struct Intpack { gs: u16, fs: u16, es: u16, ds: u16, di: u16, si: u16, bp: u16, sp: u16, bx: u16, dx: u16, cx: u16, ax: u16, ip: u16, cs: u16, flags: u32 }
 static mut RND_DS: u16 = 0
 static mut RND_DX: u16 = 0
@@ -78,7 +83,20 @@ fn drive_count() -> u8 { 4 }
 @unchecked
 fn aux_in() -> u8 { 0 }
 @unchecked
-fn read_con_record(_buf: *mut u8, _count: u16) -> u8 { 1 }
+fn buffered_input(_seg: u16, _off: u16) {
+    unsafe {
+        CON_INPUT_CALLS = CON_INPUT_CALLS + 1
+        if CON_INPUT_CALLS == 1 {
+            std.ptr.write(CONBUF.as_mut_ptr().offset(1), 1)
+            std.ptr.write(CONBUF.as_mut_ptr().offset(2), 0x1A)
+        } else {
+            std.ptr.write(CONBUF.as_mut_ptr().offset(1), 1)
+            std.ptr.write(CONBUF.as_mut_ptr().offset(2), 0x53)
+        }
+    }
+}
+@unchecked
+fn off(_ptr: *mut u8) -> u16 { 0 }
 @unchecked
 fn open_ent(_drv: u8, _fcb: *mut u8, _ent: u16) -> u8 { 0 }
 @unchecked
@@ -141,7 +159,7 @@ fn check_block(value: bool, code: u8, status: u8, cx: u16) { if !value { print("
 
 EOF
 
-extract_functions "$kernel_source" device_id open_device read_device write_device fcb_open fcb_open_matching fcb_close_matching fcb_close fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_out fcb_piece_in fcb_advance_cursor fcb_read_seq_far fcb_read_seq_piece fcb_write_seq_far fcb_write_seq_piece fcb_read_random_piece fcb_read_random_far fcb_write_random_piece fcb_write_random_far fcb_read_random_block fcb_write_random_block fcb_write_block_eof fcb_read_random_block27 fcb_write_random_block28 fcb_store_rr fcb_stage_in fcb_stage_out fcb_normalize fcb_drive fcb_trim_count rnd_work | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' >>"$work/harness.and"
+extract_functions "$kernel_source" device_id open_device read_device read_con_record write_device fcb_open fcb_open_matching fcb_close_matching fcb_close fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_out fcb_piece_in fcb_advance_cursor fcb_read_seq_far fcb_read_seq_piece fcb_write_seq_far fcb_write_seq_piece fcb_read_random_piece fcb_read_random_far fcb_write_random_piece fcb_write_random_far fcb_read_random_block fcb_write_random_block fcb_write_block_eof fcb_read_random_block27 fcb_write_random_block28 fcb_store_rr fcb_stage_in fcb_stage_out fcb_normalize fcb_drive fcb_trim_count rnd_work | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' -e 's/std.x86.get_ds()/0/g' >>"$work/harness.and"
 
 cat >>"$work/harness.and" <<'EOF'
 fn main() {
@@ -451,7 +469,33 @@ fn main() {
         check(fcb_open(0, ordinary.as_mut_ptr()) == 0, 21)
         check(ordinary[24] == 0, 24)
         check(DIR_READS == before + 1 && FAT_LOADS == fat_before + 1 && DISK_READS == 0, 22)
-        print("PASS: OPEN NUL.TXT, sequential/random controls, AH=27h/28h NUL DMA boundaries and CX=0 distinction, CLOSE, and NUL1.TXT disk lookup")
+
+        // OPENDEV/LOAD comparison: a leading CON Ctrl-Z is one final byte,
+        // then latches EOF on that FCB. NUL reports EOF without consuming input.
+        i = 0
+        while i < 128 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6500 + i) as! isize), 0xCC); i = i + 1 }
+        fcb[1] = 67; fcb[2] = 79; fcb[3] = 78; fcb[4] = 32
+        fcb[5] = 32; fcb[6] = 32; fcb[7] = 32; fcb[8] = 32
+        fcb[9] = 84; fcb[10] = 88; fcb[11] = 84
+        fcb[12] = 0; fcb[13] = 0; fcb[32] = 0
+        CON_LINE_LEN = 0; CON_LINE_POS = 0; CON_CTRLZ = false; CON_INPUT_CALLS = 0
+        check(fcb_open(0, fcb.as_mut_ptr()) == 0 && fcb[24] == DEV_CON, 106)
+        check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 3, 107)
+        check(CON_INPUT_CALLS == 1 && fcb[24] == 0xBF && fcb[32] == 1, 108)
+        check(FAR_MEMORY[0x6500] == 0x1A && FAR_MEMORY[0x6501] == 0 && FAR_MEMORY[0x657F] == 0, 109)
+        i = 0
+        while i < 128 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6500 + i) as! isize), 0xCC); i = i + 1 }
+        check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 1, 110)
+        check(CON_INPUT_CALLS == 1 && fcb[24] == 0xBF && fcb[32] == 1, 111)
+        i = 0
+        while i < 128 { check(FAR_MEMORY[(0x6500 + i) as usize] == 0xCC, 112); i = i + 1 }
+        fcb[12] = 0; fcb[13] = 0; fcb[32] = 0
+        check(fcb_open(0, fcb.as_mut_ptr()) == 0 && fcb[24] == DEV_CON, 113)
+        check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 3, 114)
+        check(CON_INPUT_CALLS == 2 && fcb[24] == DEV_CON && fcb[32] == 1, 115)
+        check(FAR_MEMORY[0x6500] == 0x53 && FAR_MEMORY[0x6501] == 10 && FAR_MEMORY[0x6502] == 0, 116)
+        check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == fat_before + 1 && DIR_READS == before + 1 && CONSOLE_WRITES == 0, 117)
+        print("PASS: NUL controls, CON Ctrl-Z EOF latch/reopen, sequential/random/block reads and writes, CLOSE, and NUL1.TXT disk lookup")
     }
 }
 EOF

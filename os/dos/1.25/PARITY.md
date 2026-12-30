@@ -701,6 +701,27 @@ device read, so the first NUL EOF changed `FDh` to `BDh`; the fixture reproduced
 that failure against the complete parent implementation, and the port now
 limits that bit clear to CON.
 
+The expanded host fixture now executes the production `read_con_record`,
+`read_device`, sequential FCB read and OPEN paths with only `buffered_input`,
+segmented memory and media endpoints adapted. It injects a one-character
+leading Ctrl-Z line, then a sentinel line. The first read returns status 3,
+places `1Ah` plus zero padding in the DTA, advances NR once, and changes CON's
+DEVID from `FFh` to `BFh`. A repeated read on that FCB returns status 1 without
+changing the guarded DTA or requesting more input. Reopening runs OPENDEV,
+restores `FFh`, and consumes the sentinel line on the next read. The parent
+source from `3de1d6a` fails the DEVID-latch assertion: it leaves `FFh` after
+consuming Ctrl-Z. The port now records the Ctrl-Z event at the read boundary,
+clears only CON's EOF bit, and marks the Ctrl-Z line consumed so reopening
+fetches the following line. This follows `READCON`/`ENDRDCON` at
+`MSDOS.ASM:1785-1863`, `READDEV`/`ENDRDDEV` at `1865-1880`, and `OPENDEV` at
+`909-929`. In contrast, NUL opens as `FDh`; the `LOAD`/`READDEV` increments
+reach `ENDRDDEV` without clearing its EOF bit, touching DTA or consuming
+console input. The same fixture preserves repeated NUL reads, writes, random
+and block controls, CLOSE, zero disk/FAT/directory/console output, and the
+`NUL1.TXT` disk lookup. This is host-extracted evidence with synthetic console,
+segment and media boundaries, not full INT 21h or guest execution. #80 guest
+verification still needs to connect runtime stack fit, and C01 remains open.
+
 Console line editing has not been compared key by key with `BUFIN` and
 `ESCTAB`. Derive input sequences from those tables and check the edited
 buffer, length and printer echo.

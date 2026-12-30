@@ -3214,6 +3214,9 @@ fn fcb_read_seq_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recsi
                 std.ptr.write(fcb.offset(15), 0)
             }
             const status = read_device(devid, dta, piece_len)
+            if devid == DEV_CON && CON_CTRLZ {
+                std.ptr.write(fcb.offset(24), devid & 0xBF)
+            }
             if status == 1 {
                 if devid == DEV_CON { std.ptr.write(fcb.offset(24), devid & 0xBF) }
                 return status
@@ -3894,6 +3897,7 @@ fn read_device(id: u8, buf: *mut u8, count: u16) -> u8 {
 @unchecked
 fn read_con_record(buf: *mut u8, count: u16) -> u8 {
     unsafe {
+        CON_CTRLZ = false
         // BUFIN reads one line into CONBUF (capacity 128). The
         // stored length excludes the CR, so the CR is handled
         // synthetically at line end: TRANBUF emits it as LF and
@@ -3926,6 +3930,8 @@ fn read_con_record(buf: *mut u8, count: u16) -> u8 {
                     // A lone Ctrl-Z line marks EOF: return it as one
                     // byte plus padding, like the first-character
                     // path in READCON.
+                    CON_CTRLZ = true
+                    CON_LINE_POS = CON_LINE_LEN
                     std.ptr.write(buf.offset(filled as! isize), 0x1A)
                     filled = filled + 1
                     var j: u16 = filled
@@ -3942,6 +3948,7 @@ fn read_con_record(buf: *mut u8, count: u16) -> u8 {
             filled = filled + 1
             if c == 0x1A {
                 saw_ctrlz = true
+                CON_CTRLZ = true
                 break
             }
             if CON_LINE_POS >= CON_LINE_LEN {
@@ -4015,6 +4022,7 @@ fn write_device(id: u8, buf: *mut u8, count: u16) -> u8 {
 // CONBUF): byte 0 capacity, byte 1 length, then text and CR.
 static mut CON_LINE_LEN: u16 = 0
 static mut CON_LINE_POS: u16 = 0
+static mut CON_CTRLZ: bool = false
 static mut CONBUF: [u8; 131] = [0; 131]
 
 // Allocate a new cluster for a file. Scans FATIMG for a free entry (< 0xFF8).

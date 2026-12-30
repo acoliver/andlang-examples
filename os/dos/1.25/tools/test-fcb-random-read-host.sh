@@ -45,6 +45,7 @@ static mut DISK: [u8; 40960] = [0; 40960]
 static mut MEMORY: [u8; 65536] = [0; 65536]
 static mut FCBDATA: [u8; 44] = [0; 44]
 static mut DTASTAGE: [u8; 2048] = [0; 2048]
+static mut CON_CTRLZ: bool = false
 static mut FATDRV: u8 = 0
 static mut BUFDIRTY: u8 = 0
 static mut BUFSECDRV: u8 = 0

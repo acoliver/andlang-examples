@@ -99,6 +99,7 @@ static mut DRIVE_FATMEDIA: [u8; 6144] = [0; 6144]
 static mut DRIVE_DIRMEDIA: [u8; 3072] = [0; 3072]
 static mut MULTI_VOLUME: u8 = 0
 static mut DTASTAGE: [u8; 2048] = [0; 2048]
+static mut CON_CTRLZ: bool = false
 static mut BLOCK28_DS: u16 = 0
 static mut BLOCK28_DX: u16 = 0
 static mut BLOCK28_CX: u16 = 0

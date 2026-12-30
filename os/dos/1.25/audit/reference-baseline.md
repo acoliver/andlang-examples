@@ -79,6 +79,15 @@ record count. The reference and rebuilt port both pass these assertions while
 retaining the original marker,
 `KABCDEFGHIJKL MNOPQRSTUVWXYZ0123`.
 
+The host fixture also compares leading CON Ctrl-Z with NUL. The extracted
+production CON path returns the Ctrl-Z byte once, clears DEVID bit 40h, and
+latches the FCB at `BFh`; a repeat does not consume the sentinel input or
+modify the DTA. OPENDEV on a reopened CON FCB restores `FFh`, and the next read
+consumes the sentinel. NUL remains `FDh` and returns EOF without console input.
+The complete parent source fails the DEVID transition assertion. This is
+synthetic-host evidence, not guest execution; #80 runtime-stack verification
+and C01 remain open.
+
 `MSDOS.ASM` OPENDEV instead starts at offset 13 and writes through offset 24;
 this leaves NR/RR and other later FCB bytes alone. The K07 sentinels make the
 previous implementation fail on NR/RR and the unchanged post-DEVID fields.
