@@ -674,13 +674,15 @@ fn aux_out(c: u8) {
 // SeaBIOS returns at once with the data-available bit clear when
 // the UART FIFO is empty, whereas the IBM BIOS waits. Poll the
 // status byte (AH bit 0) so a caller that reads right after a
-// write does not consume a phantom zero.
+// write does not consume a phantom zero. Each read returns status
+// in AH, so restore the INT 14h read function before retrying.
 @unchecked
 fn aux_in() -> u8 {
     unsafe {
         var r: Regs = Regs { ax: 0x0200, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
         const rp = std.ptr.addr_of_mut(mut r)
         loop {
+            r.ax = 0x0200
             const _ = std.x86.interrupt(0x14, rp)
             if ((r.ax >> 8) & 1) != 0 { break }
         }

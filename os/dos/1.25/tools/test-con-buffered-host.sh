@@ -71,7 +71,7 @@ static mut PRINTER_READ_AT: u16 = 0
 static mut AUX_OUTPUT: [u8; 16] = [0xA5; 16]
 static mut AUX_LEN: u16 = 0
 static mut AUX_READ_AT: u16 = 0
-static mut AUX_INPUT: [u8; 16] = [0xA5; 16]
+static mut AUX_INPUT: [u16; 16] = [0xA5A5; 16]
 static mut AUX_INPUT_LEN: u16 = 0
 static mut AUX_INPUT_POS: u16 = 0
 static mut CALLER: [u8; 32] = [0xA5; 32]
@@ -89,9 +89,10 @@ fn bios_aux_interrupt(r: *mut Regs) -> u16 {
     unsafe {
         if ((std.ptr.read(r).ax >> 8) & 0xFF) == 2 {
             if TRACE_ACTIVE { std.ptr.write(TRACE.as_mut_ptr().offset(TRACE_LEN as! isize), 6); TRACE_LEN = TRACE_LEN + 1 }
-            const c = AUX_INPUT[AUX_INPUT_POS as usize]
+            if AUX_INPUT_POS >= AUX_INPUT_LEN { std.process.exit(98) }
+            const response = AUX_INPUT[AUX_INPUT_POS as usize]
             AUX_INPUT_POS = AUX_INPUT_POS + 1
-            std.ptr.write(r, Regs { ax: 0x0100 | c as! u16, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 })
+            std.ptr.write(r, Regs { ax: response, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 })
             return 0
         }
         AUX_READ_AT = BIOS_READ_COUNT
@@ -1231,7 +1232,7 @@ fn main() {
         string_output_checks()
     }
 
-    print("PASS: buffered CON boundaries, physical Ctrl-F ignore in overwrite/insert mode and at full capacity, literal Ctrl-F ESC/T delimiter through FINDOLD, zero-byte ESC/S and ESC/U insert-mode reset at full capacity and exhausted template, ESC/V no-copy mode control, ESC/R overwrite/insert template position and ESC/U copies, ESC/S and ESC/T reset insert mode, ESC/V and ESC/W preserve it, missing-delimiter insert mode, capacity BEL and backspace, full-capacity rejected-byte cursor preservation in insert/overwrite modes, prior-template copy at capacity, ESC/S tab and Ctrl-F template copy, BAKTAB/control Backspace and ESC/U recall, Escape copy/skip and insert/overwrite transitions, physical newline retention, raw DEL, BS and ESC/D template backspace, cancel/re-edit, saved edited template recall and shortening, empty ESC/J zero-length template versus ESC/E preservation with ESC/U, insert-mode reset across ESC/E, Ctrl-X and ESC/J restart, full-buffer ESC/E cancellation with template preservation and no BEL, caret-control tab deletion, embedded Ctrl-Z data, unknown and lowercase Escape suffixes, repeated Escape, zero/one-remaining ESC/T and ESC/W delimiter consumption, EOF, guards, and BIOS echo, consecutive read_con_record template persistence across split CR/LF, ESC/U recall without reseeding, changed-template recall, DTA and output guards, AH=06h direct and AH=0Ch redispatched printable/tab byte output, AH=02h printable/TAB/CR/LF/BS exact output and AL/column/keyboard/guard checks, Ctrl-S status polling and output pause/resume with exact AX, BIOS event order, Ctrl-P set and Ctrl-N disable behavior across AH=01h/08h versus raw AH=07h, repeated Ctrl-P, exact AX, key sentinels, display/printer output and persistence, Ctrl-P status resume, queued ordinary sentinel and guards, AH=03h AUX input for printable, NUL and high-bit bytes with exact AX, ordinary-key retention, Ctrl-S/P/N resume ordering, PFLAG and untouched output/cursor; AH=04h raw AUX output for printable, TAB and high-bit bytes with PFLAG clear/set, exact AX and AUX bytes, pending-key retention, Ctrl-S/P/N resume order and untouched display/cursor/printer; AH=05h direct printer output of printable and TAB bytes regardless of PFLAG, exact BIOSPRINT bytes, unchanged display/cursor and pending keyboard, status-poll/read counts, and AH=02h display/TAB equivalence with printer echo on/off; AH=09h dollar-terminated output with DS:DX, controls, TAB, CR/LF, printer echo, AX and guards")
+    print("PASS: buffered CON boundaries, physical Ctrl-F ignore in overwrite/insert mode and at full capacity, literal Ctrl-F ESC/T delimiter through FINDOLD, zero-byte ESC/S and ESC/U insert-mode reset at full capacity and exhausted template, ESC/V no-copy mode control, ESC/R overwrite/insert template position and ESC/U copies, ESC/S and ESC/T reset insert mode, ESC/V and ESC/W preserve it, missing-delimiter insert mode, capacity BEL and backspace, full-capacity rejected-byte cursor preservation in insert/overwrite modes, prior-template copy at capacity, ESC/S tab and Ctrl-F template copy, BAKTAB/control Backspace and ESC/U recall, Escape copy/skip and insert/overwrite transitions, physical newline retention, raw DEL, BS and ESC/D template backspace, cancel/re-edit, saved edited template recall and shortening, empty ESC/J zero-length template versus ESC/E preservation with ESC/U, insert-mode reset across ESC/E, Ctrl-X and ESC/J restart, full-buffer ESC/E cancellation with template preservation and no BEL, caret-control tab deletion, embedded Ctrl-Z data, unknown and lowercase Escape suffixes, repeated Escape, zero/one-remaining ESC/T and ESC/W delimiter consumption, EOF, guards, and BIOS echo, consecutive read_con_record template persistence across split CR/LF, ESC/U recall without reseeding, changed-template recall, DTA and output guards, AH=06h direct and AH=0Ch redispatched printable/tab byte output, AH=02h printable/TAB/CR/LF/BS exact output and AL/column/keyboard/guard checks, Ctrl-S status polling and output pause/resume with exact AX, BIOS event order, Ctrl-P set and Ctrl-N disable behavior across AH=01h/08h versus raw AH=07h, repeated Ctrl-P, exact AX, key sentinels, display/printer output and persistence, Ctrl-P status resume, queued ordinary sentinel and guards, AH=03h AUX input for printable, NUL and high-bit bytes with exact AX, ordinary-key retention, Ctrl-S/P/N resume ordering, scripted BIOS timeouts with ignored payload, two AH=2 retries, exact STATCHK/AUX counts, bounded response exhaustion, PFLAG and untouched output/cursor; AH=04h raw AUX output for printable, TAB and high-bit bytes with PFLAG clear/set, exact AX and AUX bytes, pending-key retention, Ctrl-S/P/N resume order and untouched display/cursor/printer; AH=05h direct printer output of printable and TAB bytes regardless of PFLAG, exact BIOSPRINT bytes, unchanged display/cursor and pending keyboard, status-poll/read counts, and AH=02h display/TAB equivalence with printer echo on/off; AH=09h dollar-terminated output with DS:DX, controls, TAB, CR/LF, printer echo, AX and guards")
 }
 EOF
 
@@ -1431,13 +1432,13 @@ fn aux_input_checks() {
             KEYBOARD_POS = 0; KEYBOARD_LEN = 2; OUTPUT_LEN = 0; PRINTER_LEN = 0; AUX_INPUT_POS = 0; AUX_INPUT_LEN = 1
             BIOS_POLL_COUNT = 0; BIOS_READ_COUNT = 0; TRACE_LEN = 0; TRACE_ACTIVE = true
             CARPOS = 6; PFLAG = 1
-            std.ptr.write(AUX_INPUT.as_mut_ptr(), if byte_case == 0 { 65 } else if byte_case == 1 { 0 } else { 0xE1 })
+            std.ptr.write(AUX_INPUT.as_mut_ptr(), 0x0100 | (if byte_case == 0 { 65 } else if byte_case == 1 { 0 } else { 0xE1 }) as! u16)
             std.ptr.write(KEYBOARD.as_mut_ptr(), 66); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 67)
             std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr(), 0xA5)
-            const byte = AUX_INPUT[0]
-            check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0x00A7, ax: 0x03C5 }) == (0x0300 | byte as! u16), 140)
+            const byte = AUX_INPUT[0] & 0xFF
+            check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0x00A7, ax: 0x03C5 }) == (0x0300 | byte), 140)
             TRACE_ACTIVE = false
-            check(AUX_INPUT_POS == 1 && AUX_INPUT[1] == 0xA5, 141)
+            check(AUX_INPUT_POS == 1 && AUX_INPUT[1] == 0xA5A5, 141)
             check(BIOS_POLL_COUNT == 1, 142)
             check(BIOS_READ_COUNT == 0, 151)
             check(TRACE_LEN == 3, 152)
@@ -1445,6 +1446,26 @@ fn aux_input_checks() {
             check(OUTPUT_LEN == 0 && OUTPUT[0] == 0xA5 && PRINTER_LEN == 0 && PRINTER_OUTPUT[0] == 0xA5, 143)
             check(CARPOS == 6 && PFLAG == 1 && KEYBOARD_POS == 0 && KEYBOARD[0] == 66 && KEYBOARD[1] == 67, 144)
             byte_case = byte_case + 1
+        }
+        var timeout_case: u8 = 0
+        while timeout_case < 2 {
+            KEYBOARD_POS = 0; KEYBOARD_LEN = 1; OUTPUT_LEN = 0; PRINTER_LEN = 0; AUX_INPUT_POS = 0; AUX_INPUT_LEN = 2
+            BIOS_POLL_COUNT = 0; BIOS_READ_COUNT = 0; TRACE_LEN = 0; TRACE_ACTIVE = true
+            CARPOS = 6; PFLAG = 1
+            std.ptr.write(AUX_INPUT.as_mut_ptr(), if timeout_case == 0 { 0x7E41 } else { 0x7E00 })
+            std.ptr.write(AUX_INPUT.as_mut_ptr().offset(1), 0x0100 | (if timeout_case == 0 { 0 } else { 0xE1 }))
+            std.ptr.write(KEYBOARD.as_mut_ptr(), 66)
+            std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr(), 0xA5)
+            const byte = AUX_INPUT[1] & 0xFF
+            check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0x00A7, ax: 0x03C5 }) == (0x0300 | byte), 154)
+            TRACE_ACTIVE = false
+            check(AUX_INPUT_POS == 2 && AUX_INPUT[2] == 0xA5A5, 155)
+            check(BIOS_POLL_COUNT == 1 && BIOS_READ_COUNT == 0, 156)
+            check(TRACE_LEN == 4 && TRACE[0] == 1 && TRACE[1] == 4 && TRACE[2] == 6 && TRACE[3] == 6, 157)
+            check(KEYBOARD_POS == 0 && KEYBOARD[0] == 66, 158)
+            check(OUTPUT_LEN == 0 && OUTPUT[0] == 0xA5 && PRINTER_LEN == 0 && PRINTER_OUTPUT[0] == 0xA5, 159)
+            check(CARPOS == 6 && PFLAG == 1, 160)
+            timeout_case = timeout_case + 1
         }
         var resume_case: u8 = 0
         while resume_case < 2 {
@@ -1454,9 +1475,9 @@ fn aux_input_checks() {
             std.ptr.write(KEYBOARD.as_mut_ptr(), 19)
             std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), if resume_case == 0 { 16 } else { 14 })
             std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 66)
-            std.ptr.write(AUX_INPUT.as_mut_ptr(), if resume_case == 0 { 0 } else { 0xE2 })
+            std.ptr.write(AUX_INPUT.as_mut_ptr(), 0x0100 | (if resume_case == 0 { 0 } else { 0xE2 }) as! u16)
             std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr(), 0xA5)
-            check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x03A7 }) == (0x0300 | AUX_INPUT[0] as! u16), 145)
+            check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x03A7 }) == (0x0300 | (AUX_INPUT[0] & 0xFF)), 145)
             TRACE_ACTIVE = false
             check(AUX_INPUT_POS == 1 && BIOS_POLL_COUNT == 1 && BIOS_READ_COUNT == 2, 146)
             check(TRACE_LEN == 5 && TRACE[0] == 1 && TRACE[1] == 4 && TRACE[2] == 2 && TRACE[3] == 2 && TRACE[4] == 6, 147)
