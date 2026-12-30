@@ -307,6 +307,8 @@ tab erasure from STARTPOS, and BACKSP's extra erase handles a control byte
 (`2813-2874`). This confirms host-extracted reference behavior without a
 production change; #80 guest verification still needs to connect runtime stack
 fit, and C01 remains open.
+The full-buffer cancellation case uses capacity 5, start column 3 and valid template `ABCD\r`. After ESC/V and ESC/P, `WXYZ` fills the four text slots; ESC/E emits `5C 0D 0A 20 20 20`, with no BEL, and restarts at column 3. Typing X and ESC/U then stores `XBCD\r` (length 4), proving the original template survived and ESC/E reset insert mode. The exact echo is 15 bytes, all 14 keyboard bytes are consumed, and caller/output/keyboard guards remain intact. Pinned `SAVCH`/`BUFFUL` and `KILNEW`/`PUTNEW`/`NEWLIN` are at `MSDOS.ASM:2748-2765,2803-2811,2724-2731`. Production matched; this is host-extracted evidence, not guest execution or runtime stack-fit proof. #80 guest verification still must connect runtime stack fit, and C01 remains open.
+
 
 The fixture also starts with `OLD` at column 5, enables insert mode, types `X`,
 copies the original suffix with ESC/U and saves `XOLD` as a replacement template

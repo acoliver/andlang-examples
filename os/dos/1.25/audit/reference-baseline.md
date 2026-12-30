@@ -162,6 +162,8 @@ by FINDOLD's direct IN call and remains distinct from GETCH filtering. Exact
 stored and echoed bytes, keyboard consumption, cursor and guards are asserted
 against pinned `MSDOS.ASM:2732-2735,2917-2940`.
 
+Full-buffer ESC/E cancellation is covered separately with capacity 5, a valid `ABCD\r` template and start column 3. Insert mode fills the four text slots with `WXYZ`; ESC/E at the full boundary emits backslash, CR/LF and three spaces without BEL. Typing X after restart then ESC/U stores `XBCD\r`, showing the original template remains and insert mode was reset. The fixture checks the 15 echo bytes, 14 consumed input bytes, cancel/restart columns and guards against pinned `BUFFUL`, `KILNEW`, `PUTNEW` and `NEWLIN` (`MSDOS.ASM:2748-2765,2803-2811,2724-2731`). No source discrepancy was found. This is host-extracted evidence, not guest execution or stack-fit evidence; #80 guest verification and C01 remain open.
+
 `MSDOS.ASM` OPENDEV instead starts at offset 13 and writes through offset 24;
 this leaves NR/RR and other later FCB bytes alone. The K07 sentinels make the
 previous implementation fail on NR/RR and the unchanged post-DEVID fields.

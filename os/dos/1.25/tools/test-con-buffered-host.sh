@@ -1021,10 +1021,31 @@ fn main() {
         check(OUTPUT[33] == 94 && OUTPUT[34] == 70 && OUTPUT[35] == 66 && OUTPUT[36] == 13 && OUTPUT[37] == 0xA5, 234)
 
 
+        KEYBOARD_POS = 0; OUTPUT_LEN = 0; CARPOS = 3; CON_LINE_LEN = 0; CON_LINE_POS = 0
+        var full_cancel_i: u16 = 0
+        while full_cancel_i < 24 { std.ptr.write(OUTPUT.as_mut_ptr().offset(full_cancel_i as! isize), 0xA5); full_cancel_i = full_cancel_i + 1 }
+        std.ptr.write(CONBUF.as_mut_ptr(), 5); std.ptr.write(CONBUF.as_mut_ptr().offset(1), 4)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(2), 65); std.ptr.write(CONBUF.as_mut_ptr().offset(3), 66); std.ptr.write(CONBUF.as_mut_ptr().offset(4), 67); std.ptr.write(CONBUF.as_mut_ptr().offset(5), 68); std.ptr.write(CONBUF.as_mut_ptr().offset(6), 13)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(7), 0xA5); std.ptr.write(CONBUF.as_mut_ptr().offset(8), 0xA5)
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 86)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 80)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 87); std.ptr.write(KEYBOARD.as_mut_ptr().offset(5), 88); std.ptr.write(KEYBOARD.as_mut_ptr().offset(6), 89); std.ptr.write(KEYBOARD.as_mut_ptr().offset(7), 90)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(8), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(9), 69)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(10), 88); std.ptr.write(KEYBOARD.as_mut_ptr().offset(11), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(12), 85)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(13), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(14), 0xA5); KEYBOARD_LEN = 14
+        buffered_input(0, 0)
+        check(CONBUF[0] == 5 && CONBUF[1] == 4 && CONBUF[2] == 88 && CONBUF[3] == 66 && CONBUF[4] == 67 && CONBUF[5] == 68 && CONBUF[6] == 13, 186)
+        check(CONBUF[7] == 0xA5 && CONBUF[8] == 0xA5 && KEYBOARD_POS == 14 && KEYBOARD[14] == 0xA5, 187)
+        check(OUTPUT_LEN == 15 && OUTPUT[0] == 87 && OUTPUT[1] == 88 && OUTPUT[2] == 89 && OUTPUT[3] == 90 && OUTPUT[4] == 92 && OUTPUT[5] == 13 && OUTPUT[6] == 10, 188)
+        full_cancel_i = 7
+        while full_cancel_i < 10 { check(OUTPUT[full_cancel_i as usize] == 32, 189); full_cancel_i = full_cancel_i + 1 }
+        check(OUTPUT[10] == 88 && OUTPUT[11] == 66 && OUTPUT[12] == 67 && OUTPUT[13] == 68 && OUTPUT[14] == 13 && OUTPUT[15] == 0xA5, 190)
+        check(READ_COL[9] == 7 && READ_COL[10] == 3 && READ_COL[13] == 7 && CARPOS == 0, 191)
+
     }
     }
 
-    print("PASS: buffered CON boundaries, physical Ctrl-F ignore in overwrite/insert mode and at full capacity, literal Ctrl-F ESC/T delimiter through FINDOLD, zero-byte ESC/S and ESC/U insert-mode reset at full capacity and exhausted template, ESC/V no-copy mode control, ESC/R overwrite/insert template position and ESC/U copies, ESC/S and ESC/T reset insert mode, ESC/V and ESC/W preserve it, missing-delimiter insert mode, capacity BEL and backspace, full-capacity rejected-byte cursor preservation in insert/overwrite modes, prior-template copy at capacity, ESC/S tab and Ctrl-F template copy, BAKTAB/control Backspace and ESC/U recall, Escape copy/skip and insert/overwrite transitions, physical newline retention, raw DEL, BS and ESC/D template backspace, cancel/re-edit, saved edited template recall and shortening, insert-mode reset across ESC/E, Ctrl-X and ESC/J restart, caret-control tab deletion, embedded Ctrl-Z data, unknown and lowercase Escape suffixes, repeated Escape, zero/one-remaining ESC/T and ESC/W delimiter consumption, EOF, guards, and BIOS echo")
+    print("PASS: buffered CON boundaries, physical Ctrl-F ignore in overwrite/insert mode and at full capacity, literal Ctrl-F ESC/T delimiter through FINDOLD, zero-byte ESC/S and ESC/U insert-mode reset at full capacity and exhausted template, ESC/V no-copy mode control, ESC/R overwrite/insert template position and ESC/U copies, ESC/S and ESC/T reset insert mode, ESC/V and ESC/W preserve it, missing-delimiter insert mode, capacity BEL and backspace, full-capacity rejected-byte cursor preservation in insert/overwrite modes, prior-template copy at capacity, ESC/S tab and Ctrl-F template copy, BAKTAB/control Backspace and ESC/U recall, Escape copy/skip and insert/overwrite transitions, physical newline retention, raw DEL, BS and ESC/D template backspace, cancel/re-edit, saved edited template recall and shortening, insert-mode reset across ESC/E, Ctrl-X and ESC/J restart, full-buffer ESC/E cancellation with template preservation and no BEL, caret-control tab deletion, embedded Ctrl-Z data, unknown and lowercase Escape suffixes, repeated Escape, zero/one-remaining ESC/T and ESC/W delimiter consumption, EOF, guards, and BIOS echo")
 }
 EOF
 
