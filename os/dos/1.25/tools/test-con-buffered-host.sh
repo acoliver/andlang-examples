@@ -1185,7 +1185,7 @@ fn main() {
         dispatch_buffered_check()
     }
 
-    print("PASS: buffered CON boundaries, physical Ctrl-F ignore in overwrite/insert mode and at full capacity, literal Ctrl-F ESC/T delimiter through FINDOLD, zero-byte ESC/S and ESC/U insert-mode reset at full capacity and exhausted template, ESC/V no-copy mode control, ESC/R overwrite/insert template position and ESC/U copies, ESC/S and ESC/T reset insert mode, ESC/V and ESC/W preserve it, missing-delimiter insert mode, capacity BEL and backspace, full-capacity rejected-byte cursor preservation in insert/overwrite modes, prior-template copy at capacity, ESC/S tab and Ctrl-F template copy, BAKTAB/control Backspace and ESC/U recall, Escape copy/skip and insert/overwrite transitions, physical newline retention, raw DEL, BS and ESC/D template backspace, cancel/re-edit, saved edited template recall and shortening, empty ESC/J zero-length template versus ESC/E preservation with ESC/U, insert-mode reset across ESC/E, Ctrl-X and ESC/J restart, full-buffer ESC/E cancellation with template preservation and no BEL, caret-control tab deletion, embedded Ctrl-Z data, unknown and lowercase Escape suffixes, repeated Escape, zero/one-remaining ESC/T and ESC/W delimiter consumption, EOF, guards, and BIOS echo, consecutive read_con_record template persistence across split CR/LF, ESC/U recall without reseeding, changed-template recall, DTA and output guards")
+    print("PASS: buffered CON boundaries, physical Ctrl-F ignore in overwrite/insert mode and at full capacity, literal Ctrl-F ESC/T delimiter through FINDOLD, zero-byte ESC/S and ESC/U insert-mode reset at full capacity and exhausted template, ESC/V no-copy mode control, ESC/R overwrite/insert template position and ESC/U copies, ESC/S and ESC/T reset insert mode, ESC/V and ESC/W preserve it, missing-delimiter insert mode, capacity BEL and backspace, full-capacity rejected-byte cursor preservation in insert/overwrite modes, prior-template copy at capacity, ESC/S tab and Ctrl-F template copy, BAKTAB/control Backspace and ESC/U recall, Escape copy/skip and insert/overwrite transitions, physical newline retention, raw DEL, BS and ESC/D template backspace, cancel/re-edit, saved edited template recall and shortening, empty ESC/J zero-length template versus ESC/E preservation with ESC/U, insert-mode reset across ESC/E, Ctrl-X and ESC/J restart, full-buffer ESC/E cancellation with template preservation and no BEL, caret-control tab deletion, embedded Ctrl-Z data, unknown and lowercase Escape suffixes, repeated Escape, zero/one-remaining ESC/T and ESC/W delimiter consumption, EOF, guards, and BIOS echo, consecutive read_con_record template persistence across split CR/LF, ESC/U recall without reseeding, changed-template recall, DTA and output guards, AH=06h direct and AH=0Ch redispatched printable/tab byte output")
 }
 EOF
 
@@ -1202,6 +1202,22 @@ struct Intpack {
     ds: u16
     dx: u16
     ax: u16
+}
+@unchecked
+fn production_raw_output(r: Intpack, fn_num: u8) -> u16 {
+EOF
+awk '
+    /^fn dispatch21/ { in_dispatch = 1 }
+    in_dispatch && index($0, "} else if fn_num == 6 {") {
+        print "if fn_num == 6 {"
+        getline
+        print
+        print "}"
+        exit
+    }
+' "$kernel_source" >>"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
+    0
 }
 @unchecked
 fn dispatch_buffered(r: Intpack) -> u16 {
@@ -1223,7 +1239,7 @@ cat >>"$work/harness.and" <<'EOF'
         con_out(USER_CHAR)
         return (r.ax & 0xFF00) | (USER_CHAR as! u16)
     } else if fn_num == 6 {
-        return (r.ax & 0xFF00) | raw_console(r.dx as! u8)
+        return (r.ax & 0xFF00) | production_raw_output(r, fn_num)
     } else if fn_num == 7 || fn_num == 8 {
         if fn_num == 7 { return (r.ax & 0xFF00) | (bios_in() as! u16) }
         return (r.ax & 0xFF00) | (in_() as! u16)
@@ -1321,6 +1337,32 @@ fn dispatch_buffered_check() {
         std.ptr.write(KEYBOARD.as_mut_ptr(), 84)
         check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x0800 }) == 0x0854, 91)
         check(KEYBOARD_POS == 1 && OUTPUT_LEN == 0, 92)
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 2; OUTPUT_LEN = 0; CARPOS = 5; REARM_KEYBOARD = 0
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 65); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 66)
+        std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(1), 0xA5)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 65, ax: 0x0600 }) == 0x0641, 120)
+        check(OUTPUT_LEN == 1 && OUTPUT[0] == 65 && OUTPUT[1] == 0xA5 && CARPOS == 5, 121)
+        check(KEYBOARD_POS == 0 && KEYBOARD[0] == 65 && KEYBOARD[1] == 66, 122)
+
+        OUTPUT_LEN = 0; CARPOS = 5
+        std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(1), 0xA5)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 9, ax: 0x0600 }) == 0x0609, 123)
+        check(OUTPUT_LEN == 1 && OUTPUT[0] == 9 && OUTPUT[1] == 0xA5 && CARPOS == 5, 124)
+        check(KEYBOARD_POS == 0 && KEYBOARD[0] == 65 && KEYBOARD[1] == 66, 125)
+
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 2; OUTPUT_LEN = 0; CARPOS = 5
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 67); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 68)
+        std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(1), 0xA5)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 90, ax: 0x0C06 }) == 0x0C5A, 126)
+        check(OUTPUT_LEN == 1 && OUTPUT[0] == 90 && OUTPUT[1] == 0xA5 && CARPOS == 5, 127)
+        check(KEYBOARD_POS == 2 && REARM_KEYBOARD == 0 && KEYBOARD[0] == 67 && KEYBOARD[1] == 68, 128)
+
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 2; OUTPUT_LEN = 0; CARPOS = 5
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 69); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 70)
+        std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(1), 0xA5)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 9, ax: 0x0C06 }) == 0x0C09, 129)
+        check(OUTPUT_LEN == 1 && OUTPUT[0] == 9 && OUTPUT[1] == 0xA5 && CARPOS == 5, 130)
+        check(KEYBOARD_POS == 2 && REARM_KEYBOARD == 0 && KEYBOARD[0] == 69 && KEYBOARD[1] == 70, 131)
     }
 }
 EOF
