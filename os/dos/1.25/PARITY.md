@@ -951,6 +951,24 @@ the zero-byte reset fails assertion 242. No production change was indicated.
 These remain host-extracted results, not guest or stack-fit evidence; #80 guest
 verification still needs to connect runtime stack fit, and C01 remains open.
 
+The template-byte coverage now copies a tab and Ctrl-F from a valid prior
+`A<TAB><Ctrl-F>B\\r` template. Starting at column 3, ESC/V positions the
+source cursor at the tab; ESC/S copies the tab and Backspace erases it through
+BAKTAB, then ESC/S recopies the tab and copies Ctrl-F. A second Backspace
+erases the caret-echoed Ctrl-F, and ESC/U recalls Ctrl-F plus `B`. The final
+caller buffer contains raw bytes `09 06 42 0D` with length 3, not the five
+display spaces emitted for the tab. Captured output is five `20` bytes, five
+`08 20 08` triplets, five `20` bytes, `5E 46`, two `08 20 08` triplets, then
+`5E 46 42 0D`. `READ_COL` checks columns 3, 8, 3, 8, 10, 8 and 11 at the
+corresponding keyboard reads. The fixture checks all thirteen consumed keys,
+the untouched keyboard sentinel, caller and output guards, and CR reset to
+column zero. Pinned `COPYONE`/`COPYEACH` reads and stores source bytes before
+`BUFOUT` expands them, `BAKTAB` computes the tab erase span from STARTPOS, and
+`BACKSP`/`BACKUP`/`BACKMES` handles control-byte erase
+(`MSDOS.ASM:2813-2874,2874-2906,2992-3014`). This confirms host-extracted
+behavior without a production change; it is not guest or runtime stack-fit
+evidence. #80 guest verification still needs to connect runtime stack fit, and
+C01 remains open.
 The same extraction now checks REEDIT against the caller-buffer template.
 Starting at column 5, `OLD`, ESC/P, `X`, ESC/U, ESC/J, `Z`, ESC/E, ESC/U, CR
 stores four bytes `XOLD\r`: ESC/J saves the inserted text plus the copied old

@@ -294,6 +294,20 @@ line assertions because it preserves insert mode across restarts. These remain
 host-extracted tests, not guest execution or runtime stack-fit evidence; #80
 guest verification must connect runtime stack fit, and C01 remains open.
 
+Template copying also checks raw bytes against echo. With valid caller data
+`A<TAB><Ctrl-F>B\\r` at column 3, ESC/V advances to the tab; ESC/S copies the
+tab and Backspace erases it through BAKTAB. ESC/S copies the tab and Ctrl-F,
+Backspace erases Ctrl-F, and ESC/U recalls Ctrl-F plus `B`. The returned bytes
+are `09 06 42 0D` (length 3). Output is five spaces, five `08 20 08` sequences,
+five spaces, `5E 46`, two `08 20 08` sequences, then `5E 46 42 0D`. Thirteen
+keys are consumed; sampled columns are 3, 8, 3, 8, 10, 8 and 11. Caller,
+keyboard and output guards remain intact. Pinned COPYEACH stores source bytes
+before BUFOUT handles echo (`MSDOS.ASM:2874-2906,2992-3014`); BAKTAB computes
+tab erasure from STARTPOS, and BACKSP's extra erase handles a control byte
+(`2813-2874`). This confirms host-extracted reference behavior without a
+production change; #80 guest verification still needs to connect runtime stack
+fit, and C01 remains open.
+
 The fixture also starts with `OLD` at column 5, enables insert mode, types `X`,
 copies the original suffix with ESC/U and saves `XOLD` as a replacement template
 with ESC/J. It then types `Z`, cancels with ESC/E and recalls `XOLD` with ESC/U;

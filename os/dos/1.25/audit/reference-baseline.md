@@ -368,3 +368,17 @@ reads copy and delimiter-search bytes from the original caller buffer. Host
 extracted only; this does not establish guest behavior or runtime stack fit.
 
 Zero-copy mode behavior is also covered. For a full seven-byte buffer, ESC/V sets a nonzero template position, ESC/P enables insert mode, and `XABCDE` fills the text area. Zero-byte ESC/S emits no BEL; Backspace followed by ESC/U recalls `A`, producing `XABCDA\r` and proving COPYEACH cleared insert mode before stopping at capacity. With the template cursor exhausted first, zero-byte ESC/U followed by Backspace and ESC/U recalls `E`, producing `XABCDE\r`. A full-buffer ESC/V control preserves insert mode; after Backspace and ESC/U it recalls `C`, producing `XABCDC\r`. The production-extracted fixture checks exact echo, record length and bytes, 16/24/16 consumed keys, column observations and guards. Pinned `COPYONE` and `COPYLIN` enter `COPYEACH`, whose AH reset precedes capacity and template-end tests; `SKIPONE` leaves AH unchanged (`MSDOS.ASM:2874-2906`). A targeted negative mutation that omits the reset on a zero-byte copy fails case 242. Host evidence only; #80 guest verification still must connect runtime stack fit, and C01 remains open.
+
+Template-copy bytes are checked separately from display echo. With caller
+template `A<TAB><Ctrl-F>B\\r` and starting column 3, ESC/V positions at the tab;
+ESC/S copies tab and Backspace erases it through BAKTAB. ESC/S recopies the tab
+and copies Ctrl-F, Backspace removes Ctrl-F, and ESC/U recalls Ctrl-F and `B`.
+The stored result is raw `09 06 42 0D` with length 3. BIOS output contains five
+spaces, five `08 20 08` tab-erase triplets, five spaces, caret echo `5E 46`,
+two `08 20 08` control-erase triplets, then `5E 46 42 0D`. Thirteen keyboard
+bytes are consumed; sampled columns are 3/8/3/8/10/8/11, and caller/output/
+keyboard guards are preserved. Pinned COPYEACH's LODSB/STOSB precedes BUFOUT,
+BAKTAB computes erasure from STARTPOS, and BACKSP calls BACKMES again for a
+control byte (`MSDOS.ASM:2813-2906,2992-3014`). This is host-extracted evidence
+only. #80 guest verification still needs to connect runtime stack fit, and C01
+remains open.
