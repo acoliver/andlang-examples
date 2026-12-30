@@ -319,3 +319,14 @@ retries reopening rather than reading stale FCB data. The comparison confirms
 both prompt lines on each shell. `tools/test-batch-reopen.sh` independently
 checks replacement and `%1` expansion in the standalone suite without using
 the reference build.
+
+
+BUFIN prior-template validation is exercised through extracted production
+`buffered_input` with BIOS adapters. A maximum capacity-8 template with seven
+text bytes and CR is reused by ESC/U; missing CR, a CR one byte after the
+required position, length equal to capacity, length FFh and zero length are
+checked for their reuse behavior. The harness asserts exact caller bytes,
+echo, keyboard consumption, final cursor and guards. Pinned `MSDOS.ASM:2711-23`
+shows zero capacity returns immediately, while a prior template requires
+`AL > BL` and CR at `[BX+SI]`; `DL=AL-1` reserves the CR position. Host source
+coverage only, not guest execution or stack-fit evidence.

@@ -2598,3 +2598,19 @@ leaves the device result intact and fails the wildcard row assertion. Running
 the complete host suite with both sources checked out from parent
 `740847045a9ef60f2165465d94f6b15fae98ca4f` produces the same passing results,
 so no production change is indicated by this collision case.
+
+
+BUFIN template validation now runs through extracted production `buffered_input`
+with BIOS adapters. For capacity 8, a length-7 template ending in CR is reused
+by ESC/U and stores `ABCDEFG\r`; the fixture checks exact echo, three consumed
+keys, zero final cursor and caller/output guards. Length 3 with no CR at the
+length offset, CR misplaced one byte later, length equal to capacity (8),
+length above capacity (FFh), and zero length with CR are each exercised through
+ESC/U. Invalid templates are not copied; zero length is accepted as an empty
+template. Capacity zero remains a no-input return. This matches pinned BUFIN:
+`AL=0` returns at `MSDOS.ASM:2711-2712`; template reuse is enabled only when
+`AL > BL` and `[BX+SI]` is CR (`2713-2718`), then `DL=AL-1` reserves CR
+(`2720-2723`). These tests check storage, echo, input consumption, cursor and
+guards using host-extracted source; they do not establish guest execution or
+stack fit. #80 guest verification still needs to connect runtime stack fit,
+and C01 remains open.
