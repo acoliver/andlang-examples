@@ -57,7 +57,7 @@
 2683 K04 get_current_drive drive Default drive
 2688 K07 fcb_set_random_record fcb-set-random-record-host SETRNDREC extent/NR conversion, record-width boundary and RR3 preservation
 2698 K04 dispatch21,drive_count drive Select and return count
-2705 K03 buffered_input,store_line con-buffered-host Initial template, bell, escape, cancel and new line; BIOS adapters capture actual TAB expansion
+2705 K03 buffered_input,store_line con-buffered-host Initial template, AL maximum and reserved CR slot, zero/one/small-capacity BEL rejection and backspace recovery, escape, cancel and new line; BIOS adapters capture actual TAB expansion
 2813 K03 backstep,back_mes con-buffered-host Tab and control width erasure, with BACKUP and TABBAK echo counts
 2874 K03 esc_copy,find_old,copy_each - Copy, skip, re-edit and insert modes
 2988 K03 buf_out,con_out,in_chk,ctrlc con-buffered-host Ctrl-Z, pause, printer echo, break, tab and cursor state

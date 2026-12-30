@@ -770,6 +770,22 @@ complete INT 21h or guest run. The broader
 sequential FCB fixture separately covers NUL and CON; #80 guest verification
 still needs to connect runtime stack fit, and C01 remains open.
 
+
+The same fixture now calls extracted production `buffered_input` with explicit
+CON buffer capacities 0, 1 and 3. Pinned BUFIN reads the maximum at
+`MSDOS.ASM:2705-2723`: zero returns without input, while a positive capacity
+reserves its last byte for CR (`DL = AL - 1`). `SAVCH` rejects when `DH >= DL`
+and `BUFFUL` emits BEL through `OUT`, then returns to `GETCH`
+(`2748-2765`). CR is stored separately by `ENDLIN` even when no text slot
+remains (`2778-2783`). For capacity 3, scripted `A B C BS D CR` stores exactly
+`A D CR`; `C` is rejected with BEL, backspace frees the slot, and `D` is
+accepted. The captured echo is `41 42 07 08 20 08 44 0D`, the six input bytes
+are consumed, and the post-CR column is zero. Capacity 1 consumes `A CR`,
+stores length zero and CR, and echoes BEL then CR. Capacity 0 leaves `A`
+unconsumed and emits nothing. Each case checks buffer and output guards. These
+small-capacity calls exercise the line editor directly because `read_con_record`
+uses its fixed 128-byte CON buffer. The checks establish host-extracted editor
+behavior only, not guest execution or runtime stack fit.
 Console line editing has not been compared key by key with `BUFIN` and
 `ESCTAB`. Derive input sequences from those tables and check the edited
 buffer, length and printer echo.

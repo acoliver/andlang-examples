@@ -125,6 +125,21 @@ scanning the prefix. The full parent at `d9d2771cd2a1d642cd12d5a5fd68873cbb99e89
 fails the Ctrl-A tab assertion 43; updated source passes. These checks do not
 establish guest execution.
 
+The focused fixture also invokes extracted `buffered_input` with explicit
+capacities 0, 1 and 3. In pinned BUFIN, `AL=0` returns before reading input
+(`MSDOS.ASM:2705-2712`); positive `AL` sets `DL=AL-1`, reserving the final
+buffer byte for CR (`2713-2723`). `SAVCH` compares `DH` with `DL`; at or above
+the limit, `BUFFUL` sends BEL to `OUT` and loops to `GETCH` (`2748-2765`).
+`ENDLIN` stores CR and echoes it after the character loop (`2778-2783`). For
+capacity 3, `A B C BS D CR` yields stored `A D CR`; the rejected `C` emits
+BEL, backspace emits `08 20 08`, and `D` uses the recovered slot. Six scripted
+keys are consumed, output is `41 42 07 08 20 08 44 0D`, and column returns to
+zero. Capacity 1 stores zero text bytes plus CR after rejecting `A`; capacity
+0 leaves `A` pending and emits nothing. Guard bytes are checked around the
+CON buffer and captured output. No production edit was needed: the implementation
+matches the pinned capacity and full-buffer paths. This is host-extracted
+coverage, not guest execution or stack-fit evidence.
+
 `MSDOS.ASM` OPENDEV instead starts at offset 13 and writes through offset 24;
 this leaves NR/RR and other later FCB bytes alone. The K07 sentinels make the
 previous implementation fail on NR/RR and the unchanged post-DEVID fields.

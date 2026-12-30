@@ -255,6 +255,17 @@ complete parent guest source at `d9d2771cd2a1d642cd12d5a5fd68873cbb99e89b`
 fails the new Ctrl-A tab assertion 43; current source passes. This narrow
 fixture supplements, but does not replace, the sequential FCB and NUL/CON
 checks above.
+The fixture also exercises explicit production BUFIN capacities 0, 1 and 3.
+The pinned maximum sets `DL=AL-1`, reserving one byte for CR; AL zero returns
+without reading a key (`MSDOS.ASM:2705-2723`). At `DH >= DL`, BUFFUL emits BEL
+and resumes GETCH (`2748-2765`), while ENDLIN stores CR after the editor loop
+(`2778-2783`). Capacity 3 with `A B C BS D CR` stores `A D CR`, echoes
+`41 42 07 08 20 08 44 0D`, consumes six keys and ends at column zero. Capacity
+1 rejects `A` with BEL before storing CR with length zero. Capacity 0 leaves
+its scripted key untouched. Buffer and output guards remain intact. These are
+direct host calls into extracted `buffered_input`, not guest or stack-fit
+verification; `read_con_record` itself always uses capacity 128.
+
 
 Initial directory
 entries are slots 0-5: deleted
