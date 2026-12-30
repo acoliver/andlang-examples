@@ -747,20 +747,26 @@ leaves Ctrl-F at the template cursor, and checks exact storage, echo, keyboard
 consumption and cursor. No production discrepancy was found; this is extracted
 host evidence, not guest execution or stack-fit verification.
 
-The buffered-CON fixture also extracts only the production INT 21h AH=0Ah
-branch from `dispatch21`, together with `buffered_input` and its editor helpers.
-The harness supplies a distinct caller segment and nonzero `DX=0080h` over
-segmented-memory adapters. A valid `ABC\r` template is recalled through ESC/U
-and stored unchanged; typed `XY\r` replaces it with exact length 2 and a CR,
-leaving the old suffix and adjacent sentinels untouched. Captured BIOS echo,
-consumed keyboard bytes, caller header/text, return AX `24h`, and output guards
-are checked. Capacity zero returns without reading a queued key or changing
-the caller bytes, cursor or echo. A scratch wrong-offset control changes the
-caller `DX` by one and fails the expected stored template/content assertion.
-This checks the extracted AH=0Ah dispatch and production editor on host
-adapters, not live INT 21h execution, guest execution or runtime stack fit;
-#80 guest verification still needs to connect runtime stack fit, and C01
-remains open.
+The buffered-CON fixture extracts the production AH=0Ch FLUSHKB branch and
+its actual AH=0Ah redispatch branch from `dispatch21`, together with
+`buffered_input` and its editor helpers. It supplies a distinct caller segment
+and nonzero `DX=0080h` over segmented-memory adapters. A valid `ABC\r` template
+is recalled through ESC/U and stored unchanged; typed `XY\r` replaces it with
+exact length 2 and a CR, leaving the old suffix and adjacent sentinels
+untouched. The fixture first drains stale queued bytes, then supplies a fresh
+ESC/U/CR sequence, checking exact echo, consumed keys, caller bytes and guards.
+The internal AH=0Ah selector is not returned: pinned `FLUSHKB` saves AX before
+`BIOSFLUSH`, restores it, changes AH only for redispatch, and the INT 21h
+`LEAVE` writes the service result to saved AL. Therefore caller AX is `0C24h`
+for this port's AL=`24h` result, not `0A24h`; invalid selectors return `0C00h`
+with AL cleared. The fixture checks both values and confirms an invalid selector
+drains pending keys without entering an unrelated service. Capacity zero returns
+without reading a queued key or changing the caller bytes, cursor or echo. A
+scratch wrong-offset control changes caller `DX` by one and fails the expected
+stored template/content assertion. This is extracted host evidence with
+segmented-memory and BIOS adapters, not live INT 21h execution, guest execution
+or runtime stack-fit proof; #80 guest verification still needs to connect
+runtime stack fit, and C01 remains open.
 
 The same fixture now checks template state across consecutive production
 `read_con_record` calls. Typing `ABC` plus CR returns `ABC\r`; the following

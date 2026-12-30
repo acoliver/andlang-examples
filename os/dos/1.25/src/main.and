@@ -4331,7 +4331,7 @@ fn dispatch21() -> u16 {
         if fn_num == 0x0C {
             while bios_stat() != 0 { const _ = bios_in() }
             fn_num = r.ax as! u8
-            if fn_num != 1 && fn_num != 6 && fn_num != 7 && fn_num != 8 && fn_num != 10 { return 0 }
+            if fn_num != 1 && fn_num != 6 && fn_num != 7 && fn_num != 8 && fn_num != 10 { return r.ax & 0xFF00 }
         }
         if fn_num == 0 {
             abort_to_shell()
@@ -4366,7 +4366,7 @@ fn dispatch21() -> u16 {
             } else {
                 buffered_input(BLOCK27_DS, BLOCK27_DX)
             }
-            return 0x24
+            return (r.ax & 0xFF00) | 0x24
         } else if fn_num == 0x0F {
             OPEN15_DS = r.ds
             OPEN15_DX = r.dx

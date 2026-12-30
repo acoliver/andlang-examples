@@ -56,6 +56,7 @@ static mut IN_ABORT_FLAG: u8 = 0
 static mut KEYBOARD: [u8; 32] = [0; 32]
 static mut KEYBOARD_LEN: u16 = 0
 static mut KEYBOARD_POS: u16 = 0
+static mut REARM_KEYBOARD: u8 = 0
 static mut READ_COL: [u8; 32] = [0; 32]
 static mut OUTPUT: [u8; 64] = [0xA5; 64]
 static mut CALLER: [u8; 32] = [0xA5; 32]
@@ -68,7 +69,16 @@ static mut OUTPUT_LEN: u16 = 0
 @unchecked
 fn bios_in() -> u8 {
     unsafe {
-        if KEYBOARD_POS >= KEYBOARD_LEN { return 0 }
+        if KEYBOARD_POS >= KEYBOARD_LEN {
+            if REARM_KEYBOARD == 2 {
+                KEYBOARD_POS = 0
+                KEYBOARD_LEN = 3
+                std.ptr.write(KEYBOARD.as_mut_ptr(), 27)
+                std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 85)
+                std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 13)
+                REARM_KEYBOARD = 0
+            } else { std.process.exit(99) }
+        }
         std.ptr.write(READ_COL.as_mut_ptr().offset(KEYBOARD_POS as! isize), CARPOS)
         const c = KEYBOARD[KEYBOARD_POS as usize]
         if OBSERVE_TEMPLATE && KEYBOARD_POS == OBSERVE_AT {
@@ -80,6 +90,14 @@ fn bios_in() -> u8 {
         }
         KEYBOARD_POS = KEYBOARD_POS + 1
         c
+    }
+}
+@unchecked
+fn bios_stat() -> u8 {
+    unsafe {
+        if KEYBOARD_POS < KEYBOARD_LEN { return 0xFF }
+        if REARM_KEYBOARD == 1 { REARM_KEYBOARD = 2 }
+        0
     }
 }
 @unchecked
@@ -1177,8 +1195,18 @@ struct Intpack {
 }
 @unchecked
 fn dispatch_buffered(r: Intpack) -> u16 {
-    const fn_num = ((r.ax >> 8) & 0xFF) as! u8
+    var fn_num = ((r.ax >> 8) & 0xFF) as! u8
 EOF
+awk '
+    /^fn dispatch21\(/ { in_dispatch = 1 }
+    in_dispatch && index($0, "if fn_num == 0x0C {") { active = 1 }
+    active {
+        print
+        line = $0
+        depth += gsub(/\{/, "{", line) - gsub(/\}/, "}", line)
+        if (depth == 0) exit
+    }
+' "$kernel_source" >>"$work/harness.and"
 awk '
     /^fn dispatch21\(/ { in_dispatch = 1 }
     in_dispatch && index($0, "} else if fn_num == 9 || fn_num == 10 {") {
@@ -1207,13 +1235,14 @@ fn dispatch_buffered_check() {
         std.ptr.write(CALLER.as_mut_ptr().offset(2), 65); std.ptr.write(CALLER.as_mut_ptr().offset(3), 66); std.ptr.write(CALLER.as_mut_ptr().offset(4), 67); std.ptr.write(CALLER.as_mut_ptr().offset(5), 13)
         i = 0
         while i < 8 { std.ptr.write(OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
-        KEYBOARD_POS = 0; KEYBOARD_LEN = 3; OUTPUT_LEN = 0; CARPOS = 0
-        std.ptr.write(KEYBOARD.as_mut_ptr(), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 85); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 13)
-        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: CALLER_OFF, ax: 0x0A00 }) == 0x24, 60)
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 5; OUTPUT_LEN = 0; CARPOS = 0; REARM_KEYBOARD = 1
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 65); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 66)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 85); std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 13)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: CALLER_OFF, ax: 0x0C0A }) == 0x0C24, 60)
         check(BLOCK27_DS == CALLER_DS && BLOCK27_DX == CALLER_OFF && USER_CHAR == 10, 61)
         check(CALLER[0] == 8 && CALLER[1] == 3 && CALLER[2] == 65 && CALLER[3] == 66 && CALLER[4] == 67 && CALLER[5] == 13, 62)
         check(CALLER[6] == 0xA5 && CALLER[7] == 0xA5 && CALLER[8] == 0xA5, 63)
-        check(KEYBOARD_POS == 3, 64)
+        check(KEYBOARD_POS == 3 && REARM_KEYBOARD == 0, 64)
         check(OUTPUT_LEN == 4, 72)
         check(OUTPUT[0] == 65 && OUTPUT[1] == 66 && OUTPUT[2] == 67 && OUTPUT[3] == 13 && OUTPUT[4] == 0xA5, 73)
 
@@ -1223,7 +1252,7 @@ fn dispatch_buffered_check() {
         while i < 8 { std.ptr.write(OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
         KEYBOARD_POS = 0; KEYBOARD_LEN = 3; OUTPUT_LEN = 0; CARPOS = 0
         std.ptr.write(KEYBOARD.as_mut_ptr(), 88); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 89); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 13)
-        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: CALLER_OFF, ax: 0x0A00 }) == 0x24, 65)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: CALLER_OFF, ax: 0x0A00 }) == 0x0A24, 65)
         check(CALLER[0] == 8 && CALLER[1] == 2 && CALLER[2] == 88 && CALLER[3] == 89 && CALLER[4] == 13, 66)
         check(CALLER[5] == 13 && CALLER[6] == 0xA5 && CALLER[7] == 0xA5, 67)
         check(KEYBOARD_POS == 3 && OUTPUT_LEN == 3 && OUTPUT[0] == 88 && OUTPUT[1] == 89 && OUTPUT[2] == 13 && OUTPUT[3] == 0xA5, 68)
@@ -1233,13 +1262,20 @@ fn dispatch_buffered_check() {
         while i < 8 { std.ptr.write(CALLER.as_mut_ptr().offset((i + 2) as! isize), 0xA5); i = i + 1 }
         KEYBOARD_POS = 0; KEYBOARD_LEN = 1; std.ptr.write(KEYBOARD.as_mut_ptr(), 90)
         OUTPUT_LEN = 0; CARPOS = 4
-        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: CALLER_OFF, ax: 0x0A00 }) == 0x24, 69)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: CALLER_OFF, ax: 0x0A00 }) == 0x0A24, 69)
         check(KEYBOARD_POS == 0 && OUTPUT_LEN == 0 && CARPOS == 4, 70)
         check(OUTPUT[0] == 88 && OUTPUT[1] == 89 && OUTPUT[2] == 13 && OUTPUT[3] == 0xA5, 74)
         check(CALLER[0] == 0 && CALLER[1] == 7 && CALLER[2] == 0xA5 && CALLER[3] == 0xA5 && CALLER[8] == 0xA5 && CALLER[9] == 0xA5, 71)
+
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 3; OUTPUT_LEN = 0; CARPOS = 4
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 81); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 82); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 83); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 0xA5)
+        std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(1), 0xA5)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: CALLER_OFF, ax: 0x0C02 }) == 0x0C00, 75)
+        check(KEYBOARD_POS == 3 && KEYBOARD[3] == 0xA5 && OUTPUT_LEN == 0 && OUTPUT[0] == 0xA5 && OUTPUT[1] == 0xA5 && CARPOS == 4, 76)
+        check(CALLER[0] == 0 && CALLER[1] == 7 && CALLER[2] == 0xA5 && CALLER[3] == 0xA5, 77)
     }
 }
 EOF
-"$ANDLANG" build "$work/harness.and" -o "$work/check"
-"$work/check"
-"$work/check"
+nice -n 10 "$ANDLANG" build "$work/harness.and" -o "$work/check"
+if [[ ${CON_BUFFERED_HOST_COMPILE_ONLY:-0} == 1 ]]; then exit 0; fi
+perl -e 'alarm 5; exec @ARGV' -- "$work/check"
