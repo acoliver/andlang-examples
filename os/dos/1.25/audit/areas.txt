@@ -60,7 +60,7 @@
 2705 K03 buffered_input,store_line con-buffered-host Initial template, AL maximum and reserved CR slot, zero/one/small-capacity BEL rejection and backspace recovery, ESC E empty line then ESC J template re-edit and STARTPOS restart padding, cancel and new line; insert/overwrite mode backspace, repeated ESC/P, ESC/Q exit, template cursor and copied remainder; BIOS adapters capture actual TAB expansion
 2813 K03 backstep,back_mes con-buffered-host Tab and control width erasure, with BACKUP and TABBAK echo counts
 2874 K03 esc_copy,find_old,copy_each con-buffered-host Copy/skip transitions and template cursor behavior across insert and overwrite modes
-2988 K03 buf_out,con_out,in_chk,ctrlc con-buffered-host Ctrl-Z, pause, printer echo, break, tab and cursor state
+2988 K03 buf_out,con_out,in_chk,ctrlc con-buffered-host Ctrl-Z, pause, printer echo, break, tab and cursor state; AH=02h production dispatch returns AL from OUT, including TAB's final space, with exact printable/tab/CR/LF/BS output, TAB printer echo, column, keyboard-poll and guard assertions
 3122 K03 bios_stat,in_,raw_console,bios_print,str_out auxprn Status, echo, ZF, raw, list and dollar terminator
 3189 K06 parse29,parse29_field,is_parse_delim,is_parse_skip_delim dir-switches Defaults, device and drive syntax, wildcard fill, separators and returned SI
 3342 K01 dispatch21 critical Set and replace IVT entry

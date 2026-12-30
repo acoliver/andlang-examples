@@ -20,6 +20,22 @@ host-extracted production code with BIOS and segmented-memory adapters, not
 guest execution or runtime stack-fit evidence. Guest verification remains open
 under #80, including stack fit; C01 remains open.
 
+For AH=02h, pinned `MSDOS.ASM:3015-3030` loads DL into AL and calls `OUT`;
+`TAB` at 3100-3110 expands spaces through `OUT`. `LEAVE` at 324-343 restores
+AX and replaces only saved AL. The host fixture now extracts the production
+AH=02h dispatch branch and `con_out`: printable `G` writes one byte, returns
+`0247h` with AH preserved and advances column 4 to 5; TAB from column 5 writes
+three spaces, returns `0220h` and advances to column 8; CR writes CR and
+resets the column; LF writes LF without changing the column; BS writes BS and
+decrements a nonzero column. With printer echo enabled, the TAB case also
+checks all three spaces reach BIOSPRINT and the printer-output guard remains
+intact. Each case checks exact console output, the trailing output guard and
+that queued keyboard bytes were not polled. The complete parent
+source fails the printable AX assertion; updated source passes. The prior
+AH=06h and AH=0Ch checks remain intact. This is host-extracted code, not guest
+execution or runtime stack-fit evidence. Guest verification remains open under
+#80, including stack fit; C01 remains open.
+
 ### ASM production main host harness
 
 For replacement attributes, pinned `MSDOS.ASM:619-628` rejects a match only

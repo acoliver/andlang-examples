@@ -695,6 +695,7 @@ fn con_out(c: u8) {
             var i: u8 = 0
             while i < spaces {
                 bios_out(0x20)
+                if PFLAG != 0 { bios_print(0x20) }
                 CARPOS = CARPOS + 1
                 i = i + 1
             }
@@ -4339,7 +4340,9 @@ fn dispatch21() -> u16 {
         } else if fn_num == 2 {
             USER_CHAR = (r.dx & 0xFF) as! u8
             con_out(USER_CHAR)
-            return 0
+            // OUT leaves AL as the emitted byte; TAB leaves the final space.
+            if USER_CHAR == 9 { return 0x20 }
+            return USER_CHAR as! u16
         } else if fn_num == 3 {
             // READER (MSDOS.ASM:432): STATCHK then BIOSAUXIN. aux_in is
             // BIOS int 14h ah=2, port 0; AL is the character read.
