@@ -36,6 +36,8 @@ AH=06h and AH=0Ch checks remain intact. This is host-extracted code, not guest
 execution or runtime stack-fit evidence. Guest verification remains open under
 #80, including stack fit; C01 remains open.
 
+For AH=09h, pinned `MSDOS.ASM:3172-3182` loads from DS:DX until the first `$`, calling `OUT` for each preceding byte. Embedded NUL is therefore output data; TAB expands to the next 8-column stop through `OUT`, and bytes after the first dollar are not consumed. `LEAVE` at `MSDOS.ASM:324-343` restores the caller's AX and substitutes the final AL, `$` (`24h`). The fixture extracts production `dispatch21`'s AH=09h behavior, `str_out` and `con_out`, using only BIOS and segmented-memory adapters. With caller DS `1234h`, DX `0080h`, guarded bytes `41 00 09 0D 0A 42 24 43`, and starting column 5, output is exactly `41 00 20 20 0D 0A 42`; the NUL does not stop output, TAB expands from column 6, CR resets the column and LF leaves it at zero. It checks AX `0924h`, the final cursor column 1, untouched caller bytes and sentinels, console guards, and matching printer echo when enabled versus no printer output when disabled. An empty `$` returns `0924h`, writes no output and leaves column 6 unchanged. This is extracted host evidence, not guest INT 21h execution or runtime stack-fit evidence. #80 guest verification still needs to connect runtime stack fit; C01 remains open.
+
 ### ASM production main host harness
 
 For replacement attributes, pinned `MSDOS.ASM:619-628` rejects a match only

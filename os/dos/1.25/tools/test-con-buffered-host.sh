@@ -1185,16 +1185,17 @@ fn main() {
 
     }
         dispatch_buffered_check()
+        string_output_checks()
     }
 
-    print("PASS: buffered CON boundaries, physical Ctrl-F ignore in overwrite/insert mode and at full capacity, literal Ctrl-F ESC/T delimiter through FINDOLD, zero-byte ESC/S and ESC/U insert-mode reset at full capacity and exhausted template, ESC/V no-copy mode control, ESC/R overwrite/insert template position and ESC/U copies, ESC/S and ESC/T reset insert mode, ESC/V and ESC/W preserve it, missing-delimiter insert mode, capacity BEL and backspace, full-capacity rejected-byte cursor preservation in insert/overwrite modes, prior-template copy at capacity, ESC/S tab and Ctrl-F template copy, BAKTAB/control Backspace and ESC/U recall, Escape copy/skip and insert/overwrite transitions, physical newline retention, raw DEL, BS and ESC/D template backspace, cancel/re-edit, saved edited template recall and shortening, empty ESC/J zero-length template versus ESC/E preservation with ESC/U, insert-mode reset across ESC/E, Ctrl-X and ESC/J restart, full-buffer ESC/E cancellation with template preservation and no BEL, caret-control tab deletion, embedded Ctrl-Z data, unknown and lowercase Escape suffixes, repeated Escape, zero/one-remaining ESC/T and ESC/W delimiter consumption, EOF, guards, and BIOS echo, consecutive read_con_record template persistence across split CR/LF, ESC/U recall without reseeding, changed-template recall, DTA and output guards, AH=06h direct and AH=0Ch redispatched printable/tab byte output, AH=02h printable/TAB/CR/LF/BS exact output and AL/column/keyboard/guard checks, plus TAB printer echo")
+    print("PASS: buffered CON boundaries, physical Ctrl-F ignore in overwrite/insert mode and at full capacity, literal Ctrl-F ESC/T delimiter through FINDOLD, zero-byte ESC/S and ESC/U insert-mode reset at full capacity and exhausted template, ESC/V no-copy mode control, ESC/R overwrite/insert template position and ESC/U copies, ESC/S and ESC/T reset insert mode, ESC/V and ESC/W preserve it, missing-delimiter insert mode, capacity BEL and backspace, full-capacity rejected-byte cursor preservation in insert/overwrite modes, prior-template copy at capacity, ESC/S tab and Ctrl-F template copy, BAKTAB/control Backspace and ESC/U recall, Escape copy/skip and insert/overwrite transitions, physical newline retention, raw DEL, BS and ESC/D template backspace, cancel/re-edit, saved edited template recall and shortening, empty ESC/J zero-length template versus ESC/E preservation with ESC/U, insert-mode reset across ESC/E, Ctrl-X and ESC/J restart, full-buffer ESC/E cancellation with template preservation and no BEL, caret-control tab deletion, embedded Ctrl-Z data, unknown and lowercase Escape suffixes, repeated Escape, zero/one-remaining ESC/T and ESC/W delimiter consumption, EOF, guards, and BIOS echo, consecutive read_con_record template persistence across split CR/LF, ESC/U recall without reseeding, changed-template recall, DTA and output guards, AH=06h direct and AH=0Ch redispatched printable/tab byte output, AH=02h printable/TAB/CR/LF/BS exact output and AL/column/keyboard/guard checks, plus TAB printer echo and AH=09h dollar-terminated output with DS:DX, controls, TAB, CR/LF, printer echo, AX and guards")
 }
 EOF
 
 # Compile the production functions and the helpers they call. In particular,
 # BIOS input and output are the only substituted endpoints: keyboard bytes are
 # scripted at bios_in, and bios_out records the actual production echo path.
-extract_functions "$kernel_source" buffered_input read_con_record in_chk in_ con_out raw_console buf_out back_mes backstep copy_each find_old esc_copy nl_pad store_line | \
+extract_functions "$kernel_source" buffered_input read_con_record in_chk in_ con_out str_out raw_console buf_out back_mes backstep copy_each find_old esc_copy nl_pad store_line | \
     sed -e 's/std\.x86\.far_copy_from_seg(/far_copy_from_seg(/g' \
         -e 's/std\.x86\.far_copy_to_seg(/far_copy_to_seg(/g' \
         -e 's/std\.x86\.get_ds()/get_ds()/g' \
@@ -1232,6 +1233,24 @@ awk '
 ' "$kernel_source" >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
 @unchecked
+fn production_string_dispatch(r: Intpack, fn_num: u8) -> u16 {
+EOF
+awk '
+    /^fn dispatch21\(/ { in_dispatch = 1 }
+    in_dispatch && index($0, "} else if fn_num == 9 || fn_num == 10 {") {
+        print "if fn_num == 9 || fn_num == 10 {"
+        active = 1
+        next
+    }
+    active && index($0, "} else if fn_num == 0x0F {") { print "}"; exit }
+    active { print }
+' "$kernel_source" >>"$work/harness.and"
+
+printf '    0
+}
+' >>"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
+@unchecked
 fn dispatch_buffered(r: Intpack) -> u16 {
 
     var fn_num = ((r.ax >> 8) & 0xFF) as! u8
@@ -1258,12 +1277,8 @@ cat >>"$work/harness.and" <<'EOF'
     } else if fn_num == 7 || fn_num == 8 {
         if fn_num == 7 { return (r.ax & 0xFF00) | (bios_in() as! u16) }
         return (r.ax & 0xFF00) | (in_() as! u16)
-    } else if fn_num == 10 {
-        BLOCK27_DS = r.ds
-        BLOCK27_DX = r.dx
-        USER_CHAR = fn_num
-        buffered_input(r.ds, r.dx)
-        return (r.ax & 0xFF00) | 0x24
+    } else if fn_num == 9 || fn_num == 10 {
+        return production_string_dispatch(r, fn_num)
     }
     0
 }
@@ -1414,6 +1429,56 @@ fn dispatch_buffered_check() {
         check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 8, ax: 0x02AA }) == 0x0208, 144)
         check(OUTPUT_LEN == 1 && OUTPUT[0] == 8 && OUTPUT[1] == 0xA5 && CARPOS == 3, 145)
         check(KEYBOARD_POS == 0 && KEYBOARD[0] == 71 && KEYBOARD[1] == 72, 146)
+    }
+}
+EOF
+cat >>"$work/harness.and" <<'EOF'
+@unchecked
+fn string_output_checks() {
+    unsafe {
+        var i: u16 = 0
+        while i < 16 { std.ptr.write(CALLER.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
+        std.ptr.write(CALLER.as_mut_ptr(), 65)
+        std.ptr.write(CALLER.as_mut_ptr().offset(1), 0)
+        std.ptr.write(CALLER.as_mut_ptr().offset(2), 9)
+        std.ptr.write(CALLER.as_mut_ptr().offset(3), 13)
+        std.ptr.write(CALLER.as_mut_ptr().offset(4), 10)
+        std.ptr.write(CALLER.as_mut_ptr().offset(5), 66)
+        std.ptr.write(CALLER.as_mut_ptr().offset(6), 0x24)
+        std.ptr.write(CALLER.as_mut_ptr().offset(7), 67)
+        var pass: u8 = 0
+        while pass < 2 {
+            i = 0
+            while i < 16 { std.ptr.write(OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
+            i = 0
+            while i < 12 { std.ptr.write(PRINTER_OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
+            OUTPUT_LEN = 0; PRINTER_LEN = 0; CARPOS = 5
+            PFLAG = pass
+            check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: CALLER_OFF, ax: 0x09A7 }) == 0x0924, 150)
+            check(BLOCK27_DS == CALLER_DS && BLOCK27_DX == CALLER_OFF && USER_CHAR == 9, 151)
+            check(OUTPUT_LEN == 7, 152)
+            check(OUTPUT[0] == 65 && OUTPUT[1] == 0 && OUTPUT[2] == 32 && OUTPUT[3] == 32 && OUTPUT[4] == 13 && OUTPUT[5] == 10 && OUTPUT[6] == 66 && OUTPUT[7] == 0xA5, 153)
+            check(CARPOS == 1, 154)
+            if pass == 0 {
+                check(PRINTER_LEN == 0 && PRINTER_OUTPUT[0] == 0xA5, 155)
+            } else {
+                check(PRINTER_LEN == 7, 156)
+                check(PRINTER_OUTPUT[0] == 65 && PRINTER_OUTPUT[1] == 0 && PRINTER_OUTPUT[2] == 32 && PRINTER_OUTPUT[3] == 32 && PRINTER_OUTPUT[4] == 13 && PRINTER_OUTPUT[5] == 10 && PRINTER_OUTPUT[6] == 66 && PRINTER_OUTPUT[7] == 0xA5, 157)
+            }
+            check(CALLER[0] == 65 && CALLER[1] == 0 && CALLER[2] == 9 && CALLER[3] == 13 && CALLER[4] == 10 && CALLER[5] == 66 && CALLER[6] == 0x24 && CALLER[7] == 67, 158)
+            check(CALLER[8] == 0xA5 && CALLER[9] == 0xA5 && CALLER[10] == 0xA5 && CALLER[15] == 0xA5, 159)
+            pass = pass + 1
+        }
+        OUTPUT_LEN = 0; PRINTER_LEN = 0; CARPOS = 6; PFLAG = 1
+        i = 0
+        while i < 8 { std.ptr.write(OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
+        i = 0
+        while i < 8 { std.ptr.write(PRINTER_OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
+        std.ptr.write(CALLER.as_mut_ptr(), 0x24)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: CALLER_OFF, ax: 0x09FF }) == 0x0924, 160)
+        check(OUTPUT_LEN == 0 && PRINTER_LEN == 0 && CARPOS == 6, 161)
+        check(OUTPUT[0] == 0xA5 && PRINTER_OUTPUT[0] == 0xA5, 162)
+        check(CALLER[0] == 0x24 && CALLER[1] == 0 && CALLER[2] == 9 && CALLER[3] == 13 && CALLER[4] == 10 && CALLER[5] == 66 && CALLER[6] == 0x24 && CALLER[7] == 67 && CALLER[8] == 0xA5, 163)
     }
 }
 EOF

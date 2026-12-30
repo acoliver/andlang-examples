@@ -61,7 +61,7 @@
 2813 K03 backstep,back_mes con-buffered-host Tab and control width erasure, with BACKUP and TABBAK echo counts
 2874 K03 esc_copy,find_old,copy_each con-buffered-host Copy/skip transitions and template cursor behavior across insert and overwrite modes
 2988 K03 buf_out,con_out,in_chk,ctrlc con-buffered-host Ctrl-Z, pause, printer echo, break, tab and cursor state; AH=02h production dispatch returns AL from OUT, including TAB's final space, with exact printable/tab/CR/LF/BS output, TAB printer echo, column, keyboard-poll and guard assertions
-3122 K03 bios_stat,in_,raw_console,bios_print,str_out auxprn Status, echo, ZF, raw, list and dollar terminator
+3122 K03 bios_stat,in_,raw_console,bios_print,str_out auxprn,con-buffered-host Status, echo, ZF and raw output; AH=09h dispatch invokes production str_out with nonzero caller DS:DX, stops at first dollar (not NUL), preserves caller memory and AX, and checks control-byte output, TAB column, CR/LF, printer echo and guards
 3189 K06 parse29,parse29_field,is_parse_delim,is_parse_skip_delim dir-switches Defaults, device and drive syntax, wildcard fill, separators and returned SI
 3342 K01 dispatch21 critical Set and replace IVT entry
 3353 K01 newbase26,setmem,seed_exit_table hello,call5 PSP identity, memory top, vectors and long call

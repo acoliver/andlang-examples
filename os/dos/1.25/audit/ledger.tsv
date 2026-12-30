@@ -1906,66 +1906,66 @@ MSDOS.ASM	3117	3117	BACKPOS	label	-	-	2988	K03	buf_out:754,con_out:686,in_chk:71
 MSDOS.ASM	3118	3118	-	code	-	DEC	2988	K03	buf_out:754,con_out:686,in_chk:712,ctrlc:730	con-buffered-host
 MSDOS.ASM	3119	3119	-	edge	-	JMP     OUTCH	2988	K03	buf_out:754,con_out:686,in_chk:712,ctrlc:730	con-buffered-host
 MSDOS.ASM	3120	3121	-	blank	-	-	2988	K03	buf_out:754,con_out:686,in_chk:712,ctrlc:730	con-buffered-host
-MSDOS.ASM	3122	3122	CONSTAT	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3123	3123	-	edge	-	CALL    STATCHK	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3124	3124	-	code	-	MOV	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3125	3125	-	edge	-	JZ      RET19	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3126	3126	-	code	-	OR	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3127	3127	-	edge	-	RET	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3128	3129	-	blank	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3130	3130	CONIN	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3131	3131	-	edge	-	CALL    IN	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3132	3132	-	code	-	PUSH	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3133	3133	-	edge	-	CALL    OUT	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3134	3134	-	code	-	POP	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3135	3135	-	edge	-	RET	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3136	3137	-	blank	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3138	3138	IN	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3139	3139	-	edge	-	CALL    INCHK	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3140	3140	-	edge	-	JZ      IN	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3141	3141	RET29	edge	-	RET	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3142	3142	-	blank	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3143	3143	RAWIO	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3144	3145	-	code	-	MOV,CMP	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3146	3146	-	edge	-	JNZ     RAWOUT	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3147	3147	-	code	-	LDS	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3148	3148	-	edge	-	CALL    FAR PTR BIOSSTAT	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3149	3149	-	edge	-	JNZ     RESFLG	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3150	3151	-	code	-	OR,XOR	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3152	3152	-	edge	-	RET	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3153	3153	-	blank	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3154	3154	RESFLG	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3155	3155	-	code	-	AND	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3156	3156	RAWINP	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3157	3157	-	edge	-	CALL    FAR PTR BIOSIN	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3158	3158	-	edge	-	RET	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3159	3159	RAWOUT	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3160	3160	-	edge	-	CALL    FAR PTR BIOSOUT	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3161	3161	-	edge	-	RET	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3162	3162	-	blank	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3163	3163	LIST	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3164	3164	-	code	-	MOV	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3165	3165	LISTOUT	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3166	3166	-	code	-	PUSH	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3167	3167	-	edge	-	CALL    STATCHK	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3168	3168	-	code	-	POP	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3169	3169	-	edge	-	CALL    FAR PTR BIOSPRINT	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3170	3170	RET20	edge	-	RET	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3171	3171	-	blank	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3172	3172	PRTBUF	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3173	3173	-	code	-	MOV	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3174	3174	OUTSTR	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3175	3176	-	code	-	LODSB,CMP	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3177	3177	-	edge	-	JZ      RET20	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3178	3178	-	edge	-	CALL    OUT	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3179	3179	-	edge	-	JMP     SHORT OUTSTR	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3180	3180	-	blank	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3181	3181	OUTMES	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3182	3183	-	code	-	LODS,CMP	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3184	3184	-	edge	-	JZ      RET20	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3185	3185	-	edge	-	CALL    OUT	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3186	3186	-	edge	-	JMP     SHORT OUTMES	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
-MSDOS.ASM	3187	3188	-	blank	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn
+MSDOS.ASM	3122	3122	CONSTAT	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3123	3123	-	edge	-	CALL    STATCHK	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3124	3124	-	code	-	MOV	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3125	3125	-	edge	-	JZ      RET19	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3126	3126	-	code	-	OR	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3127	3127	-	edge	-	RET	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3128	3129	-	blank	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3130	3130	CONIN	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3131	3131	-	edge	-	CALL    IN	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3132	3132	-	code	-	PUSH	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3133	3133	-	edge	-	CALL    OUT	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3134	3134	-	code	-	POP	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3135	3135	-	edge	-	RET	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3136	3137	-	blank	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3138	3138	IN	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3139	3139	-	edge	-	CALL    INCHK	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3140	3140	-	edge	-	JZ      IN	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3141	3141	RET29	edge	-	RET	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3142	3142	-	blank	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3143	3143	RAWIO	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3144	3145	-	code	-	MOV,CMP	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3146	3146	-	edge	-	JNZ     RAWOUT	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3147	3147	-	code	-	LDS	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3148	3148	-	edge	-	CALL    FAR PTR BIOSSTAT	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3149	3149	-	edge	-	JNZ     RESFLG	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3150	3151	-	code	-	OR,XOR	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3152	3152	-	edge	-	RET	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3153	3153	-	blank	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3154	3154	RESFLG	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3155	3155	-	code	-	AND	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3156	3156	RAWINP	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3157	3157	-	edge	-	CALL    FAR PTR BIOSIN	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3158	3158	-	edge	-	RET	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3159	3159	RAWOUT	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3160	3160	-	edge	-	CALL    FAR PTR BIOSOUT	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3161	3161	-	edge	-	RET	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3162	3162	-	blank	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3163	3163	LIST	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3164	3164	-	code	-	MOV	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3165	3165	LISTOUT	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3166	3166	-	code	-	PUSH	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3167	3167	-	edge	-	CALL    STATCHK	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3168	3168	-	code	-	POP	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3169	3169	-	edge	-	CALL    FAR PTR BIOSPRINT	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3170	3170	RET20	edge	-	RET	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3171	3171	-	blank	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3172	3172	PRTBUF	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3173	3173	-	code	-	MOV	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3174	3174	OUTSTR	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3175	3176	-	code	-	LODSB,CMP	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3177	3177	-	edge	-	JZ      RET20	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3178	3178	-	edge	-	CALL    OUT	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3179	3179	-	edge	-	JMP     SHORT OUTSTR	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3180	3180	-	blank	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3181	3181	OUTMES	label	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3182	3183	-	code	-	LODS,CMP	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3184	3184	-	edge	-	JZ      RET20	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3185	3185	-	edge	-	CALL    OUT	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3186	3186	-	edge	-	JMP     SHORT OUTMES	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
+MSDOS.ASM	3187	3188	-	blank	-	-	3122	K03	bios_stat:612,in_:743,raw_console:621,bios_print:641,str_out:973	auxprn,con-buffered-host
 MSDOS.ASM	3189	3189	MAKEFCB	label	-	-	3189	K06	parse29:5061,parse29_field:5178,is_parse_delim:5232,is_parse_skip_delim:5225	dir-switches
 MSDOS.ASM	3190	3190	DRVBIT	directive	-	EQU     2	3189	K06	parse29:5061,parse29_field:5178,is_parse_delim:5232,is_parse_skip_delim:5225	dir-switches
 MSDOS.ASM	3191	3191	NAMBIT	directive	-	EQU     4	3189	K06	parse29:5061,parse29_field:5178,is_parse_delim:5232,is_parse_skip_delim:5225	dir-switches
