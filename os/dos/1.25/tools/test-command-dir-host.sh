@@ -154,6 +154,7 @@ static mut DIR_NAME_SEP: [u8; 2] = [46,36]
 static mut DIR_SIZE_SEP: [u8; 2] = [32,36]
 static mut PAUSE_MSG: [u8; 31] = [83,116,114,105,107,101,32,97,32,107,101,121,32,119,104,101,110,32,114,101,97,100,121,32,46,32,46,32,46,32,36]
 struct Regs { ax: u16, bx: u16, cx: u16, dx: u16, si: u16, di: u16, bp: u16, sp: u16 }
+struct Intpack { gs: u16, fs: u16, es: u16, ds: u16, di: u16, si: u16, bp: u16, sp: u16, bx: u16, dx: u16, cx: u16, ax: u16, ip: u16, cs: u16, flags: u32 }
 struct Parse29Result { code: u8, si: u16 }
 static mut PARSE29_SOURCE: [u8; 128] = [0; 128]
 static mut PARSE29_DEST: [u8; 16] = [0; 16]
@@ -216,6 +217,16 @@ static mut SEARCH_ROOT: bool = false
 static mut CURRENT_DRIVE: u8 = 0
 static mut ROOT_CURSOR_TRACE: [u16; 4] = [0; 4]
 static mut ROOT_CURSOR_COUNT: u8 = 0
+static mut SEARCH1112_DS: u16 = 0
+static mut SEARCH1112_DX: u16 = 0
+static mut SEARCH1112_FIRST: u8 = 0
+static mut SEARCH1112_STATUS: u8 = 0
+static mut DMA_SEG: u16 = 0
+static mut DMA_OFF: u16 = 0
+static mut SEARCH1112_DTA: [u8; 40] = [0; 40]
+static mut HARNESS_FCB: [u8; 37] = [0; 37]
+static mut SWITCH_TO_B: u8 = 0
+static mut AH12_CALLS: u8 = 0
 fn device_id(_name: *mut u8) -> u8 { 0 }
 fn off(p: *mut u8) -> u16 {
     unsafe {
@@ -252,15 +263,26 @@ fn find_call(ah: u16, fcb: *mut u8) -> u8 {
     unsafe {
         if SEARCH_ROOT {
             if ah != 0x11 && ah != 0x12 { std.process.exit(92) }
-            const (valid, drv) = fcb_drive(fcb)
-            if !valid { return 0xFF }
-            const status = fcb_search(drv, fcb, DTA.as_mut_ptr(), 0, ah == 0x11)
+            if ah == 0x12 {
+                AH12_CALLS = AH12_CALLS + 1
+                if SWITCH_TO_B != 0 && AH12_CALLS == 1 { CURRENT_DRIVE = 1 }
+            }
+            var i: u8 = 0
+            while i < 37 { std.ptr.write(HARNESS_FCB.as_mut_ptr().offset(i as! isize), std.ptr.read(fcb.offset(i as! isize))); i = i + 1 }
+            SEARCH1112_DS = 0
+            SEARCH1112_DX = 0x4100
+            SEARCH1112_FIRST = if ah == 0x11 { 1 } else { 0 }
+            DMA_SEG = 0
+            DMA_OFF = 0
+            fcb_search1112()
             if ROOT_CURSOR_COUNT < 4 {
                 std.ptr.write(ROOT_CURSOR_TRACE.as_mut_ptr().offset(ROOT_CURSOR_COUNT as! isize),
-                    (std.ptr.read(fcb.offset(16)) as! u16) | ((std.ptr.read(fcb.offset(17)) as! u16) << 8))
+                    (std.ptr.read(HARNESS_FCB.as_mut_ptr().offset(16)) as! u16) | ((std.ptr.read(HARNESS_FCB.as_mut_ptr().offset(17)) as! u16) << 8))
                 ROOT_CURSOR_COUNT = ROOT_CURSOR_COUNT + 1
             }
-            return status
+            i = 0
+            while i < 37 { std.ptr.write(fcb.offset(i as! isize), std.ptr.read(HARNESS_FCB.as_mut_ptr().offset(i as! isize))); i = i + 1 }
+            return SEARCH1112_STATUS
         }
         if ah == 0x11 {
             FIRST_CALLS = FIRST_CALLS + 1
@@ -295,9 +317,23 @@ extract_functions "$source" scan_dir_switches print_u32 print_dta_name print_dta
 sed -i '' 's/var r: Regs = Regs { ax: 0x0C08, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }/pause_key()/; /std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r))/d' "$work/production.and"
 
 awk '/^static mut PARSE29_DS:/ { copy=1 } copy { print } /^static mut PARSE29_FCB:/ { exit }' "$kernel_source" >>"$work/production.and"
-extract_functions "$kernel_source" fcb_drive fcb_search parse29 parse29_field is_parse_skip_delim is_parse_delim is_parse_ctrl upper_parse \
-    | sed 's/^fn parse29(/fn kernel_parse29(/; s/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' >>"$work/production.and"
+extract_functions "$kernel_source" fcb_drive fcb_search fcb_search1112 parse29 parse29_field is_parse_skip_delim is_parse_delim is_parse_ctrl upper_parse \
+    | sed -e 's/^fn parse29(/fn kernel_parse29(/' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/SEARCH1112_DTA.as_ptr()/SEARCH1112_DTA.as_mut_ptr()/g' >>"$work/production.and"
 cat >>"$work/production.and" <<'EOF'
+@unchecked
+fn fcb_stage_in(_regs: Intpack) -> *mut u8 { HARNESS_FCB.as_mut_ptr() }
+@unchecked
+fn fcb_stage_out(_regs: Intpack) {}
+@unchecked
+fn far_copy_to_seg(_seg: u16, _off: u16, src: *mut u8, len: u16) {
+    unsafe {
+        var i: u16 = 0
+        while i < len {
+            std.ptr.write(DTA.as_mut_ptr().offset(i as! isize), std.ptr.read(src.offset(i as! isize)))
+            i = i + 1
+        }
+    }
+}
 @unchecked
 fn far_copy_from_seg(_seg: u16, off: u16, dst: *mut u8, len: u16) {
     var i: u16 = 0
@@ -461,6 +497,27 @@ fn check_selection() {
     reset()
     do_dir("*.txt\r".as_ptr() as *mut u8)
     check_exact("FOO      TXT       17  \r\nOTHER    TXT        6  \r\n        2 File(s)".as_ptr(), 67, 95)
+    unsafe {
+        CURRENT_DRIVE = 0
+        SWITCH_TO_B = 1
+        AH12_CALLS = 0
+        ROOT_CURSOR_COUNT = 0
+    }
+    reset()
+    do_dir("*.txt\r".as_ptr() as *mut u8)
+    check_exact("FOO      TXT       17  \r\nOTHER    TXT        6  \r\n        2 File(s)".as_ptr(), 67, 96)
+    unsafe {
+        if CURRENT_DRIVE != 1 || AH12_CALLS != 2 || ROOT_CURSOR_COUNT != 3 || ROOT_CURSOR_TRACE[0] != 3 || ROOT_CURSOR_TRACE[1] != 5 || ROOT_CURSOR_TRACE[2] != 0xFFFF { std.process.exit(97) }
+        if HARNESS_FCB[0] != 0 || HARNESS_FCB[16] != 0xFF || HARNESS_FCB[17] != 0xFF || HARNESS_FCB[18] != 0x34 || HARNESS_FCB[19] != 0x12 { std.process.exit(98) }
+        SWITCH_TO_B = 0
+    }
+    reset()
+    do_dir("*.txt\r".as_ptr() as *mut u8)
+    check_exact("FOO      TXT       29  \r\nBAR      TXT       31  \r\n        2 File(s)".as_ptr(), 67, 99)
+    unsafe {
+        if HARNESS_FCB[0] != 0 || HARNESS_FCB[18] != 0x78 || HARNESS_FCB[19] != 0x56 { std.process.exit(100) }
+        CURRENT_DRIVE = 0
+    }
     reset()
     do_dir("missing\r".as_ptr() as *mut u8)
     check_exact("File not found".as_ptr(), 14, 96)

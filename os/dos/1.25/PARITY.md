@@ -140,9 +140,15 @@ its saved DPB. It now resolves only against initialized DPBs, matching the
 normal-FCB path and the reference's restored `DRVBP`; an unmatched saved DPB
 returns `FFh`, stores `FFFFh` in the normal FCB cursor and leaves DTA untouched.
 The pinned source flow is `MOVNAME` (`804-833`), `SAVPLCE` (`2496-2533`) and
-`SRCHNXT` (`2554-2570`). These are extracted production routines with
-synthetic media and segment adapters; they do not establish physical-media
-behavior, guest execution, a fresh link or runtime stack fit.
+`SRCHNXT` (`2554-2570`). The integrated DIR host harness now calls the actual
+extracted `fcb_search1112` from production `do_dir`. Separate A:/B: DPBs and
+roots return exact A: rows for an unqualified `*.txt` search when current drive
+changes from A: to B: between AH=11h and first AH=12h; the cursor reaches
+`FFFFh`. A fresh unqualified command then returns B:'s exact rows. A
+scratch-only control using the former adapter, which resolves current drive
+on NEXT, fails the A: rows assertion. These are extracted production routines
+with synthetic media and segment adapters; they do not establish
+physical-media behavior, guest execution, a fresh link or runtime stack fit.
 
 
 ### ASM loader-to-driver host integration
