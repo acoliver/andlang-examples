@@ -573,6 +573,47 @@ fn main() {
         check(FAR_MEMORY[0x6500] == 0x1A && FAR_MEMORY[0x6501] == 0 && FAR_MEMORY[0x657F] == 0, 116)
         check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == fat_before + 1 && DIR_READS == before + 1 && CONSOLE_WRITES == 2, 117)
 
+        // Random writes to a CON FCB retain console routing after Ctrl-Z
+        // marks DEVID's EOF bit. The single-record bridge must preserve RR
+        // and derive NR/extent for records 127 and 128.
+        var con_rr: u16 = 127
+        while con_rr < 129 {
+            fcb[33] = con_rr as! u8; fcb[34] = (con_rr >> 8) as! u8; fcb[35] = 0; fcb[36] = 0
+            i = 0
+            while i < 128 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6600 + i) as! isize), 0xCC); i = i + 1 }
+            std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6600), 0x41)
+            std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6601), 0x09)
+            std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6602), 0x42)
+            std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6603), 0x1A)
+            std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6604), 0x59)
+            far_copy_to_seg(0, 0x6800, fcb.as_mut_ptr(), 37)
+            RND_DS = 0; RND_DX = 0x6800; DMA_SEG = 0; DMA_OFF = 0x6600; RND_FN = 0x22
+            CON_OUT_LEN = 0; CARPOS = 0; const input_before_write = CON_INPUT_CALLS
+            rnd_work()
+            check(RND_STATUS == 0, 353)
+            far_copy_from_seg(0, 0x6800, fcb.as_mut_ptr(), 37)
+            check(fcb[24] == 0xBF && fcb[33] == con_rr as! u8 && fcb[34] == 0 && fcb[35] == 0 && fcb[36] == 0, 354)
+            check(fcb[32] == (con_rr % 128) as! u8 && fcb[12] == (con_rr / 128) as! u8 && fcb[13] == 0, 355)
+            check(CON_OUT_LEN == 9 && CON_OUTBUF[0] == 0x41 && CON_OUTBUF[1] == 0x20 && CON_OUTBUF[2] == 0x20 && CON_OUTBUF[3] == 0x20 && CON_OUTBUF[4] == 0x20 && CON_OUTBUF[5] == 0x20 && CON_OUTBUF[6] == 0x20 && CON_OUTBUF[7] == 0x20 && CON_OUTBUF[8] == 0x42, 356)
+            check(CON_INPUT_CALLS == input_before_write && DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == fat_before + 1 && DIR_READS == before + 1, 357)
+            check(FAR_MEMORY[0x65FF] == 0 && FAR_MEMORY[0x6680] == 0, 358)
+            con_rr = con_rr + 1
+        }
+        i = 0
+        while i < 128 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6500 + i) as! isize), 0xCC); i = i + 1 }
+        far_copy_to_seg(0, 0x6800, fcb.as_mut_ptr(), 37)
+        RND_DS = 0; RND_DX = 0x6800; DMA_SEG = 0; DMA_OFF = 0x6500; RND_FN = 0x21
+        rnd_work()
+        check(RND_STATUS == 1, 359)
+        far_copy_from_seg(0, 0x6800, fcb.as_mut_ptr(), 37)
+        check(CON_INPUT_CALLS == 1, 360)
+        check(fcb[24] == 0xBF && fcb[33] == 128 && fcb[34] == 0 && fcb[35] == 0 && fcb[36] == 0 && fcb[32] == 0 && fcb[12] == 1 && fcb[13] == 0, 361)
+        i = 0
+        while i < 128 { check(FAR_MEMORY[(0x6500 + i) as usize] == 0xCC, 362); i = i + 1 }
+        check(fcb_close(0, fcb.as_mut_ptr()) == 0, 363)
+        fcb[12] = 0; fcb[13] = 0; fcb[32] = 0
+        check(fcb_open(0, fcb.as_mut_ptr()) == 0 && fcb[24] == DEV_CON, 364)
+
         // CR and LF can be returned by separate FCB records. BUFIN has
         // already echoed CR; READCON must wait to output LF until consumed.
         CON_INPUT_CALLS = 0; CON_LINE_LEN = 0; CON_LINE_POS = 0; CON_OUT_LEN = 0; CONSOLE_WRITES = 0
