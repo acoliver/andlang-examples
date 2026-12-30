@@ -1204,7 +1204,7 @@ fn main() {
         string_output_checks()
     }
 
-    print("PASS: buffered CON boundaries, physical Ctrl-F ignore in overwrite/insert mode and at full capacity, literal Ctrl-F ESC/T delimiter through FINDOLD, zero-byte ESC/S and ESC/U insert-mode reset at full capacity and exhausted template, ESC/V no-copy mode control, ESC/R overwrite/insert template position and ESC/U copies, ESC/S and ESC/T reset insert mode, ESC/V and ESC/W preserve it, missing-delimiter insert mode, capacity BEL and backspace, full-capacity rejected-byte cursor preservation in insert/overwrite modes, prior-template copy at capacity, ESC/S tab and Ctrl-F template copy, BAKTAB/control Backspace and ESC/U recall, Escape copy/skip and insert/overwrite transitions, physical newline retention, raw DEL, BS and ESC/D template backspace, cancel/re-edit, saved edited template recall and shortening, empty ESC/J zero-length template versus ESC/E preservation with ESC/U, insert-mode reset across ESC/E, Ctrl-X and ESC/J restart, full-buffer ESC/E cancellation with template preservation and no BEL, caret-control tab deletion, embedded Ctrl-Z data, unknown and lowercase Escape suffixes, repeated Escape, zero/one-remaining ESC/T and ESC/W delimiter consumption, EOF, guards, and BIOS echo, consecutive read_con_record template persistence across split CR/LF, ESC/U recall without reseeding, changed-template recall, DTA and output guards, AH=06h direct and AH=0Ch redispatched printable/tab byte output, AH=02h printable/TAB/CR/LF/BS exact output and AL/column/keyboard/guard checks, Ctrl-S status polling and output pause/resume with exact AX, BIOS event order, queued ordinary sentinel and guards, plus TAB printer echo and AH=09h dollar-terminated output with DS:DX, controls, TAB, CR/LF, printer echo, AX and guards")
+    print("PASS: buffered CON boundaries, physical Ctrl-F ignore in overwrite/insert mode and at full capacity, literal Ctrl-F ESC/T delimiter through FINDOLD, zero-byte ESC/S and ESC/U insert-mode reset at full capacity and exhausted template, ESC/V no-copy mode control, ESC/R overwrite/insert template position and ESC/U copies, ESC/S and ESC/T reset insert mode, ESC/V and ESC/W preserve it, missing-delimiter insert mode, capacity BEL and backspace, full-capacity rejected-byte cursor preservation in insert/overwrite modes, prior-template copy at capacity, ESC/S tab and Ctrl-F template copy, BAKTAB/control Backspace and ESC/U recall, Escape copy/skip and insert/overwrite transitions, physical newline retention, raw DEL, BS and ESC/D template backspace, cancel/re-edit, saved edited template recall and shortening, empty ESC/J zero-length template versus ESC/E preservation with ESC/U, insert-mode reset across ESC/E, Ctrl-X and ESC/J restart, full-buffer ESC/E cancellation with template preservation and no BEL, caret-control tab deletion, embedded Ctrl-Z data, unknown and lowercase Escape suffixes, repeated Escape, zero/one-remaining ESC/T and ESC/W delimiter consumption, EOF, guards, and BIOS echo, consecutive read_con_record template persistence across split CR/LF, ESC/U recall without reseeding, changed-template recall, DTA and output guards, AH=06h direct and AH=0Ch redispatched printable/tab byte output, AH=02h printable/TAB/CR/LF/BS exact output and AL/column/keyboard/guard checks, Ctrl-S status polling and output pause/resume with exact AX, BIOS event order, Ctrl-P/N resume flags, queued ordinary sentinel and guards, plus TAB printer echo and AH=09h dollar-terminated output with DS:DX, controls, TAB, CR/LF, printer echo, AX and guards")
 }
 EOF
 
@@ -1514,6 +1514,27 @@ fn dispatch_buffered_check() {
         check(KEYBOARD_POS == 2 && BIOS_POLL_COUNT == 2 && BIOS_READ_COUNT == 0, 44)
         check(TRACE_LEN == 5 && TRACE[0] == 1 && TRACE[1] == 4 && TRACE[2] == 1 && TRACE[3] == 4 && TRACE[4] == 3, 45)
         check(OUTPUT_LEN == 1 && OUTPUT[0] == 82 && OUTPUT[1] == 0xA5 && CARPOS == 6, 46)
+
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 3; OUTPUT_LEN = 0; CARPOS = 2; PFLAG = 0
+        BIOS_POLL_COUNT = 0; BIOS_READ_COUNT = 0
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 19)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 16)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 66)
+        std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x0B00 }) == 0x0BFF, 47)
+        check(PFLAG == 1 && KEYBOARD_POS == 2 && KEYBOARD[2] == 66, 48)
+        check(BIOS_POLL_COUNT == 1 && BIOS_READ_COUNT == 2 && OUTPUT_LEN == 0 && CARPOS == 2 && OUTPUT[0] == 0xA5, 49)
+
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 3; OUTPUT_LEN = 0; CARPOS = 2; PFLAG = 1; PRINTER_LEN = 0
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 19)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 14)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 66)
+        std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5)
+        std.ptr.write(PRINTER_OUTPUT.as_mut_ptr(), 0xA5)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 90, ax: 0x0255 }) == 0x025A, 50)
+        check(PFLAG == 0 && KEYBOARD_POS == 2 && KEYBOARD[2] == 66, 51)
+        check(BIOS_READ_COUNT == 4 && OUTPUT_LEN == 1 && OUTPUT[0] == 90 && OUTPUT[1] == 0xA5, 52)
+        check(PRINTER_LEN == 0 && PRINTER_OUTPUT[0] == 0xA5 && CARPOS == 3, 53)
     }
 }
 EOF

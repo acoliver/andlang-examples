@@ -2913,9 +2913,14 @@ path. An ordinary `B` at the queue head remains untouched by both status and
 output. The checked AX values are `0BFFh`, `025Ah`, `0259h`, `0BFFh`, and
 `0252h`. It checks BIOS poll/peek/read/output order, two reads for each
 Ctrl-S/resume pair, zero reads for ordinary-key status/output, output bytes,
-cursor and guards. The complete parent source at `cfa36d8` fails assertion 31:
-AH=0Bh reports ready but does not consume Ctrl-S or the resume key. The updated
-source passes. This host fixture extracts production dispatch and console
-helpers and adapts only BIOS and segmented machine operations. It is not guest
-execution or runtime stack-fit evidence. #80 guest verification still needs
-to connect runtime stack fit, and C01 remains open.
+cursor and guards. Resume Ctrl-P sets PFLAG; resume Ctrl-N clears PFLAG before
+the pending output, so that byte is not printer-echoed. The queued `B` remains
+available after both stop/resume pairs. With no resume key queued, the pinned
+`INCHK` path calls blocking `BIOSIN` again; the host adapter exits on an
+unexpected empty read rather than modeling a keyboard wait. The complete
+parent source at `cfa36d8` fails assertion 31: AH=0Bh reports ready but does
+not consume Ctrl-S or the resume key. The updated source passes. This host
+fixture extracts production dispatch and console helpers and adapts only BIOS
+and segmented machine operations. It is not guest execution or runtime
+stack-fit evidence. #80 guest verification still needs to connect runtime
+stack fit, and C01 remains open.
