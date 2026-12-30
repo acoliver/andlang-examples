@@ -22,7 +22,7 @@
 484 K05 fat_set rndwrt Neighbour nibble and dirty state
 516 K03 device_id devices Name lookup, aliases, COM1 case
 545 K06 find_file_matching,find_file,fcb_search fcb-open-host,xfcb Match, 11-byte FCB wildcard, attribute mismatch skip, deleted entries and 00 end marker
-632 K06 read_dir_sector,fcb_search dir Directory sector stepping and bounds
+632 K06 read_dir_sector,fcb_search dir Directory sector stepping and bounds; full two-sector root, last legal slot, maxent-31 negative control and no out-of-range read
 704 K06 fcb_delete fcb-delete-host,asm-main-host,mutate,xfcb Attribute-filtered match loop; exact/wildcard 08h and 10h tests, combined hidden/system controls, read-only entries, release, markers, status and directory/FAT writes; AH=13h after AH=17h on persisted A:/B: roots, mirrored cluster release, cache-cleared A: miss/B: same-name hit and repeat no-match; no actual volume-label or subdirectory management
 744 K06 fcb_rename,dispatch_fcb_mutation,mutate_fcb fcb-rename-host,asm-main-host,mutate,xfcb Wildcard rename, conflict and partial completion; ordinary and extended source-attribute selection, wildcard destination substitution, volume/directory bits, independent collisions, metadata preservation and status; AH=17h default-A dispatch with independent A/B roots, B: same-name entries, cache-cleared metadata/payload readback, and unchanged neighboring entries and FAT copies
 804 K06 fcb_normalize,fcb_drive,phydrv xfcb Attribute filter, case and physical drive
@@ -114,7 +114,7 @@
 884 C01 do_launch loader,exe External extension search
 905 C03 start_batch,batch_line batch-args BAT parameter setup and replacement
 953 C01 do_launch,setbase26 hello,loader COM sizing, PSP, tail, two FCBs, stack and errors
-1008 C02 do_dir,scan_dir_switches dir,dir-switches,command-dir-host Search, paging, wide, date, time, count and no match; production fcb_drive plus fcb_search against distinct A:/B: DPBs and roots; same-name FOO.TXT sizes 17/29; exact default-drive, explicit B:, lowercase b: and B: wildcard output with no cross-drive leakage; separate saved-DPB interleaving remains in asm-main-host
+1008 C02 do_dir,scan_dir_switches dir,dir-switches,command-dir-host Search, paging, wide, date, time, count and no match; production fcb_drive plus fcb_search against distinct A:/B: DPBs and roots; same-name FOO.TXT sizes 17/29; exact default-drive, explicit B:, lowercase b: and B: wildcard output with no cross-drive leakage; full 32-entry/two-sector root without end marker finds slot 31, exhausts to FFFFh, checks exact row/count, maxent-31 negative control and no out-of-range sector read; separate saved-DPB interleaving remains in asm-main-host
 1155 C02 print_dta_name,print_dir_num,print_dir_size,print_2digit dir,command-dir-host SHONAME columns, 32-bit DISP32BITS packed-decimal carry conversion and top digit, OUT2 zero-suppression state, date/time padding and /W row boundaries
 1241 C02 do_file_op mutate ERASE or DEL all confirmation, REN or RENAME and conflict
 1284 C02 do_type type TYPE open, output termination and short read

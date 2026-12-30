@@ -227,6 +227,7 @@ static mut SEARCH1112_DTA: [u8; 40] = [0; 40]
 static mut HARNESS_FCB: [u8; 37] = [0; 37]
 static mut SWITCH_TO_B: u8 = 0
 static mut AH12_CALLS: u8 = 0
+static mut ROOT_READ_COUNT: u8 = 0
 fn device_id(_name: *mut u8) -> u8 { 0 }
 fn off(p: *mut u8) -> u16 {
     unsafe {
@@ -246,8 +247,9 @@ fn get_current_drive() -> u8 { unsafe { CURRENT_DRIVE } }
 fn read_dir_sector(drv: u8, sector: u16) -> u8 {
     const base = if drv == 0 { 4 } else if drv == 1 { 10 } else { std.process.exit(91); 0 }
     const limit = if drv == 0 { 6 } else { 11 }
-    if sector < base || sector >= limit { std.process.exit(91) }
+    if sector < base || sector >= limit { print("out-of-bounds directory sector {sector}"); std.process.exit(91) }
     unsafe {
+        if drv == 0 { ROOT_READ_COUNT = ROOT_READ_COUNT + 1 }
         var i: u16 = 0
         while i < 512 {
             const source = if drv == 0 { DIR_ROOT_A.as_mut_ptr().offset(((sector - base) * 512 + i) as! isize) }
@@ -522,6 +524,47 @@ fn check_selection() {
     do_dir("missing\r".as_ptr() as *mut u8)
     check_exact("File not found".as_ptr(), 14, 96)
 
+
+    // A full two-sector root has no end marker; slot 31 is still searchable.
+    var slot: u16 = 0
+    while slot < 31 {
+        root_entry(slot, "FILLER  BIN".as_ptr(), 0, slot as! u8)
+        slot = slot + 1
+    }
+    root_entry(31, "LAST    BIN".as_ptr(), 0, 31)
+    unsafe {
+        std.ptr.write((std.ptr.addr_of_mut(mut DPB_A) as *mut u16).offset(1), 32)
+        ROOT_CURSOR_COUNT = 0
+        ROOT_READ_COUNT = 0
+        CURRENT_DRIVE = 0
+    }
+    reset()
+    do_dir("last.bin\r".as_ptr() as *mut u8)
+    check_exact("LAST     BIN       31  \r\n        1 File(s)".as_ptr(), 42, 116)
+    unsafe {
+        if ROOT_CURSOR_COUNT != 2 || ROOT_CURSOR_TRACE[0] != 31 || ROOT_CURSOR_TRACE[1] != 0xFFFF { std.process.exit(117) }
+        if ROOT_READ_COUNT != 32 { std.process.exit(118) }
+        std.ptr.write((std.ptr.addr_of_mut(mut DPB_A) as *mut u16).offset(1), 31)
+        ROOT_CURSOR_COUNT = 0
+        ROOT_READ_COUNT = 0
+    }
+    reset()
+    do_dir("last.bin\r".as_ptr() as *mut u8)
+    check_exact("File not found".as_ptr(), 14, 119)
+    unsafe {
+        if ROOT_CURSOR_COUNT != 1 || ROOT_CURSOR_TRACE[0] != 0xFFFF { std.process.exit(120) }
+        if ROOT_READ_COUNT != 31 { std.process.exit(121) }
+        std.ptr.write((std.ptr.addr_of_mut(mut DPB_A) as *mut u16).offset(1), 32)
+        ROOT_CURSOR_COUNT = 0
+        ROOT_READ_COUNT = 0
+    }
+    reset()
+    do_dir("absent.bin\r".as_ptr() as *mut u8)
+    check_exact("File not found".as_ptr(), 14, 122)
+    unsafe {
+        if ROOT_CURSOR_COUNT != 1 || ROOT_CURSOR_TRACE[0] != 0xFFFF { std.process.exit(123) }
+        if ROOT_READ_COUNT != 32 { std.process.exit(124) }
+    }
     root_entry(3, "OTHER   TXT".as_ptr(), 0, 4)
     var slot: u16 = 6
     while slot < 15 {

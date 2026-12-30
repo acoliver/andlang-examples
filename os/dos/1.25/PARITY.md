@@ -2186,6 +2186,19 @@ is host-extracted guest source, not physical disk I/O, guest COM execution,
 The integrated fixture now routes AH=11h/12h host calls through extracted production `fcb_drive` and `fcb_search`, replacing the former drive-zero-only adapter. Separate A: and B: DPBs use root sectors 4 and 10. Their matching `FOO.TXT` entries have distinct sizes 17 and 29 bytes; B: also has `BAR.TXT` at 31 bytes. Exact output checks unqualified lowercase `foo.txt` on default A:, `B:foo.txt`, lowercase `b:foo.txt`, and drive-only `B:` listing only the two B: files. The fixture retains the previous matching, parser, end-marker and formatter cases. Pinned `MSDOS.ASM:2494-2524` has SRCHFRST call GETFILE and SAVPLCE save the drive pointer and entry before copying the root result to DTA; `2554-2570` has SRCHNXT restore DRVBP and the saved cursor before continuing. `COMMAND.ASM:1029-1059,1128-1153` parses the default `*.*` pattern and routes each CATALOG result through SRCHFRST/NEXT. Drive changes occur between DIR calls here; independent saved-DPB interleaving remains covered by `test-asm-main-host.sh`. This is synthetic host evidence, not physical-media or guest execution.
 
 fresh linking or runtime stack-fit evidence.
+A separate full-root fixture fills all 32 entries across two 512-byte sectors
+with no zero end marker. Its only `LAST.BIN` is slot 31; exact DIR output, one
+listed file, cursor 31 followed by `FFFFh`, and both sector bounds are checked
+through `do_dir`, the production AH=29h parser, and production
+`fcb_search1112`. A deliberate negative control sets the DPB `maxent` to 31
+and confirms the last slot is excluded; a full-root no-match case reaches
+`FFFFh` after scanning both sectors. The read adapter fails on any sector
+outside the two-sector root. The read-only reference check follows
+`MSDOS.ASM:648-683` (`MAXENT` limits `GETENTRY`/`NEXTENTRY`) and
+`COMMAND.ASM:1029-1153` (`CATALOG`, `SRCHFRST`/`SRCHNXT`). These are synthetic
+host checks, not physical disk I/O or guest execution. Guest COMMAND execution,
+runtime stack fit, and C01/#80 guest verification remain open.
+
 
 The trailing-dot result follows the pinned source rather than a special-case
 assumption. `COMMAND.ASM:1031-1040` seeds all eleven name/extension bytes with
