@@ -759,8 +759,21 @@ embedded Ctrl-Z, the tab emits five spaces and deletion is five triplets.
 Assertions check exact output, stored control bytes, input position, line
 length, final column, guards and the deferred LF where the record fills before
 LF. `BUFIN` stores the Ctrl-Z byte in these cases; that is distinct from a
-line beginning with Ctrl-Z, which `READCON` returns as `1Ah` and latches as
-EOF. The regression changes the tab erase start to the visual column after
+line beginning with Ctrl-Z, which `READCON` returns as `1Ah` and latches as EOF.
+A separate Escape case starts at column 5, enters `OLD`, sends ESC/`E` to clear
+the line, then ESC/`J` (`REEDIT`), replacement `NEW`, and CR. Production
+stores an eight-byte buffer with length 3 and bytes `4E 45 57 0D`; it consumes
+all eleven scripted keys. The exact BIOS output is `4F 4C 44 0D 0A`, five
+spaces, `40 0D 0A`, six spaces, then `4E 45 57 0D`; the output guard is
+unchanged and `CARPOS` returns to zero. Pinned `BUFIN` dispatches ESC through
+`ESCTAB` to `KILNEW` and `REEDIT` at `MSDOS.ASM:2767-2776,2939-2954`.
+`KILNEW` clears the current edit and restarts at `STARTPOS`; `REEDIT` then
+saves the empty edit as the new template, outputs `@`, and restarts through
+`PUTNEW`. `PUTNEW` emits CR/LF and uses `STARTPOS` for prompt padding
+(`2803-2811,2942-2954`). The check covers the empty-template case and
+replacement entry after both restart paths.
+
+The regression changes the tab erase start to the visual column after
 scanning the prefix, so caret-echoed controls before the tab do not get erased
 again. `BUFIN`/`BUFOUT` are at `2705-2800,2992-3014`, `READCON`/`TRANBUF` at
 `1791-1857`, and `OUT` at `3017-3040`. The full parent source at
@@ -786,9 +799,8 @@ unconsumed and emits nothing. Each case checks buffer and output guards. These
 small-capacity calls exercise the line editor directly because `read_con_record`
 uses its fixed 128-byte CON buffer. The checks establish host-extracted editor
 behavior only, not guest execution or runtime stack fit.
-Console line editing has not been compared key by key with `BUFIN` and
-`ESCTAB`. Derive input sequences from those tables and check the edited
-buffer, length and printer echo.
+Remaining `ESCTAB` paths, including copy/skip commands and printer echo, have
+not been compared key by key.
 
 ### COPY
 

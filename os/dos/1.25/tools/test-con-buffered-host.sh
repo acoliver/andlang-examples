@@ -254,8 +254,25 @@ fn main() {
         buffered_input(0, 0)
         check(KEYBOARD_POS == 0 && KEYBOARD[0] == 65 && OUTPUT_LEN == 0 && OUTPUT[0] == 0xA5 && CARPOS == 4, 89)
         check(CONBUF[0] == 0 && CONBUF[1] == 0 && CONBUF[2] == 13, 90)
+        KEYBOARD_POS = 0; OUTPUT_LEN = 0; CARPOS = 5; CON_LINE_LEN = 0; CON_LINE_POS = 0
+        var edit_i: u16 = 0
+        while edit_i < 24 { std.ptr.write(OUTPUT.as_mut_ptr().offset(edit_i as! isize), 0xA5); edit_i = edit_i + 1 }
+        std.ptr.write(CONBUF.as_mut_ptr(), 8); std.ptr.write(CONBUF.as_mut_ptr().offset(1), 0)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(10), 0xA5); std.ptr.write(CONBUF.as_mut_ptr().offset(11), 0xA5)
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 79); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 76); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 68); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 69); std.ptr.write(KEYBOARD.as_mut_ptr().offset(5), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(6), 74); std.ptr.write(KEYBOARD.as_mut_ptr().offset(7), 78); std.ptr.write(KEYBOARD.as_mut_ptr().offset(8), 69); std.ptr.write(KEYBOARD.as_mut_ptr().offset(9), 87); std.ptr.write(KEYBOARD.as_mut_ptr().offset(10), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(11), 0xA5); KEYBOARD_LEN = 11
+        buffered_input(0, 0)
+        check(CONBUF[0] == 8 && CONBUF[1] == 3 && CONBUF[2] == 78 && CONBUF[3] == 69 && CONBUF[4] == 87 && CONBUF[5] == 13, 91)
+        check(CONBUF[10] == 0xA5 && CONBUF[11] == 0xA5 && KEYBOARD_POS == 11 && KEYBOARD[11] == 0xA5, 92)
+        check(OUTPUT_LEN == 23 && CARPOS == 0, 93)
+        check(OUTPUT[0] == 79 && OUTPUT[1] == 76 && OUTPUT[2] == 68 && OUTPUT[3] == 13 && OUTPUT[4] == 10, 94)
+        edit_i = 5
+        while edit_i < 10 { check(OUTPUT[edit_i as usize] == 32, 95); edit_i = edit_i + 1 }
+        check(OUTPUT[10] == 64 && OUTPUT[11] == 13 && OUTPUT[12] == 10, 96)
+        edit_i = 13
+        while edit_i < 19 { check(OUTPUT[edit_i as usize] == 32, 97); edit_i = edit_i + 1 }
+        check(OUTPUT[19] == 78 && OUTPUT[20] == 69 && OUTPUT[21] == 87 && OUTPUT[22] == 13 && OUTPUT[23] == 0xA5, 98)
     }
-    print("PASS: buffered CON boundaries, caret-control tab deletion, embedded Ctrl-Z data, EOF, guards, and BIOS echo")
+    print("PASS: buffered CON boundaries, caret-control tab deletion, embedded Ctrl-Z data, Escape re-edit/template, EOF, guards, and BIOS echo")
 }
 EOF
 
