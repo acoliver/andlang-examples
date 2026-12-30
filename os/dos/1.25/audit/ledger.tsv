@@ -605,32 +605,32 @@ MSDOS.ASM	860	860	PHYDRV	label	-	-	804	K06	fcb_normalize:4132,fcb_drive:4144,phy
 MSDOS.ASM	861	861	-	code	-	MOV	804	K06	fcb_normalize:4132,fcb_drive:4144,phydrv:1812	xfcb
 MSDOS.ASM	862	862	-	edge	-	RET	804	K06	fcb_normalize:4132,fcb_drive:4144,phydrv:1812	xfcb
 MSDOS.ASM	863	864	-	blank	-	-	804	K06	fcb_normalize:4132,fcb_drive:4144,phydrv:1812	xfcb
-MSDOS.ASM	865	865	OPEN	label	-	-	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	866	866	-	edge	-	CALL    GETFILE	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	867	867	DOOPEN	label	-	-	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	868	872	-	note	-	-	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	873	873	-	edge	-	JC      ERRET	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	874	874	-	code	-	OR	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	875	875	-	edge	-	JS      OPENDEV	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	876	879	-	code	-	MOV,INC,STOSB,XOR	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	880	880	-	switch	-	IF      ZEROEXT	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	881	882	-	code	     ZEROEXT	ADD,STOSW	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	883	883	-	switch	     ZEROEXT	ENDIF	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	884	884	-	switch	-	IF      NOT ZEROEXT	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	885	886	-	code	     NOT ZEROEXT	ADD,STOSB	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	887	887	-	switch	     NOT ZEROEXT	ENDIF	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	888	905	-	code	-	MOV,STOSW,LODSW,MOV,MOVSW,MOVSW,MOV,STOSW,MOV,STOSW,MOV,OR,STOSB,MOV,STOSW,STOSW,XOR,STOSW	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	906	906	-	edge	-	RET	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	907	908	-	blank	-	-	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	909	909	OPENDEV	label	-	-	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	910	917	-	code	-	ADD,XOR,STOSB,MOV,STOSW,XOR,STOSW,STOSW	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	918	918	-	edge	-	CALL    DATE16	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	919	924	-	code	-	STOSW,XCHG,STOSW,MOV,STOSB,XOR	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	925	925	-	edge	-	RET	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	926	926	FATERR	label	-	-	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	927	929	-	code	-	XCHG,MOV,MOV	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	930	930	-	edge	-	CALL    FATAL1	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
-MSDOS.ASM	931	931	-	edge	-	JMP     SHORT FATREAD	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary
+MSDOS.ASM	865	865	OPEN	label	-	-	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	866	866	-	edge	-	CALL    GETFILE	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	867	867	DOOPEN	label	-	-	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	868	872	-	note	-	-	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	873	873	-	edge	-	JC      ERRET	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	874	874	-	code	-	OR	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	875	875	-	edge	-	JS      OPENDEV	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	876	879	-	code	-	MOV,INC,STOSB,XOR	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	880	880	-	switch	-	IF      ZEROEXT	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	881	882	-	code	     ZEROEXT	ADD,STOSW	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	883	883	-	switch	     ZEROEXT	ENDIF	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	884	884	-	switch	-	IF      NOT ZEROEXT	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	885	886	-	code	     NOT ZEROEXT	ADD,STOSB	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	887	887	-	switch	     NOT ZEROEXT	ENDIF	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	888	905	-	code	-	MOV,STOSW,LODSW,MOV,MOVSW,MOVSW,MOV,STOSW,MOV,STOSW,MOV,OR,STOSB,MOV,STOSW,STOSW,XOR,STOSW	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	906	906	-	edge	-	RET	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	907	908	-	blank	-	-	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	909	909	OPENDEV	label	-	-	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	910	917	-	code	-	ADD,XOR,STOSB,MOV,STOSW,XOR,STOSW,STOSW	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	918	918	-	edge	-	CALL    DATE16	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	919	924	-	code	-	STOSW,XCHG,STOSW,MOV,STOSB,XOR	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	925	925	-	edge	-	RET	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	926	926	FATERR	label	-	-	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	927	929	-	code	-	XCHG,MOV,MOV	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	930	930	-	edge	-	CALL    FATAL1	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
+MSDOS.ASM	931	931	-	edge	-	JMP     SHORT FATREAD	865	K06	fcb_open:2715,open_ent:2662,open_device:3896	devices,boundary,fcb-nul-sequential-host
 MSDOS.ASM	932	932	STARTSRCH	label	-	-	932	K04	load_fat:2061,read_fat:2035,get_dpb:1985	fat-recovery,drive
 MSDOS.ASM	933	935	-	code	-	MOV,MOV,MOV	932	K04	load_fat:2061,read_fat:2035,get_dpb:1985	fat-recovery,drive
 MSDOS.ASM	936	936	FATREAD	label	-	-	932	K04	load_fat:2061,read_fat:2035,get_dpb:1985	fat-recovery,drive

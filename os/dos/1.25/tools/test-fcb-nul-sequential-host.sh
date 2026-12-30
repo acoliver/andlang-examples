@@ -47,6 +47,8 @@ static mut DISK_WRITES: u16 = 0
 static mut FAT_LOADS: u16 = 0
 static mut DIR_READS: u16 = 0
 static mut CONSOLE_WRITES: u16 = 0
+static mut PRN_OUTBUF: [u8; 512] = [0; 512]
+static mut PRN_OUT_LEN: u16 = 0
 static mut CON_OUTBUF: [u8; 512] = [0; 512]
 static mut CON_OUT_LEN: u16 = 0
 static mut CON_LINE_LEN: u16 = 0
@@ -195,7 +197,13 @@ fn con_out(c: u8) {
 @unchecked
 fn aux_out(c: u8) { unsafe { std.ptr.write(AUX_OUTBUF.as_mut_ptr().offset(AUX_OUT_LEN as! isize), c); AUX_OUT_LEN = AUX_OUT_LEN + 1 } }
 @unchecked
-fn bios_print(_c: u8) { unsafe { CONSOLE_WRITES = CONSOLE_WRITES + 1 } }
+fn bios_print(c: u8) {
+    unsafe {
+        CONSOLE_WRITES = CONSOLE_WRITES + 1
+        std.ptr.write(PRN_OUTBUF.as_mut_ptr().offset(PRN_OUT_LEN as! isize), c)
+        PRN_OUT_LEN = PRN_OUT_LEN + 1
+    }
+}
 static mut FATIMG: [u8; 64] = [0; 64]
 static mut SECTBUF: [u8; 512] = [0; 512]
 static mut FATDRV: u8 = 0
@@ -1150,7 +1158,70 @@ fn main() {
         far_copy_from_seg(0, 0x6900, con_fcb.as_mut_ptr(), 37)
         check(con_fcb[24] == DEV_CON && con_fcb[33] == 3 && con_fcb[32] == 3 && con_fcb[12] == 0, 255)
         check(FAR_MEMORY[0x6EFF] == 0xA5 && FAR_MEMORY[0x6F08] == 0x5A, 256)
-        print("PASS: NUL/AUX controls and CON/AUX block writes, request-wide Ctrl-Z stop, next-request reset, byte-exact routing and guards")
+        var prn_fcb: [u8; 37] = [0; 37]
+        prn_fcb[1] = 80; prn_fcb[2] = 82; prn_fcb[3] = 78; prn_fcb[4] = 32
+        prn_fcb[5] = 32; prn_fcb[6] = 32; prn_fcb[7] = 32; prn_fcb[8] = 32
+        prn_fcb[9] = 84; prn_fcb[10] = 88; prn_fcb[11] = 84
+        check(device_id(prn_fcb.as_mut_ptr().offset(1)) == DEV_PRN, 310)
+        check(fcb_open(0, prn_fcb.as_mut_ptr()) == 0 && prn_fcb[24] == DEV_PRN, 311)
+        check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0, 312)
+        const prn_aux_before = AUX_OUT_LEN
+        const prn_con_before = CON_OUT_LEN
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6FFF), 0xA5)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x7080), 0x5A)
+        i = 0
+        while i < 128 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x7000 + i) as! isize), (i % 23 + 0x41) as! u8); i = i + 1 }
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x7001), 0x09)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x7003), 0x1A)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x7004), 0x58)
+        PRN_OUT_LEN = 0
+        check(fcb_write_seq_far(0, prn_fcb.as_mut_ptr(), 0, 0x7000) == 0, 313)
+        check(PRN_OUT_LEN == 3 && PRN_OUTBUF[0] == 0x41 && PRN_OUTBUF[1] == 0x09 && PRN_OUTBUF[2] == 0x43, 314)
+        check(prn_fcb[24] == DEV_PRN && prn_fcb[32] == 1 && prn_fcb[12] == 0, 315)
+        check(CON_OUT_LEN == prn_con_before && AUX_OUT_LEN == prn_aux_before, 316)
+        check(FAR_MEMORY[0x6FFF] == 0xA5 && FAR_MEMORY[0x7080] == 0x5A, 317)
+        i = 0
+        while i < 128 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x7000 + i) as! isize), (i % 31 + 0x30) as! u8); i = i + 1 }
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x7002), 0x09)
+        PRN_OUT_LEN = 0
+        check(fcb_write_seq_far(0, prn_fcb.as_mut_ptr(), 0, 0x7000) == 0, 318)
+        check(PRN_OUT_LEN == 128 && PRN_OUTBUF[2] == 0x09 && PRN_OUTBUF[127] == ((127 % 31 + 0x30) as! u8), 319)
+        check(prn_fcb[24] == DEV_PRN && prn_fcb[32] == 2 && prn_fcb[12] == 0, 320)
+        check(CON_OUT_LEN == prn_con_before && AUX_OUT_LEN == prn_aux_before, 321)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x71FF), 0xA5)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x7380), 0x5A)
+        i = 0
+        while i < 384 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x7200 + i) as! isize), (i % 29 + 0x40) as! u8); i = i + 1 }
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x7201), 0x09)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x7280), 0x1A)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x7281), 0x58)
+        far_copy_to_seg(0, 0x6900, prn_fcb.as_mut_ptr(), 37)
+        BLOCK28_DS = 0; BLOCK28_DX = 0x6900; BLOCK28_CX = 3
+        DMA_SEG = 0; DMA_OFF = 0x7200; PRN_OUT_LEN = 0
+        fcb_write_random_block28()
+        check_block(BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 3 && PRN_OUT_LEN == 128, 222, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        check(PRN_OUTBUF[0] == 0x40 && PRN_OUTBUF[1] == 0x09 && PRN_OUTBUF[127] == ((127 % 29 + 0x40) as! u8), 323)
+        far_copy_from_seg(0, 0x6900, prn_fcb.as_mut_ptr(), 37)
+        check(prn_fcb[24] == DEV_PRN && prn_fcb[33] == 3 && prn_fcb[32] == 3 && prn_fcb[12] == 0, 324)
+        check(CON_OUT_LEN == prn_con_before && AUX_OUT_LEN == prn_aux_before, 325)
+        check(FAR_MEMORY[0x71FF] == 0xA5 && FAR_MEMORY[0x7380] == 0x5A, 326)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x73FF), 0xA5)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x7480), 0x5A)
+        i = 0
+        while i < 128 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x7400 + i) as! isize), (i % 17 + 0x50) as! u8); i = i + 1 }
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x7402), 0x09)
+        far_copy_to_seg(0, 0x6900, prn_fcb.as_mut_ptr(), 37)
+        BLOCK28_DS = 0; BLOCK28_DX = 0x6900; BLOCK28_CX = 1
+        DMA_SEG = 0; DMA_OFF = 0x7400; PRN_OUT_LEN = 0
+        fcb_write_random_block28()
+        check_block(BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 1 && PRN_OUT_LEN == 128, 227, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        check(PRN_OUTBUF[0] == 0x50 && PRN_OUTBUF[2] == 0x09 && PRN_OUTBUF[127] == ((127 % 17 + 0x50) as! u8), 328)
+        far_copy_from_seg(0, 0x6900, prn_fcb.as_mut_ptr(), 37)
+        check(prn_fcb[24] == DEV_PRN && prn_fcb[33] == 4 && prn_fcb[32] == 4 && prn_fcb[12] == 0, 329)
+        check(CON_OUT_LEN == prn_con_before && AUX_OUT_LEN == prn_aux_before, 330)
+        check(FAR_MEMORY[0x73FF] == 0xA5 && FAR_MEMORY[0x7480] == 0x5A, 331)
+        check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CON_OUT_LEN == prn_con_before && AUX_OUT_LEN == prn_aux_before, 332)
+        print("PASS: NUL/AUX/CON/PRN FCB routing, raw printer bytes, Ctrl-Z request stop/reset, counts, cursors and guards")
     }
 }
 EOF
