@@ -326,6 +326,18 @@ also enters PUTNEW; PUTNEW pads from STARTPOS before NEWLIN saves the new
 CARPOS (`2803-2811,2724-2733`). The fixture extracts production editor code
 with scripted BIOS endpoints; it does not run a guest or measure stack fit.
 
+A nonzero-column empty-edit comparison uses caller template `OLD`, types `A`,
+backspaces to empty, then compares ESC/J with ESC/E. ESC/J publishes length
+zero and CR at the first template byte; the adapter observes stale `L`,`D`
+bytes still behind it before ESC/U. ESC/U emits no stale text, and replacement
+`NEW` finishes at length 3. ESC/E preserves `OLD`; ESC/U echoes and stores
+`OLD\r`. The J/E cases consume 10/7 keyboard bytes and emit 15/15 exact echo
+bytes, restore the column for the next key, and preserve guards. The source
+sequence is `ENDLIN`/`COPYNEW` (`MSDOS.ASM:2778-2792`), `KILNEW`/`PUTNEW`
+(`2803-2811`), and `REEDIT` (`2942-2954`). This is host-extracted evidence,
+not guest execution or runtime stack-fit proof; #80 guest verification still
+needs to connect runtime stack fit, and C01 remains open.
+
 The fixture also exercises explicit production BUFIN capacities 0, 1 and 3.
 The pinned maximum sets `DL=AL-1`, reserving one byte for CR; AL zero returns
 without reading a key (`MSDOS.ASM:2705-2723`). At `DH >= DL`, BUFFUL emits BEL

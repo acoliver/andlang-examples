@@ -1006,6 +1006,24 @@ retains insert mode across all three restarts. This is host-extracted evidence,
 not guest execution or runtime stack-fit verification. #80 guest verification
 still needs to connect runtime stack fit, and C01 remains open.
 
+A nonzero-column comparison starts with caller template `OLD`, types `A`,
+backspaces to an empty edit, and sends ESC/J. Before the following ESC/U,
+the BIOS adapter observes caller length zero, CR at the first template byte,
+and the old `L`,`D` bytes still beyond that zero-length template. ESC/U emits
+none of those stale bytes; typing `NEW` then stores exactly length 3 and
+`NEW\\r`. This case consumes 10 keys and emits 15 bytes:
+`41 08 20 08 40 0D 0A`, four spaces, `4E 45 57 0D`. The paired ESC/E case
+performs the same typed-and-erased edit, then ESC/U echoes and stores the
+unchanged `OLD\\r` template. It consumes 7 keys and emits 15 bytes:
+`41 08 20 08 5C 0D 0A`, four spaces, `4F 4C 44 0D`. Both cases check exact
+input consumption, the restart-column read, caller/output/keyboard guards and
+final stored bytes. Pinned `ENDLIN`/`COPYNEW` (`MSDOS.ASM:2778-2792`)
+sets the zero length and copies only the CR for an empty ESC/J edit;
+`REEDIT` enters `PUTNEW` (`2942-2954`), while ESC/E uses `KILNEW` and leaves
+the caller template unchanged (`2803-2811`). This is host-extracted evidence,
+not guest execution or runtime stack-fit proof; #80 guest verification still
+must connect runtime stack fit, and C01 remains open.
+
 A separate capacity-5 case begins at column 3 with a valid `ABCD\r` template. ESC/V establishes a template cursor, ESC/P enters insert mode, and `WXYZ` fills all four text slots. ESC/E then emits exactly `5C 0D 0A 20 20 20`, with no BEL, restores the restart column to 3, and leaves the original template available. Typing `X` after restart followed by ESC/U stores `XBCD\r` (length 4): the `B` suffix proves ESC/E reset insert mode and the original `ABCD` template was still the source. The full echo is `57 58 59 5A 5C 0D 0A 20 20 20 58 42 43 44 0D`; all 14 input bytes are consumed, the cancel key is read at column 7, the replacement starts at column 3, and caller/output/keyboard guards remain intact. Pinned `SAVCH`/`BUFFUL` rejects at `DH >= DL` with BEL (`MSDOS.ASM:2748-2765`); `KILNEW`/`PUTNEW` emits backslash, CR/LF, tabs to `STARTPOS`, then enters `NEWLIN` (`2803-2811,2724-2731`), which resets `AH/BH/DH`. The extracted production path matches, so no production change was indicated. This remains host-extracted evidence, not guest execution or runtime stack-fit proof; #80 guest verification must connect runtime stack fit, and C01 remains open.
 
 The direct `DEL` byte (`7Fh`) and BS (`08h`) both reach `BACKSP` from `GETCH` without consuming an Escape suffix. ESC/`D` follows a distinct route: `ESC` reads the next byte, `REPNE SCASB` finds `D` at active `ESCTAB` index 7, and the scaled index dispatches through `ESCFUNC` to `BACKSP` (`MSDOS.ASM:220-252,2732-2741,2767-2776,2813-2826,2970-2983`). The fixture seeds template `ABCD`, advances to `B` with ESC/`V`, types `X`, then tests raw DEL, BS, or ESC/`D` before ESC/`U`. Each path stores `BCD`, emits exactly `58 08 20 08 42 43 44 0D`, consumes 7, 7, or 8 keyboard bytes, preserves guards, and reads the later ESC/`U` at column 3. The extra byte in the ESC/`D` case is the D command suffix. No production behavior difference was found, so this is a host-extracted regression comparison rather than a production fix. #80 guest verification still needs to connect runtime stack fit, and C01 remains open.

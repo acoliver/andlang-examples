@@ -171,6 +171,8 @@ The fix narrows clearing to offsets 13 through 24, matching OPENDEV's field
 range, and the generated code then explicitly supplies the same record size,
 file size, date/time, and device id.
 
+A nonzero-column comparison starts with `OLD`, types and erases `A`, and then uses ESC/J versus ESC/E. Before ESC/U in the J case, caller length is 0, byte 2 is CR, and stale `L`,`D` remain beyond the logical template. ESC/U emits no stale bytes; `NEW` is stored with length 3. ESC/E preserves `OLD`, which ESC/U echoes and returns. The J/E cases consume 10/7 keys and emit 15/15 bytes, with exact stored bytes, cursor restoration and guards. Pinned `ENDLIN`/`COPYNEW`, `KILNEW` and `REEDIT` are `MSDOS.ASM:2778-2792,2803-2811,2942-2954`. Host-extracted only; #80 guest verification must connect runtime stack fit, and C01 remains open.
+
 Observed final comparison: the source-built reference printed
 `KABCDEFGHIJKL MNOPQRSTUVWXYZ0123`; the AndLang port printed the same marker.
 The comparison also requires all five AH=29h probe lines to match exactly.
