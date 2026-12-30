@@ -205,9 +205,29 @@ fn parse29_dir(input: *mut u8, fcb: *mut u8) -> Parse29Result {
 @unchecked
 fn set_dta(p: *mut u8) { unsafe { DTA_CALLS = DTA_CALLS + 1 } }
 fn pause_key() { unsafe { PAUSE_CALLS = PAUSE_CALLS + 1; con_out(75) } }
+// One in-memory root sector on the default drive. The kernel owns matching,
+// attribute filtering, the saved search position and the 33-byte DTA copy.
+struct Dpb { secsize: u16, maxent: u16, firdir: u16 }
+static mut DPB: Dpb = Dpb { secsize: 512, maxent: 16, firdir: 4 }
+static mut DIRSECT: [u8; 512] = [0; 512]
+static mut SEARCH_ROOT: bool = false
+fn device_id(_name: *mut u8) -> u8 { 0 }
+fn off(_p: *mut u8) -> u16 { 0x1234 }
+fn get_dpb(drv: u8) -> *mut Dpb {
+    if drv != 0 { std.process.exit(90) }
+    unsafe { std.ptr.addr_of_mut(mut DPB) }
+}
+fn read_dir_sector(drv: u8, sector: u16) -> u8 {
+    if drv != 0 || sector != 4 { std.process.exit(91) }
+    0
+}
 @unchecked
 fn find_call(ah: u16, fcb: *mut u8) -> u8 {
     unsafe {
+        if SEARCH_ROOT {
+            if ah != 0x11 && ah != 0x12 { std.process.exit(92) }
+            return fcb_search(0, fcb, DTA.as_mut_ptr(), 0, ah == 0x11)
+        }
         if ah == 0x11 {
             FIRST_CALLS = FIRST_CALLS + 1
             var pattern_i: u8 = 0
@@ -241,7 +261,7 @@ extract_functions "$source" scan_dir_switches print_u32 print_dta_name print_dta
 sed -i '' 's/var r: Regs = Regs { ax: 0x0C08, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }/pause_key()/; /std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r))/d' "$work/production.and"
 
 awk '/^static mut PARSE29_DS:/ { copy=1 } copy { print } /^static mut PARSE29_FCB:/ { exit }' "$kernel_source" >>"$work/production.and"
-extract_functions "$kernel_source" parse29 parse29_field is_parse_skip_delim is_parse_delim is_parse_ctrl upper_parse \
+extract_functions "$kernel_source" fcb_search parse29 parse29_field is_parse_skip_delim is_parse_delim is_parse_ctrl upper_parse \
     | sed 's/^fn parse29(/fn kernel_parse29(/; s/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' >>"$work/production.and"
 cat >>"$work/production.and" <<'EOF'
 @unchecked
@@ -334,7 +354,49 @@ fn check_pattern(expected: *u8, code: u8) {
         }
     }
 }
+fn root_entry(slot: u16, name: *u8, attr: u8, size: u8) {
+    unsafe {
+        const entry = DIRSECT.as_mut_ptr().offset((slot * 32) as! isize)
+        var i: isize = 0
+        while i < 11 {
+            std.ptr.write(entry.offset(i), std.ptr.read(name.offset(i)))
+            i = i + 1
+        }
+        std.ptr.write(entry.offset(11), attr)
+        std.ptr.write(entry.offset(28), size)
+    }
+}
+
+fn check_selection() {
+    root_entry(0, "FOO        ".as_ptr(), 0, 1)
+    root_entry(1, "FOO     HID".as_ptr(), 2, 2)
+    root_entry(2, "OTHER   BIN".as_ptr(), 0, 3)
+    root_entry(3, "FOO     TXT".as_ptr(), 0, 4)
+    root_entry(4, "GONE    TXT".as_ptr(), 0, 5)
+    root_entry(5, "OTHER   TXT".as_ptr(), 0, 6)
+    // Slot 6 is the end marker. A later matching record must not leak out.
+    root_entry(7, "FOO     END".as_ptr(), 0, 7)
+    unsafe {
+        std.ptr.write(DIRSECT.as_mut_ptr().offset(128), 0xE5)
+        SEARCH_ROOT = true
+    }
+    reset()
+    do_dir("foo\r".as_ptr() as *mut u8)
+    check_exact("FOO                 1  \r\nFOO      TXT        4  \r\n        2 File(s)".as_ptr(), 67, 93)
+    reset()
+    do_dir("foo.\r".as_ptr() as *mut u8)
+    check_exact("FOO                 1  \r\n        1 File(s)".as_ptr(), 42, 94)
+    reset()
+    do_dir("*.txt\r".as_ptr() as *mut u8)
+    check_exact("FOO      TXT        4  \r\nOTHER    TXT        6  \r\n        2 File(s)".as_ptr(), 67, 95)
+    reset()
+    do_dir("missing\r".as_ptr() as *mut u8)
+    check_exact("File not found".as_ptr(), 14, 96)
+    unsafe { SEARCH_ROOT = false }
+}
+
 fn main() {
+    check_selection()
     reset()
     do_dir("\r".as_ptr() as *mut u8)
     check_prefix("FOO      BAR205419896  \r\n".as_ptr(), 25, 11)

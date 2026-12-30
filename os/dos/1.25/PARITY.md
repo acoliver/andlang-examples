@@ -2159,19 +2159,25 @@ bytes between the old EOF and the appended records. Pinned `SETUP`/`PARTSEG`
 routines with synthetic DMA, caller memory and disk sectors, not guest
 execution, physical media or runtime stack fit.
 
-### DIR parser bytes at the synthetic first-search boundary
+### DIR parser and root search integration
 
 `tools/test-command-dir-host.sh` runs the extracted kernel AH=29h parser from
 production `src/main.and` through production `do_dir` in `command/src/main.and`.
-It records the exact 12 drive/name/extension bytes presented to its synthetic
-AH=11h first-search endpoint for an empty argument, `B:`, `foo`, `foo.`,
-`foo.txt`, `*.TXT` and `ab?c.??t`. The cases check default wildcards,
-explicit drive, uppercase conversion, padded name/extension fields, and
-`*`/`?` expansion. Existing exact-byte name/size/date/time rows, normal mode,
-`/W`, and `/P` boundary controls remain in the same test. The fixture's
-search endpoint records the FCB and returns synthetic DTA records; this test
-does not establish real directory matching or guest COM execution, linking,
-or runtime stack fit.
+It first checks exact 12-byte drive/name/extension patterns for empty, `B:`,
+`foo`, `foo.`, `foo.txt`, `*.TXT` and `ab?c.??t` arguments. The integrated
+fixture then sends the resulting saved FCB through production `fcb_search` and
+`fcb_find_first`/`fcb_find_next` against a synthetic root sector. Entries
+include extensionless `FOO` (size 1), hidden `FOO.HID`, `OTHER.BIN`,
+`FOO.TXT` (size 4), deleted `GONE.TXT`, `OTHER.TXT` (size 6), an end marker,
+and a matching entry after that marker. Exact `do_dir` output checks `foo`
+selecting `FOO` then `FOO.TXT`, `foo.` selecting only `FOO`, and `*.txt`
+selecting `FOO.TXT` then `OTHER.TXT`; `missing` emits exactly `File not found`.
+The fixture therefore checks the parser, actual saved search cursor, root
+matching, DTA results, hidden/deleted filtering and end-marker stop together.
+The existing formatter, exact-byte date/time rows, normal mode, `/W`, and `/P`
+boundary controls remain. Directory-sector reads are synthetic adapters; this
+is host-extracted guest source, not physical disk I/O, guest COM execution,
+fresh linking or runtime stack-fit evidence.
 
 The trailing-dot result follows the pinned source rather than a special-case
 assumption. `COMMAND.ASM:1031-1040` seeds all eleven name/extension bytes with
