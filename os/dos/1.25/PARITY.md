@@ -747,6 +747,21 @@ leaves Ctrl-F at the template cursor, and checks exact storage, echo, keyboard
 consumption and cursor. No production discrepancy was found; this is extracted
 host evidence, not guest execution or stack-fit verification.
 
+The buffered-CON fixture also extracts only the production INT 21h AH=0Ah
+branch from `dispatch21`, together with `buffered_input` and its editor helpers.
+The harness supplies a distinct caller segment and nonzero `DX=0080h` over
+segmented-memory adapters. A valid `ABC\r` template is recalled through ESC/U
+and stored unchanged; typed `XY\r` replaces it with exact length 2 and a CR,
+leaving the old suffix and adjacent sentinels untouched. Captured BIOS echo,
+consumed keyboard bytes, caller header/text, return AX `24h`, and output guards
+are checked. Capacity zero returns without reading a queued key or changing
+the caller bytes, cursor or echo. A scratch wrong-offset control changes the
+caller `DX` by one and fails the expected stored template/content assertion.
+This checks the extracted AH=0Ah dispatch and production editor on host
+adapters, not live INT 21h execution, guest execution or runtime stack fit;
+#80 guest verification still needs to connect runtime stack fit, and C01
+remains open.
+
 The same fixture now checks template state across consecutive production
 `read_con_record` calls. Typing `ABC` plus CR returns `ABC\r`; the following
 one-byte call returns and echoes LF without consuming another keyboard byte.

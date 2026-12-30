@@ -58,6 +58,12 @@ static mut KEYBOARD_LEN: u16 = 0
 static mut KEYBOARD_POS: u16 = 0
 static mut READ_COL: [u8; 32] = [0; 32]
 static mut OUTPUT: [u8; 64] = [0xA5; 64]
+static mut CALLER: [u8; 32] = [0xA5; 32]
+static mut CALLER_DS: u16 = 0x1234
+static mut CALLER_OFF: u16 = 0x0080
+static mut BLOCK27_DS: u16 = 0
+static mut BLOCK27_DX: u16 = 0
+static mut USER_CHAR: u8 = 0
 static mut OUTPUT_LEN: u16 = 0
 @unchecked
 fn bios_in() -> u8 {
@@ -81,12 +87,27 @@ fn bios_out(c: u8) { unsafe { std.ptr.write(OUTPUT.as_mut_ptr().offset(OUTPUT_LE
 @unchecked
 fn bios_print(_c: u8) {}
 @unchecked
-fn far_copy_from_seg(_seg: u16, off: u16, dst: *mut u8, count: u16) {
-    unsafe { var i: u16 = 0; while i < count { std.ptr.write(dst.offset(i as! isize), CONBUF[(off + i) as usize]); i = i + 1 } }
+fn far_copy_from_seg(seg: u16, off: u16, dst: *mut u8, count: u16) {
+    unsafe {
+        var i: u16 = 0
+        while i < count {
+            const c = if seg == CALLER_DS { CALLER[(off - CALLER_OFF + i) as usize] } else { CONBUF[(off + i) as usize] }
+            std.ptr.write(dst.offset(i as! isize), c)
+            i = i + 1
+        }
+    }
 }
 @unchecked
-fn far_copy_to_seg(_seg: u16, off: u16, src: *mut u8, count: u16) {
-    unsafe { var i: u16 = 0; while i < count { std.ptr.write(CONBUF.as_mut_ptr().offset((off + i) as! isize), std.ptr.read(src.offset(i as! isize))); i = i + 1 } }
+fn far_copy_to_seg(seg: u16, off: u16, src: *mut u8, count: u16) {
+    unsafe {
+        var i: u16 = 0
+        while i < count {
+            const c = std.ptr.read(src.offset(i as! isize))
+            if seg == CALLER_DS { std.ptr.write(CALLER.as_mut_ptr().offset((off - CALLER_OFF + i) as! isize), c) }
+            else { std.ptr.write(CONBUF.as_mut_ptr().offset((off + i) as! isize), c) }
+            i = i + 1
+        }
+    }
 }
 @unchecked
 fn get_ds() -> u16 { 0 }
@@ -1133,6 +1154,7 @@ fn main() {
 
 
     }
+        dispatch_buffered_check()
     }
 
     print("PASS: buffered CON boundaries, physical Ctrl-F ignore in overwrite/insert mode and at full capacity, literal Ctrl-F ESC/T delimiter through FINDOLD, zero-byte ESC/S and ESC/U insert-mode reset at full capacity and exhausted template, ESC/V no-copy mode control, ESC/R overwrite/insert template position and ESC/U copies, ESC/S and ESC/T reset insert mode, ESC/V and ESC/W preserve it, missing-delimiter insert mode, capacity BEL and backspace, full-capacity rejected-byte cursor preservation in insert/overwrite modes, prior-template copy at capacity, ESC/S tab and Ctrl-F template copy, BAKTAB/control Backspace and ESC/U recall, Escape copy/skip and insert/overwrite transitions, physical newline retention, raw DEL, BS and ESC/D template backspace, cancel/re-edit, saved edited template recall and shortening, empty ESC/J zero-length template versus ESC/E preservation with ESC/U, insert-mode reset across ESC/E, Ctrl-X and ESC/J restart, full-buffer ESC/E cancellation with template preservation and no BEL, caret-control tab deletion, embedded Ctrl-Z data, unknown and lowercase Escape suffixes, repeated Escape, zero/one-remaining ESC/T and ESC/W delimiter consumption, EOF, guards, and BIOS echo, consecutive read_con_record template persistence across split CR/LF, ESC/U recall without reseeding, changed-template recall, DTA and output guards")
@@ -1147,5 +1169,77 @@ extract_functions "$kernel_source" buffered_input read_con_record in_chk in_ con
         -e 's/std\.x86\.far_copy_to_seg(/far_copy_to_seg(/g' \
         -e 's/std\.x86\.get_ds()/get_ds()/g' \
         -e 's/\.as_ptr()/\.as_mut_ptr()/g' >>"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
+struct Intpack {
+    ds: u16
+    dx: u16
+    ax: u16
+}
+@unchecked
+fn dispatch_buffered(r: Intpack) -> u16 {
+    const fn_num = ((r.ax >> 8) & 0xFF) as! u8
+EOF
+awk '
+    /^fn dispatch21\(/ { in_dispatch = 1 }
+    in_dispatch && index($0, "} else if fn_num == 9 || fn_num == 10 {") {
+        active = 1
+        print "        if fn_num == 10 {"
+        next
+    }
+    active && index($0, "} else if fn_num == 0x0F {") { exit }
+    active && index($0, "if USER_CHAR == 9 {") { next }
+    active && index($0, "str_out(") { next }
+    active && index($0, "} else {") { next }
+    active && drop_close { drop_close = 0; next }
+    active && index($0, "buffered_input(") { print; drop_close = 1; next }
+    active { print }
+' "$kernel_source" >>"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
+        }
+    0
+}
+@unchecked
+fn dispatch_buffered_check() {
+    unsafe {
+        var i: u16 = 0
+        while i < 16 { std.ptr.write(CALLER.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
+        std.ptr.write(CALLER.as_mut_ptr(), 8); std.ptr.write(CALLER.as_mut_ptr().offset(1), 3)
+        std.ptr.write(CALLER.as_mut_ptr().offset(2), 65); std.ptr.write(CALLER.as_mut_ptr().offset(3), 66); std.ptr.write(CALLER.as_mut_ptr().offset(4), 67); std.ptr.write(CALLER.as_mut_ptr().offset(5), 13)
+        i = 0
+        while i < 8 { std.ptr.write(OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 3; OUTPUT_LEN = 0; CARPOS = 0
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 85); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 13)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: CALLER_OFF, ax: 0x0A00 }) == 0x24, 60)
+        check(BLOCK27_DS == CALLER_DS && BLOCK27_DX == CALLER_OFF && USER_CHAR == 10, 61)
+        check(CALLER[0] == 8 && CALLER[1] == 3 && CALLER[2] == 65 && CALLER[3] == 66 && CALLER[4] == 67 && CALLER[5] == 13, 62)
+        check(CALLER[6] == 0xA5 && CALLER[7] == 0xA5 && CALLER[8] == 0xA5, 63)
+        check(KEYBOARD_POS == 3, 64)
+        check(OUTPUT_LEN == 4, 72)
+        check(OUTPUT[0] == 65 && OUTPUT[1] == 66 && OUTPUT[2] == 67 && OUTPUT[3] == 13 && OUTPUT[4] == 0xA5, 73)
+
+        std.ptr.write(CALLER.as_mut_ptr(), 8); std.ptr.write(CALLER.as_mut_ptr().offset(1), 3)
+        std.ptr.write(CALLER.as_mut_ptr().offset(2), 65); std.ptr.write(CALLER.as_mut_ptr().offset(3), 66); std.ptr.write(CALLER.as_mut_ptr().offset(4), 67); std.ptr.write(CALLER.as_mut_ptr().offset(5), 13)
+        i = 0
+        while i < 8 { std.ptr.write(OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 3; OUTPUT_LEN = 0; CARPOS = 0
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 88); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 89); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 13)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: CALLER_OFF, ax: 0x0A00 }) == 0x24, 65)
+        check(CALLER[0] == 8 && CALLER[1] == 2 && CALLER[2] == 88 && CALLER[3] == 89 && CALLER[4] == 13, 66)
+        check(CALLER[5] == 13 && CALLER[6] == 0xA5 && CALLER[7] == 0xA5, 67)
+        check(KEYBOARD_POS == 3 && OUTPUT_LEN == 3 && OUTPUT[0] == 88 && OUTPUT[1] == 89 && OUTPUT[2] == 13 && OUTPUT[3] == 0xA5, 68)
+
+        std.ptr.write(CALLER.as_mut_ptr(), 0); std.ptr.write(CALLER.as_mut_ptr().offset(1), 7)
+        i = 0
+        while i < 8 { std.ptr.write(CALLER.as_mut_ptr().offset((i + 2) as! isize), 0xA5); i = i + 1 }
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 1; std.ptr.write(KEYBOARD.as_mut_ptr(), 90)
+        OUTPUT_LEN = 0; CARPOS = 4
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: CALLER_OFF, ax: 0x0A00 }) == 0x24, 69)
+        check(KEYBOARD_POS == 0 && OUTPUT_LEN == 0 && CARPOS == 4, 70)
+        check(OUTPUT[0] == 88 && OUTPUT[1] == 89 && OUTPUT[2] == 13 && OUTPUT[3] == 0xA5, 74)
+        check(CALLER[0] == 0 && CALLER[1] == 7 && CALLER[2] == 0xA5 && CALLER[3] == 0xA5 && CALLER[8] == 0xA5 && CALLER[9] == 0xA5, 71)
+    }
+}
+EOF
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
+"$work/check"
 "$work/check"
