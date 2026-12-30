@@ -74,6 +74,8 @@ static mut AUX_READ_AT: u16 = 0
 static mut AUX_INPUT: [u16; 16] = [0xA5A5; 16]
 static mut AUX_INPUT_LEN: u16 = 0
 static mut AUX_INPUT_POS: u16 = 0
+static mut AUX_BIOS_REQUESTS: u16 = 0
+static mut AUX_LAST_PORT: u16 = 0xA5A5
 static mut CALLER: [u8; 32] = [0xA5; 32]
 static mut CALLER_DS: u16 = 0x1234
 static mut CALLER_OFF: u16 = 0x0080
@@ -88,6 +90,9 @@ struct Regs { ax: u16, bx: u16, cx: u16, dx: u16, si: u16, di: u16, bp: u16, sp:
 fn bios_aux_interrupt(r: *mut Regs) -> u16 {
     unsafe {
         if ((std.ptr.read(r).ax >> 8) & 0xFF) == 2 {
+            if std.ptr.read(r).dx != 0 { std.process.exit(97) }
+            AUX_BIOS_REQUESTS = AUX_BIOS_REQUESTS + 1
+            AUX_LAST_PORT = std.ptr.read(r).dx
             if TRACE_ACTIVE { std.ptr.write(TRACE.as_mut_ptr().offset(TRACE_LEN as! isize), 6); TRACE_LEN = TRACE_LEN + 1 }
             if AUX_INPUT_POS >= AUX_INPUT_LEN { std.process.exit(98) }
             const response = AUX_INPUT[AUX_INPUT_POS as usize]
@@ -95,6 +100,7 @@ fn bios_aux_interrupt(r: *mut Regs) -> u16 {
             std.ptr.write(r, Regs { ax: response, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 })
             return 0
         }
+        if ((std.ptr.read(r).ax >> 8) & 0xFF) != 1 { std.process.exit(97) }
         AUX_READ_AT = BIOS_READ_COUNT
         if TRACE_ACTIVE { std.ptr.write(TRACE.as_mut_ptr().offset(TRACE_LEN as! isize), 5); TRACE_LEN = TRACE_LEN + 1 }
         std.ptr.write(AUX_OUTPUT.as_mut_ptr().offset(AUX_LEN as! isize), (std.ptr.read(r).ax & 0xFF) as! u8)
@@ -1467,6 +1473,30 @@ fn aux_input_checks() {
             check(CARPOS == 6 && PFLAG == 1, 160)
             timeout_case = timeout_case + 1
         }
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 2; OUTPUT_LEN = 0; PRINTER_LEN = 0
+        AUX_INPUT_POS = 0; AUX_INPUT_LEN = 4; AUX_BIOS_REQUESTS = 0
+        BIOS_POLL_COUNT = 0; BIOS_READ_COUNT = 0; TRACE_LEN = 0; TRACE_ACTIVE = true
+        CARPOS = 6; PFLAG = 1
+        std.ptr.write(AUX_INPUT.as_mut_ptr(), 0x7E41)
+        std.ptr.write(AUX_INPUT.as_mut_ptr().offset(1), 0x7C00)
+        std.ptr.write(AUX_INPUT.as_mut_ptr().offset(2), 0x01E1)
+        std.ptr.write(AUX_INPUT.as_mut_ptr().offset(3), 0x035A)
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 66); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 67)
+        std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(PRINTER_OUTPUT.as_mut_ptr(), 0xA5)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0x00A7, ax: 0x03C5 }) == 0x03E1, 163)
+        check(AUX_INPUT_POS == 3 && AUX_BIOS_REQUESTS == 3 && AUX_LAST_PORT == 0, 164)
+        check(TRACE_LEN == 5 && TRACE[0] == 1 && TRACE[1] == 4 && TRACE[2] == 6 && TRACE[3] == 6 && TRACE[4] == 6, 165)
+        check(BIOS_POLL_COUNT == 1 && BIOS_READ_COUNT == 0, 166)
+        check(KEYBOARD_POS == 0 && KEYBOARD[0] == 66 && KEYBOARD[1] == 67, 167)
+        check(OUTPUT_LEN == 0 && OUTPUT[0] == 0xA5 && PRINTER_LEN == 0 && PRINTER_OUTPUT[0] == 0xA5 && CARPOS == 6 && PFLAG == 1, 168)
+        TRACE_LEN = 0; TRACE_ACTIVE = true
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0x00A7, ax: 0x03D9 }) == 0x035A, 169)
+        TRACE_ACTIVE = false
+        check(AUX_INPUT_POS == 4 && AUX_INPUT[4] == 0xA5A5 && AUX_BIOS_REQUESTS == 4 && AUX_LAST_PORT == 0, 170)
+        check(TRACE_LEN == 3 && TRACE[0] == 1 && TRACE[1] == 4 && TRACE[2] == 6, 171)
+        check(BIOS_POLL_COUNT == 2 && BIOS_READ_COUNT == 0, 172)
+        check(KEYBOARD_POS == 0 && KEYBOARD[0] == 66 && KEYBOARD[1] == 67, 173)
+        check(OUTPUT_LEN == 0 && OUTPUT[0] == 0xA5 && PRINTER_LEN == 0 && PRINTER_OUTPUT[0] == 0xA5 && CARPOS == 6 && PFLAG == 1, 174)
         var resume_case: u8 = 0
         while resume_case < 2 {
             KEYBOARD_POS = 0; KEYBOARD_LEN = 3; OUTPUT_LEN = 0; PRINTER_LEN = 0; AUX_INPUT_POS = 0; AUX_INPUT_LEN = 1
