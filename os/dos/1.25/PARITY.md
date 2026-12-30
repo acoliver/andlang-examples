@@ -883,6 +883,24 @@ pinned `READCON` tests the first buffered byte (`MSDOS.ASM:1831-1857`).
 and segmented-memory endpoints, not guest execution or runtime stack-fit evidence. #80 still needs
 the runtime stack-fit link; C01 remains open.
 
+The focused fixture also separates AH=27h request counts 1 and 2 at RR=127.
+With RECSIZ=4, a fresh opened CON FCB reads the buffered line `A` as
+`41 0D 0A`, then takes Ctrl-Z from the first byte of the next line, whose
+trailing `XY` is ignored. The marker is byte four of the record, so the
+returned DTA is `41 0D 0A 1A` with no padding; DEVID becomes `BFh` and RR
+advances to 128 (NR=0, extent=1). With requested CX=1 the result is AL/CX=0/1;
+with CX=2 it is 1/1. The status difference follows `SETFCB`: when the full
+record count equals requested RECCNT, DSKERR stays clear; for the two-record
+request, one full record is transferred, DSKERR becomes 1, and a zero remainder
+branches to FULLREC (`MSDOS.ASM:1955-1982`). In both cases the next read is
+AL/CX=1/0 without keyboard input or DTA writes. CLOSE/OPEN clears the latch;
+the queued `P` line is then read as a three-byte complete record with
+RECSIZ=3. Guards cover the byte before the DTA, the byte after the requested
+record, and the unchanged suffix. This uses extracted production OPEN,
+`fcb_read_random_block27`, `read_device` and `read_con_record`, with synthetic
+keyboard and segmented-memory adapters. It does not establish guest execution
+or runtime stack fit; #80 guest verification and C01 remain open.
+
 Pinned `MSDOS.ASM:2011-2045` routes the IBM `PRN ` device to `LISTOUT`, which sends each byte through `BIOSPRINT`; `LISTOUT` (`3163-3170`) calls `STATCHK` and prints the byte directly, so TAB remains `09h`. The IBM `IONAME` table at `3638-3643` identifies `PRN ` as the printer name and `LPT1` as its alias. `WRTDEV` checks Ctrl-Z before output for PRN/LST, unlike AUX, which transmits Ctrl-Z before stopping. `ENDWRDEV` returns the request's original record count to `ADDREC`.
 
 The same extracted fixture now opens `PRN.TXT` through production `device_id` and `fcb_open`, and routes sequential and AH=28h writes through production `write_device`/`fcb_write_random_block28`. Sequential writes check the raw tab byte and exclude the first Ctrl-Z and following bytes. The AH=28h case puts Ctrl-Z at the start of the second record after one complete record; output stops at that record boundary while AL/CX and RR/NR still report the complete three-record request. A marker-free subsequent request writes its entire record, confirming stop state is request-local. Assertions compare exact printer bytes, record cursor/counts, output guards, and zero console/AUX/disk/FAT/directory effects. A targeted scratch misroute from printer to console fails at the first printer-byte assertion (314). This is host-extracted production code with BIOS and segmented-memory endpoints, not guest execution or physical printer evidence; #80 guest verification still needs to connect runtime stack fit, and C01 remains open.

@@ -903,6 +903,62 @@ fn main() {
         check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 0, 262)
         check(FAR_MEMORY[0x6500] == 80 && FAR_MEMORY[0x6501] == 13 && FAR_MEMORY[0x6502] == 10, 263)
         check(fcb[24] == DEV_CON && fcb[32] == 1 && CON_INPUT_CALLS == 3, 264)
+        // A buffered line with only A contributes A/CR/LF. The next line's
+        // leading Ctrl-Z is therefore the final byte of a four-byte record.
+        // Test one-record and two-record requests from independent OPENs.
+        var con_block_request: u8 = 0
+        while con_block_request < 2 {
+            check(fcb_close(0, fcb.as_mut_ptr()) == 0, 365)
+            fcb[12] = 0; fcb[13] = 0; fcb[32] = 0
+            CON_INPUT_CALLS = 0; CON_LINE_LEN = 0; CON_LINE_POS = 0; CON_CTRLZ = false
+            std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(0), 65)
+            std.ptr.write(CON_TEST_LENGTHS.as_mut_ptr().offset(0), 1)
+            std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(8), 0x1A)
+            std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(9), 88)
+            std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(10), 89)
+            std.ptr.write(CON_TEST_LENGTHS.as_mut_ptr().offset(1), 3)
+            std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(16), 80)
+            std.ptr.write(CON_TEST_LENGTHS.as_mut_ptr().offset(2), 1)
+            check(fcb_open(0, fcb.as_mut_ptr()) == 0 && fcb[24] == DEV_CON, 366)
+            fcb[14] = 4; fcb[15] = 0
+            fcb[33] = 127; fcb[34] = 0; fcb[35] = 0; fcb[36] = 0
+            fcb[12] = 0x55; fcb[13] = 0x66; fcb[32] = 0x77
+            i = 0
+            while i < 10 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6500 + i) as! isize), 0xCC); i = i + 1 }
+            std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x64FF), 0xA5)
+            std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6508), 0x5A)
+            far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+            BLOCK27_DS = 0; BLOCK27_DX = 0x6000
+            BLOCK27_CX = if con_block_request == 0 { 1 } else { 2 }
+            DMA_SEG = 0; DMA_OFF = 0x6500
+            fcb_read_random_block27()
+            check_block(BLOCK27_STATUS == con_block_request && BLOCK27_ACTUAL == 1, 140, BLOCK27_STATUS, BLOCK27_ACTUAL)
+            far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+            check(fcb[24] == 0xBF && fcb[33] == 128 && fcb[34] == 0 && fcb[35] == 0 && fcb[36] == 0, 368)
+            check(fcb[32] == 0 && fcb[12] == 1 && fcb[13] == 0, 369)
+            check(FAR_MEMORY[0x6500] == 65 && FAR_MEMORY[0x6501] == 13 && FAR_MEMORY[0x6502] == 10 && FAR_MEMORY[0x6503] == 0x1A, 370)
+            check(FAR_MEMORY[0x64FF] == 0xA5 && FAR_MEMORY[0x6504] == 0xCC && FAR_MEMORY[0x6507] == 0xCC && FAR_MEMORY[0x6508] == 0x5A, 371)
+            check(CON_INPUT_CALLS == 2, 372)
+            i = 0
+            while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6500 + i) as! isize), 0xCC); i = i + 1 }
+            far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+            BLOCK27_CX = 1
+            fcb_read_random_block27()
+            check_block(BLOCK27_STATUS == 1 && BLOCK27_ACTUAL == 0, 141, BLOCK27_STATUS, BLOCK27_ACTUAL)
+            far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+            check(fcb[24] == 0xBF && fcb[33] == 128 && fcb[32] == 0 && fcb[12] == 1 && fcb[13] == 0, 374)
+            i = 0
+            while i < 4 { check(FAR_MEMORY[(0x6500 + i) as usize] == 0xCC, 375); i = i + 1 }
+            check(CON_INPUT_CALLS == 2 && FAR_MEMORY[0x64FF] == 0xA5 && FAR_MEMORY[0x6508] == 0x5A, 376)
+            check(fcb_close(0, fcb.as_mut_ptr()) == 0, 377)
+            fcb[12] = 0; fcb[13] = 0; fcb[32] = 0
+            check(fcb_open(0, fcb.as_mut_ptr()) == 0 && fcb[24] == DEV_CON, 378)
+            fcb[14] = 3; fcb[15] = 0
+            check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 0, 379)
+            check(FAR_MEMORY[0x6500] == 80 && FAR_MEMORY[0x6501] == 13 && FAR_MEMORY[0x6502] == 10 && FAR_MEMORY[0x6503] == 0xCC, 380)
+            check(fcb[24] == DEV_CON && fcb[32] == 1 && CON_INPUT_CALLS == 3, 381)
+            con_block_request = con_block_request + 1
+        }
         // OPEN and sequential reads use production AUX device routines. BIOS
         // timeout payload 41h is discarded; later bytes, including NUL and
         // high-bit values, are preserved. The second record uses the same queue.
