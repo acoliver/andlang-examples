@@ -710,16 +710,22 @@ DEVID from `FFh` to `BFh`. A repeated read on that FCB returns status 1 without
 changing the guarded DTA or requesting more input. Reopening runs OPENDEV,
 restores `FFh`, and consumes the sentinel line on the next read. The parent
 source from `3de1d6a` fails the DEVID-latch assertion: it leaves `FFh` after
-consuming Ctrl-Z. The port now records the Ctrl-Z event at the read boundary,
-clears only CON's EOF bit, and marks the Ctrl-Z line consumed so reopening
-fetches the following line. This follows `READCON`/`ENDRDCON` at
-`MSDOS.ASM:1785-1863`, `READDEV`/`ENDRDDEV` at `1865-1880`, and `OPENDEV` at
-`909-929`. In contrast, NUL opens as `FDh`; the `LOAD`/`READDEV` increments
-reach `ENDRDDEV` without clearing its EOF bit, touching DTA or consuming
-console input. The same fixture preserves repeated NUL reads, writes, random
-and block controls, CLOSE, zero disk/FAT/directory/console output, and the
-`NUL1.TXT` disk lookup. This is host-extracted evidence with synthetic console,
-segment and media boundaries, not full INT 21h or guest execution. #80 guest
+consuming Ctrl-Z. The port records a leading Ctrl-Z at the read boundary, clears only CON's EOF
+bit, and marks that line consumed so reopening fetches the following line.
+The extended sequence checks records `A,1Ah,B,LF` and `NEXT,LF`; embedded Ctrl-Z
+is ordinary data, while a leading Ctrl-Z yields one partial record and latches
+EOF. It checks exact zero padding, the FCB NR cursor and DEVID, guarded DTA
+bytes, no input request on repeated EOF, CLOSE, and reopen to `AFTER,LF`.
+Against complete parent source `fd885480fa4a7b73715213daefa646f1a9567f3b`,
+the fixture fails at the embedded-Ctrl-Z bytes assertion. This follows
+`READCON`/`ENDRDCON` at `MSDOS.ASM:1785-1863`, `READDEV`/`ENDRDDEV` at
+`1865-1880`, and `OPENDEV` at `909-929`. In contrast, NUL opens as `FDh`; the
+`LOAD`/`READDEV` increments reach `ENDRDDEV` without clearing its EOF bit,
+touching DTA or consuming console input. The same fixture preserves repeated
+NUL reads, writes, random and block controls, CLOSE, zero disk/FAT/directory/
+console output, and the `NUL1.TXT` disk lookup. This is host-extracted evidence
+with synthetic console, segment and media boundaries, not full INT 21h or guest
+execution. #80 guest
 verification still needs to connect runtime stack fit, and C01 remains open.
 
 Console line editing has not been compared key by key with `BUFIN` and

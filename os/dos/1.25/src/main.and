@@ -3868,7 +3868,8 @@ fn open_device(fcb: *mut u8, id: u8) {
 
 // Read one record of `count` bytes from a device into `buf`,
 // following READDEV. CON reads a buffered line through BUFIN with
-// CR translated to LF and stops after the LF, at Ctrl-Z, or at EOF;
+// CR translated to LF and stops after the LF or at EOF. A leading Ctrl-Z
+// line marks EOF; Ctrl-Z elsewhere in a line is ordinary input data;
 // the record is padded with zeros to `count` bytes. AUX reads byte
 // by byte until Ctrl-Z or the record fills. PRN, LST and NUL return
 // EOF immediately. Returns 0 for a full record, 1 at EOF, and 3
@@ -3906,7 +3907,6 @@ fn read_con_record(buf: *mut u8, count: u16) -> u8 {
         // line; the CONTPOS mechanism carries a line across
         // records when a record ends mid-line.
         var filled: u16 = 0
-        var saw_ctrlz: bool = false
         while filled < count {
             if CON_LINE_POS >= CON_LINE_LEN {
                 std.ptr.write(CONBUF.as_mut_ptr(), 128)
@@ -3946,11 +3946,6 @@ fn read_con_record(buf: *mut u8, count: u16) -> u8 {
             CON_LINE_POS = CON_LINE_POS + 1
             std.ptr.write(buf.offset(filled as! isize), c)
             filled = filled + 1
-            if c == 0x1A {
-                saw_ctrlz = true
-                CON_CTRLZ = true
-                break
-            }
             if CON_LINE_POS >= CON_LINE_LEN {
                 // Line exhausted: TRANBUF's CR branch writes LF
                 // and stops the record.
@@ -3960,17 +3955,6 @@ fn read_con_record(buf: *mut u8, count: u16) -> u8 {
                 }
                 break
             }
-        }
-        if saw_ctrlz {
-            if filled < count {
-                var j: u16 = filled
-                while j < count {
-                    std.ptr.write(buf.offset(j as! isize), 0)
-                    j = j + 1
-                }
-                return 3
-            }
-            return 0
         }
         if filled < count {
             var j: u16 = filled

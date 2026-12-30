@@ -52,6 +52,9 @@ static mut CON_LINE_POS: u16 = 0
 static mut CON_CTRLZ: bool = false
 static mut CONBUF: [u8; 131] = [0; 131]
 static mut CON_INPUT_CALLS: u8 = 0
+static mut CON_TEST_MODE: u8 = 0
+static mut CON_TEST_DATA: [u8; 32] = [0; 32]
+static mut CON_TEST_LENGTHS: [u8; 4] = [0; 4]
 struct Intpack { gs: u16, fs: u16, es: u16, ds: u16, di: u16, si: u16, bp: u16, sp: u16, bx: u16, dx: u16, cx: u16, ax: u16, ip: u16, cs: u16, flags: u32 }
 static mut RND_DS: u16 = 0
 static mut RND_DX: u16 = 0
@@ -86,7 +89,16 @@ fn aux_in() -> u8 { 0 }
 fn buffered_input(_seg: u16, _off: u16) {
     unsafe {
         CON_INPUT_CALLS = CON_INPUT_CALLS + 1
-        if CON_INPUT_CALLS == 1 {
+        if CON_TEST_MODE != 0 {
+            const index = (CON_INPUT_CALLS - 1) as usize
+            const len = CON_TEST_LENGTHS[index]
+            std.ptr.write(CONBUF.as_mut_ptr().offset(1), len)
+            var i: u16 = 0
+            while i < len as u16 {
+                std.ptr.write(CONBUF.as_mut_ptr().offset((i + 2) as! isize), CON_TEST_DATA[(index * 8) + i as usize])
+                i = i + 1
+            }
+        } else if CON_INPUT_CALLS == 1 {
             std.ptr.write(CONBUF.as_mut_ptr().offset(1), 1)
             std.ptr.write(CONBUF.as_mut_ptr().offset(2), 0x1A)
         } else {
@@ -495,7 +507,52 @@ fn main() {
         check(CON_INPUT_CALLS == 2 && fcb[24] == DEV_CON && fcb[32] == 1, 115)
         check(FAR_MEMORY[0x6500] == 0x53 && FAR_MEMORY[0x6501] == 10 && FAR_MEMORY[0x6502] == 0, 116)
         check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == fat_before + 1 && DIR_READS == before + 1 && CONSOLE_WRITES == 0, 117)
-        print("PASS: NUL controls, CON Ctrl-Z EOF latch/reopen, sequential/random/block reads and writes, CLOSE, and NUL1.TXT disk lookup")
+
+        // READCON checks Ctrl-Z only in the first input position. Embedded
+        // Ctrl-Z bytes remain in the record; a leading Ctrl-Z is one EOF record.
+        CON_TEST_MODE = 1
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(0), 65); std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(1), 0x1A); std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(2), 66)
+        std.ptr.write(CON_TEST_LENGTHS.as_mut_ptr().offset(0), 3)
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(8), 78); std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(9), 69); std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(10), 88); std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(11), 84)
+        std.ptr.write(CON_TEST_LENGTHS.as_mut_ptr().offset(1), 4)
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(16), 0x1A)
+        std.ptr.write(CON_TEST_LENGTHS.as_mut_ptr().offset(2), 1)
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(24), 65); std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(25), 70); std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(26), 84); std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(27), 69); std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(28), 82)
+        std.ptr.write(CON_TEST_LENGTHS.as_mut_ptr().offset(3), 5)
+        CON_INPUT_CALLS = 0; CON_LINE_LEN = 0; CON_LINE_POS = 0; CON_CTRLZ = false
+        fcb[12] = 0; fcb[13] = 0; fcb[32] = 0
+        check(fcb_open(0, fcb.as_mut_ptr()) == 0 && fcb[24] == DEV_CON, 118)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x64FF), 0xA5); std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6581), 0x5A)
+        i = 0
+        while i < 128 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6500 + i) as! isize), 0xCC); i = i + 1 }
+        check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 3, 119)
+        check(FAR_MEMORY[0x6500] == 65 && FAR_MEMORY[0x6501] == 0x1A && FAR_MEMORY[0x6502] == 66 && FAR_MEMORY[0x6503] == 10, 120)
+        i = 4
+        while i < 128 { check(FAR_MEMORY[(0x6500 + i) as usize] == 0, 121); i = i + 1 }
+        check(FAR_MEMORY[0x64FF] == 0xA5 && FAR_MEMORY[0x6581] == 0x5A && fcb[24] == DEV_CON && fcb[32] == 1, 122)
+        i = 0
+        while i < 128 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6500 + i) as! isize), 0xCC); i = i + 1 }
+        check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 3, 123)
+        check(FAR_MEMORY[0x6500] == 78 && FAR_MEMORY[0x6501] == 69 && FAR_MEMORY[0x6502] == 88 && FAR_MEMORY[0x6503] == 84 && FAR_MEMORY[0x6504] == 10, 124)
+        i = 5
+        while i < 128 { check(FAR_MEMORY[(0x6500 + i) as usize] == 0, 125); i = i + 1 }
+        check(fcb[24] == DEV_CON && fcb[32] == 2 && CON_INPUT_CALLS == 2, 126)
+        check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 3, 127)
+        check(FAR_MEMORY[0x6500] == 0x1A && FAR_MEMORY[0x6501] == 0 && fcb[24] == 0xBF && fcb[32] == 3 && CON_INPUT_CALLS == 3, 128)
+        i = 0
+        while i < 128 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6500 + i) as! isize), 0xCC); i = i + 1 }
+        check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 1, 129)
+        check(fcb[32] == 3 && CON_INPUT_CALLS == 3, 130)
+        i = 0
+        while i < 128 { check(FAR_MEMORY[(0x6500 + i) as usize] == 0xCC, 131); i = i + 1 }
+        check(fcb_close(0, fcb.as_mut_ptr()) == 0, 132)
+        fcb[12] = 0; fcb[13] = 0; fcb[32] = 0
+        check(fcb_open(0, fcb.as_mut_ptr()) == 0 && fcb[24] == DEV_CON, 133)
+        check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0x6500) == 3, 134)
+        check(FAR_MEMORY[0x6500] == 65 && FAR_MEMORY[0x6501] == 70 && FAR_MEMORY[0x6502] == 84 && FAR_MEMORY[0x6503] == 69 && FAR_MEMORY[0x6504] == 82 && FAR_MEMORY[0x6505] == 10, 135)
+        check(fcb[24] == DEV_CON && fcb[32] == 1 && CON_INPUT_CALLS == 4, 136)
+        check(FAR_MEMORY[0x64FF] == 0xA5 && FAR_MEMORY[0x6581] == 0x5A, 137)
+        print("PASS: NUL controls and CON sequential OPEN/read/CLOSE, embedded Ctrl-Z, leading Ctrl-Z EOF, DTA guards, input consumption and reopen")
     }
 }
 EOF

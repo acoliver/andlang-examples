@@ -207,13 +207,18 @@ extracts the production NUL OPEN, sequential read/write and CLOSE paths. On one 
 repeated AH=14h EOF reads, two successful AH=15h writes and a later EOF read,
 including status, cursor/DEVID, DTA guards, and no disk or console output.
 `NUL1.TXT` remains the disk-name control. The same fixture also extracts
-production `read_con_record` and injects a leading Ctrl-Z followed by a
-sentinel line. It checks the one-time partial record, CON DEVID `FFh` to `BFh`
-EOF latch, repeated-read DTA preservation and reopening to the sentinel. The
-complete parent source fails the latch assertion. Pinned `MSDOS.ASM:1785-1880`
-traces READCON/ENDRDDEV and `909-929` traces OPENDEV; NUL `FDh` does not
-consume console input or clear its device bit. Segmented-memory, console-input,
-physical-I/O and output endpoints are adapters, not device read/write logic.
+production `read_con_record`, `read_device`, OPEN/CLOSE and sequential FCB
+read paths. Its input stream contains `A,1Ah,B`, `NEXT`, a leading `1Ah`, and
+`AFTER`. The first DTA record is exactly `A,1Ah,B,LF` with zero padding; the
+next is `NEXT,LF`. Embedded Ctrl-Z remains data. The leading Ctrl-Z returns one
+partial record, advances NR, latches CON DEVID from `FFh` to `BFh`, and is
+consumed. A repeated EOF read preserves all guarded DTA bytes and does not
+request input. CLOSE then OPEN restores CON DEVID and the next record is
+`AFTER,LF`. The complete parent source fails the embedded-Ctrl-Z data check.
+Pinned `MSDOS.ASM:1785-1880` traces READCON/ENDRDDEV and `909-929` traces
+OPENDEV; NUL `FDh` does not consume console input or clear its device bit.
+Segmented-memory, console-input and physical-I/O endpoints are adapters, not
+device read/write logic.
 Initial directory
 entries are slots 0-5: deleted
 `TEST.ASM`, `TEST.ASM`, `TEST1234.ASM`, `TEST.TXT`, `MIXED.ASM`, and
