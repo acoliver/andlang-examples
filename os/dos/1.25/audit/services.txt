@@ -9,7 +9,7 @@
 07 RAWINP 4427 K03 - No echo or break processing
 08 IN 4427 K03 - No echo, Ctrl-C and pause
 09 PRTBUF 4357 K03 call5 DS:DX through dollar, empty and control bytes
-0A BUFIN 4357 K03 copy-con,con-buffered-host Max and template validation (maximum text plus CR; missing/misplaced CR; length equal to/above capacity; FFh and zero length), cancel, re-edit and tab deletion; ESC/T and ESC/W delimiter scan from the next template byte, first repeated match, delimiter retained at cursor, missing delimiter no-op; ESC/J publishes inserted and copied text as the latest caller-buffer template, ESC/E cancels unrelated text, ESC/U recalls it; shorter replacement length excludes stale suffix
+0A BUFIN 4357 K03 copy-con,con-buffered-host Max and template validation (maximum text plus CR; missing/misplaced CR; length equal to/above capacity; FFh and zero length), cancel, re-edit and tab deletion; ESC/T and ESC/W delimiter scan from the next template byte, first repeated match, delimiter retained at cursor, missing delimiter no-op; ESC/J publishes inserted and copied text as the latest caller-buffer template, ESC/E cancels unrelated text, ESC/U recalls it; shorter replacement length excludes stale suffix; unmatched and lowercase suffixes are consumed without echo or cursor movement, repeated ESC is unmatched, and ESC/R inserts literal ESC before a subsequent ESC/S template copy
 0B CONSTAT 4424 K03 - Ready FF or zero, break and queue side effects
 0C FLUSHKB 4328 K03 mutate Drain then AL=1,6,7,8,10 or invalid
 0D DSKRESET 4433 K05 - Flush all, dirty cache and failed mirror

@@ -891,7 +891,7 @@ uses the saved `STARTPOS` before `NEWLIN` captures the restarted column
 through `PUTNEW` (`2803-2811`). This is host-extracted production code, not a
 guest run or runtime stack-fit proof. #80 guest verification still needs to
 connect runtime stack fit, and C01 remains open.
-The other `ESCTAB` paths and printer echo have not been compared key by key.
+The fixture now checks the unmatched `ESCTAB` route directly. With caller template `ABC\r`, `ESC/?`, lowercase `ESC/s`, then recognized `ESC/S`, the unknown suffixes produce no echo and leave the template cursor unchanged; `ESC/S` therefore copies `A`. The stored line is length 1, `A\r`, captured output is exactly `41 0D`, seven keyboard bytes are consumed, and caller/output guards remain unchanged. A separate `ESC/ESC`, then `ESC/S` case confirms the second ESC is consumed as the unmatched suffix, while the later command still copies `A`. The literal `ESC/R`, then `ESC/S` case stores `1B 41 0D`, length 2, and echoes `5E 5B 41 0D`; this also verifies that the `R` entry dispatches to TWOESC rather than terminating the search. Pinned `ESCTAB` has the active `S,V,T,W,U,E,J,D,P,Q,R,R` table (`MSDOS.ASM:220-252`), while `ESC` searches it with `REPNE SCASB` then scales the remaining count into `ESCFUNC` (`2767-2776`). A miss leaves the index at zero and dispatches `GETCH`; the first `R` leaves one entry and dispatches `TWOESC` (`2970-2983,2874-2876`), which sends ESC through `SAVCH`. No production change was indicated by these comparisons. The other `ESCTAB` paths and printer echo have not been compared key by key.
 
 ### COPY
 
