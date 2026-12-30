@@ -808,8 +808,29 @@ unconsumed and emits nothing. Each case checks buffer and output guards. These
 small-capacity calls exercise the line editor directly because `read_con_record`
 uses its fixed 128-byte CON buffer. The checks establish host-extracted editor
 behavior only, not guest execution or runtime stack fit.
-Remaining `ESCTAB` paths, including copy/skip commands and printer echo, have
-not been compared key by key.
+The same fixture exercises active MSVER `ESC/T` (copy to character) and
+`ESC/W` (skip to character) with production `buffered_input`, the prior
+caller-buffer template, and scripted BIOS input/output. For template
+`A B A C`, ESC/T with delimiter `A` reads six keys (ESC, `T`, `A`, ESC, `U`,
+CR), returns length 4 and stores `A B A C CR`; the delimiter at the current
+cursor is not tested, so the later repeated `A` is matched. ESC/U then copies
+from that cursor, proving the match was retained. Echo is exactly
+`A B A C CR`, with caller guards, keyboard sentinel, and cursor checked. For template `A B C B D`, ESC/W with
+`B` leaves the first matching `B` at the template cursor; ESC/U then copies
+`B C B D`, proving the skipped delimiter is retained and a repeated later
+`B` is not selected. It reads six keys, stores length 4 plus CR, and echoes
+exactly `B C B D CR`. A missing `X` delimiter against `A B C` reads all four
+keys, copies no template text, stores length zero and CR, and echoes CR only;
+the original caller bytes after the written CR and both output guards remain
+unchanged. Pinned `FINDOLD` reads the delimiter, scans from `SI+1` through
+`BL-1`, rejects no match, and returns the distance to the first match
+(`MSDOS.ASM:2939-2971`). `COPYSTR`/`COPYONE` copy only the preceding bytes,
+while `SKIPSTR` advances by that distance, so the found delimiter remains at
+`SI` (`2874-2937`). `ESCTAB` dispatches `T` and `W` at `221-252,2767-2776`.
+These are host-extracted production routines with scripted BIOS endpoints,
+not guest execution or runtime stack-fit evidence.
+
+The other `ESCTAB` paths and printer echo have not been compared key by key.
 
 ### COPY
 

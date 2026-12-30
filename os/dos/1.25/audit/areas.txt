@@ -11,7 +11,7 @@
 168 I01 - - BIOS far entry offsets and optional IBM base
 196 K01 int21_handler interrupts Saved frame layout
 213 B01 main boot DOS entry transfer
-220 K03 esc_copy,buffered_input con-buffered-host Editor dispatch bytes in both variants; extracted editor path checks BACKSP/BAKTAB tab erasure and CON echo, active MSVER ESC E/J/U/R and Ctrl-X mappings, KILNEW/REEDIT padding, stored template reuse and exact output
+220 K03 esc_copy,buffered_input con-buffered-host Editor dispatch bytes in both variants; extracted editor path checks BACKSP/BAKTAB tab erasure and CON echo, active MSVER ESC E/J/U/R/T/W and Ctrl-X mappings, KILNEW/REEDIT padding, stored template reuse, copy/skip delimiter boundary/repeat/miss behavior, and exact output
 253 B01 main - Banner and build suffixes
 266 K01 int20_handler,int21_handler,dispatch21 call5,interrupts Exit, AH and CL bounds, stack conversion, redispatch and restore
 349 K01 dispatch21 - Indexed services, shared zero stubs (see services.txt)

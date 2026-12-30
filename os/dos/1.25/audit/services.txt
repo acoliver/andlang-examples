@@ -9,7 +9,7 @@
 07 RAWINP 4434 K03 - No echo or break processing
 08 IN 4434 K03 - No echo, Ctrl-C and pause
 09 PRTBUF 4364 K03 call5 DS:DX through dollar, empty and control bytes
-0A BUFIN 4364 K03 copy-con,con-buffered-host Max, template, count, CR, cancel, re-edit and tab deletion
+0A BUFIN 4364 K03 copy-con,con-buffered-host Max, template, count, CR, cancel, re-edit and tab deletion; ESC/T and ESC/W delimiter scan from the next template byte, first repeated match, delimiter retained at cursor, missing delimiter no-op
 0B CONSTAT 4431 K03 - Ready FF or zero, break and queue side effects
 0C FLUSHKB 4335 K03 mutate Drain then AL=1,6,7,8,10 or invalid
 0D DSKRESET 4440 K05 - Flush all, dirty cache and failed mirror
