@@ -716,6 +716,18 @@ The extended sequence checks records `A,1Ah,B,LF` and `NEXT,LF`; embedded Ctrl-Z
 is ordinary data, while a leading Ctrl-Z yields one partial record and latches
 EOF. It checks exact zero padding, the FCB NR cursor and DEVID, guarded DTA
 bytes, no input request on repeated EOF, CLOSE, and reopen to `AFTER,LF`.
+The same harness also sets the opened CON FCB record size to four bytes. A
+single seven-byte buffered line `A,B,C,D,1Ah,E,F` returns first as `A..D`,
+then as `1Ah,E,F,LF`; the Ctrl-Z at the start of that second sequential record
+is ordinary data because READCON checks only the first byte of a newly fetched
+line. Both reads return full-record status, preserve `DEVID=FFh`, advance NR
+once each, and leave the DTA guards intact without another buffered-input call.
+The next read fetches a fresh one-byte Ctrl-Z line, returns `1Ah` with three
+zero bytes and partial-record status, advances NR to three, and changes DEVID
+to `BFh`. A repeated read returns EOF without touching the poisoned DTA or
+requesting input. CLOSE succeeds. This matches pinned `READCON`'s first-byte
+check and `TRANBUF`'s `LOOPNZ`/CR-to-LF flow at `MSDOS.ASM:1791-1857`; no
+production discrepancy was confirmed.
 Against complete parent source `fd885480fa4a7b73715213daefa646f1a9567f3b`,
 the fixture fails at the embedded-Ctrl-Z bytes assertion. This follows
 `READCON`/`ENDRDCON` at `MSDOS.ASM:1785-1863`, `READDEV`/`ENDRDDEV` at
