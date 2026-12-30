@@ -860,7 +860,27 @@ This is host-extracted guest code with BIOS endpoints, not guest execution or
 runtime stack-fit evidence. #80 guest verification still needs to connect
 runtime stack fit, and C01 remains open.
 
-The active insert-mode copy/skip transition now has a direct production-extraction comparison. Pinned `ESCTAB` maps `S` to `COPYONE`, `V` to `SKIPONE`, `T` to `COPYSTR`, and `W` to `SKIPSTR` (`MSDOS.ASM:221-252,2970-2983`). `COPYEACH` starts with `MOV AH,0` before its capacity or source checks (`2878-2897`), so ESC/S, ESC/T on a found delimiter, and ESC/U leave insert mode. `SKIPONE`, `SKIPSTR`, and a failed `FINDOLD` do not write AH (`2904-2971`), so ESC/V, ESC/W, and a missing ESC/T delimiter preserve insert mode. The extracted fixture starts in insert mode on `ABAC\\r`, invokes each command, types `X`, and recalls the remaining template with ESC/U. ESC/S and successful ESC/T store and echo `AXAC\\r`; ESC/V and ESC/W store and echo `XBAC\\r`; missing ESC/T for `Z` stores and echoes `XABAC\\r`. It checks exact length and bytes, BIOS output, command/typed-key cursor columns, all consumed keys, and caller/output/keyboard guards. The guest had left AH unchanged in `esc_copy`; it now clears it only for S/U and a found T delimiter, matching COPYEACH while leaving skip and missing-delimiter paths untouched. The complete parent source from `643cfd0b34dfaaadd7cb4ba95de18ba7d3a99c12` fails the expanded fixture at assertion 181: after ESC/U, Backspace plus ESC/S copies `D` instead of `C` because the parent retained insert mode. This is host-extracted source evidence, not guest execution or runtime stack-fit evidence. #80 guest verification still needs to connect runtime stack fit, and C01 remains open.
+The production-extracted fixture checks the insert-mode transitions in the
+pinned `ESCTAB` (`MSDOS.ASM:221-252`): `S`/`COPYONE`, `V`/`SKIPONE`,
+`T`/`COPYSTR` and `W`/`SKIPSTR`. `COPYEACH` clears AH before its checks
+(`2878-2897`), so ESC/S, successful ESC/T and ESC/U leave insert mode.
+`SKIPONE`, `SKIPSTR` and failed `FINDOLD` do not write AH (`2904-2971`), so
+ESC/V, ESC/W and ESC/T with no delimiter preserve it. `ENTERINS` sets AH to
+-1, while `SAVCH` advances SI/BH only when AH is zero (`2748-2765`). Typed
+input therefore advances the template after copy-reset commands, but not
+after skips or a failed delimiter.
+
+Starting in insert mode with template `ABAC\\r`, the fixture types `X` after
+each command and recalls the remainder with ESC/U. ESC/S and successful ESC/T
+store and echo `AXAC\\r`; ESC/V and ESC/W produce `XBAC\\r`; missing ESC/T for
+`Z` produces `XABAC\\r`. It checks bytes and length, BIOS output, cursor
+columns, consumed keys and caller/output/keyboard guards. The guest now clears
+AH in `esc_copy` only for S/U and a found T delimiter. The complete parent
+source at `643cfd0b34dfaaadd7cb4ba95de18ba7d3a99c12` fails assertion 181 in
+the same fixture: after ESC/U, Backspace plus ESC/S copies `D` instead of `C`
+because insert mode was retained. This is host-extracted source evidence, not
+guest execution or runtime stack-fit evidence. #80 still needs guest
+verification that connects runtime stack fit, and C01 remains open.
 
 
 The fixture now covers the active MSVER insert switch as well. `MSDOS.ASM:42-61`
