@@ -808,6 +808,8 @@ unconsumed and emits nothing. Each case checks buffer and output guards. These
 small-capacity calls exercise the line editor directly because `read_con_record`
 uses its fixed 128-byte CON buffer. The checks establish host-extracted editor
 behavior only, not guest execution or runtime stack fit.
+
+The same production editor now checks a physical LF (10) inside a pending line from starting column 5. The scripted sequence advances the template cursor twice, enters insert mode, types `X`, receives LF, types `Y`, copies the remaining template with ESC/U, then ends with CR. The retained record is length 4, `X Y C D CR`; BIOS output is exactly `X CR LF Y C D CR`. LF is read at column 6 and the next key at column 0; all 12 keys are consumed, insert mode and template position survive the LF, the final CR resets the column, and caller/output guards are unchanged. This matches pinned `GETCH` dispatching AL=10 to `PHYCRLF`, which calls `CRLF` (OUT 0Dh then 0Ah) and jumps back to `GETCH` without changing the edit registers (`MSDOS.ASM:2732-2747,2793-2801`). The pinned source is configured with `MSVER` in `STDDOS.ASM`; active ESC entries include ENTERINS, EXITINS and COPYLIN at `MSDOS.ASM:2970-2983`. This remains host-extracted editor evidence, not guest execution or stack-fit verification; #80 guest verification must connect runtime stack fit, and C01 remains open.
 The same fixture exercises active MSVER `ESC/T` (copy to character) and
 `ESC/W` (skip to character) with production `buffered_input`, the prior
 caller-buffer template, and scripted BIOS input/output. For template

@@ -284,6 +284,15 @@ its scripted key untouched. Buffer and output guards remain intact. These are
 direct host calls into extracted `buffered_input`, not guest or stack-fit
 verification; `read_con_record` itself always uses capacity 128.
 
+The same fixture checks a physical LF at starting column 5 while insert mode
+and a template cursor are active: it stores `X Y C D CR`, emits exactly
+`X CR LF Y C D CR`, reads the next key at column zero and preserves guards.
+This follows `GETCH`/`PHYCRLF`/`CRLF` (`MSDOS.ASM:2732-2747,2793-2801`) under
+pinned `MSVER EQU TRUE` (`STDDOS.ASM:9`); CRLF emits 0Dh/0Ah then resumes
+`GETCH` without resetting editor state. These are direct host calls, not guest
+or stack-fit verification. #80 guest verification still needs to connect
+runtime stack fit, and C01 remains open.
+
 
 Initial directory
 entries are slots 0-5: deleted

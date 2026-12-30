@@ -501,10 +501,24 @@ fn main() {
         buffered_input(0, 0)
         check(KEYBOARD_POS == 0 && KEYBOARD[0] == 65 && OUTPUT_LEN == 0 && CONBUF[0] == 0 && CARPOS == 4, 163)
 
+        KEYBOARD_POS = 0; OUTPUT_LEN = 0; CARPOS = 5; CON_LINE_LEN = 0; CON_LINE_POS = 0
+        var break_i: u16 = 0
+        while break_i < 16 { std.ptr.write(OUTPUT.as_mut_ptr().offset(break_i as! isize), 0xA5); break_i = break_i + 1 }
+        std.ptr.write(CONBUF.as_mut_ptr(), 8); std.ptr.write(CONBUF.as_mut_ptr().offset(1), 4)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(2), 65); std.ptr.write(CONBUF.as_mut_ptr().offset(3), 66); std.ptr.write(CONBUF.as_mut_ptr().offset(4), 67); std.ptr.write(CONBUF.as_mut_ptr().offset(5), 68); std.ptr.write(CONBUF.as_mut_ptr().offset(6), 13)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(10), 0xA5); std.ptr.write(CONBUF.as_mut_ptr().offset(11), 0xA5)
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 86); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 86); std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(5), 80); std.ptr.write(KEYBOARD.as_mut_ptr().offset(6), 88); std.ptr.write(KEYBOARD.as_mut_ptr().offset(7), 10); std.ptr.write(KEYBOARD.as_mut_ptr().offset(8), 89); std.ptr.write(KEYBOARD.as_mut_ptr().offset(9), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(10), 85); std.ptr.write(KEYBOARD.as_mut_ptr().offset(11), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(12), 0xA5); KEYBOARD_LEN = 12
+        buffered_input(0, 0)
+        check(CONBUF[0] == 8 && CONBUF[1] == 4 && CONBUF[2] == 88 && CONBUF[3] == 89 && CONBUF[4] == 67 && CONBUF[5] == 68 && CONBUF[6] == 13, 164)
+        check(CONBUF[10] == 0xA5 && CONBUF[11] == 0xA5, 165)
+        check(KEYBOARD_POS == 12 && KEYBOARD[12] == 0xA5 && READ_COL[7] == 6 && READ_COL[8] == 0, 166)
+        check(OUTPUT_LEN == 7 && OUTPUT[0] == 88 && OUTPUT[1] == 13 && OUTPUT[2] == 10 && OUTPUT[3] == 89 && OUTPUT[4] == 67 && OUTPUT[5] == 68 && OUTPUT[6] == 13 && OUTPUT[7] == 0xA5, 167)
+        check(CARPOS == 0, 168)
+
         }
     }
 
-    print("PASS: buffered CON boundaries, Escape template copy/skip and insert/overwrite transitions, backspace, cancel/re-edit, caret-control tab deletion, embedded Ctrl-Z data, EOF, guards, and BIOS echo")
+    print("PASS: buffered CON boundaries, Escape template copy/skip and insert/overwrite transitions, physical newline retention, backspace, cancel/re-edit, caret-control tab deletion, embedded Ctrl-Z data, EOF, guards, and BIOS echo")
 }
 EOF
 
