@@ -2903,3 +2903,19 @@ and caller-buffer sentinels. Pinned `NEWLIN` saves `STARTPOS` (`MSDOS.ASM:2724-2
 (`2803-2811,3100-3108`). This is extracted host production code, not guest
 execution or runtime stack-fit evidence. #80 guest verification still needs
 to connect runtime stack fit, and C01 remains open.
+
+The AH=0Bh and AH=02h controls now follow pinned `STATCHK`, `OUT` and
+`CONSTAT` (`MSDOS.ASM:3017-3042,3122-3126`). Both status and output call
+`STATCHK`. With Ctrl-S, it consumes Ctrl-S and one ordinary resume key; AH=0Bh
+then returns `AX=0BFFh`, while AH=02h emits its pending character afterward.
+The fixture leaves its following `B` sentinel queued after each stop/resume
+path. An ordinary `B` at the queue head remains untouched by both status and
+output. The checked AX values are `0BFFh`, `025Ah`, `0259h`, `0BFFh`, and
+`0252h`. It checks BIOS poll/peek/read/output order, two reads for each
+Ctrl-S/resume pair, zero reads for ordinary-key status/output, output bytes,
+cursor and guards. The complete parent source at `cfa36d8` fails assertion 31:
+AH=0Bh reports ready but does not consume Ctrl-S or the resume key. The updated
+source passes. This host fixture extracts production dispatch and console
+helpers and adapts only BIOS and segmented machine operations. It is not guest
+execution or runtime stack-fit evidence. #80 guest verification still needs
+to connect runtime stack fit, and C01 remains open.

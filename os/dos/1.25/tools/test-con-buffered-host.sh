@@ -58,6 +58,9 @@ static mut KEYBOARD_LEN: u16 = 0
 static mut KEYBOARD_POS: u16 = 0
 static mut BIOS_POLL_COUNT: u16 = 0
 static mut BIOS_READ_COUNT: u16 = 0
+static mut TRACE_ACTIVE: bool = false
+static mut TRACE_LEN: u16 = 0
+static mut TRACE: [u8; 32] = [0; 32]
 static mut REARM_KEYBOARD: u8 = 0
 static mut REARM_CHAR: u8 = 0
 static mut READ_COL: [u8; 32] = [0; 32]
@@ -77,6 +80,7 @@ static mut OUTPUT_LEN: u16 = 0
 fn bios_in() -> u8 {
     unsafe {
         BIOS_READ_COUNT = BIOS_READ_COUNT + 1
+        if TRACE_ACTIVE { std.ptr.write(TRACE.as_mut_ptr().offset(TRACE_LEN as! isize), 2); TRACE_LEN = TRACE_LEN + 1 }
         if KEYBOARD_POS >= KEYBOARD_LEN {
             if REARM_KEYBOARD == 2 {
                 KEYBOARD_POS = 0
@@ -109,6 +113,7 @@ fn bios_in() -> u8 {
 fn bios_stat() -> u8 {
     unsafe {
         BIOS_POLL_COUNT = BIOS_POLL_COUNT + 1
+        if TRACE_ACTIVE { std.ptr.write(TRACE.as_mut_ptr().offset(TRACE_LEN as! isize), 1); TRACE_LEN = TRACE_LEN + 1 }
         if KEYBOARD_POS < KEYBOARD_LEN { return 0xFF }
         if REARM_KEYBOARD == 4 { return 0xFF }
         if REARM_KEYBOARD == 1 { REARM_KEYBOARD = 2 }
@@ -117,7 +122,14 @@ fn bios_stat() -> u8 {
     }
 }
 @unchecked
-fn bios_out(c: u8) { unsafe { std.ptr.write(OUTPUT.as_mut_ptr().offset(OUTPUT_LEN as! isize), c); OUTPUT_LEN = OUTPUT_LEN + 1 } }
+fn bios_peek() -> u8 {
+    unsafe {
+        if TRACE_ACTIVE { std.ptr.write(TRACE.as_mut_ptr().offset(TRACE_LEN as! isize), 4); TRACE_LEN = TRACE_LEN + 1 }
+        if KEYBOARD_POS < KEYBOARD_LEN { KEYBOARD[KEYBOARD_POS as usize] } else { 0 }
+    }
+}
+@unchecked
+fn bios_out(c: u8) { unsafe { if TRACE_ACTIVE { std.ptr.write(TRACE.as_mut_ptr().offset(TRACE_LEN as! isize), 3); TRACE_LEN = TRACE_LEN + 1 }; std.ptr.write(OUTPUT.as_mut_ptr().offset(OUTPUT_LEN as! isize), c); OUTPUT_LEN = OUTPUT_LEN + 1 } }
 @unchecked
 fn bios_print(c: u8) { unsafe { std.ptr.write(PRINTER_OUTPUT.as_mut_ptr().offset(PRINTER_LEN as! isize), c); PRINTER_LEN = PRINTER_LEN + 1 } }
 @unchecked
@@ -1192,14 +1204,14 @@ fn main() {
         string_output_checks()
     }
 
-    print("PASS: buffered CON boundaries, physical Ctrl-F ignore in overwrite/insert mode and at full capacity, literal Ctrl-F ESC/T delimiter through FINDOLD, zero-byte ESC/S and ESC/U insert-mode reset at full capacity and exhausted template, ESC/V no-copy mode control, ESC/R overwrite/insert template position and ESC/U copies, ESC/S and ESC/T reset insert mode, ESC/V and ESC/W preserve it, missing-delimiter insert mode, capacity BEL and backspace, full-capacity rejected-byte cursor preservation in insert/overwrite modes, prior-template copy at capacity, ESC/S tab and Ctrl-F template copy, BAKTAB/control Backspace and ESC/U recall, Escape copy/skip and insert/overwrite transitions, physical newline retention, raw DEL, BS and ESC/D template backspace, cancel/re-edit, saved edited template recall and shortening, empty ESC/J zero-length template versus ESC/E preservation with ESC/U, insert-mode reset across ESC/E, Ctrl-X and ESC/J restart, full-buffer ESC/E cancellation with template preservation and no BEL, caret-control tab deletion, embedded Ctrl-Z data, unknown and lowercase Escape suffixes, repeated Escape, zero/one-remaining ESC/T and ESC/W delimiter consumption, EOF, guards, and BIOS echo, consecutive read_con_record template persistence across split CR/LF, ESC/U recall without reseeding, changed-template recall, DTA and output guards, AH=06h direct and AH=0Ch redispatched printable/tab byte output, AH=02h printable/TAB/CR/LF/BS exact output and AL/column/keyboard/guard checks, plus TAB printer echo and AH=09h dollar-terminated output with DS:DX, controls, TAB, CR/LF, printer echo, AX and guards")
+    print("PASS: buffered CON boundaries, physical Ctrl-F ignore in overwrite/insert mode and at full capacity, literal Ctrl-F ESC/T delimiter through FINDOLD, zero-byte ESC/S and ESC/U insert-mode reset at full capacity and exhausted template, ESC/V no-copy mode control, ESC/R overwrite/insert template position and ESC/U copies, ESC/S and ESC/T reset insert mode, ESC/V and ESC/W preserve it, missing-delimiter insert mode, capacity BEL and backspace, full-capacity rejected-byte cursor preservation in insert/overwrite modes, prior-template copy at capacity, ESC/S tab and Ctrl-F template copy, BAKTAB/control Backspace and ESC/U recall, Escape copy/skip and insert/overwrite transitions, physical newline retention, raw DEL, BS and ESC/D template backspace, cancel/re-edit, saved edited template recall and shortening, empty ESC/J zero-length template versus ESC/E preservation with ESC/U, insert-mode reset across ESC/E, Ctrl-X and ESC/J restart, full-buffer ESC/E cancellation with template preservation and no BEL, caret-control tab deletion, embedded Ctrl-Z data, unknown and lowercase Escape suffixes, repeated Escape, zero/one-remaining ESC/T and ESC/W delimiter consumption, EOF, guards, and BIOS echo, consecutive read_con_record template persistence across split CR/LF, ESC/U recall without reseeding, changed-template recall, DTA and output guards, AH=06h direct and AH=0Ch redispatched printable/tab byte output, AH=02h printable/TAB/CR/LF/BS exact output and AL/column/keyboard/guard checks, Ctrl-S status polling and output pause/resume with exact AX, BIOS event order, queued ordinary sentinel and guards, plus TAB printer echo and AH=09h dollar-terminated output with DS:DX, controls, TAB, CR/LF, printer echo, AX and guards")
 }
 EOF
 
-# Compile the production functions and the helpers they call. In particular,
-# BIOS input and output are the only substituted endpoints: keyboard bytes are
-# scripted at bios_in, and bios_out records the actual production echo path.
-extract_functions "$kernel_source" buffered_input read_con_record in_chk in_ con_out str_out raw_console buf_out back_mes backstep copy_each find_old esc_copy nl_pad store_line | \
+# Compile the production functions and helpers they call. BIOS status, peek,
+# read and output plus segmented-memory copies are the adapters; the console
+# dispatch and Ctrl-S logic remain production code.
+extract_functions "$kernel_source" buffered_input read_con_record in_chk in_ statchk con_out str_out raw_console buf_out back_mes backstep copy_each find_old esc_copy nl_pad store_line | \
     sed -e 's/std\.x86\.far_copy_from_seg(/far_copy_from_seg(/g' \
         -e 's/std\.x86\.far_copy_to_seg(/far_copy_to_seg(/g' \
         -e 's/std\.x86\.get_ds()/get_ds()/g' \
@@ -1464,6 +1476,44 @@ fn dispatch_buffered_check() {
         check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 8, ax: 0x02AA }) == 0x0208, 144)
         check(OUTPUT_LEN == 1 && OUTPUT[0] == 8 && OUTPUT[1] == 0xA5 && CARPOS == 3, 145)
         check(KEYBOARD_POS == 0 && KEYBOARD[0] == 71 && KEYBOARD[1] == 72, 146)
+
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 3; OUTPUT_LEN = 0; CARPOS = 3; PFLAG = 0
+        BIOS_POLL_COUNT = 0; BIOS_READ_COUNT = 0; TRACE_LEN = 0; TRACE_ACTIVE = true
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 19)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 65)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 66)
+        std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(1), 0xA5)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x0B37 }) == 0x0BFF, 30)
+        check(KEYBOARD_POS == 2 && KEYBOARD[2] == 66 && BIOS_POLL_COUNT == 1 && BIOS_READ_COUNT == 2, 31)
+        check(TRACE_LEN == 4 && TRACE[0] == 1 && TRACE[1] == 4 && TRACE[2] == 2 && TRACE[3] == 2, 32)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 90, ax: 0x0255 }) == 0x025A, 33)
+        TRACE_ACTIVE = false
+        check(KEYBOARD_POS == 2 && BIOS_POLL_COUNT == 2 && BIOS_READ_COUNT == 2, 34)
+        check(TRACE_LEN == 7 && TRACE[4] == 1 && TRACE[5] == 4 && TRACE[6] == 3, 35)
+        check(OUTPUT_LEN == 1 && OUTPUT[0] == 90 && OUTPUT[1] == 0xA5 && CARPOS == 4, 36)
+
+        KEYBOARD_POS = 0; KEYBOARD_LEN = 3; OUTPUT_LEN = 0; CARPOS = 4
+        BIOS_POLL_COUNT = 0; BIOS_READ_COUNT = 0; TRACE_LEN = 0; TRACE_ACTIVE = true
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 19)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 65)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 66)
+        std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(1), 0xA5)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 89, ax: 0x0255 }) == 0x0259, 37)
+        TRACE_ACTIVE = false
+        check(KEYBOARD_POS == 2 && KEYBOARD[2] == 66 && BIOS_POLL_COUNT == 1 && BIOS_READ_COUNT == 2, 38)
+        check(TRACE_LEN == 5 && TRACE[0] == 1 && TRACE[1] == 4 && TRACE[2] == 2 && TRACE[3] == 2 && TRACE[4] == 3, 39)
+        check(OUTPUT_LEN == 1 && OUTPUT[0] == 89 && OUTPUT[1] == 0xA5 && CARPOS == 5, 40)
+
+        KEYBOARD_POS = 2; OUTPUT_LEN = 0; CARPOS = 5
+        BIOS_POLL_COUNT = 0; BIOS_READ_COUNT = 0; TRACE_LEN = 0; TRACE_ACTIVE = true
+        std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(1), 0xA5)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 0, ax: 0x0B12 }) == 0x0BFF, 41)
+        check(KEYBOARD_POS == 2 && KEYBOARD[2] == 66 && BIOS_POLL_COUNT == 1 && BIOS_READ_COUNT == 0, 42)
+        check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: 82, ax: 0x0255 }) == 0x0252, 43)
+        TRACE_ACTIVE = false
+        check(KEYBOARD_POS == 2 && BIOS_POLL_COUNT == 2 && BIOS_READ_COUNT == 0, 44)
+        check(TRACE_LEN == 5 && TRACE[0] == 1 && TRACE[1] == 4 && TRACE[2] == 1 && TRACE[3] == 4 && TRACE[4] == 3, 45)
+        check(OUTPUT_LEN == 1 && OUTPUT[0] == 82 && OUTPUT[1] == 0xA5 && CARPOS == 6, 46)
     }
 }
 EOF
