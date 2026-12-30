@@ -958,23 +958,22 @@ guest run or runtime stack-fit proof. #80 guest verification still needs to
 connect runtime stack fit, and C01 remains open.
 The fixture now checks the unmatched `ESCTAB` route directly. With caller template `ABC\r`, `ESC/?`, lowercase `ESC/s`, then recognized `ESC/S`, the unknown suffixes produce no echo and leave the template cursor unchanged; `ESC/S` therefore copies `A`. The stored line is length 1, `A\r`, captured output is exactly `41 0D`, seven keyboard bytes are consumed, and caller/output guards remain unchanged. A separate `ESC/ESC`, then `ESC/S` case confirms the second ESC is consumed as the unmatched suffix, while the later command still copies `A`. Pinned `ESCTAB` has the active `S,V,T,W,U,E,J,D,P,Q,R,R` table (`MSDOS.ASM:220-252`). `ESC` searches it with `REPNE SCASB` and scales the remaining count into `ESCFUNC` (`2767-2776`); the first `R` dispatches to `TWOESC` (`2970-2983,2874-2876`), which sends ESC through `SAVCH`. `SAVCH` always writes and echoes literal ESC when below capacity, but advances `SI`/`BH` only in overwrite mode (`AH=0`); in insert mode (`AH=-1`) the template cursor stays put (`2732-2765`). With template `ABC` followed by CR, `ESC/R` then `ESC/S` therefore stores `1B 42 0D` and echoes `5E 5B 42 0D`, not `1B 41 0D`: the literal ESC consumes template position A and ESC/S copies B. The old expectation was invalid. `ESC/R`, `ESC/U` confirms the same rule: overwrite mode stores `1B 42 43 0D`, while insert mode stores `1B 41 42 43 0D`. At capacity `SAVCH` takes `BUFFUL` without writing or moving the cursor; the fixture fills the final text slot with literal ESC, backspaces it, and verifies ESC/U copies the correct template byte with exact BEL/backspace/caret echo, consumed input, and guards. The guest had omitted SAVCH's overwrite cursor advance and full-capacity BEL; both are corrected. These are host-extracted production routines with scripted BIOS input/output, not guest execution. The other `ESCTAB` paths and printer echo have not been compared key by key; #80 guest verification still needs to connect runtime stack fit, and C01 remains open.
 
-Insert mode survives editor restarts in the pinned `MSVER` flow. `KILNEW`
-outputs backslash, restores the caller's template cursor and enters `PUTNEW`;
-`PUTNEW` pads from `STARTPOS` and enters `NEWLIN`. Neither path changes `AH`
-(`MSDOS.ASM:2731-2733,2803-2811`). `REEDIT` publishes the edited line,
-restores SI and enters `PUTNEW` without changing `AH` (`2942-2954`). The host
-fixture starts at column 2, enters insert mode, types `X`, then tests ESC/E,
-Ctrl-X or ESC/J, types `X` before ESC/U, and ends with CR. ESC/E and Ctrl-X
-both store exactly `XABCD\r` (length 5), emit `58 5C 0D 0A 20 20 58 41 42 43
-44 0D`, and consume 9 and 8 keys. ESC/J saves the first edit, restarts with
-`@`, then stores `XX\r` (length 2) with output `58 40 0D 0A 20 20 58 58 0D`
-and consumes 9 keys. The restarted key is read at column 2 in all cases;
-caller, output and keyboard guards are checked. The parent guest cleared `AH`
-on both cancel paths, so the new ESC/E case failed at its exact saved-line
-assertion; the production code now retains insert mode across ESC/E and
-Ctrl-X, matching KILNEW and REEDIT. This is host-extracted evidence, not guest
-execution or runtime stack-fit verification. #80 guest verification still
-needs to connect runtime stack fit, and C01 remains open.
+The pinned `MSVER` flow resets insert mode at each `NEWLIN`: `BUFIN` initializes
+`CH` to zero at `MSDOS.ASM:2709`, then `NEWLIN` executes `MOV AH,CH`, `MOV BH,CH`
+and `MOV DH,CH` at 2724-2731. `KILNEW` reaches `PUTNEW` (`2803-2811`), and
+`REEDIT` publishes the edited line then reaches `PUTNEW` (`2942-2954`); both
+therefore restart with insert mode off. The guest now clears `AH` for ESC/E,
+Ctrl-X and ESC/J restarts. The host fixture starts at column 2, enters insert
+mode and types `X` before ESC/E or Ctrl-X, then types `X` before ESC/U. Both
+save exactly `XBCD\r` (length 4), emit `58 5C 0D 0A 20 20 58 42 43 44 0D`,
+and consume 9 and 8 keys. The ESC/J case edits the original template to `NEW`,
+then types `X` and ESC/U after restart; it stores `XEW\r` (length 3), emits
+`4E 45 57 40 0D 0A 20 20 58 45 57 0D`, and consumes 11 keys. All restart
+reads occur at column 2, and caller, output and keyboard guards are checked.
+The complete parent source fails these exact saved-line assertions because it
+retains insert mode across all three restarts. This is host-extracted evidence,
+not guest execution or runtime stack-fit verification. #80 guest verification
+still needs to connect runtime stack fit, and C01 remains open.
 
 The direct `DEL` byte (`7Fh`) and BS (`08h`) both reach `BACKSP` from `GETCH` without consuming an Escape suffix. ESC/`D` follows a distinct route: `ESC` reads the next byte, `REPNE SCASB` finds `D` at active `ESCTAB` index 7, and the scaled index dispatches through `ESCFUNC` to `BACKSP` (`MSDOS.ASM:220-252,2732-2741,2767-2776,2813-2826,2970-2983`). The fixture seeds template `ABCD`, advances to `B` with ESC/`V`, types `X`, then tests raw DEL, BS, or ESC/`D` before ESC/`U`. Each path stores `BCD`, emits exactly `58 08 20 08 42 43 44 0D`, consumes 7, 7, or 8 keyboard bytes, preserves guards, and reads the later ESC/`U` at column 3. The extra byte in the ESC/`D` case is the D command suffix. No production behavior difference was found, so this is a host-extracted regression comparison rather than a production fix. #80 guest verification still needs to connect runtime stack fit, and C01 remains open.
 

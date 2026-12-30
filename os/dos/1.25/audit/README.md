@@ -274,15 +274,17 @@ next keyboard read, exact output, stored bytes, sentinels and final cursor.
 ESC/`R` also verifies the literal-ESC alternative, echoed as `5E 5B 0D`.
 This tests host production code only, not a guest run or runtime stack fit.
 
-Insert-mode state also survives the pinned KILNEW and REEDIT restart paths:
-neither changes `AH` before PUTNEW/NEWLIN (`MSDOS.ASM:2731-2733,2803-2811,
-2942-2954`). Scripted insert-mode cases cancel with ESC/E or Ctrl-X, or save
-with ESC/J, then type `X` before ESC/U. They check exact saved lines, output,
-lengths, consumed keys, the next key's column and guards. The full parent
-source failed the ESC/E saved-line assertion because the guest cleared insert
-mode on cancel; it now preserves mode on both cancel routes. The fixture also
-checks the ESC/J re-edit path. These remain host-extracted tests, not guest
-execution or runtime stack-fit evidence; #80 and C01 stay open.
+`BUFIN` sets `CH` to zero before `NEWLIN` (`MSDOS.ASM:2705-2710,2724-2731`),
+which copies it into `AH`, `BH` and `DH`. Thus KILNEW's ESC/E and Ctrl-X cancel
+restarts and REEDIT's ESC/J restart all clear insert mode. The guest now resets
+`AH` on these paths. Scripted cases enter insert mode, then check ESC/E and
+Ctrl-X store `XBCD\r` after typing `X` and recalling the template suffix with
+ESC/U. The ESC/J case edits the template to `NEW`, restarts, then checks that
+`X` plus ESC/U stores `XEW\r`. Exact echo, lengths, consumed keys, next-key
+columns and guards are asserted. The complete parent source fails the saved
+line assertions because it preserves insert mode across restarts. These remain
+host-extracted tests, not guest execution or runtime stack-fit evidence; #80
+guest verification must connect runtime stack fit, and C01 remains open.
 
 The fixture also starts with `OLD` at column 5, enables insert mode, types `X`,
 copies the original suffix with ESC/U and saves `XOLD` as a replacement template

@@ -899,11 +899,13 @@ fn buffered_input(seg: u16, off: u16) {
                 } else if k == 69 { // E
                     con_out(92) // '\\'
                     nl_pad(startpos)
+                    ah = 0
                     dh = 0
                     bh = 0
                 } else if k == 74 { // J
                     store_line(seg, off, ib, dh)
                     bl = dh
+                    ah = 0
                     bh = 0
                     dh = 0
                     con_out(64) // '@'
@@ -945,6 +947,7 @@ fn buffered_input(seg: u16, off: u16) {
             if ch == CANCEL {
                 con_out(92)
                 nl_pad(startpos)
+                ah = 0
                 dh = 0
                 bh = 0
                 continue
