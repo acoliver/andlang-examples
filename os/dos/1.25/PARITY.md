@@ -639,8 +639,22 @@ FAT, directory or console operations. These outcomes follow `SETUP`'s
 `ADD`/carry and `PARTSEG` whole-record division (`MSDOS.ASM:1471-1570`), then
 `FINBLK`'s completed-count and cursor updates (`1428-1451`); they are host
 observations, not complete INT 21h execution, guest execution, physical-media
-behavior, linking or runtime stack-fit evidence. #80 guest verification still
-needs to connect runtime stack fit, and C01 remains open.
+behavior, linking or runtime stack-fit evidence. The same fixture now compares
+explicit `CX=0` at ordinary DMA `6200h` and DMA `FF81h` against the existing
+`CX=2`/`FF81h` request trimmed to zero. The explicit-zero NUL calls return
+`AL/CX=0/0`; the trimmed nonzero call returns `2/0`. For both explicit-zero
+calls the NUL FCB retains `DEVID=FDh`, RR 127, NR 0, extent 0, RECSIZ 128,
+size `56781234h`, date/time `12345678h`, and first cluster zero; all DMA bytes
+remain `CCh`. Disk/FAT/directory/console counters remain zero. This follows
+pinned `SETUP`/`PARTSEG` (`1471-1585`): `CX=0` bypasses PARTSEG, while a
+nonzero request at `FF81h` has fewer than one whole record and sets the trim
+status. `STORE` (`2067-2095`) routes the NUL DEVID through `WRTDEV` before its
+`JCXZ WRTEOFJ`; `WRTDEV` (`2011-2045`) returns `RECCNT` without device output
+for NUL, and `FINBLK` (`1428-1451`) reports the resulting status/count and
+cursor. The guest helper's no-op `fcb_write_block_eof` device branch is
+consistent with that path. These are extracted-host observations, not complete
+INT 21h or guest execution. #80 guest verification still needs to connect
+runtime stack fit, and C01 remains open.
 
 Pinned `MSDOS.ASM:867-929` routes the recognized device name through OPENDEV,
 which initializes FCB offsets 13-24 and stores the device ID. `LOAD` branches

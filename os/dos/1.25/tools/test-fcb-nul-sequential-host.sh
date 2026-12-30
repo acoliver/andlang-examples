@@ -301,6 +301,40 @@ fn main() {
             check_block(FAR_MEMORY[before_dma] == 0xA5 && FAR_MEMORY[after_dma] == 0x5A, 66, BLOCK28_STATUS, BLOCK28_ACTUAL)
             boundary_index = boundary_index + 1
         }
+        // Explicit CX=0 is STORE's WRTEOF form, but SETUP routes device
+        // FCBs to WRTDEV before STORE's disk-file WRTEOF branch. Compare
+        // ordinary DMA and FF81h against the nonzero request trimmed to 0.
+        var dma_case: u8 = 0
+        while dma_case < 2 {
+            fcb[33] = 127; fcb[34] = 0; fcb[35] = 0; fcb[36] = 0
+            fcb[12] = 0; fcb[13] = 0; fcb[32] = 127
+            fcb[16] = 0x34; fcb[17] = 0x12; fcb[18] = 0x78; fcb[19] = 0x56
+            fcb[20] = 0x78; fcb[21] = 0x56; fcb[22] = 0x34; fcb[23] = 0x12
+            fcb[25] = 0; fcb[26] = 0
+            var dma_index: u16 = 0
+            DMA_SEG = 0; DMA_OFF = if dma_case == 0 { 0x6200 } else { 0xFF81 }
+            while dma_index < 256 {
+                std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((((DMA_OFF as u32 + dma_index as u32) as! u16) as usize) as! isize), 0xCC)
+                dma_index = dma_index + 1
+            }
+            far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+            BLOCK28_DS = 0; BLOCK28_DX = 0x6000; BLOCK28_CX = 0
+            fcb_write_random_block28()
+            check_block(BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 0, 67, BLOCK28_STATUS, BLOCK28_ACTUAL)
+            far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+            check_block(fcb[24] == DEV_NUL && fcb[12] == 0 && fcb[13] == 0 && fcb[32] == 127, 68, BLOCK28_STATUS, BLOCK28_ACTUAL)
+            check_block(fcb[33] == 127 && fcb[34] == 0 && fcb[35] == 0 && fcb[36] == 0, 69, BLOCK28_STATUS, BLOCK28_ACTUAL)
+            check_block(fcb[16] == 0x34 && fcb[17] == 0x12 && fcb[18] == 0x78 && fcb[19] == 0x56, 70, BLOCK28_STATUS, BLOCK28_ACTUAL)
+            check_block(fcb[20] == 0x78 && fcb[21] == 0x56 && fcb[22] == 0x34 && fcb[23] == 0x12, 71, BLOCK28_STATUS, BLOCK28_ACTUAL)
+            check_block(fcb[25] == 0 && fcb[26] == 0 && fcb[14] == 128 && fcb[15] == 0, 72, BLOCK28_STATUS, BLOCK28_ACTUAL)
+            dma_index = 0
+            while dma_index < 256 {
+                check_block(FAR_MEMORY[(((DMA_OFF as u32 + dma_index as u32) as! u16) as usize)] == 0xCC, 73, BLOCK28_STATUS, BLOCK28_ACTUAL)
+                dma_index = dma_index + 1
+            }
+            dma_case = dma_case + 1
+        }
+        check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CONSOLE_WRITES == 0, 74)
         check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CONSOLE_WRITES == 0, 42)
         check(fcb_close(0, fcb.as_mut_ptr()) == 0, 18)
         check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CONSOLE_WRITES == 0, 19)
@@ -314,7 +348,7 @@ fn main() {
         check(fcb_open(0, ordinary.as_mut_ptr()) == 0, 21)
         check(ordinary[24] == 0, 24)
         check(DIR_READS == before + 1 && FAT_LOADS == fat_before + 1 && DISK_READS == 0, 22)
-        print("PASS: OPEN NUL.TXT, sequential/random controls, AH=27h/28h NUL DMA boundaries, CLOSE, and NUL1.TXT disk lookup")
+        print("PASS: OPEN NUL.TXT, sequential/random controls, AH=27h/28h NUL DMA boundaries and CX=0 distinction, CLOSE, and NUL1.TXT disk lookup")
     }
 }
 EOF
