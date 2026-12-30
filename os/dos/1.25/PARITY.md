@@ -584,6 +584,29 @@ mitigates the fault. The warnings remain until the compiler can omit that
 prologue load for tiny-model builds. [build-command.sh](tools/build-command.sh)
 fails on any count other than three.
 
+### NUL sequential FCB reads
+
+`tools/test-fcb-nul-sequential-host.sh` extracts the production device lookup,
+`fcb_open`, `open_device`, `read_device`, sequential-read bridge and piece
+engine, plus CLOSE. It opens `NUL.TXT`, makes three sequential AH=14h reads,
+and checks EOF status on each call, unchanged poisoned DTA bytes, the caller's
+NR/extent/RR sentinels and DEVID `FDh`, then closes successfully. The counters
+require no directory/FAT/data-sector reads or writes during NUL OPEN, reads or
+CLOSE. `NUL1.TXT` is a near-name control and must use the disk lookup path.
+The fixture substitutes only segmented-memory and physical-I/O boundaries; the
+production device read and sequential dispatch logic run in the harness.
+
+Pinned `MSDOS.ASM:867-929` routes the recognized device name through OPENDEV,
+which initializes FCB offsets 13-24 and stores the device ID. `LOAD` branches
+to READDEV for a device at `MSDOS.ASM:1865-1879`; for NUL, the two `INC BL`
+steps reach `ENDRDDEV` without writing the DTA or clearing DEVID. The clear at
+`MSDOS.ASM:1840` is reached from the console-input path, not generic device
+EOF. The previous port cleared DEVID bit 40h for every status-1 device read,
+so the first NUL EOF changed `FDh` to `BDh`. The fixture reproduced that failure
+against the complete parent implementation; the port now limits that bit clear
+to CON. It remains extracted-host evidence with synthetic memory and I/O, not
+guest execution, fresh linking, physical media or runtime stack-fit evidence.
+
 Console line editing has not been compared key by key with `BUFIN` and
 `ESCTAB`. Derive input sequences from those tables and check the edited
 buffer, length and printer echo.

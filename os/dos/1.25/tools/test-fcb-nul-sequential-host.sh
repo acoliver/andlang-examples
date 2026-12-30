@@ -1,0 +1,166 @@
+#!/bin/bash
+set -eu
+
+script_dir=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$script_dir/../../../../.." && pwd)
+if [[ -z ${ANDLANG:-} ]]; then ANDLANG="$root/andlang/target/debug/andlang"; fi
+if [[ ! -x $ANDLANG ]]; then
+    echo "error: AndLang compiler not executable: $ANDLANG" >&2
+    exit 1
+fi
+
+work="${FCB_NUL_SEQ_HOST_WORK:-${TMPDIR:?}/dos125/fcb-nul-sequential-host-20261230}"
+mkdir -p "$work"
+export ANDLANG_CACHE_DIR="$work/cache"
+kernel_source="${KERNEL_SOURCE:-$script_dir/../src/main.and}"
+
+extract_functions() {
+    source=$1
+    shift
+    awk -v wanted=" $* " '
+        /^fn [[:alnum:]_]+\(/ {
+            name = $2; sub(/\(.*/, "", name)
+            keep = index(wanted, " " name " ") != 0
+            line = $0
+            depth = gsub(/\{/, "{", line) - gsub(/\}/, "}", line)
+            if (keep) print
+            next
+        }
+        depth > 0 {
+            line = $0
+            depth += gsub(/\{/, "{", line) - gsub(/\}/, "}", line)
+            if (keep) print
+        }
+    ' "$source"
+}
+
+cat >"$work/harness.and" <<'EOF'
+const DEV_PRN: u8 = 0xFB
+const DEV_LST: u8 = 0xFC
+const DEV_NUL: u8 = 0xFD
+const DEV_AUX: u8 = 0xFE
+const DEV_CON: u8 = 0xFF
+static mut DTASTAGE: [u8; 2048] = [0; 2048]
+static mut FAR_MEMORY: [u8; 65536] = [0; 65536]
+static mut DISK_READS: u16 = 0
+static mut DISK_WRITES: u16 = 0
+static mut FAT_LOADS: u16 = 0
+static mut DIR_READS: u16 = 0
+struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
+static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 16, firrec: 4, maxclus: 40, fatsiz: 1, firdir: 2, fat: 0, spt: 0, heads: 0, sectors: 40 }
+@unchecked
+fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
+@unchecked
+fn date16() -> u32 { 0x12345678 }
+@unchecked
+fn aux_in() -> u8 { 0 }
+@unchecked
+fn read_con_record(_buf: *mut u8, _count: u16) -> u8 { 1 }
+@unchecked
+fn open_ent(_drv: u8, _fcb: *mut u8, _ent: u16) -> u8 { 0 }
+@unchecked
+fn far_copy_to_seg(_seg: u16, off: u16, src: *mut u8, size: u16) {
+    unsafe {
+        var i: u16 = 0
+        while i < size { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((off + i) as! isize), std.ptr.read(src.offset(i as! isize))); i = i + 1 }
+    }
+}
+@unchecked
+fn far_copy_from_seg(_seg: u16, off: u16, dst: *mut u8, size: u16) {
+    unsafe {
+        var i: u16 = 0
+        while i < size { std.ptr.write(dst.offset(i as! isize), FAR_MEMORY[(off + i) as usize]); i = i + 1 }
+    }
+}
+@unchecked
+fn flush_dirty() -> u8 { 0 }
+@unchecked
+fn write_fat(_drv: u8) -> u8 { unsafe { DISK_WRITES = DISK_WRITES + 1 }; 0 }
+@unchecked
+fn find_file_matching(_drv: u8, _name: *mut u8, _attr: u8) -> u16 { unsafe { DIR_READS = DIR_READS + 1 }; 3 }
+@unchecked
+fn load_fat(_drv: u8) -> u8 { unsafe { FAT_LOADS = FAT_LOADS + 1 }; 0 }
+@unchecked
+fn disk_read_lba(_drv: u8, _lba: u16, _count: u16, _dst: *mut u8) -> u8 { unsafe { DISK_READS = DISK_READS + 1 }; 1 }
+@unchecked
+fn disk_write_lba(_drv: u8, _lba: u16, _count: u16, _src: *mut u8) -> u8 { unsafe { DISK_WRITES = DISK_WRITES + 1 }; 1 }
+@unchecked
+fn read_dir_sector(_drv: u8, _sec: u16) -> u8 { unsafe { DIR_READS = DIR_READS + 1 }; 1 }
+@unchecked
+fn fat_get(_fat: *mut u8, _cluster: u16) -> u16 { 0xFFF }
+@unchecked
+fn cluster_sector(_dpb: *mut Dpb, _cluster: u16) -> u16 { 4 }
+static mut FATIMG: [u8; 64] = [0; 64]
+static mut SECTBUF: [u8; 512] = [0; 512]
+static mut FATDRV: u8 = 0
+static mut BUFDIRTY: u8 = 0
+static mut BUFSECDRV: u8 = 0
+static mut BUFSECNUM: u16 = 0
+static mut FATDIRTY0: u8 = 0
+static mut FATDIRTY1: u8 = 0
+static mut FATDIRTY2: u8 = 0
+static mut FATDIRTY3: u8 = 0
+static mut DIRSECT: [u8; 512] = [0; 512]
+fn check(value: bool, code: u8) { if !value { print("NUL sequential failure {code}"); std.process.exit(code as! i32) } }
+
+EOF
+
+extract_functions "$kernel_source" device_id open_device read_device fcb_open fcb_open_matching fcb_close_matching fcb_close fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_out fcb_advance_cursor fcb_read_seq_far fcb_read_seq_piece | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
+
+cat >>"$work/harness.and" <<'EOF'
+fn main() {
+    unsafe {
+        var fcb: [u8; 37] = [0; 37]
+        fcb[0] = 0
+        fcb[1] = 78; fcb[2] = 85; fcb[3] = 76; fcb[4] = 32
+        fcb[5] = 32; fcb[6] = 32; fcb[7] = 32; fcb[8] = 32
+        fcb[9] = 84; fcb[10] = 88; fcb[11] = 84
+        fcb[12] = 0x5A
+        fcb[14] = 128
+        fcb[24] = 0
+        fcb[25] = 0xA1; fcb[26] = 0xB2; fcb[27] = 0xC3; fcb[28] = 0xD4
+        fcb[29] = 0xE5; fcb[30] = 0xF6; fcb[31] = 0x17; fcb[32] = 0x28
+        fcb[33] = 0x39; fcb[34] = 0x4A; fcb[35] = 0x5B; fcb[36] = 0x6C
+        check(device_id(fcb.as_mut_ptr().offset(1)) == DEV_NUL, 1)
+        check(fcb_open(0, fcb.as_mut_ptr()) == 0, 23)
+        check(fcb[13] == 0 && fcb[14] == 128 && fcb[15] == 0, 2)
+        check(fcb[16] == 0 && fcb[17] == 0 && fcb[18] == 0 && fcb[19] == 0, 3)
+        check(fcb[20] == 0x34 && fcb[21] == 0x12 && fcb[22] == 0x78 && fcb[23] == 0x56, 4)
+        check(fcb[24] == DEV_NUL && fcb[12] == 0x5A, 5)
+        check(fcb[25] == 0xA1 && fcb[26] == 0xB2 && fcb[27] == 0xC3 && fcb[28] == 0xD4, 6)
+        check(fcb[29] == 0xE5 && fcb[30] == 0xF6 && fcb[31] == 0x17 && fcb[32] == 0x28, 7)
+        check(fcb[33] == 0x39 && fcb[34] == 0x4A && fcb[35] == 0x5B && fcb[36] == 0x6C, 8)
+        var i: u16 = 0
+        while i < 128 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6100 + i) as! isize), 0xCC); i = i + 1 }
+        var attempt: u8 = 0
+        while attempt < 3 {
+            check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0x1234, 0x6100) == 1, 9)
+            check(fcb[24] == DEV_NUL, 10)
+            check(fcb[12] == 0x5A && fcb[32] == 0x28, 11)
+            check(fcb[25] == 0xA1 && fcb[26] == 0xB2 && fcb[27] == 0xC3 && fcb[28] == 0xD4, 12)
+            check(fcb[29] == 0xE5 && fcb[30] == 0xF6 && fcb[31] == 0x17, 13)
+            check(fcb[33] == 0x39 && fcb[34] == 0x4A && fcb[35] == 0x5B && fcb[36] == 0x6C, 14)
+            i = 0
+            while i < 128 { check(FAR_MEMORY[(0x6100 + i) as usize] == 0xCC, 15); i = i + 1 }
+            attempt = attempt + 1
+        }
+        check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0, 17)
+        check(fcb_close(0, fcb.as_mut_ptr()) == 0, 18)
+        check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0, 19)
+        var near: [u8; 11] = [78,85,76,49,32,32,32,32,84,88,84]
+        check(device_id(near.as_mut_ptr()) == 0, 20)
+        var ordinary: [u8; 37] = [0; 37]
+        i = 0
+        while i < 11 { ordinary[(i + 1) as usize] = near[i as usize]; i = i + 1 }
+        const before = DIR_READS
+        const fat_before = FAT_LOADS
+        check(fcb_open(0, ordinary.as_mut_ptr()) == 0, 21)
+        check(ordinary[24] == 0, 24)
+        check(DIR_READS == before + 1 && FAT_LOADS == fat_before + 1 && DISK_READS == 0, 22)
+        print("PASS: OPEN NUL.TXT, repeated sequential device EOF reads, guarded DTA/cursor preservation, CLOSE, and NUL1.TXT disk lookup")
+    }
+}
+EOF
+
+"$ANDLANG" build "$work/harness.and" -o "$work/check"
+"$work/check"

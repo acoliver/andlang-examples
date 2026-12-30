@@ -3215,7 +3215,7 @@ fn fcb_read_seq_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recsi
             }
             const status = read_device(devid, dta, piece_len)
             if status == 1 {
-                std.ptr.write(fcb.offset(24), devid & 0xBF)
+                if devid == DEV_CON { std.ptr.write(fcb.offset(24), devid & 0xBF) }
                 return status
             }
             if piece_off + piece_len < rsize { return status }
