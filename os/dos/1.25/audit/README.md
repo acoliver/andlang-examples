@@ -236,8 +236,14 @@ A four-byte `ABC` result leaves the next keyboard byte unconsumed; the next
 one-byte call consumes the buffered LF without another keyboard read. Assertions
 check exact captured bytes, keyboard position, and input/output sentinels. A leading Ctrl-Z
 returns `1Ah` plus zero padding and captures caret-Z, CR and LF; input position
-and output sentinel checked. This narrow fixture supplements, but does not
-replace, the sequential FCB and NUL/CON checks above.
+and output sentinel checked. Additional scripted cases check backspace at the
+start, ordinary correction (`AB`, backspace, `C` stores `AC` with no erase
+echo), and deleting caret-echoed Ctrl-Z before entering `X`. The latter stores
+`X` and captures the reference's single backspace-space-backspace erase
+triplet. Input consumption, output bytes, record length and guards are checked.
+Pinned `BACKSP`/`BACKUP`/`BACKMES` (`MSDOS.ASM:2813-2870`) matches the current
+production behavior; no discrepancy was found. This narrow fixture supplements,
+but does not replace, the sequential FCB and NUL/CON checks above.
 Initial directory
 entries are slots 0-5: deleted
 `TEST.ASM`, `TEST.ASM`, `TEST1234.ASM`, `TEST.TXT`, `MIXED.ASM`, and

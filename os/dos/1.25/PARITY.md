@@ -740,8 +740,16 @@ checks that the first call consumed four of five scripted input bytes, the
 second consumes the buffered LF while keyboard position stays at four and the
 fifth scripted keyboard byte remains a sentinel; output sentinels remain unchanged. A leading Ctrl-Z plus CR returns `1Ah` plus
 zero padding and produces `^Z` followed by CR and LF, again with guarded output and exact input consumption.
-The pinned flow is `BUFIN`/`BUFOUT` (`MSDOS.ASM:2705-2800,
-2992-3014`), `READCON` and `TRANBUF` (`1791-1857`), and `OUT` (`3017-3040`).
+Three additional cases drive the production editor: backspace at the start
+leaves the next character intact; `AB`, backspace, `C`, CR stores `AC\r` and
+produces `ABC\r\n` (the reference does not erase ordinary characters); and
+Ctrl-Z, backspace, `X`, CR stores `X\r` and captures `^Z`, backspace-space-
+backspace, `X`, CR/LF. Each checks consumed input, length, record guards and
+an output sentinel. Pinned `BACKSP`/`BACKUP`/`BACKMES` (`MSDOS.ASM:2813-2870`)
+backs up only when `DH` is nonzero and calls `BACKMES` for control bytes; this
+matches the port's `backstep` behavior. The pinned flow also includes
+`BUFIN`/`BUFOUT` (`2705-2800,2992-3014`), `READCON`/`TRANBUF` (`1791-1857`),
+and `OUT` (`3017-3040`). No production discrepancy was found in these cases.
 This focused test is host-extracted evidence, not a complete INT 21h or guest
 run. The broader sequential FCB fixture separately covers NUL and CON; #80
 guest verification still needs to connect runtime stack fit, and C01 remains
