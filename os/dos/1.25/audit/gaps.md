@@ -93,3 +93,15 @@ production opens fail. C: free clusters, D: prefilled allocations, B: no-write
 state and B: source bytes are checked. The test uses synthetic in-memory disk
 sectors and does not establish physical DOS behavior, ASM.COM execution,
 fresh linking or runtime stack fit.
+
+C02 DIR switch coverage now drives mixed-case patterns through the extracted
+AH=29h parser, `do_dir`, `fcb_search` and synthetic roots. The fixture restores
+its FOO.TXT record after the preceding wildcard boundary case changes that
+slot, fixing case 103's false no-match. Cases 105/106 identified a production
+scanner gap: it skipped an attached slash inside the pattern token and stopped
+on an unknown switch before a later `/W`. The scan now checks each byte and
+continues across unknown switch letters, following pinned COMMAND.ASM
+`SWITCH` (814-835). The exact cases cover separated and attached `/W` and `/P`,
+explicit lowercase drive, combined switches, unknown-then-known switches and
+state reset. This remains host-extracted evidence; guest execution and runtime
+stack fit remain open.

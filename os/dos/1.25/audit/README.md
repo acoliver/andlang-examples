@@ -1630,3 +1630,13 @@ The pinned paths are `FILESIZE` (`MSDOS.ASM:2573-2604`), `BLKWRT`/`FINBLK`/
 allocation and close logic are extracted production code. Caller memory, DMA,
 directory and FAT metadata, and sector I/O remain in-memory adapters; physical
 media, a fresh link and runtime stack fit remain open.
+
+The expanded DIR fixture includes exact mixed-case pattern and switch cases
+for separated and attached `/W` and `/P`, explicit drive selection, combined
+switches, an unknown switch before `/W`, and reset on the next command. Case
+103 also reseeds its `FOO.TXT` root entry after the preceding wildcard test
+reuses that slot. The scanner correction follows `COMMAND.ASM:814-835` by
+continuing through switch letters and inspecting attached slash bytes rather
+than skipping the complete pattern token. The root search is the extracted
+guest `fcb_search` with synthetic sectors; no guest COM or stack-fit claim is
+made.

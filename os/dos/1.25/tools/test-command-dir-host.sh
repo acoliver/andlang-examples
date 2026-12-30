@@ -539,6 +539,42 @@ fn check_selection() {
     unsafe {
         if ROOT_CURSOR_COUNT != 3 || ROOT_CURSOR_TRACE[0] != 15 || ROOT_CURSOR_TRACE[1] != 16 || ROOT_CURSOR_TRACE[2] != 0xFFFF { std.process.exit(98) }
     }
+    root_entry(3, "FOO     TXT".as_ptr(), 0, 17)
+    reset()
+    do_dir("foo.txt /W\r".as_ptr() as *mut u8)
+    check_exact("FOO      TXT\t\r\n        1 File(s)".as_ptr(), 32, 103)
+    unsafe { if DIR_WIDE != 1 || DIR_PAUSE != 0 { std.process.exit(104) } }
+
+    reset()
+    do_dir("foo.txt/w\r".as_ptr() as *mut u8)
+    check_exact("FOO      TXT\t\r\n        1 File(s)".as_ptr(), 32, 105)
+
+    reset()
+    do_dir("foo.txt /P\r".as_ptr() as *mut u8)
+    check_exact("FOO      TXT       17  \r\n        1 File(s)".as_ptr(), 42, 112)
+    unsafe { if DIR_PAUSE != 1 || PAUSE_CALLS != 0 { std.process.exit(113) } }
+
+    reset()
+    do_dir("foo.txt/p\r".as_ptr() as *mut u8)
+    check_exact("FOO      TXT       17  \r\n        1 File(s)".as_ptr(), 42, 114)
+    unsafe { if DIR_PAUSE != 1 || PAUSE_CALLS != 0 { std.process.exit(115) } }
+
+    reset()
+    do_dir("foo.txt/Q/W\r".as_ptr() as *mut u8)
+    check_exact("FOO      TXT\t\r\n        1 File(s)".as_ptr(), 32, 106)
+    unsafe { if DIR_WIDE != 1 { std.process.exit(107) } }
+
+    reset()
+    do_dir("b:fOo.TxT /p /w\r".as_ptr() as *mut u8)
+    check_exact("FOO      TXT\t\r\n        1 File(s)".as_ptr(), 32, 108)
+    unsafe { if DIR_WIDE != 1 || DIR_PAUSE != 1 { std.process.exit(109) } }
+
+    // Switch state belongs to one command only.
+    reset()
+    do_dir("foo.txt\r".as_ptr() as *mut u8)
+    check_exact("FOO      TXT       17  \r\n        1 File(s)".as_ptr(), 42, 110)
+    unsafe { if DIR_WIDE != 0 || DIR_PAUSE != 0 { std.process.exit(111) } }
+
     unsafe { SEARCH_ROOT = false }
 }
 

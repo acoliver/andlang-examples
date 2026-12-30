@@ -2199,3 +2199,19 @@ opens an empty extension field. The exact first-search bytes therefore differ:
 `foo` has drive 0, name `FOO` plus five spaces, extension `???`; `foo.` has
 drive 0, the same name, and extension three spaces. The source path is
 `MSDOS.ASM:3249-3279` (`GETWORD`, `MUSTGETWORD`, `FILLNAM`).
+
+The switch regressions now exercise exact root-search output for `foo.txt /W`,
+`foo.txt/w`, `foo.txt /P`, `foo.txt/p`, `foo.txt/Q/W` and
+`b:fOo.TxT /p /w`, then issue a plain DIR and verify the switch state resets.
+The fixture restores `FOO.TXT` after its earlier wildcard/end-marker case had
+replaced that root slot with `OTHER.TXT`; case 103's initial `File not found`
+was therefore a fixture-order failure. Cases 105 and 106 then exposed scanner
+behavior: the post-pattern scan skipped over a slash inside a token and stopped
+at an unknown switch instead of continuing to a later recognized switch. The
+scanner now advances through every argument byte, collects `/W` and `/P`
+case-insensitively, and ignores other switch letters while continuing. This
+matches pinned `COMMAND.ASM:814-835` `SWITCH`, which consumes switch letters
+and continues after an unrecognized letter, and `CATALOG`'s `/W` and `/P`
+checks at 1045-1053 and 1128-1153. The extracted host fixture runs the parser,
+production `do_dir`, `fcb_search` and synthetic root sectors; it does not
+establish guest COM execution, fresh linking or runtime stack fit.

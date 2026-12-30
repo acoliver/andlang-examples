@@ -1083,12 +1083,12 @@ fn scan_dir_switches(arg: *mut u8) -> *mut u8 {
                 while delim(std.ptr.read(r)) { r = r.offset(1) }
                 if std.ptr.read(r) == 13 || std.ptr.read(r) == 0 { break }
                 const c2 = std.ptr.read(r) & 0xDF
-                if c2 == 87 { DIR_WIDE = 1 } else if c2 == 80 { DIR_PAUSE = 1 } else { break }
+                if c2 == 87 { DIR_WIDE = 1 } else if c2 == 80 { DIR_PAUSE = 1 }
                 q = r.offset(1)
                 continue
             }
             if delim(c) { q = q.offset(1); continue }
-            while std.ptr.read(q) != 13 && std.ptr.read(q) != 0 && !delim(std.ptr.read(q)) { q = q.offset(1) }
+            q = q.offset(1)
         }
         p
     }
