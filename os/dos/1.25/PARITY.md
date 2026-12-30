@@ -2150,6 +2150,24 @@ position back without the block-write increment and derives NR and EXTENT
 (`1434-1451`). Thus a successful AH=22h write leaves RR unchanged, while a
 write at RR 127 or 128 maps NR/EXTENT to 127/0 or 0/1.
 
+The same-open-FCB AUX case first calls AH=21h at RR 127 with scripted `A`,
+Ctrl-Z and a pending `B`. It returns status 3, stores `A`, Ctrl-Z and two zero
+bytes in guarded DMA, leaves RR/NR/extent at 127/127/0, and latches DEVID
+`BEh`. AH=22h then sends `P`, `Q`, Ctrl-Z from `P Q Ctrl-Z R` exactly, returns
+status 0, and preserves DEVID `BEh` and the random cursor. The pinned `STORE`
+path ORs BL with `40h` before `WRTDEV` (`MSDOS.ASM:2067-2090`), but branches to
+`WRTDEV` before storing BL back into the FCB; `WRTAUX` sends the Ctrl-Z byte
+before stopping (`2011-2045`). The guest now passes `devid | 40h` to the
+production device writer, matching that local STORE normalization. A following
+AH=21h returns EOF without changing guarded DMA or consuming the pending `B`.
+CLOSE/OPEN restores `FEh`; a subsequent read consumes `B` and Ctrl-Z and
+latches `BEh` again. The whole parent source
+at `e8c453e76464dd02e5da8370b1b8f76cb667af02` fails check 292 because its
+writer treats the latched `BEh` as printer output rather than AUX. The fixture
+uses production OPEN, `rnd_work`, random read/write and device helpers with
+scripted BIOS AUX and segmented-memory adapters; it does not run guest INT 21h
+or physical serial I/O.
+
 The guest INT 21h dispatch at `src/main.and:4397-4404` routes AH=22h through
 `rnd_work` (`4790-4830`), `fcb_write_random_far` (`3142-3175`),
 `fcb_write_random_piece` (`3306-3350`) and the sequential piece writer.

@@ -3426,7 +3426,9 @@ fn fcb_write_seq_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recs
                 std.ptr.write(fcb.offset(14), 128)
                 std.ptr.write(fcb.offset(15), 0)
             }
-            const status = write_device(devid, dta, piece_len)
+            // STORE sets bit 40h before WRTDEV, including when a prior
+            // read latched the device FCB's EOF bit.
+            const status = write_device(devid | 0x40, dta, piece_len)
             if status != 0 { return status }
             if piece_off + piece_len < recsize { return 0 }
             {
