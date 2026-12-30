@@ -260,6 +260,47 @@ fn main() {
         check_block(fcb[32] == 1 && fcb[12] == 1 && fcb[13] == 0, 55, BLOCK27_STATUS, BLOCK27_ACTUAL)
         i = 0
         while i < 256 { check_block(FAR_MEMORY[(0x6200 + i) as usize] == 0xCC, 56, BLOCK27_STATUS, BLOCK27_ACTUAL); i = i + 1 }
+        // SETUP/PARTSEG must count whole 128-byte records at each DMA boundary.
+        // FEFFh fits both with one spare byte; FF00h is exact-end; FF80h fits one; FF81h fits none.
+        var boundary_index: u8 = 0
+        while boundary_index < 4 {
+            const offsets: [u16; 4] = [0xFEFF, 0xFF00, 0xFF80, 0xFF81]
+            const dma = offsets[boundary_index as usize]
+            i = 0
+            while i < 256 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((((dma as u32 + i as u32) as! u16) as usize) as! isize), 0xCC); i = i + 1 }
+            const before_dma = (((dma as u32 - 1) as! u16) as usize)
+            const after_dma = (((dma as u32 + 256) as! u16) as usize)
+            std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(before_dma as! isize), 0xA5)
+            std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(after_dma as! isize), 0x5A)
+            fcb[33] = 127; fcb[34] = 0; fcb[35] = 0; fcb[36] = 0
+            far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+            BLOCK27_DS = 0; BLOCK27_DX = 0x6000; BLOCK27_CX = 2
+            DMA_SEG = 0; DMA_OFF = dma
+            fcb_read_random_block27()
+            const read_status: u8 = if dma == 0xFF81 { 2 } else { 1 }
+            check_block(BLOCK27_STATUS == read_status && BLOCK27_ACTUAL == 0, 57, BLOCK27_STATUS, BLOCK27_ACTUAL)
+            far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+            check_block(fcb[24] == DEV_NUL && fcb[33] == 127 && fcb[34] == 0 && fcb[35] == 0, 58, BLOCK27_STATUS, BLOCK27_ACTUAL)
+            check_block(fcb[32] == 127 && fcb[12] == 0 && fcb[13] == 0, 59, BLOCK27_STATUS, BLOCK27_ACTUAL)
+            i = 0
+            while i < 256 { check_block(FAR_MEMORY[(((dma as u32 + i as u32) as! u16) as usize)] == 0xCC, 60, BLOCK27_STATUS, BLOCK27_ACTUAL); i = i + 1 }
+            check_block(FAR_MEMORY[before_dma] == 0xA5 && FAR_MEMORY[after_dma] == 0x5A, 65, BLOCK27_STATUS, BLOCK27_ACTUAL)
+            fcb[33] = 127; fcb[34] = 0; fcb[35] = 0; fcb[36] = 0
+            far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+            BLOCK28_DS = 0; BLOCK28_DX = 0x6000; BLOCK28_CX = 2
+            fcb_write_random_block28()
+            const write_status: u8 = if dma == 0xFEFF { 0 } else { 2 }
+            const write_actual: u16 = if dma == 0xFF81 { 0 } else if dma == 0xFF80 { 1 } else { 2 }
+            check_block(BLOCK28_STATUS == write_status && BLOCK28_ACTUAL == write_actual, 61, BLOCK28_STATUS, BLOCK28_ACTUAL)
+            far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+            const next_rr: u16 = 127 + write_actual
+            check_block(fcb[24] == DEV_NUL && fcb[33] == next_rr as! u8 && fcb[34] == 0 && fcb[35] == 0, 62, BLOCK28_STATUS, BLOCK28_ACTUAL)
+            check_block(fcb[32] == (next_rr % 128) as! u8 && fcb[12] == (next_rr / 128) as! u8 && fcb[13] == 0, 63, BLOCK28_STATUS, BLOCK28_ACTUAL)
+            i = 0
+            while i < 256 { check_block(FAR_MEMORY[(((dma as u32 + i as u32) as! u16) as usize)] == 0xCC, 64, BLOCK28_STATUS, BLOCK28_ACTUAL); i = i + 1 }
+            check_block(FAR_MEMORY[before_dma] == 0xA5 && FAR_MEMORY[after_dma] == 0x5A, 66, BLOCK28_STATUS, BLOCK28_ACTUAL)
+            boundary_index = boundary_index + 1
+        }
         check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CONSOLE_WRITES == 0, 42)
         check(fcb_close(0, fcb.as_mut_ptr()) == 0, 18)
         check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CONSOLE_WRITES == 0, 19)
@@ -273,7 +314,7 @@ fn main() {
         check(fcb_open(0, ordinary.as_mut_ptr()) == 0, 21)
         check(ordinary[24] == 0, 24)
         check(DIR_READS == before + 1 && FAT_LOADS == fat_before + 1 && DISK_READS == 0, 22)
-        print("PASS: OPEN NUL.TXT, sequential/random controls, AH=27h/28h NUL block RR 127/129, CLOSE, and NUL1.TXT disk lookup")
+        print("PASS: OPEN NUL.TXT, sequential/random controls, AH=27h/28h NUL DMA boundaries, CLOSE, and NUL1.TXT disk lookup")
     }
 }
 EOF

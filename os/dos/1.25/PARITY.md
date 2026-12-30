@@ -626,9 +626,21 @@ directory or console operations. The pinned `BLKRD`/`BLKWRT`/`FINBLK` path
 `LOAD` routes device reads to `READDEV` (`1865-1879`) and `WRTDEV` returns for
 NUL (`2011-2045`). A scratch-only off-by-one completed-count control reports
 three for the accepted two-record write and fails the runtime count assertion.
-This is extracted host evidence with synthetic memory and I/O adapters, not
-complete INT 21h execution, guest execution, physical-media behavior, linking
-or runtime stack-fit evidence.
+The same workhorses now check `RECSIZ=128`, `CX=2`, `RR=127` at DMA offsets
+`FEFFh`, `FF00h`, `FF80h` and `FF81h`. AH=27h returns `AL/CX=1/0` at the
+first three offsets because the NUL device reports EOF; that EOF status
+outranks the segment-trim status at `FF80h`. At `FF81h`, no whole record fits,
+so AH=27h returns `2/0` without calling the device. AH=28h returns `0/2` at
+`FEFFh`, `2/2` at the exact-end `FF00h`, `2/1` at `FF80h`, and `2/0` at
+`FF81h`. The caller FCB retains `DEVID=FDh`; RR, NR and extent become
+`129/1/1`, `129/1/1`, `128/0/1` and `127/127/0`, respectively. Offset-zero
+and end-of-segment guards plus the DMA bytes are unchanged, with zero disk,
+FAT, directory or console operations. These outcomes follow `SETUP`'s
+`ADD`/carry and `PARTSEG` whole-record division (`MSDOS.ASM:1471-1570`), then
+`FINBLK`'s completed-count and cursor updates (`1428-1451`); they are host
+observations, not complete INT 21h execution, guest execution, physical-media
+behavior, linking or runtime stack-fit evidence. #80 guest verification still
+needs to connect runtime stack fit, and C01 remains open.
 
 Pinned `MSDOS.ASM:867-929` routes the recognized device name through OPENDEV,
 which initializes FCB offsets 13-24 and stores the device ID. `LOAD` branches
