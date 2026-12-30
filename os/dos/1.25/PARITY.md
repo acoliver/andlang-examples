@@ -747,6 +747,21 @@ leaves Ctrl-F at the template cursor, and checks exact storage, echo, keyboard
 consumption and cursor. No production discrepancy was found; this is extracted
 host evidence, not guest execution or stack-fit verification.
 
+The same fixture now checks template state across consecutive production
+`read_con_record` calls. Typing `ABC` plus CR returns `ABC\r`; the following
+one-byte call returns and echoes LF without consuming another keyboard byte.
+The next line uses ESC/U without resetting `CONBUF`, appends `D`, and stores
+`ABCD\r`; after its split LF continuation, a further ESC/U recalls `ABCD\r`.
+Each call checks exact DTA bytes and guards, return status, editor template at
+the first key, output bytes, and keyboard position. The source path is
+`READCON` saving/restoring `CONTPOS` around `TRANBUF` and entering `BUFIN`
+only when the pending CR/LF is consumed (`MSDOS.ASM:1791-1807,1831-1852`);
+`BUFIN` derives the prior template from `CONBUF` and ESC/U copies it
+(`2705-2790`). The host fixture passes against extracted production routines;
+there is no confirmed production discrepancy. It does not establish guest
+execution or runtime stack fit. #80 guest verification must connect runtime
+stack fit, and C01 remains open.
+
 With a four-byte request, `ABC` plus CR returns exactly `ABC`, leaves
 LF for the next one-byte request, then returns and emits exactly one LF. It
 checks that the first call consumed four of five scripted input bytes, the
