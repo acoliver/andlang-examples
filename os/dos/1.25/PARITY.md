@@ -674,9 +674,21 @@ are zero disk, FAT, directory and console operations. Pinned `MSDOS.ASM:433-437`
 shows AUXIN calling STATCHK then BIOSAUXIN, and `1817-1828` shows READDEV
 storing each AUXIN byte through Ctrl-Z or the record count. DOS source does not
 specify INT 14h bit-7 timeout interpretation; that retry policy is specific to
-the port's BIOS adapter. The host harness does not establish physical UART
-behavior, complete INT 21h guest execution or runtime stack fit. #80 guest
-verification still needs to connect runtime stack fit; C01 remains open.
+the port's BIOS adapter. A second queue tests Ctrl-Z at byte 0, byte 1, and the
+last byte of a four-byte record. The first two reads return status 3 with the
+marker retained and the remaining DTA bytes zeroed; the final-slot marker
+returns status 0. Each case then reads the three queued `X Y Z` bytes on the
+next sequential call, with exact BIOS receive counts, NR, DEVID and outer DTA
+guards checked. Each case closes and reopens AUX before resetting the caller's
+NR, and OPEN itself consumes no input. The pre-fix production source failed
+at the first zero-padding assertion (code 224). Pinned `MSDOS.ASM:1817-1828`
+shows `READDEV` storing through Ctrl-Z; `SETFCB` at `1955-1980` classifies a
+short record and zero-fills its DTA tail. `DEVNAME`/`OPENDEV` at `516-543` and
+`909-929` set the AUX device ID, while `SEQRD`/`FINSEQ` at `1396-1451` own the
+record cursor advance. The port now performs that tail fill
+in the AUX device read path. These checks use extracted host code, not physical
+UART or guest INT 21h execution. #80 guest verification still needs to connect
+runtime stack fit; C01 remains open.
 
 The fixture also extracts `rnd_work`, the production AH=21h/AH=22h single-
 record bridge, plus `fcb_read_random_far`, `fcb_write_random_far`, RR staging

@@ -57,7 +57,7 @@ static mut CON_INPUT_CALLS: u8 = 0
 static mut CON_TEST_MODE: u8 = 0
 static mut CON_TEST_DATA: [u8; 48] = [0; 48]
 static mut CON_TEST_LENGTHS: [u8; 6] = [0; 6]
-static mut AUX_RESPONSES: [u16; 9] = [0; 9]
+static mut AUX_RESPONSES: [u16; 32] = [0; 32]
 static mut AUX_RESPONSE_COUNT: u16 = 0
 static mut AUX_RESPONSE_POS: u16 = 0
 static mut AUX_REQUESTS: u16 = 0
@@ -825,8 +825,57 @@ fn main() {
         check(aux_fcb[24] == DEV_AUX && aux_fcb[32] == 2 && aux_fcb[12] == 0 && aux_fcb[13] == 0, 216)
         check(AUX_REQUESTS == 9 && AUX_RESPONSE_POS == 9 && AUX_LAST_AH == 2 && AUX_LAST_PORT == 0, 217)
         check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CONSOLE_WRITES == 0, 218)
+
+        // READDEV's LOOPNZ stops on Ctrl-Z, while SETFCB pads a short final
+        // record. Exercise the marker in every position and retain later AUX
+        // bytes for the next sequential read, including across OPEN again.
+        var marker_case: u8 = 0
+        while marker_case < 3 {
+            const marker_pos = if marker_case == 0 { 0 } else if marker_case == 1 { 1 } else { 3 }
+            check(fcb_close(0, aux_fcb.as_mut_ptr()) == 0, 219)
+            aux_fcb[32] = 0
+            var queued: u16 = 0
+            var before_marker: u8 = 0
+            while before_marker < marker_pos {
+                std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(queued as! isize), 0x6041 + before_marker as u16)
+                queued = queued + 1
+                before_marker = before_marker + 1
+            }
+            std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(queued as! isize), 0x601A)
+            queued = queued + 1
+            std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(queued as! isize), 0x6058); queued = queued + 1
+            std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(queued as! isize), 0x6059); queued = queued + 1
+            std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(queued as! isize), 0x605A); queued = queued + 1
+            AUX_RESPONSE_COUNT = queued; AUX_RESPONSE_POS = 0; AUX_REQUESTS = 0
+            check(fcb_open(0, aux_fcb.as_mut_ptr()) == 0 && aux_fcb[24] == DEV_AUX, 220)
+            check(AUX_REQUESTS == 0 && aux_fcb[32] == 0, 221)
+            aux_fcb[14] = 4; aux_fcb[15] = 0
+            std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x66FF), 0xA5)
+            std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6704), 0x5A)
+            i = 0
+            while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6700 + i) as! isize), 0xCC); i = i + 1 }
+            const first_status = fcb_read_seq_far(0, aux_fcb.as_mut_ptr(), 0, 0x6700)
+            check_block(first_status == (if marker_case == 2 { 0 } else { 3 }), 222, first_status, marker_pos as u16)
+            check(FAR_MEMORY[0x6700] == (if marker_pos == 0 { 0x1A } else { 0x41 }), 223)
+            check(FAR_MEMORY[0x6701] == (if marker_pos == 0 { 0 } else if marker_pos == 1 { 0x1A } else { 0x42 }), 224)
+            check(FAR_MEMORY[0x6702] == (if marker_pos < 2 { 0 } else if marker_pos == 2 { 0x1A } else { 0x43 }), 225)
+            check(FAR_MEMORY[0x6703] == (if marker_pos == 3 { 0x1A } else { 0 }), 226)
+            check(FAR_MEMORY[0x66FF] == 0xA5 && FAR_MEMORY[0x6704] == 0x5A, 227)
+            check(aux_fcb[24] == DEV_AUX && aux_fcb[32] == 1 && aux_fcb[12] == 0 && aux_fcb[13] == 0, 228)
+            check(AUX_REQUESTS == marker_pos as u16 + 1 && AUX_RESPONSE_POS == marker_pos as u16 + 1, 229)
+            i = 0
+            while i < 3 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6700 + i) as! isize), 0xCC); i = i + 1 }
+            aux_fcb[14] = 3; aux_fcb[15] = 0
+            check(fcb_read_seq_far(0, aux_fcb.as_mut_ptr(), 0, 0x6700) == 0, 230)
+            check(FAR_MEMORY[0x6700] == 0x58 && FAR_MEMORY[0x6701] == 0x59 && FAR_MEMORY[0x6702] == 0x5A, 231)
+            check(FAR_MEMORY[0x66FF] == 0xA5 && FAR_MEMORY[0x6703] == (if marker_pos == 3 { 0x1A } else { 0 }), 232)
+            check(FAR_MEMORY[0x6704] == 0x5A, 235)
+            check(aux_fcb[24] == DEV_AUX && aux_fcb[32] == 2 && AUX_REQUESTS == marker_pos as u16 + 4 && AUX_RESPONSE_POS == marker_pos as u16 + 4, 233)
+            marker_case = marker_case + 1
+        }
+        check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CONSOLE_WRITES == 0, 234)
         check(fcb_close(0, fcb.as_mut_ptr()) == 0, 156)
-        print("PASS: NUL/AUX controls and CON sequential/block OPEN/read/CLOSE, AUX timeout retry and consecutive records, DTA guards, exact input consumption and no unintended I/O")
+        print("PASS: NUL/AUX controls and CON sequential/block OPEN/read/CLOSE, AUX Ctrl-Z padding at leading/embedded/final slots with pending data and re-OPEN, timeout retry, DTA guards and no unintended I/O")
     }
 }
 EOF

@@ -3911,7 +3911,14 @@ fn read_device(id: u8, buf: *mut u8, count: u16) -> u8 {
                 const c = aux_in()
                 std.ptr.write(buf.offset(i as! isize), c)
                 i = i + 1
-                if c == 0x1A { return if i < count { 3 } else { 0 } }
+                if c == 0x1A {
+                    const status = if i < count { 3 } else { 0 }
+                    while i < count {
+                        std.ptr.write(buf.offset(i as! isize), 0)
+                        i = i + 1
+                    }
+                    return status
+                }
             }
             return 0
         }
