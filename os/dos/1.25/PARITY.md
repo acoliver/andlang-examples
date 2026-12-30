@@ -2198,6 +2198,24 @@ outside the two-sector root. The read-only reference check follows
 `COMMAND.ASM:1029-1153` (`CATALOG`, `SRCHFRST`/`SRCHNXT`). These are synthetic
 host checks, not physical disk I/O or guest execution. Guest COMMAND execution,
 runtime stack fit, and C01/#80 guest verification remain open.
+The attribute fixture now checks exact normal and wide DIR output over seven
+matching records. Read-only (`01h`) and archive (`20h`) bits do not hide a
+match; hidden (`02h`), system (`04h`) and combined (`06h`) entries are omitted
+for an ordinary FCB. Exact `HID.BIN` and `SYS.BIN` queries return `File not
+found` and save `FFFFh`. Four visible matches produce saved cursor trace
+`0,1,2,3,FFFFh` in both output modes. The host trace capacity is eight and its
+count resets with each fixture command, so the final exhaustion cursor is not
+lost behind earlier searches. Extended AH=11h/12h search with mask `06h`
+returns all seven entries, checks each entry attribute and saved cursor, and
+finishes at `FFFFh`. Its DTA attribute is byte 19: SAVPLCE writes the drive
+byte first, then copies the raw 32-byte directory entry. A scratch negative
+control marks the first visible record hidden. Both normal and wide DIR then
+omit it, while the extended mask still returns it. Pinned
+`MSDOS.ASM:580-628` compares name bytes and filters only hidden/system bits;
+`2494-2570` saves and resumes the entry cursor and copies the result to DTA.
+These checks use extracted guest routines and synthetic root sectors; they do
+not verify guest COMMAND execution or runtime stack fit.
+
 
 
 The trailing-dot result follows the pinned source rather than a special-case

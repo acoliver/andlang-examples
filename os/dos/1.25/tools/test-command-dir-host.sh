@@ -215,7 +215,7 @@ static mut DIR_ROOT_B: [u8; 512] = [0; 512]
 static mut DIRSECT: [u8; 512] = [0; 512]
 static mut SEARCH_ROOT: bool = false
 static mut CURRENT_DRIVE: u8 = 0
-static mut ROOT_CURSOR_TRACE: [u16; 4] = [0; 4]
+static mut ROOT_CURSOR_TRACE: [u16; 8] = [0; 8]
 static mut ROOT_CURSOR_COUNT: u8 = 0
 static mut SEARCH1112_DS: u16 = 0
 static mut SEARCH1112_DX: u16 = 0
@@ -277,7 +277,7 @@ fn find_call(ah: u16, fcb: *mut u8) -> u8 {
             DMA_SEG = 0
             DMA_OFF = 0
             fcb_search1112()
-            if ROOT_CURSOR_COUNT < 4 {
+            if ROOT_CURSOR_COUNT < 8 {
                 std.ptr.write(ROOT_CURSOR_TRACE.as_mut_ptr().offset(ROOT_CURSOR_COUNT as! isize),
                     (std.ptr.read(HARNESS_FCB.as_mut_ptr().offset(16)) as! u16) | ((std.ptr.read(HARNESS_FCB.as_mut_ptr().offset(17)) as! u16) << 8))
                 ROOT_CURSOR_COUNT = ROOT_CURSOR_COUNT + 1
@@ -385,6 +385,7 @@ fn reset() {
         FIRST_CALLS = 0
         NEXT_CALLS = 0
         PAUSE_CALLS = 0
+        ROOT_CURSOR_COUNT = 0
     }
 }
 fn count_byte(value: u8) -> u16 {
@@ -524,6 +525,63 @@ fn check_selection() {
     do_dir("missing\r".as_ptr() as *mut u8)
     check_exact("File not found".as_ptr(), 14, 96)
 
+    // FINDNAME ignores read-only/archive bits but excludes hidden/system files for a normal FCB.
+    root_entry(0, "A0      BIN".as_ptr(), 0x00, 10)
+    root_entry(1, "A1      BIN".as_ptr(), 0x01, 11)
+    root_entry(2, "A2      BIN".as_ptr(), 0x20, 12)
+    root_entry(3, "A3      BIN".as_ptr(), 0x21, 13)
+    root_entry(4, "HID     BIN".as_ptr(), 0x02, 14)
+    root_entry(5, "SYS     BIN".as_ptr(), 0x04, 15)
+    root_entry(6, "BOTH    BIN".as_ptr(), 0x06, 16)
+    unsafe { std.ptr.write(DIR_ROOT_A.as_mut_ptr().offset(7 * 32), 0) }
+    reset()
+    unsafe { ROOT_CURSOR_COUNT = 0 }
+    do_dir("*.bin\r".as_ptr() as *mut u8)
+    check_exact("A0       BIN       10  \r\nA1       BIN       11  \r\nA2       BIN       12  \r\nA3       BIN       13  \r\n        4 File(s)".as_ptr(), 117, 125)
+    unsafe {
+        if ROOT_CURSOR_COUNT != 5 || ROOT_CURSOR_TRACE[0] != 0 || ROOT_CURSOR_TRACE[1] != 1 || ROOT_CURSOR_TRACE[2] != 2 || ROOT_CURSOR_TRACE[3] != 3 || ROOT_CURSOR_TRACE[4] != 0xFFFF { std.process.exit(126) }
+    }
+    reset()
+    do_dir("*.bin /W\r".as_ptr() as *mut u8)
+    check_exact("A0       BIN\tA1       BIN\tA2       BIN\tA3       BIN\t\r\n        4 File(s)".as_ptr(), 71, 127)
+    unsafe { if ROOT_CURSOR_COUNT != 5 || ROOT_CURSOR_TRACE[0] != 0 || ROOT_CURSOR_TRACE[1] != 1 || ROOT_CURSOR_TRACE[2] != 2 || ROOT_CURSOR_TRACE[3] != 3 || ROOT_CURSOR_TRACE[4] != 0xFFFF { std.process.exit(141) } }
+    reset()
+    do_dir("hid.bin\r".as_ptr() as *mut u8)
+    check_exact("File not found".as_ptr(), 14, 128)
+    unsafe { if ROOT_CURSOR_COUNT != 1 || ROOT_CURSOR_TRACE[0] != 0xFFFF { std.process.exit(129) } }
+    reset()
+    do_dir("sys.bin\r".as_ptr() as *mut u8)
+    check_exact("File not found".as_ptr(), 14, 130)
+    unsafe { if ROOT_CURSOR_COUNT != 1 || ROOT_CURSOR_TRACE[0] != 0xFFFF { std.process.exit(131) } }
+    // An extended FCB with both search bits set must admit both hidden/system records.
+    unsafe {
+        std.ptr.write(HARNESS_FCB.as_mut_ptr(), 0xFF)
+        std.ptr.write(HARNESS_FCB.as_mut_ptr().offset(6), 0x06)
+        std.ptr.write(HARNESS_FCB.as_mut_ptr().offset(7), 0)
+        var i: u8 = 0
+        while i < 11 { std.ptr.write(HARNESS_FCB.as_mut_ptr().offset((i + 8) as! isize), [63,63,63,63,63,63,63,63,66,73,78][i as usize]); i = i + 1 }
+        SEARCH1112_FIRST = 1
+        SEARCH1112_STATUS = 0
+        fcb_search1112()
+        if SEARCH1112_STATUS != 0 || SEARCH1112_DTA[6] != 0x06 || SEARCH1112_DTA[19] != 0x00 { std.process.exit(132) }
+        if HARNESS_FCB[23] != 0 || HARNESS_FCB[24] != 0 { std.process.exit(133) }
+        SEARCH1112_FIRST = 0
+        fcb_search1112()
+        if SEARCH1112_STATUS != 0 || SEARCH1112_DTA[19] != 0x01 || HARNESS_FCB[23] != 1 { std.process.exit(134) }
+        fcb_search1112()
+        if SEARCH1112_STATUS != 0 || SEARCH1112_DTA[19] != 0x20 || HARNESS_FCB[23] != 2 { std.process.exit(135) }
+        fcb_search1112()
+        if SEARCH1112_STATUS != 0 || SEARCH1112_DTA[19] != 0x21 || HARNESS_FCB[23] != 3 { std.process.exit(136) }
+        fcb_search1112()
+        if SEARCH1112_STATUS != 0 || SEARCH1112_DTA[19] != 0x02 || HARNESS_FCB[23] != 4 { std.process.exit(137) }
+        fcb_search1112()
+        if SEARCH1112_STATUS != 0 || SEARCH1112_DTA[19] != 0x04 || HARNESS_FCB[23] != 5 { std.process.exit(138) }
+        fcb_search1112()
+        if SEARCH1112_STATUS != 0 || SEARCH1112_DTA[19] != 0x06 || HARNESS_FCB[23] != 6 { std.process.exit(139) }
+        fcb_search1112()
+        if SEARCH1112_STATUS != 0xFF || HARNESS_FCB[23] != 0xFF || HARNESS_FCB[24] != 0xFF { std.process.exit(140) }
+        std.ptr.write(HARNESS_FCB.as_mut_ptr(), 0)
+    }
 
     // A full two-sector root has no end marker; slot 31 is still searchable.
     var slot: u16 = 0
