@@ -292,6 +292,15 @@ pinned `MSVER EQU TRUE` (`STDDOS.ASM:9`); CRLF emits 0Dh/0Ah then resumes
 `GETCH` without resetting editor state. These are direct host calls, not guest
 or stack-fit verification. #80 guest verification still needs to connect
 runtime stack fit, and C01 remains open.
+The template-copy capacity case adds `ESC/P`, inserted text and ESC/U/ESC/S
+checks against the pinned source offsets above. The caller's template remains
+the copy source while `INBUF` is the edit destination. Capacity 5 exercises a
+partial ESC/U, a no-room ESC/S, Backspace recovery and copying the final byte;
+capacity 4 checks one-byte ESC/S at the last text slot. Exact `XABD\r` and
+`XYA\r` results, BEL absence, echo, input consumption, column and guards are
+asserted. The parent production source fails case 131; current extracted
+production code passes. This does not verify the guest or stack fit.
+
 
 
 Initial directory

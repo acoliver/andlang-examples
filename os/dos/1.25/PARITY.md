@@ -853,6 +853,25 @@ sequences. These results are host-extracted source evidence, not a live guest
 run or runtime stack-fit evidence. #80 guest verification still needs to
 connect runtime stack fit, and C01 remains open.
 
+
+A tight-capacity follow-up exercises those template paths after inserted text.
+With capacity 5, the valid `ABCD\r` template and ESC/P, `X`, ESC/U, ESC/S,
+Backspace, ESC/S, CR, the first ESC/U copies only `ABC` into the remaining
+space. ESC/S at full text capacity emits no BEL; Backspace erases `C`, then
+ESC/S copies the remaining template `D`. The result is exactly `XABD\r`.
+With capacity 4, `X`, `Y`, ESC/S copies one template byte `A` into the final
+text slot and produces `XYA\r` without BEL. Guards, CR reservation, output,
+column and consumed keyboard bytes are asserted. Pinned BUFIN keeps SI on the
+caller's template while DI writes `INBUF` (`MSDOS.ASM:2711-2747`); COPYEACH
+stops when `DH=DL` and advances SI/BH only for copied bytes
+(`2874-2897`), while only typed SAVCH overflow reaches BUFFUL's BEL
+(`2748-2765`). The old host implementation read template bytes from the edited
+INBUF itself, so inserted text could overwrite the template before ESC/U or
+ESC/S copied it. Production copy now reads from the caller's template offset
+and preserves its source; the complete parent source fails this fixture at
+case 131. This is host-extracted evidence, not a guest run or runtime stack-fit
+proof. #80 guest verification still needs to connect runtime stack fit, and
+C01 remains open.
 The other `ESCTAB` paths and printer echo have not been compared key by key.
 
 ### COPY

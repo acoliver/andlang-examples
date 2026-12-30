@@ -330,3 +330,16 @@ echo, keyboard consumption, final cursor and guards. Pinned `MSDOS.ASM:2711-23`
 shows zero capacity returns immediately, while a prior template requires
 `AL > BL` and CR at `[BX+SI]`; `DL=AL-1` reserves the CR position. Host source
 coverage only, not guest execution or stack-fit evidence.
+
+The capacity fixture also enters insert mode before copying a prior template.
+A capacity-5 `ABCD\r` template with `X` inserted leaves room for only `ABC`;
+ESC/S at the full line has no echo or BEL, Backspace restores one slot, and
+ESC/S copies `D`, yielding exact `XABD\r`. At capacity 4, `XY` plus ESC/S
+copies exactly `A` into the last text slot, then CR is stored in the reserved
+slot. Exact echo, stored bytes, keyboard consumption, column and guards are
+checked. In pinned BUFIN, SI remains the caller template while DI points to
+INBUF (`MSDOS.ASM:2711-2747`); COPYEACH stops at DL and advances SI/BH per byte
+copied (`2874-2897`). The complete parent source fails case 131 because its
+copy source is overwritten in INBUF during insert-mode input. Production now
+reads copy and delimiter-search bytes from the original caller buffer. Host
+extracted only; this does not establish guest behavior or runtime stack fit.
