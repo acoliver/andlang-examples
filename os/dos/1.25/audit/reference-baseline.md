@@ -67,13 +67,56 @@ cases then run as before.
 The compatibility defect was in the port's prior `open_device` loop, which
 zeroed offsets 12 through 36 before filling selected fields. Upstream
 The K07 fixture also exercises NUL sequential read/write, random read/write,
-and block read/write. NUL reads report EOF without changing the DTA; sequential
-EOF clears the device's no-more-data bit without advancing its record cursor.
+and block read/write. NUL reads report EOF without changing the DTA, DEVID, or
+sequential cursor. The focused host fixture now exercises three AH=14h EOF
+reads, two AH=15h writes and a subsequent EOF read on one opened FCB. Both
+writes return success and advance NR; the later EOF preserves that cursor and
+the guarded DTA. It requires no disk or console output and closes successfully.
 Random EOF still applies FINRND's derived extent/NR cursor, and successful
 random writes restore the caller's RR after the sequential device path. Block
 reads report zero records at EOF, while block writes accept the requested
 record count. The reference and rebuilt port both pass these assertions while
-retaining the original marker, `KABCDEFGHIJKL MNOPQRSTUVWXYZ0123`.
+retaining the original marker,
+`KABCDEFGHIJKL MNOPQRSTUVWXYZ0123`.
+
+The host fixture also compares leading CON Ctrl-Z with NUL. The extracted
+production CON path returns the Ctrl-Z byte once, clears DEVID bit 40h, and
+latches the FCB at `BFh`; a repeat does not consume the sentinel input or
+modify the DTA. OPENDEV on a reopened CON FCB restores `FFh`, and the next read
+consumes the sentinel. NUL remains `FDh` and returns EOF without console input.
+The complete parent source fails the DEVID transition assertion. This is
+synthetic-host evidence, not guest execution; #80 runtime-stack verification
+and C01 remain open.
+
+The CON/NUL host fixture now captures output separately from the DTA. It models
+BUFIN echo as entered text (control-Z rendered `^Z`) and CR, then checks the
+production READCON output: LF follows LF consumption, not CR when the pair is
+split across records. A leading Ctrl-Z produces one trailing LF and repeated
+EOF produces no further output. The complete c5cda5e parent source fails this
+capture assertion because its CON read path omits both READCON `CALL OUT` sites.
+Pinned source: `TRANBUF`/`READCON` at `MSDOS.ASM:1791-1857`, BUFIN text/CR at
+`2705-2790`, Ctrl-Z echo in BUFOUT at `2992-3014`, and OUT at `3017-3040`. The focused
+`test-con-buffered-host.sh` also compiles extracted production `buffered_input`
+and `read_con_record` with only BIOS input/output adapters. A four-byte request
+returns `ABC` without another keyboard read, then a one-byte request consumes
+and emits the buffered LF while the keyboard sentinel remains untouched. Leading
+Ctrl-Z produces caret-Z, CR and LF plus a padded record. Added scripted
+backspace-at-start, ordinary `AB`/backspace/`C`, and Ctrl-Z/backspace/`X`
+cases check exact stored records, echo bytes, input positions and guards.
+Backspace at the start emits no erase. Ordinary correction stores `AC\r` and
+emits `41 42 08 20 08 43 0D 0A`; Ctrl-Z correction stores `X\r` and emits
+`5E 5A 08 20 08 08 20 08 58 0D 0A`. Tab deletion checks starting columns 0,
+3 and 7, a prior tab, and caret-echoed Ctrl-Z. It checks exact tab spaces,
+every `08 20 08` erase triplet, stored text, final column, consumed keys and
+guards. At column 0 the tab echo is eight spaces and deletion emits eight
+erase triplets, counting BACKUP's first triplet plus seven TABBAK iterations;
+columns 3 and 7 erase five and one cells. The prior-tab record retains the
+first tab and `X`; Ctrl-Z remains stored while its two caret cells are erased
+with the deleted tab. Pinned `BACKSP`/`BACKUP`/`BAKTAB`/`BACKMES`
+(`MSDOS.ASM:2813-2874`) has `BACKUP` decrement `DH` and `DI` then fall through
+to `BACKMES`; `BAKTAB` computes the repeat count from `STARTPOS` and preceding
+input. The port now computes the visible erase span from that start column and
+buffer prefix. These checks do not establish guest execution.
 
 `MSDOS.ASM` OPENDEV instead starts at offset 13 and writes through offset 24;
 this leaves NR/RR and other later FCB bytes alone. The K07 sentinels make the

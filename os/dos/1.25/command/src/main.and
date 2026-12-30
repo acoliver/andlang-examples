@@ -216,19 +216,10 @@ fn print_msg(p: *mut u8) {
     print_crlf()
 }
 
-// Print exactly two decimal digits of v (0..99), leading zero kept,
-// as the original's OUT2/AAM renders clock fields. A value above 99
-// would print only its low two digits; every caller passes a clock
-// field (0..59) or 0. Staged in a static so the two divisions do
-// not re-read the caller's register frame.
-static mut DT_DIGIT: u8 = 0
-
-@unchecked
+// The argument is already a local snapshot of the clock field.
 fn print_2digit(v: u8) {
-    DT_DIGIT = v / 10
-    con_out(0x30 + DT_DIGIT)
-    DT_DIGIT = v % 10
-    con_out(0x30 + DT_DIGIT)
+    con_out(0x30 + v / 10)
+    con_out(0x30 + v % 10)
 }
 
 // Print a decimal number, most significant digit first.
@@ -250,6 +241,38 @@ fn print_u32(v: u32) {
         while i > 0 {
             i = i - 1
             con_out(digits[i as usize])
+        }
+    }
+}
+
+// DISP32BITS keeps eight packed-decimal positions in BX:BP. Its ninth
+// position adds the carry bit from each conversion iteration to AL rather
+// than doubling AL, so that digit is the popcount of the quotient by 10^8.
+@unchecked
+fn print_dir_size(v: u32) {
+    unsafe {
+        var quotient = v / 100000000
+        var top: u8 = 0
+        while quotient != 0 {
+            top = top + (quotient & 1) as! u8
+            quotient = quotient >> 1
+        }
+        var n = v % 100000000
+        var digits: [u8; 8] = [0; 8]
+        var i: u8 = 8
+        while i > 0 {
+            i = i - 1
+            digits[i as usize] = (n % 10) as! u8
+            n = n / 10
+        }
+        i = 0
+        var blank = top == 0
+        con_out(if blank { 0x20 } else { 0x30 + top })
+        while i < 8 {
+            const digit = digits[i as usize]
+            if digit != 0 || i == 7 { blank = false }
+            con_out(if blank { 0x20 } else { 0x30 + digit })
+            i = i + 1
         }
     }
 }
@@ -602,7 +625,7 @@ fn tsr_handler(r: Intpack) -> u16 {
         // W1019 relocations in the image; removing them from the
         // emitter would be a compiler change, so each handler
         // restores DS=CS here before touching any static.
-        asm "mov ax, cs; mov ds, ax;"
+        std.x86.restore_ds_from_cs()
         TSR_KEEP = if r.dx == 0 { 0 } else { ((r.dx as! u32 + 15) >> 4) as! u16 }
         TSR_BASE = r.cs
         // INT 22h holds the shell's terminate address (resume_shell,
@@ -614,7 +637,7 @@ fn tsr_handler(r: Intpack) -> u16 {
         // vector through ES=0 and retf's to it, so no staged
         // pointer and no relocation is involved. The interrupt
         // frame is discarded with the child's stack, as before.
-        asm "cli; xor ax, ax; push ax; pop es; mov bx, 0x88; push es:[bx+2]; push es:[bx]; retf;"
+        std.x86.resume_int22()
         loop {}
     }
 }
@@ -633,11 +656,11 @@ fn tsr_handler(r: Intpack) -> u16 {
 fn ctrlc_handler(r: Intpack) -> u16 {
     unsafe {
         // Same DS=0 prologue defect as tsr_handler (see above).
-        asm "mov ax, cs; mov ds, ax;"
+        std.x86.restore_ds_from_cs()
         CTRL_C_PENDING = 1
         // Same direct-IVT jump as tsr_handler: no staged far
         // pointer, no W1019 segment relocation.
-        asm "cli; xor ax, ax; push ax; pop es; mov bx, 0x88; push es:[bx+2]; push es:[bx]; retf;"
+        std.x86.resume_int22()
         loop {}
     }
 }
@@ -722,21 +745,21 @@ static mut END_BATCH_MSG: [u8; 33] = [84,101,114,109,105,110,97,116,101,32,98,97
 // via ctrlc_restore when a Ctrl-C fired or via the first-entry
 // block when the shell re-enters. See the coordination note in
 // tools/build-command.sh.
-static mut CRIT24_LEAD: [u8; 10] = [67,114,105,116,105,99,97,108,32,36] // "Critical $"
-static mut CRIT24_DRIVE_TAIL: [u8; 4] = [58,32,36,0] // ": $"
-static mut CRIT24_PROMPT: [u8; 24] = [65,98,111,114,116,44,32,82,101,116,114,121,44,32,73,103,110,111,114,101,63,32,36,0] // "Abort, Retry, Ignore? $"
-static mut CRIT24_R0: [u8; 18] = [66,111,111,116,32,115,101,99,116,111,114,32,114,101,97,100,36,0] // "Boot sector read$"
-static mut CRIT24_R0W: [u8; 20] = [66,111,111,116,32,115,101,99,116,111,114,32,119,114,105,116,101,36,0,0] // "Boot sector write$"
-static mut CRIT24_R1: [u8; 12] = [70,65,84,32,114,101,97,100,36,0,0,0] // "FAT read$"
-static mut CRIT24_R1W: [u8; 13] = [70,65,84,32,119,114,105,116,101,36,0,0,0] // "FAT write$"
-static mut CRIT24_R2: [u8; 17] = [68,105,114,101,99,116,111,114,121,32,114,101,97,100,36,0,0] // "Directory read$"
-static mut CRIT24_R2W: [u8; 18] = [68,105,114,101,99,116,111,114,121,32,119,114,105,116,101,36,0,0] // "Directory write$"
-static mut CRIT24_R3: [u8; 17] = [68,97,116,97,32,97,114,101,97,32,114,101,97,100,36,0,0] // "Data area read$"
-static mut CRIT24_R3W: [u8; 18] = [68,97,116,97,32,97,114,101,97,32,119,114,105,116,101,36,0,0] // "Data area write$"
-static mut CRIT24_BADFAT: [u8; 20] = [66,97,100,32,70,65,84,32,114,101,97,100,32,101,114,114,111,114,36,0] // "Bad FAT read error$"
-static mut CRIT24_BADFAT_W: [u8; 21] = [66,97,100,32,70,65,84,32,119,114,105,116,101,32,101,114,114,111,114,36,0] // "Bad FAT write error$"
-static mut CRIT24_UNKNOWN: [u8; 20] = [85,110,107,110,111,119,110,32,100,105,115,107,32,101,114,114,111,114,36,0] // "Unknown disk error$"
-static mut CRIT24_NL: [u8; 3] = [13, 10, 36] // CR LF $
+static CRIT24_LEAD: [u8; 10] = [67,114,105,116,105,99,97,108,32,36] // "Critical $"
+static CRIT24_DRIVE_TAIL: [u8; 4] = [58,32,36,0] // ": $"
+static CRIT24_PROMPT: [u8; 24] = [65,98,111,114,116,44,32,82,101,116,114,121,44,32,73,103,110,111,114,101,63,32,36,0] // "Abort, Retry, Ignore? $"
+static CRIT24_R0: [u8; 18] = [66,111,111,116,32,115,101,99,116,111,114,32,114,101,97,100,36,0] // "Boot sector read$"
+static CRIT24_R0W: [u8; 20] = [66,111,111,116,32,115,101,99,116,111,114,32,119,114,105,116,101,36,0,0] // "Boot sector write$"
+static CRIT24_R1: [u8; 12] = [70,65,84,32,114,101,97,100,36,0,0,0] // "FAT read$"
+static CRIT24_R1W: [u8; 13] = [70,65,84,32,119,114,105,116,101,36,0,0,0] // "FAT write$"
+static CRIT24_R2: [u8; 17] = [68,105,114,101,99,116,111,114,121,32,114,101,97,100,36,0,0] // "Directory read$"
+static CRIT24_R2W: [u8; 18] = [68,105,114,101,99,116,111,114,121,32,119,114,105,116,101,36,0,0] // "Directory write$"
+static CRIT24_R3: [u8; 17] = [68,97,116,97,32,97,114,101,97,32,114,101,97,100,36,0,0] // "Data area read$"
+static CRIT24_R3W: [u8; 18] = [68,97,116,97,32,97,114,101,97,32,119,114,105,116,101,36,0,0] // "Data area write$"
+static CRIT24_BADFAT: [u8; 20] = [66,97,100,32,70,65,84,32,114,101,97,100,32,101,114,114,111,114,36,0] // "Bad FAT read error$"
+static CRIT24_BADFAT_W: [u8; 21] = [66,97,100,32,70,65,84,32,119,114,105,116,101,32,101,114,114,111,114,36,0] // "Bad FAT write error$"
+static CRIT24_UNKNOWN: [u8; 20] = [85,110,107,110,111,119,110,32,100,105,115,107,32,101,114,114,111,114,36,0] // "Unknown disk error$"
+static CRIT24_NL: [u8; 3] = [13, 10, 36] // CR LF $
 static mut CRIT_AX: u16 = 0
 static mut CRIT_SS: u16 = 0
 static mut CRIT_SP: u16 = 0
@@ -769,14 +792,10 @@ fn bios_in() -> u8 {
 // Print a '$'-terminated string through the BIOS teletype.
 // print_str uses INT 21h AH=09h, which is re-entrant through the
 // kernel dispatch; this handler must not use it.
-@unchecked
-fn bios_print(p: *mut u8) {
-    unsafe {
-        var q = p
-        while std.ptr.read(q) != 0x24 {
-            bios_out(std.ptr.read(q))
-            q = q.offset(1)
-        }
+fn bios_print(bytes: [u8]) {
+    for c in bytes {
+        if c == 0x24 { break }
+        bios_out(c)
     }
 }
 
@@ -788,47 +807,38 @@ fn bios_print(p: *mut u8) {
 // directory is 2, data area is 3.
 // Unknown classes fall back to the generic text. The caller
 // prints the drive letter and the "Abort, Retry, Ignore?" prompt.
-@unchecked
-fn crit24_text(class: u8) -> *mut u8 {
-    if class == 0x80 {
-        return CRIT24_BADFAT.as_mut_ptr()
+fn crit24_text(class: u8) {
+    match class {
+        0 => bios_print(CRIT24_R0[..]),
+        1 => bios_print(CRIT24_R0W[..]),
+        2 => bios_print(CRIT24_R1[..]),
+        3 => bios_print(CRIT24_R1W[..]),
+        4 => bios_print(CRIT24_R2[..]),
+        5 => bios_print(CRIT24_R2W[..]),
+        6 => bios_print(CRIT24_R3[..]),
+        7 => bios_print(CRIT24_R3W[..]),
+        0x80 => bios_print(CRIT24_BADFAT[..]),
+        0x81 => bios_print(CRIT24_BADFAT_W[..]),
+        _ => bios_print(CRIT24_UNKNOWN[..]),
     }
-    if class == 0x81 {
-        return CRIT24_BADFAT_W.as_mut_ptr()
-    }
-    const region = class >> 1
-    const write = class & 1
-    if region == 0 {
-        return if write != 0 { CRIT24_R0W.as_mut_ptr() } else { CRIT24_R0.as_mut_ptr() }
-    }
-    if region == 1 {
-        return if write != 0 { CRIT24_R1W.as_mut_ptr() } else { CRIT24_R1.as_mut_ptr() }
-    }
-    if region == 2 {
-        return if write != 0 { CRIT24_R2W.as_mut_ptr() } else { CRIT24_R2.as_mut_ptr() }
-    }
-    if region == 3 {
-        return if write != 0 { CRIT24_R3W.as_mut_ptr() } else { CRIT24_R3.as_mut_ptr() }
-    }
-    CRIT24_UNKNOWN.as_mut_ptr()
 }
 
 @unchecked
 fn critical_prompt() -> u16 {
     unsafe {
         const class = (CRIT_AX >> 8) as! u8
-        bios_print(CRIT24_NL.as_mut_ptr())
-        bios_print(CRIT24_LEAD.as_mut_ptr())
+        bios_print(CRIT24_NL[..])
+        bios_print(CRIT24_LEAD[..])
         bios_out(65 + (CRIT_AX as! u8))
-        bios_print(CRIT24_DRIVE_TAIL.as_mut_ptr())
-        bios_print(crit24_text(class))
+        bios_print(CRIT24_DRIVE_TAIL[..])
+        crit24_text(class)
         loop {
-            bios_print(CRIT24_NL.as_mut_ptr())
-            bios_print(CRIT24_PROMPT.as_mut_ptr())
+            bios_print(CRIT24_NL[..])
+            bios_print(CRIT24_PROMPT[..])
             const a = bios_in() & 0x5F
             bios_out(a)
             if a == 65 || a == 82 || a == 73 {
-                bios_print(CRIT24_NL.as_mut_ptr())
+                bios_print(CRIT24_NL[..])
                 if a == 65 { return 2 }
                 if a == 82 { return 1 }
                 return 0
@@ -841,7 +851,7 @@ fn critical_prompt() -> u16 {
 @unchecked
 fn crit24_handler(r: Intpack) -> u16 {
     unsafe {
-        asm "mov ax, cs; mov ds, ax;"
+        std.x86.restore_ds_from_cs()
         // Avoid BP-relative locals across the switch. Leave COMMAND's
         // active stack at 9000h intact for Retry and Ignore.
         CRIT_AX = r.ax
@@ -934,14 +944,12 @@ fn print_dta_name() {
     }
 }
 
-// Print a DIR timestamp field with a leading zero suppressed,
-// as OUT2 does when BH is preset to "0"-" ": one digit below
-// ten, two digits at ten and above. CATALOG suppresses the
-// month and the 12-hour hour this way; the day, year and
-// minutes print as two digits.
+// Print a month or 12-hour clock field with OUT2's leading-space
+// substitution. Day, year and minute use zero-padded output.
 @unchecked
 fn print_dir_num(v: u8) {
     if v < 10 {
+        con_out(0x20)
         con_out(0x30 + v)
     } else {
         print_2digit(v)
@@ -987,15 +995,16 @@ fn print_dta_name_wide() {
 // /W puts five entries across (WIDEPERLIN, tab-separated, no size,
 // date or time); /P pauses after every 23rd entry line (LINPERPAG)
 // with PAUSMES and a flushed key wait (AH=0C08h). A non-zero DTA
-// date (DTA+25) prints "M-DD-YY" (month and hour with a leading
-// zero suppressed, as OUT2 does with BH preset) and, when the DTA
-// time (DTA+23) is also non-zero, "  H:MMa/p" in 12-hour form.
-// The year is CATALOG's exact sequence: the raw 7-bit
-// years-since-1980 field plus 80, minus 100 when the result
-// reaches 100, so 89 prints as 69, 19 as 99, 20 as 00 and
-// 45 as 25. A zero date preserves the existing size-only line.
-// is also non-zero, "  H:MMa/p" in 12-hour form; a zero date
-// preserves the existing size-only line. The date and time words
+// date (DTA+25) prints " M-DD-YY": a single-digit month has a
+// leading space, while day and year are zero-padded. When the DTA
+// time (DTA+23) is nonzero, it adds "  H:MMa/p" in 12-hour form;
+// a single-digit hour has a leading space and minutes are zero-padded.
+// CATALOG sets BH to '0'-' ' before month and hour OUT2 calls; OUT2
+// clears BH after each call, so day, year and minute stay zero-padded.
+// The year is CATALOG's exact sequence: the
+// raw 7-bit years-since-1980 field plus 80, minus 100 when the result
+// reaches 100, so 89 prints as 69, 19 as 99, 20 as 00 and 45 as 25.
+// A zero date preserves the existing size-only line. The date and time words
 // sit two bytes lower than in the kernel's raw 32-byte directory
 // entry because the DTA's leading drive byte shifts every field
 // by one: time at +23, date at +25, first cluster at +27 and
@@ -1052,12 +1061,12 @@ fn scan_dir_switches(arg: *mut u8) -> *mut u8 {
                 while delim(std.ptr.read(r)) { r = r.offset(1) }
                 if std.ptr.read(r) == 13 || std.ptr.read(r) == 0 { break }
                 const c2 = std.ptr.read(r) & 0xDF
-                if c2 == 87 { DIR_WIDE = 1 } else if c2 == 80 { DIR_PAUSE = 1 } else { break }
+                if c2 == 87 { DIR_WIDE = 1 } else if c2 == 80 { DIR_PAUSE = 1 }
                 q = r.offset(1)
                 continue
             }
             if delim(c) { q = q.offset(1); continue }
-            while std.ptr.read(q) != 13 && std.ptr.read(q) != 0 && !delim(std.ptr.read(q)) { q = q.offset(1) }
+            q = q.offset(1)
         }
         p
     }
@@ -1110,13 +1119,12 @@ fn do_dir(arg: *mut u8) {
             if DIR_WIDE != 0 {
                 print_dta_name_wide()
             } else {
-                print_dta_name()
-                print_str(DIR_SIZE_SEP.as_mut_ptr())
+                print_dta_name_wide()
                 const size = (std.ptr.read(dta.offset(29)) as! u32) | ((std.ptr.read(dta.offset(30)) as! u32) << 8) | ((std.ptr.read(dta.offset(31)) as! u32) << 16) | ((std.ptr.read(dta.offset(32)) as! u32) << 24)
-                print_u32(size)
+                print_dir_size(size)
+                print_str(DIR_TWO_SP.as_mut_ptr())
                 const date = (std.ptr.read(dta.offset(25)) as! u16) | ((std.ptr.read(dta.offset(26)) as! u16) << 8)
                 if date != 0 {
-                    print_str(DIR_TWO_SP.as_mut_ptr())
                     const month = (date >> 5) & 0x0F
                     const day = date & 0x1F
                     var year = (date >> 9) as! u8
@@ -1166,13 +1174,13 @@ fn do_dir(arg: *mut u8) {
             status = find_call(0x12, fcb)
         }
         if count == 0 {
-            print_msg(NOT_FND.as_mut_ptr())
+            print_str(NOT_FND.as_mut_ptr())
             return
         }
         // ENDDIR: a partial line ends with CR/LF before the count.
         if line_cnt != per_line { print_crlf() }
-        print_u32(count)
-        print_msg(FILE_COUNT_TAIL.as_mut_ptr())
+        print_dir_size(count)
+        print_str(FILE_COUNT_TAIL.as_mut_ptr())
     }
 }
 
@@ -2668,14 +2676,14 @@ fn dt_call(ah: u16, cx: u16, dx: u16) {
 @unchecked
 fn set_date(year: u16, month: u8, day: u8) -> bool {
     dt_call(0x2B, year, ((month as! u16) << 8) | (day as! u16))
-    (DT_AX & 0xFF) == 0
+    (unsafe { DT_AX } & 0xFF) == 0
 }
 
 // INT 21h AH=2Dh SETTIME (CX = hours<<8 | minutes, DX = secs<<8 | hund).
 @unchecked
 fn set_time(h: u8, m: u8, s: u8, hund: u8) -> bool {
     dt_call(0x2D, ((h as! u16) << 8) | (m as! u16), ((s as! u16) << 8) | (hund as! u16))
-    (DT_AX & 0xFF) == 0
+    (unsafe { DT_AX } & 0xFF) == 0
 }
 
 // Print the current date as the original does: the three-letter

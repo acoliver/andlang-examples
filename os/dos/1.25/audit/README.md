@@ -179,7 +179,9 @@ The kernel installs vectors at [main](../src/main.and#L6492). The [startup assem
 
 [build.sh](../build.sh#L29) removes HOSTED sections before emitting the bare kernel, links [kernel startup](../src/kernel_startup.asm) first, and compiles the hosted EXE separately. The hosted FCB probes are excluded from guest candidates. The [boot sector](../boot/boot.asm) loads a relocatable kernel. [mkboot.and](../tools/mkboot.and) builds the empty-COMMAND fallback image and the standalone image using [build-command.sh](../tools/build-command.sh). [build-work.sh](../tools/build-work.sh) builds and installs four guest tools. EDLIN is an addition with no original listing here. The binary distribution and utilities without assembly listings are outside this seven-file inventory.
 
-[inputs.tsv](inputs.tsv) pins the tracked AndLang, assembly, shell and Perl inputs below the project, excluding this audit. [test-asm](../tools/test-asm.sh), [test-trans](../tools/test-trans.sh) and [test-hex2bin](../tools/test-hex2bin.sh) exercise native [ASM](../tools/scp/asm.and), [TRANS](../tools/scp/trans.and) and [HEX2BIN](../tools/scp/hex2bin.and). Their results do not transfer to the guest. [test-asm-branches-host](../tools/test-asm-branches-host.sh) compiles selected guest ASM lookup and emission functions for the host, checking JMPS and JP recognition, short-jump bytes, and signed displacement limits; its operand parser is stubbed, so it does not establish guest line parsing. [test-asm-lines-host](../tools/test-asm-lines-host.sh) compiles the guest tokenizer, operand and expression parsers, symbol-table functions, and branch encoders on the host. It checks JP/JMPS/JPE forward and backward encodings after populating the real symbol table through its two-pass API, unresolved-symbol diagnostics, mnemonic boundary rejection and out-of-range short-branch diagnostics. The harness supplies symbol definitions and controls the pass transition directly; it does not execute the complete source-line driver, collect labels from an assembly file, run a guest COM, or test file I/O. [test-asm-driver-host](../tools/test-asm-driver-host.sh) extracts the guest assembler driver and its dependencies for a host executable, then feeds it CRLF assembly text. Pass 1 must discover `BACK` and `FORWARD` and establish their addresses without a prefilled symbol table; pass 2 checks emitted JP/JMPS/JPE bytes and all 20 byte/word string spellings against the original table routes, including the separate SCAS `AE/AF` opcodes. It also checks unresolved-symbol and unknown-mnemonic rejection and output length. The symbol-table regression assembles labels and EQU definitions in two passes, compares exact PRN bytes in alphabetical order, tests selected and suppressed output, checks the no-symbol header, and retains the exact HEX stream assertion. The command-selection check calls the guest `command_requests_symbols` routine with `/S`, a non-switch suffix `/SX`, and the reference selector in byte 17 of the PSP default FCB. The pinned ASM entry reads `[FCB+17]` into `SYMFLG` (ASM.ASM:77-78), and the listing gate compares that value with `S` (ASM.ASM:2687-2689); `/S` remains supported as a guest-tail extension. A separate exact PRN fixture inserts six names out of order and verifies five entries at the `SYMWID` boundary before the sixth wraps. The existing full-driver forward-JP fixture checks that later-discovered symbols still resolve after the pass-1 table is sorted. A pass-two Y-route fixture brackets unresolved JP, JPE and LOOP targets with valid source lines and asserts their zero displacement bytes, one undefined-symbol diagnostic per line and exact listing rows. Separate X/Y/P/Z endpoint checks assert that non-file routes make no FCB writes. These checks capture through the guest output boundary but do not read an external assembly file, exercise guest file I/O, or establish DOS parser/COM execution. The original assembler's JP/JPE dispatch and encoders are in [ASM.ASM lines 2002-2100](https://github.com/microsoft/MS-DOS/blob/2d04cacc5322951f187bb17e017c12920ac8ebe2/v1.25/source/ASM.ASM#L2002-L2100); the source uses JMPS in local short transfers, for example lines 604 and 611. These host harnesses are focused checks, not full guest executable tests. [test-hex2bin-guest](../tools/test-hex2bin-guest.sh) and [test-scp-guest](../tools/test-scp-guest.sh) are focused guest probes; the latter uses the already-built project kernel, boot sector, COMMAND, ASM and TRANS binaries and checks SCP JP/JPE encodings plus selected TRANS output and diagnostics. [test-work](../tools/test-work.sh) starts with the distribution and types input. [test-image-layout](../tools/test-image-layout.sh) checks host-side disk structure. Injected caller and scripted disk checks can isolate a service, but cannot prove independent creation in the guest or equivalence to DOS. The static inventory claims no runtime results. `tools/test-fcb-delete-host.sh` extracts production `fcb_search`, `fcb_delete`, FAT12 accessors, `mutate_fcb` and `dispatch_fcb_mutation` before compiling a host harness. Synthetic sectors cover exact and wildcard deletion, hidden/system masks, read-only matches, the `*.*` zero-marker path, no-match status, multi-cluster release and packed FAT preservation. A segment-copy adapter stages a caller-owned 44-byte extended FCB with nonzero reserved bytes into the real shared mutation dispatcher; the exact returned AX and unchanged caller bytes are checked. The adapter is not the production far-copy implementation, and the harness does not execute a complete INT 21h handler, guest COM or physical disk I/O. The pinned `MSDOS.ASM:619-628,704-742,2452-2474` trace is recorded in [PARITY.md](../PARITY.md#fcb-delete-attributes-and-release). The extended search harness also checks the seven-byte DTA prefix and all result bytes against `MSDOS.ASM:2507-2524`; invalid drive rejection must set the saved FCB cursor to `FFFFh` without reading a directory sector, matching `KILLSRCH` and `KILLSRCH1` at lines 2527-2533 and 2554-2561.
+`tools/test-command-dir-host.sh` extracts the production COMMAND DIR formatter and `do_dir` for host execution, plus the kernel AH=29h parser and complete FCB root-search path. The exact integration fixture uses the parser's saved FCB with production `fcb_search` against synthetic root-sector entries and checks FOO/FOO.TXT selection for `foo`, FOO-only selection for `foo.`, FOO.TXT/OTHER.TXT selection for `*.txt`, and no-match output. Hidden and deleted entries, an end marker and a matching entry after it check filtering and stop behavior. Exact-byte formatter cases cover raw 8.3 columns, the eight packed-decimal positions plus DISP32BITS's ninth carry-count digit, zero-date and date/time rows, and `/W`; the DTA fixture uses a nonzero high word. A separate Perl model runs all 32 input bits, doubles the eight decimal positions with carry, and adds only each final carry to the top digit. It yields 100000000 for 200000000, 299999999 for 999999999, 394967295 for FFFFFFFF, and a blanked zero field for 0. The reference trace is `COMMAND.ASM:1178-1237` (`CONVLP`, `CONVWRD`, `ADC AL,0`, `DIGIT`) plus `OUT2` at 2007-2022. `COMMAND.ASM:1082` and `1119-1120` set BH to '0'-' ' before the month and hour calls; OUT2 clears BH, leaving day, year and minute zero-padded. Exact production `do_dir` rows check columns 24-31 for the date, 32-33 for spaces and 34-39 for the time, including 1:05a, noon and 1:05p. Wide-row cases check 4, 5 and 6 entries with exact byte lengths, tab and CR/LF counts, and the final file count; the sixth item starts a second row. Pagination cases check no pause after 22 normal lines or 22 wide rows (110 entries), then the first pause after 23 normal lines or 23 wide rows (115 entries). The pause check compares the full pinned text, a keyboard-boundary marker and following CR/LF, then checks that the next search resumes. Reference flow: `COMMAND.ASM:26-28,1029-1059,1128-1153` (`LINPERPAG`, `WIDEPERLIN`, `CATALOG`, `NEXENT`, `NEXLIN`, `FULLSCR`, `PAUSMES`, `SAMLIN`). No production correction was indicated by the host results. This does not link or execute COMMAND.COM and does not establish guest stack fit.
+
+[inputs.tsv](inputs.tsv) pins the tracked AndLang, assembly, shell and Perl inputs below the project, excluding this audit. [test-asm](../tools/test-asm.sh), [test-trans](../tools/test-trans.sh) and [test-hex2bin](../tools/test-hex2bin.sh) exercise native [ASM](../tools/scp/asm.and), [TRANS](../tools/scp/trans.and) and [HEX2BIN](../tools/scp/hex2bin.and). Their results do not transfer to the guest. [test-asm-branches-host](../tools/test-asm-branches-host.sh) compiles selected guest ASM lookup and emission functions for the host, checking JMPS and JP recognition, short-jump bytes, and signed displacement limits; its operand parser is stubbed, so it does not establish guest line parsing. [test-asm-lines-host](../tools/test-asm-lines-host.sh) compiles the guest tokenizer, operand and expression parsers, symbol-table functions, and branch encoders on the host. It checks JP/JMPS/JPE forward and backward encodings after populating the real symbol table through its two-pass API, unresolved-symbol diagnostics, mnemonic boundary rejection and out-of-range short-branch diagnostics. The harness supplies symbol definitions and controls the pass transition directly; it does not execute the complete source-line driver, collect labels from an assembly file, run a guest COM, or test file I/O. [test-asm-driver-host](../tools/test-asm-driver-host.sh) extracts the guest assembler driver and its dependencies for a host executable, then feeds it CRLF assembly text. Pass 1 must discover `BACK` and `FORWARD` and establish their addresses without a prefilled symbol table; pass 2 checks emitted JP/JMPS/JPE bytes and all 20 byte/word string spellings against the original table routes, including the separate SCAS `AE/AF` opcodes. It also checks unresolved-symbol and unknown-mnemonic rejection and output length. The symbol-table regression assembles labels and EQU definitions in two passes, compares exact PRN bytes in alphabetical order, tests selected and suppressed output, checks the no-symbol header, and retains the exact HEX stream assertion. The command-selection check calls the guest `command_requests_symbols` routine with `/S`, a non-switch suffix `/SX`, and the reference selector in byte 17 of the PSP default FCB. The pinned ASM entry reads `[FCB+17]` into `SYMFLG` (ASM.ASM:77-78), and the listing gate compares that value with `S` (ASM.ASM:2687-2689); `/S` remains supported as a guest-tail extension. A separate exact PRN fixture inserts six names out of order and verifies five entries at the `SYMWID` boundary before the sixth wraps. The existing full-driver forward-JP fixture checks that later-discovered symbols still resolve after the pass-1 table is sorted. A pass-two Y-route fixture brackets unresolved JP, JPE and LOOP targets with valid source lines and asserts their zero displacement bytes, one undefined-symbol diagnostic per line and exact listing rows. Separate X/Y/P/Z endpoint checks assert that non-file routes make no FCB writes. These checks capture through the guest output boundary but do not read an external assembly file, exercise guest file I/O, or establish DOS parser/COM execution. The original assembler's JP/JPE dispatch and encoders are in [ASM.ASM lines 2002-2100](https://github.com/microsoft/MS-DOS/blob/2d04cacc5322951f187bb17e017c12920ac8ebe2/v1.25/source/ASM.ASM#L2002-L2100); the source uses JMPS in local short transfers, for example lines 604 and 611. These host harnesses are focused checks, not full guest executable tests. [test-hex2bin-guest](../tools/test-hex2bin-guest.sh) and [test-scp-guest](../tools/test-scp-guest.sh) are focused guest probes; the latter uses the already-built project kernel, boot sector, COMMAND, ASM and TRANS binaries and checks SCP JP/JPE encodings plus selected TRANS output and diagnostics. [test-work](../tools/test-work.sh) starts with the distribution and types input. [test-image-layout](../tools/test-image-layout.sh) checks host-side disk structure. Injected caller and scripted disk checks can isolate a service, but cannot prove independent creation in the guest or equivalence to DOS. The static inventory claims no runtime results. `tools/test-fcb-delete-host.sh` extracts production `device_id`, `fcb_search`, `fcb_delete`, FAT12 accessors, `mutate_fcb` and `dispatch_fcb_mutation` before compiling a host harness. Synthetic sectors cover exact and wildcard deletion, hidden/system masks, read-only matches, the `*.*` zero-marker path, no-match status, multi-cluster release and packed FAT preservation. Normal and extended AH=13h calls reject exact `NUL.TXT` before disk I/O despite a live same-name root entry; `NU?.TXT` and `NUL1.TXT` use the disk delete path, with exact root markers, both FAT copies and packed neighbors checked. A segment-copy adapter stages caller-owned FCB data into the real shared mutation dispatcher; the exact returned AX and normal/extended guard bytes are checked. The adapter is not the production far-copy implementation, and the harness does not execute a complete INT 21h handler, guest COM or physical disk I/O. The pinned `MSDOS.ASM:516-543,619-628,704-742,2452-2474` trace is recorded in [PARITY.md](../PARITY.md#fcb-delete-attributes-and-release). The extended search harness also checks the seven-byte DTA prefix and all result bytes against `MSDOS.ASM:2507-2524`; invalid drive rejection must set the saved FCB cursor to `FFFFh` without reading a directory sector, matching `KILLSRCH` and `KILLSRCH1` at lines 2527-2533 and 2554-2561.
 
 The `fcb-delete-host` area map includes synthetic exact and wildcard cases for
 attribute bits `08h` and `10h`, both separately and alongside hidden/system
@@ -200,7 +202,54 @@ valid symbol value. These checks do not run ASM.COM.
 `fcb_close` and sequential FCB read/write routines with ASM's production
 `load_source`, both passes and output formatting. Synthetic source sectors
 back sequential DTA reads; directory metadata, sector I/O and DOS device
-boundaries are adapters. Initial directory entries are slots 0-5: deleted
+boundaries are adapters. `tools/test-fcb-nul-sequential-host.sh` separately
+extracts the production NUL OPEN, sequential read/write and CLOSE paths. On one caller FCB it checks
+repeated AH=14h EOF reads, two successful AH=15h writes and a later EOF read,
+including status, cursor/DEVID, DTA guards, and no disk or console output.
+`NUL1.TXT` remains the disk-name control. The same fixture also extracts
+production `read_con_record`, `read_device`, OPEN/CLOSE and sequential FCB
+read paths. Its input stream contains `A,1Ah,B`, `NEXT`, a leading `1Ah`, and
+`AFTER`. The first DTA record is exactly `A,1Ah,B,LF` with zero padding; the
+next is `NEXT,LF`. Embedded Ctrl-Z remains data. The leading Ctrl-Z returns one
+partial record, advances NR, latches CON DEVID from `FFh` to `BFh`, and is
+consumed. A repeated EOF read preserves all guarded DTA bytes and does not
+request input. CLOSE then OPEN restores CON DEVID and the next record is
+`AFTER,LF`. The complete parent source fails the embedded-Ctrl-Z data check.
+Pinned `MSDOS.ASM:1785-1880` traces READCON/ENDRDDEV and `909-929` traces
+OPENDEV; NUL `FDh` does not consume console input or clear its device bit.
+Segmented-memory, console-input and physical-I/O endpoints are adapters, not
+device read/write logic.
+
+The CON fixture captures output separately from returned FCB data. Its input
+adapter models BUFIN echo as entered text (control-Z as `^Z`) followed by CR;
+production `read_con_record` supplies LF only when it consumes that byte from
+TRANBUF's CR/LF pair, including the leading-Ctrl-Z READCON path. Assertions
+cover CR and LF split across records, one LF per consumed line, and no output
+on repeated EOF. The full c5cda5e parent fails captured-output assertion 203,
+which detects its missing READCON LF. This follows pinned `MSDOS.ASM:1791-1857`,
+BUFIN text/CR handling at `2705-2790`, Ctrl-Z echo in BUFOUT at `2992-3014`,
+and OUT at `3017-3040`. The focused
+[`test-con-buffered-host`](../tools/test-con-buffered-host.sh) extracts
+production `buffered_input` and `read_con_record` before compilation. It
+substitutes only `bios_in` and `bios_out`, retaining production editor echo.
+A four-byte `ABC` result leaves the next keyboard byte unconsumed; the next
+one-byte call consumes the buffered LF without another keyboard read. Assertions
+check exact captured bytes, keyboard position, and input/output sentinels. A leading Ctrl-Z
+returns `1Ah` plus zero padding and captures caret-Z, CR and LF; input position
+and output sentinel checked. Additional scripted cases check backspace at the
+start with no erase echo, ordinary correction (`AB`, backspace, `C` stores `AC`
+and echoes `41 42 08 20 08 43 0D 0A`), and deleting caret-echoed Ctrl-Z before
+entering `X`. The latter stores `X\r` and echoes
+`5E 5A 08 20 08 08 20 08 58 0D 0A`. Input consumption, output bytes, record
+length and guards are checked. Pinned `BACKSP`/`BACKUP`/`BACKMES`
+(`MSDOS.ASM:2813-2875`) shows `BACKUP` decrementing `DH` and `DI` before falling
+through to `BACKMES`; non-tab control bytes call `BACKMES` a second time. Tab
+erase uses its separate `BAKTAB` loop. The host fixture follows those paths.
+This narrow fixture supplements, but does not replace, the sequential FCB and
+NUL/CON checks above.
+
+Initial directory
+entries are slots 0-5: deleted
 `TEST.ASM`, `TEST.ASM`, `TEST1234.ASM`, `TEST.TXT`, `MIXED.ASM`, and
 `OTHER.TXT`; slot 6 is the first end marker. In the small success case, HEX
 lands in deleted slot 0 with cluster 4 and size 31; PRN lands in slot 6 with
@@ -249,8 +298,21 @@ bytes match the independent oracle. Source chain `2 -> 5 -> 7` and unrelated
 cluster 18 remain allocated, and each new output FAT link agrees in both FAT
 mirrors. Focused test output prints the slot and chain. The setup for the
 first disk-full run and source sectors, plus root-directory and physical sector
-I/O, remain harness adapters. This does not
-exercise physical media or cold-boot persistence. The fixture retains deleted,
+I/O, remain harness adapters. This does not exercise physical media or cold-boot
+persistence.
+
+The same production-main fixture now distinguishes an absent deleted name from
+an empty replacement without reseeding A:. After repeat AH=13h DELETE, AH=11h
+SEARCH FIRST and AH=23h FILESIZE return `FFh`; all 35 DTA bytes and four RR
+bytes remain unchanged, and the media-write counter does not advance. After
+AH=16h replaces the live file and AH=10h CLOSE persists it, AH=11h finds the
+raw directory entry with zero size and cluster. AH=23h succeeds with zero RR
+for record sizes 1 and 128, preserving RR byte four for 128-byte records,
+caller record-size/cursor fields, DTA guards and the no-write count. The pinned
+`MSDOS.ASM:2494-2533` `SRCHFRST`/`SAVPLCE`/`KILLSRCH` and `2573-2604`
+`FILESIZE` paths define these outcomes. Search, FILESIZE, directory, DTA and
+sector adapters remain synthetic; no complete guest or physical-media behavior
+is claimed. The fixture retains deleted,
 wildcard-first, exact-second, wrong-extension and end-marker entries. With the
 adapter's matched-name mutation removed, wildcard open preserves `TEST????.ASM`
 in the FCB, as production `open_ent` and pinned `DOOPEN` do; ASM then attempts
@@ -346,6 +408,24 @@ disk-full status; it now returns 1 for insufficient extension space. These
 are synthetic sectors and host-extracted code, not live DOS media or runtime
 stack-fit evidence.
 
+The ASM-main host harness also opens `SAME.DAT` on default A: through the
+extracted production AH=0Fh branch, switches the current drive to B:, and
+runs AH=27h and AH=28h with `RR=3`, `CX=2`, and `RECSIZ=128`. Both transfers
+cover exactly bytes 384..639 across sectors 20 and 21. Read and write checks
+assert `AL`, completed `CX`, the caller FCB's updated cursor, DTA guards, and
+the full 256-byte payload. The caller FCB copied back after AH=28h is passed
+to production AH=10h CLOSE; there is no harness flush call. CLOSE persists
+A:'s sector 21 with first byte `F2h`, retains A:'s size and first cluster,
+and cache-cleared OPEN plus AH=27h re-reads the written bytes. The complete
+B: sector payload, root directory sector, and both FAT copies are checked
+unchanged. Pinned `BLKRD`/`BLKWRT`/`FINBLK` (`MSDOS.ASM:1420-1451`) call
+`GETRRPOS`, `LOAD` or `STORE`, save completed CX through `SPSAVE`, and derive
+the caller's next-record fields; `CLOSE` (`1013-1053`) resolves metadata from
+the caller FCB through `GETFILE`. This exercises extracted production
+branches and routines, not a live INT 21h handler or DOS guest. Caller
+segmentation, DPBs, root/FAT sectors and data-sector I/O are host adapters;
+physical media behavior, fresh linking and runtime stack fit remain open.
+
 
 
 `tools/test-fcb-sequential-host.sh` extracts production `fcb_open`,
@@ -376,9 +456,48 @@ write/preservation, and byte-for-byte preservation of every other FCB byte.
 The pinned route is `MSDOS.ASM:2688-2695`, with `GETREC` at 2335-2356;
 `GETREC` derives the 24-bit record from the 16-bit extent and NR, and
 SETRNDREC writes RR3 only below 64. No production discrepancy was found.
-This test calls the extracted helper, not `dispatch21` or a guest INT 21h
-handler. It does not establish caller-memory staging, guest execution, linking
+The ASM-main host integration now extracts the production AH=24h branch and
+conversion helper, then uses the returned caller FCB for AH=21h reads at RR
+256 and 257 on the same persisted 516-byte synthetic `RENAMED.DAT`. It checks
+`A1 B2` and `C3 D4`, preserves the random-read cursor, follows with AH=14h
+sequential reads that advance twice and return EOF at RR 258, and asserts RR,
+caller-FCB fields, DTA suffix/guards and no media writes. In the pinned source,
+`RNDRD` (`MSDOS.ASM:1410-1413`) calls `GETRRPOS1` and `LOAD`, then reaches
+`FINRND` without the block-read increment; `FINRND` writes RR and derives
+NR/EXTENT. The FCB-to-memory bridge and dispatcher shell are extracted from
+guest source; segmented caller memory, DMA and directory/FAT/sector operations
+are adapters. This integration does not run the complete live interrupt
+handler, guest COM or physical media, and it does not establish fresh linking
 or runtime stack fit.
+
+The ASM-main harness also extracts production `dispatch_fcb_mutation`,
+`mutate_fcb` and `fcb_rename` for an AH=17h integration fixture on independent
+synthetic A:/B: roots. With the caller's drive byte zero and A: current, the
+source is renamed on A: even though B: has the same destination name and a
+same-name source. The fixture asserts `AX=1700h`, source absence on A:,
+preserved destination metadata and all 19 payload bytes after directory/FAT/
+sector-cache clearing, reopen and EOF, plus unchanged neighboring entries,
+all A: FAT copies and B: directory/FAT/data. Its DS:DX caller-memory copy,
+DPBs and all volume sectors are adapters; it does not run a live INT 21h
+handler or physical disk I/O and does not establish runtime stack fit.
+
+The ASM-main harness also calls the extracted production AH=0Fh OPEN and
+AH=14h sequential-read dispatch branches. It creates distinct `SAME.DAT`
+entries on synthetic A: and B: volumes: A: has 131 payload bytes `10h..92h`,
+and B: has 129 bytes beginning at `80h`. A zero-drive FCB opens while A: is
+current. After switching current drive to B:, the test sets DMA to `0000:6000`
+and calls AH=14h. It reads A:'s full record (`10h..8Fh`, status 0, NR=1),
+then the three-byte partial record (`90h..92h`, zero-padded to 128, status 3,
+NR=2), then EOF (status 1) without changing DTA or cursor. Guards at `5FFFh`
+and `6080h`, both root-directory snapshots and FAT images remain unchanged;
+both sector reads are traced to drive A:, sector 20, and no sector writes
+occur. Production OPEN/read dispatch, FCB staging, sequential reader, FAT
+access and cluster mapping are extracted; DPB geometry, directory lookup and
+metadata, disk sectors, current drive, segmented memory and DMA are synthetic
+adapters. This is not linked guest execution or physical media. The pinned
+trace is `DOOPEN` (`MSDOS.ASM:867-906`), `SEQRD`/`FINSEQ` (`1396-1451`),
+`LOAD` (`1865-1930`) and `GETREC` (`2335-2356`); see [PARITY.md](../PARITY.md)
+for detailed results and limits.
 
 `tools/test-fcb-sequential-write-host.sh` extracts the production
 `fcb_write_seq_far`, `fcb_write_seq_piece`, FAT12 allocation and cluster
@@ -1023,11 +1142,38 @@ execute extracted guest source with in-memory DOS shims, not ASM.COM.
 
 The kernel FCB open/close check compares the source's `GETFILE` path, not just ASM's caller-side FCB. `MSDOS.ASM:580-606` wildcard-compares all eleven bytes, ignores deleted `E5h` entries, stops at `00h` and advances after a name match with an excluded attribute. `MOVNAME` initializes normal-FCB search attributes to zero, but takes them from an extended FCB at `MSDOS.ASM:817-833`; `FOUND` tests hidden/system bits with `(~ATTRIB & entry.attribute) & 06h` and goes to `NEXTENT` for ordinary OPEN at `619-628`. OPEN calls GETFILE and DOOPEN at `865-870`; DOOPEN leaves the input FCB name bytes in place. Its saved fields are record size, file size, date/time, first cluster, last cluster and cluster-position cursor, with no directory index. CLOSE calls GETFILE again at `1013-1041`, so identity is re-established from the FCB name (including wildcards), not a saved slot or cluster comparison. For a normal FCB, MOVNAME again gives search attributes zero. The guest now uses `find_file_matching(..., 0)` for dirty CLOSE; `fcb_create` retains its independent replacement check.
 
+The ASM-main host fixture now separately checks drive binding through the
+production `kernel_fcb_open` and `fcb_close` helpers. A normal FCB with drive
+byte zero opens against A: and returns drive byte 1. After the current drive
+changes to B:, dirty CLOSE updates only A:'s entry. Clearing FAT and buffer
+caches before explicit A:/B: opens recovers sizes 23,205 and 8,738 bytes.
+This isolates the helpers, not the full INT 21h OPEN/CLOSE dispatch. The
+reference is pinned `MOVNAME`/`DOOPEN` (`MSDOS.ASM:804-833,867-906`) and
+`CLOSE` (`1013-1041`). Synthetic directory and sector adapters remain. See
+[PARITY.md](../PARITY.md#open-keeps-the-callers-record-position).
 
 
-`tools/test-fcb-search-host.sh` extracts production `fcb_search` and its first/next wrappers before compilation. Two in-memory directory sectors check exact and wildcard search, deleted/hidden/system skipping, read-only eligibility, continuation from entry 14 to entry 18 across the sector boundary, saved entry/DPB state, all 33 normal-FCB DTA bytes and `FFh` exhaustion/no-match results. Pinned `MSDOS.ASM:580-628,2494-2559` has the same behavior in these cases; this test found no production discrepancy. It does not exercise the INT 21h bridge, extended-FCB DTA prefix, physical media, linking or runtime stack fit.
 
+`tools/test-fcb-search-host.sh` extracts production `device_id`, `fcb_search`, the first/next wrappers, drive selection and AH=11h/AH=12h workhorse before compilation. Existing tests cover exact and wildcard matches, deleted/hidden/system skipping, read-only eligibility, sector continuation, caller cursor and normal/extended FCB DTA records. The reserved-device cases search `NUL.TXT` through the production lookup on both FCB forms, check caller name and extension plus device cursor, compare exact 33-byte and 40-byte DTA records with guards, and repeat SEARCH NEXT after exhaustion while requiring unchanged DTA bytes and zero directory reads. Restart and near-name miss cases are included. Pinned `MSDOS.ASM:516-543` checks only the remaining name bytes after the device stem, not the extension; `2494-2552` sets the device cursor and emits the zeroed DTA record; `2554-2570` rejects the negative cursor on NEXT. The host fixture uses synthetic media and does not establish guest execution, physical media, fresh linking or runtime stack fit.
+
+The integrated `test-command-dir-host.sh` fixture routes production `do_dir` AH=11h/AH=12h calls through the kernel's extracted `fcb_search1112`. Separate A:/B: DPBs and root sectors contain FOO.TXT at sizes 17 and 29 bytes. Existing exact-output controls cover default A:, explicit B:, lowercase `b:foo.txt`, and drive-only `B:` with a second B: file. In the new interleaving case, unqualified A: `*.txt` returns two exact A: rows at sizes 17 and 6; after AH=11h, the harness changes current drive to B: before the first AH=12h. The production routine resolves the saved A: DPB for both NEXT calls, and stores `FFFFh` in the cursor on exhaustion. A fresh unqualified command resolves B: and returns its two exact rows at sizes 29 and 31. A scratch negative control restores the former adapter, which selects the current drive on NEXT and fails the A: row assertion. Pinned `MSDOS.ASM:2494-2524,2554-2570` traces SRCHFRST/SAVPLCE and SRCHNXT restoring `DRVBP`; `COMMAND.ASM:1029-1059,1128-1153` traces CATALOG parsing and its repeated search loop. This is synthetic host evidence, not guest or physical-media execution; fresh linking and runtime stack fit remain open.
+
+
+The same integration harness extracts the production kernel `device_id` and
+constants. It compares exact DIR bytes for `NUL`, `CON.TXT` and `NUL.*`, checks
+all 33 bytes of NUL's returned DTA, verifies AH=12h reaches the `FFFFh` cursor
+without any root-sector reads, and uses `NUL1.TXT` as a near-name miss that
+must read the root. Pinned `MSDOS.ASM:516-543` checks only the remaining four
+bytes of the eight-byte name field after a device stem, not the extension;
+`2494-2550` saves and materializes the device result, and `2554-2570` exhausts
+the negative cursor on the next search. The complete parent kernel source
+fails with the old 14-byte `File not found` output for NUL; the changed source
+passes. These are synthetic host tests, not guest COMMAND execution, physical
+media or runtime stack-fit evidence. C01 and #80 guest verification remain
+open.
 `tools/test-fcb-open-host.sh` extracts the production AH=29 parser, `find_file_matching`, `fcb_open` and `fcb_close`, plus ASM's `set_ext`; directory reads, open completion, FAT loading, flush and writes are adapters. Hidden and system duplicate `TEST.ASM` entries precede an ordinary entry. Exact `TEST.ASM`, wildcard `TEST*.ASM`, and `*.*` open ordinary slot 3; hidden-only and system-only exact names return not found; read-only `TEST1234.ASM` opens slot 4. The close fixture dirties the wildcard-opened FCB and asserts that only slot 3's metadata is updated, both skipped entries' bytes remain identical, and CLOSE returns success and sets the clean flag. Clean close succeeds without a write; wrong-drive and missing-name dirty close return `FFh`. Deleted, end-marker, empty-basename, missing-name, wrong-extension and selector cases remain. The full parent guest source at `47e134bb051db62112998b43c3400d563e01dc3d` fails the close assertion with exit 74 because unfiltered lookup picks the hidden entry; changed source passes. This host harness does not prove physical media behavior, guest execution, linking or runtime stack fit.
+
+The FCB-open fixture also exercises reserved `NUL.TXT` with disk files of the same name and `NUL1.TXT` in the synthetic root. Normal and extended OPEN call extracted `device_id` and `open_device`; the fixture checks NUL's device id, zero size, record size 128, date/time adapter values, preserved FCB cursor/guard fields, and zero directory/FAT reads and writes. Normal CLOSE and extended AH=10h CLOSE return success without sector I/O. `NU?.TXT` and `NUL1.TXT` open disk entries, proving that wildcard and near-name lookups do not take the exact-device route. Disabling only extracted `device_id` in a scratch source makes the fixture fail at the device-field assertion. Pinned source evidence: `DEVNAME` (`MSDOS.ASM:516-543`), `FINDNAME` (`580-606`), `DOOPEN`/`OPENDEV` (`867-929`) and `CLOSE` (`1013-1041`). This is host-extracted code with synthetic storage, not guest execution, physical I/O, linking or runtime stack-fit evidence.
 
 
 The dispatch at `src/main.and:4394-4399,4957-5029` resolves an AH=12h call's
@@ -1147,10 +1293,19 @@ substitutes with `NEWNAM`, saves/restores `LASTENT` around the destination
 search, and calls `CHKDIRWRITE` before returning `FFh` on collision. The full
 source from `2922573` fails the synthetic wildcard case at assertion 6 because
 it rejects directory-attributed entries; the full branch parent
-`6546615fe84efb537ed33d73053a876bef1b9d89` passes. This test uses in-memory
-directory sectors and the extracted guest function; it does not exercise
-physical I/O, device-name recognition, fresh linking or runtime stack fit.
-Rename does not access FAT.
+`6546615fe84efb537ed33d73053a876bef1b9d89` passes. The dispatcher fixture
+also stages both normal-FCB drive bytes correctly, and checks exact
+`NUL.TXT` device rejection before directory I/O, wildcard `NU?.TXT` disk
+lookup, the `NUL1.TXT` near-name control, and literal and wildcard-derived
+reserved destinations. Its initial wildcard failure was an invalid second
+FCB drive byte left from seeded caller memory; a later near-name failure was
+a destination already created by the wildcard case. Both were fixture defects
+and no production source changed. The device rules follow pinned
+`MSDOS.ASM:516-543,580-606,744-802`: source `FINDNAME` checks `DEVNAME`
+before directory search and `RENFIL` checks the substituted destination.
+This test uses in-memory directory sectors and the extracted guest functions;
+it does not exercise physical I/O, fresh linking or runtime stack fit. Rename
+does not access FAT.
 
 
 `tools/test-fcb-create-extended-host.sh` extracts production AH=16h FCB
@@ -1160,7 +1315,22 @@ boundary, then checks the original header, returned status, directory attribute
 and slot, FAT12 neighbor preservation, and released old chains. Its pinned
 comparison is `MSDOS.ASM:804-855,1123-1186` (`MOVNAME`, `FINDNAME`, `CREATE`,
 `EXISTENT`, `FREESPOT` and `DOOPEN`). The parent kernel source fails the
-allowed-hidden replacement case; the current guest passes. Synthetic sectors
+allowed-hidden replacement case; the current guest passes. The fixture also
+extracts `device_id`, `open_device`, and `fcb_close_matching` for normal and
+extended `NUL.TXT` CREATE/CLOSE against a live same-name disk entry. Device
+CREATE initializes NUL's DEVID and returns success; CLOSE returns success
+without directory reads/writes or FAT writes. The complete root sector and FAT
+snapshot remain unchanged. The same focused CREATE fixture now seeds live
+`NUL1.TXT` on that root with a distinct size and a two-cluster chain, then calls
+production AH=16h CREATE and AH=10h CLOSE without reseeding. It verifies the
+ordinary disk result, slot-1
+replacement with zero size/cluster, release in both persisted FAT copies,
+packed neighbor preservation, and unchanged reserved `NUL.TXT`, payload and
+root guards. A scratch build using only a three-character NUL prefix fails at
+the direct NUL1 CREATE assertion. The FILESIZE fixture separately routes
+`NUL1.TXT` through production disk matching. These follow `DEVNAME`
+(`MSDOS.ASM:516-543`), CREATE replacement/release (`1123-1186`), `OPENDEV`
+(`867-929`) and the device return in CLOSE (`1013-1053`). Synthetic sectors
 and the host staging adapter do not establish guest execution, physical disk
 I/O, linking or runtime stack fit.
 
@@ -1175,6 +1345,15 @@ status and RR/caller-field preservation. The guest branch line is recorded in
 hidden/system allow case because FILESIZE opens with attribute zero. This
 executes extracted guest code on the host; it does not invoke INT 21h or
 establish physical media behavior, linking or runtime stack fit.
+
+The integrated ASM-main host harness also invokes the extracted AH=23h
+branch on its persisted three-byte `RENAMED.DAT` after the sequential and
+random-read controls, without reseeding. RECSIZ 1, 2, 3, 63, 64 and 128
+returns exact RR bytes `03 00 00 00`, `02 00 00 00`, `01 00 00 00`,
+`01 00 00 00`, `01 00 00 D4` and `01 00 00 D4`; RR4 is overwritten below
+64 and preserved at 64 and above. It checks status, all non-RR caller bytes, guards,
+and unchanged directory/FAT write counters. This is synthetic host evidence,
+not physical I/O, guest execution, linking or runtime stack-fit evidence.
 
 `tools/test-fcb-random-read-host.sh` extracts production `rnd_work`,
 `fcb_read_random_far`, `fcb_read_random_piece`, `fcb_read_random_block27`,
@@ -1313,3 +1492,237 @@ metadata directly. At 65,537 bytes, production AH=27h with RR=511 and CX=2
 returns AL=3/CX=2, verifies retained C7h and 127 zero padding bytes, cursor
 and DTA boundaries, then immediate EOF. `PARITY.md` records the observed
 sequence and reference paths; `areas.txt` and `services.txt` map it to K07.
+
+
+The ASM-main host harness also checks extended 44-byte FCB CREATE using
+hidden (`02h`) and system (`04h`) masks. It calls the extracted production
+AH=16h, AH=28h `CX=0`, AH=10h and AH=0Fh paths; each run binds drive byte zero
+to A:, switches the default to B: before extension/close, checks the seven-
+byte header and external caller guards, and verifies A: attributes, directory
+size and both FAT mirrors while the same-name B: entry and FAT remain unchanged.
+Cache-cleared masked reopen finds the created A: entry. The reference flow is
+`MOVNAME` (`MSDOS.ASM:804-833`), `CREATE` (`1123-1175`), `WRTEOF`
+(`2189-2225`) and `CLOSE` (`1013-1054`). These are extracted host routines
+with synthetic memory and sector adapters, not guest interrupt execution,
+physical media, fresh linking or runtime stack-fit evidence.
+The ASM-main host harness now also follows default-drive CREATE into the
+production sequential-write service. AH=16h receives a normal FCB with drive
+zero on current A:, creates the file and stages drive byte 1. The caller
+initializes RECSIZ=128 and NR/extent=0, switches current drive to B:, and
+enters extracted AH=15h with DMA `1234:5600`. The production `SEQWRT` route
+returns status 0, writes 128 deterministic bytes and advances NR to 1.
+Production AH=10h CLOSE persists the A: directory entry and both FAT copies.
+After clearing FAT and sector caches, production FCB open/read matches the
+exact payload and returns EOF; B:'s same-name entry and FAT are unchanged.
+The route is traced to `CREATE`/`DOOPEN` (`MSDOS.ASM:1123-1193,867-906`),
+`SEQWRT`/`GETREC`/`STORE`/`FINSEQ` (`1396-1408,2048-2184,2335-2356`) and
+`CLOSE` (`1013-1098`). Caller/segment staging, DMA backing memory, directory
+sectors, FAT and physical I/O are in-memory adapters. This is extracted guest
+code, not a live interrupt, physical-media test, fresh link or runtime
+stack-fit result.
+
+
+The ASM-main host fixture additionally extracts the AH=21h/AH=22h dispatch branch and `rnd_work`. It opens a same-name file on default A:, switches the default to B:, repeats AH=21h at RR=1 and verifies the caller stays bound to A:, the read trace selects A: sector 20, RR/NR do not advance, and the 128-byte DTA is bounded by intact guards. AH=22h overwrites the complete RR=1 record; production CLOSE and cache-cleared reopen/readback verify the persisted record, original prefix and unchanged B: directory/data. The pinned route is RNDRD/RNDWRT -> GETRRPOS1 -> LOAD/STORE -> FINRND (`MSDOS.ASM:1410-1418,1434-1463`), with CLOSE at 1013-1101. This confirms host-extracted behavior; it found no production discrepancy. The test uses synthetic caller memory and media adapters and is not a live interrupt, physical-media, fresh-link or runtime-stack-fit check.
+
+The same fixture now carries the persisted 516-byte A: `RENAMED.DAT` through
+AH=24h, AH=22h, production CLOSE, cache clear and reopen. It passes the FCB
+returned by SETRNDREC directly to AH=22h: EXTENT=2/NR=1 yields RR=257 and
+`E7 F8` replaces only that record. The caller cursor is unchanged, the file
+remains 516 bytes, both FAT copies and the chain stay unchanged, and B:'s
+same-name file is untouched. After reopening, RR=256 returns `A1 B2`, RR=257
+returns `E7 F8`, and RR=258 returns EOF. The reopened SETRNDREC result is
+`02 01 00 00`; the EOF path preserves it. Guards and the poisoned EOF buffer
+remain unchanged. This remains extracted host evidence with synthetic caller,
+directory, FAT and sector adapters, not physical-media, live-handler or
+runtime-stack-fit evidence. The reference trace is SETRNDREC/GETREC, RNDWRT,
+FINRND and CLOSE at `MSDOS.ASM:1013-1101,1415-1463,2335-2356,2688-2696` and
+the parity details are in `PARITY.md`.
+
+
+The ASM-main fixture now continues its AH=17h rename volume into production
+AH=13h DELETE without reseeding. It checks `AX=1300h`, caller FCB preservation
+outside the search cursor, the `E5h` A: directory marker, freed cluster 2 in
+both A: FAT mirrors, packed FAT neighbors, surrounding directory records, and
+the same-name B: file and both B: FAT copies. Cache-cleared A: OPEN fails while
+B: OPEN returns its original cluster and size. Repeating DELETE returns
+`13FFh` without changing directory, FAT or payload bytes. The comparison uses
+pinned `MSDOS.ASM:704-742` (`DELETE`/`FINDNAME`), `580-628` (`FINDNAME`), and
+`2452-2474` (`RELEASE`). B: cluster 3 is seeded with its file in the original
+fixture setup. This is extracted host code with in-memory media and a caller
+segment adapter, not a live guest or physical-media check. Fresh linking,
+runtime stack fit and C01 remain open.
+
+
+The same fixture now follows DELETE with caller-memory AH=16h CREATE on A:,
+checks all 11 bytes in reused slot 0 and zero cluster/size metadata, then runs
+AH=15h for one 128-byte record. The actual caller FCB is staged at MEMORY
+5200h; the returned AH=15h NR at FCB offset 32 is 1. Production AH=10h CLOSE
+persists size 128 and cluster 2, which is EOC in both FAT mirrors. Packed FAT
+neighbors, surrounding directory bytes, and B:'s same-name entry and FAT stay
+unchanged. Without reseeding or an artificial flush, cache-cleared production
+OPEN/READ returns the exact payload and then EOF. Pinned CREATE/DOOPEN,
+ALLOCATE and CLOSE paths are `MSDOS.ASM:1123-1193,867-906,2362-2440,
+1013-1098`; sequential write follows `SEQWRT`/`GETREC`/`STORE`/`FINSEQ` at
+`1396-1408,2048-2184,2335-2356`. Caller memory, directories, FAT and sector I/O
+remain adapters, so this is not live INT 21h or physical-media evidence.
+
+
+The replacement extension retains the prior same-volume sequence and every
+assertion that its re-created file persisted: all 128 payload bytes, both FAT
+copies, packed neighbors, B: metadata and cache-cleared readback followed by
+EOF. It then creates over that live 128-byte `RENAMED.DAT` in A: slot 0 via
+the production AH=16h dispatch and immediately calls production AH=10h CLOSE,
+without a sequential write or fixture reseed. It checks zero first-cluster and
+size metadata, cluster 2 free in both A: FAT copies, packed FAT neighbors,
+other A: entries/FAT bytes and B: unchanged. Following cache clear, OPEN
+returns the empty entry and sequential READ returns EOF with every DTA byte
+unchanged. Pinned `CREATE`/`EXISTENT` (`MSDOS.ASM:1123-1168`) releases the
+existing chain with `RELEASE` (`2452-2474`) before `FREESPOT` clears its
+metadata; `CLOSE` (`1013-1098`) and `DOOPEN` (`867-906`) provide the persisted
+and reopened state. This checks extracted production code with in-memory
+caller, segment, directory, FAT and sector adapters, not real disk I/O, a
+linked ASM.COM, or runtime stack fit.
+
+
+The final empty-replacement case in `test-asm-main-host.sh` also exercises
+production AH=21h and AH=27h dispatch after cache-cleared OPEN on the same A:
+volume, with no reseed. At RR 0 and 130, it checks EOF, AH=27h CX=0, caller
+RR/NR/EXTENT, the fourth RR byte, all 256 DTA bytes and adjacent guards, zero
+media I/O, and no return of the previously released cluster's bytes. The
+source comparison is RNDRD/GETRRPOS1/LOAD/FINRND and BLKRD/GETRRPOS/LOAD/FINBLK
+(`MSDOS.ASM:1410-1451`), with EOF in LOAD (`1865-1904`). This is host-extracted
+dispatch evidence with synthetic storage and segment adapters, not a live
+DOS/media result or runtime stack-fit check.
+
+The ASM-main host test also covers a three-byte sequential write followed by
+production CLOSE, cache-cleared OPEN and sequential read on the same synthetic
+A: volume. It checks size 3, the allocated first cluster and both FAT mirrors;
+cluster 2 had been freed by the preceding replacement and is reallocated by
+this write. It preserves packed FAT neighbors, directory neighbors and the
+same-name B: volume. The reopened FCB has the reference's 128-byte default
+record size. Before the status-3 read, all 128 DTA bytes are poisoned, with
+PSP guards at `63FFh` and `6480h`; the expected result is `D1 E2 F3`, 125 zero
+bytes, one cursor advance and intact guards. A separate full-DTA poison before
+the following read verifies status 1 leaves the DTA, guards and cursor
+unchanged. Reference paths are `DOOPEN` (`MSDOS.ASM:867-906`),
+`SEQWRT`/`STORE` (`1396-1410,2067-2095`), `CLOSE` (`1013-1053`), and
+`SEQRD`/`LOAD`/`FINSEQ` (`1396-1410,1865-1930`). The dispatch branches,
+FCB routines and close are extracted production code; sectors, caller memory
+and DMA are adapters. It is not ASM.COM, a live guest, physical-media, fresh
+link or runtime stack-fit evidence.
+
+The same persisted three-byte `RENAMED.DAT` now compares AH=23h and AH=27h
+with `RECSIZ=2`: FILESIZE returns two records; BLKRD starts at `RR=0`,
+`CX=3`, and returns `AL=3/CX=2` with `D1 E2 F3 00`. The third record and
+caller guards stay unchanged. The four-byte RR becomes 2, with `NR=2` and
+extent zero; the following block call returns EOF without changing RR,
+cursor or buffer. The pinned flow is `BLKRD` -> `GETRRPOS` -> `LOAD` ->
+`FINBLK` (`MSDOS.ASM:1420-1451`), with record and EOF handling in
+`LOAD` (`1865-1930`) and record rounding in `FILESIZE` (`2573-2604`). The
+host fixture does not seed between the prior write/close and these reads.
+
+The ASM-main host fixture also compares exact and over-requested AH=27h reads
+on the persisted three-byte `RENAMED.DAT`, without reseeding. At RR zero,
+`RECSIZ=1` with `CX=3/4` returns `AL=0/CX=3` and `AL=1/CX=3`; `RECSIZ=3`
+with `CX=1/2` returns `AL=0/CX=1` and `AL=1/CX=1`. It checks the four RR
+bytes, NR/EXTENT, `D1 E2 F3`, untouched surplus and guards, then a following
+EOF read with no cursor/buffer changes or media writes. The reference route is
+pinned `MSDOS.ASM:1420-1451` (`BLKRD`, `LOAD`, `FINBLK`). The production
+dispatch is extracted; caller memory, DMA and sectors are synthetic adapters.
+Linking and runtime stack fit remain open.
+
+The same persisted file checks `RECSIZ=2`, `CX=2` at offsets `FFFBh`,
+`FFFCh`, `FFFDh` and `FFFFh`. Pinned `SETUP` applies `PARTSEG` before `LOAD`
+(`MSDOS.ASM:1540-1582,1865-1930`): the transfer counts become 2, 2, 1 and
+0. At the first two positions, `LOAD` sees a three-byte remainder, copies a
+one-byte partial second record, and returns status 3/CX=2, which takes
+precedence over the segment trim. At `FFFDh`, `LOAD` completes one record and
+`FINBLK` returns segment status 2/CX=1. At `FFFFh`, the zero-count `SETUP`
+return reaches `FINBLK`, which retains RR=0 and reports status 2/CX=0. The
+production dispatcher measures `(AL,CX)` as `(3,2)`, `(3,2)`, `(2,1)` and
+`(2,0)`. Assertions check exact payload/padding, bytes at the segment end,
+no writes to offset zero, RR/NR/extent and unchanged media-write counters.
+Caller segmented memory and media remain adapters; physical I/O, fresh linking
+and runtime stack fit are not established.
+
+The persisted `RENAMED.DAT` harness now applies the same distinction to a
+2-byte file at `RR=257`, `RECSIZ=2`, DMA `0000:FFFFh`. With `CX=1`, segment
+fitting trims the request to zero but returns `AL=2/CX=0`; production CLOSE
+keeps size 2 and cluster 2 at EOC, with RR/NR/EXTENT, guards and write counters
+checked. Without reseeding, explicit `CX=0` at that cursor enters WRTEOF,
+allocates cluster 3 and closes a 514-byte file with chain `2 -> 3 -> FFFh`.
+Both FAT copies, packed neighbors, directory size, cache-cleared OPEN, the
+`D1 D2` prefix and EOF are checked. No extension-gap contents are assumed.
+The comparison follows `SETUP`/`PARTSEG`/`NOROOM` (`MSDOS.ASM:1540-1585`),
+`STORE` (`2067-2090`), `WRTEOF` (`2189-2225`), `ALLOCATE` (`2362-2440`),
+`FINBLK` (`1428-1451`) and `CLOSE` (`1013-1098`). The test still uses
+synthetic caller memory, DMA and sector adapters, and does not establish live
+media behavior, fresh linking or runtime stack fit.
+
+
+The `asm-main-host` K07 fixture now continues the persisted `RENAMED.DAT`
+extension at 514 bytes (`2 -> 3 -> FFFh`). At `RR=256`, `RECSIZ=2`, DMA
+`0000:FFFFh`, and `CX=1`, the production AH=28h dispatch trims the transfer
+to zero records (`AL=2/CX=0`); CLOSE preserves size 514 and both clusters.
+The same caller position with explicit `CX=0` enters WRTEOF and CLOSE persists
+512 bytes, retaining cluster 2 as EOC and freeing cluster 3 in both FAT copies.
+The harness checks the returned cursor (`RR=256`, `NR=0`, `EXTENT=2`), DMA
+and offset-zero guards, packed FAT neighbors, cache-cleared OPEN/read,
+`D1 D2`, and exact EOF. It makes no assertion about gap data and does not
+force a flush. The pinned paths are `SETUP`/`PARTSEG`/`NOROOM`
+(`MSDOS.ASM:1540-1585`), `STORE` (`2067-2090`), `FINBLK` (`1428-1451`),
+`WRTEOF` (`2189-2225`), and `CLOSE` (`1013-1098`). Sector, FCB and DMA
+storage are synthetic adapters; fresh linking and runtime stack fit remain
+open.
+
+
+The ASM-main host fixture also checks a two-record AH=28h append on the
+persisted 512-byte `RENAMED.DAT`, after the earlier truncation and without
+reseeding. At `RR=256`, `RECSIZ=2`, `CX=2` and DMA `FFFDh`, one whole record
+fits; the call returns `AL=2/CX=1`, with `RR=257`, `NR=1`, `EXTENT=1` and
+size 514. A safe-DMA retry uses the returned caller FCB cursor, not a restored
+RR, and writes the second distinct record, returning `AL=0/CX=1` and size
+516. Production CLOSE persists the size and cluster 3 allocation in both FAT
+copies; packed neighbors are unchanged. Cache-cleared OPEN verifies `D1 D2`,
+AH=27h reads the four appended bytes at offsets 512-515, and the next read is
+EOF without changing a poisoned DTA. Gap bytes remain unchecked. The pinned
+`SETUP`/`PARTSEG`, `BLKWRT`/`STORE`, `FINBLK`, `ALLOCATE` and `CLOSE` paths are
+`MSDOS.ASM:1471-1590,1420-1451,2067-2184,1428-1451,2362-2440,1013-1098`.
+Caller memory, DMA, FAT and sector I/O are synthetic adapters; this is not
+live guest or physical-media evidence, and it does not establish runtime stack
+fit.
+
+The ASM-main host fixture also links the extracted AH=23h FILESIZE helper to
+AH=22h random-write dispatch without reseeding the returned RR. Its persisted
+516-byte `RENAMED.DAT` case uses `RECSIZ=5`, writes five bytes at offset 520,
+closes through production FCB dispatch, clears caches, and checks size 525,
+record 105 EOF, bytes at 512 and 520..524, both FAT mirrors, and unchanged B:
+state. Caller-segment copies, drive geometry, sector I/O and disk persistence
+are synthetic adapters; the test is not live interrupt or guest COM coverage.
+See the matching FILESIZE/random-write trace and limits in [PARITY.md](../PARITY.md).
+
+
+The ASM-main K07 fixture now continues the persisted 525-byte `RENAMED.DAT`
+through extracted AH=23h FILESIZE and AH=28h `CX=0` calls without reseeding.
+With `RECSIZ=4`, FILESIZE returns RR=132. The fixture snapshots the returned
+FCB and passes it unchanged to WRTEOF; production CLOSE persists 528 bytes,
+and cache-cleared OPEN/read verifies `C1 C2 C3 C4 C5` at bytes 520..524 and
+EOF at 528. A following `RR=131`, `CX=0` call truncates to 524; CLOSE and
+cache-cleared OPEN/read verify `C1 C2 C3 C4` and EOF. It checks status, zero
+completed records, FCB fields and surrounding guards, both FAT mirrors, and
+unchanged B: state. Bytes 516..519 and extension-gap contents are not asserted.
+The pinned paths are `FILESIZE` (`MSDOS.ASM:2573-2604`), `BLKWRT`/`FINBLK`/
+`WRTEOF` (`1425-1451,2189-2225`) and `CLOSE` (`1013-1098`). Dispatch, FCB,
+allocation and close logic are extracted production code. Caller memory, DMA,
+directory and FAT metadata, and sector I/O remain in-memory adapters; physical
+media, a fresh link and runtime stack fit remain open.
+
+The expanded DIR fixture includes exact mixed-case pattern and switch cases
+for separated and attached `/W` and `/P`, explicit drive selection, combined
+switches, an unknown switch before `/W`, and reset on the next command. Case
+103 also reseeds its `FOO.TXT` root entry after the preceding wildcard test
+reuses that slot. The scanner correction follows `COMMAND.ASM:814-835` by
+continuing through switch letters and inspecting attached slash bytes rather
+than skipping the complete pattern token. The root search is the extracted
+guest `fcb_search` with synthetic sectors; no guest COM or stack-fit claim is
+made.

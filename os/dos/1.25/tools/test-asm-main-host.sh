@@ -81,6 +81,7 @@ extract_functions() {
 
 cat >>"$work/harness.and" <<'EOF'
 
+const DEV_CON: u8 = 0xFF
 static mut PSP: [u8; 65536] = [0; 65536]
 static mut HEX_OUT: [u8; 4096] = [0; 4096]
 static mut HEX_LEN: u16 = 0
@@ -98,6 +99,7 @@ static mut DRIVE_FATMEDIA: [u8; 6144] = [0; 6144]
 static mut DRIVE_DIRMEDIA: [u8; 3072] = [0; 3072]
 static mut MULTI_VOLUME: u8 = 0
 static mut DTASTAGE: [u8; 2048] = [0; 2048]
+static mut CON_CTRLZ: bool = false
 static mut BLOCK28_DS: u16 = 0
 static mut BLOCK28_DX: u16 = 0
 static mut BLOCK28_CX: u16 = 0
@@ -115,8 +117,9 @@ static mut BLOCK28_ACTUAL: u16 = 0
 static mut SECTBUF: [u8; 512] = [0; 512]
 static mut DIRMEDIA: [u8; 512] = [0; 512]
 static mut READ_SECTORS: [u16; 256] = [0; 256]
+static mut READ_DRIVES: [u8; 256] = [0; 256]
 static mut READ_COUNT: u16 = 0
-static mut FAT_READ_SECTORS: [u16; 64] = [0; 64]
+static mut FAT_READ_SECTORS: [u16; 256] = [0; 256]
 static mut FAT_READ_COUNT: u16 = 0
 static mut FAT_WRITE_SECTORS: [u16; 64] = [0; 64]
 static mut FAT_WRITE_COUNT: u16 = 0
@@ -124,6 +127,14 @@ static mut LAST_RECORD: u8 = 0
 static mut FATIMG: [u8; 512] = [0; 512]
 static mut FATMEDIA: [u8; 1024] = [0; 1024]
 static mut FCBDATA: [u8; 3002] = [0; 3002]
+static mut MEMORY: [u8; 65536] = [0; 65536]
+static mut OPEN15_DS: u16 = 0
+static mut OPEN15_DX: u16 = 0
+static mut OPEN15_STATUS: u8 = 0
+static mut FCBSEQ_DS: u16 = 0
+static mut FCBSEQ_DX: u16 = 0
+static mut FCBSEQ_FN: u16 = 0
+static mut FCBSEQ_STATUS: u8 = 0
 static mut FATDRV: u8 = 0
 static mut FATDIRTY0: u8 = 0
 static mut FATDIRTY1: u8 = 0
@@ -409,7 +420,7 @@ fn try_read_lba(drv: u8, lba: u16, count: u8, buf: *mut u8) -> (u8, u16) {
         var i: u8 = 0
         while i < count {
             const sector = lba + i as! u16
-            if FAT_READ_COUNT >= 64 { print("FAIL FAT read trace overflow"); std.process.exit(250) }
+            if FAT_READ_COUNT >= 256 { print("FAIL FAT read trace overflow"); std.process.exit(250) }
             std.ptr.write(FAT_READ_SECTORS.as_mut_ptr().offset(FAT_READ_COUNT as! isize), sector)
             FAT_READ_COUNT = FAT_READ_COUNT + 1
             var j: u16 = 0
@@ -452,6 +463,7 @@ fn disk_read_lba(drv: u8, lba: u16, count: u16, dst: *mut u8) -> u8 {
         if OUTPUT_WRITE_ACTIVE == 0 {
             if READ_COUNT >= 256 { print("FAIL data read trace overflow"); std.process.exit(250) }
             std.ptr.write(READ_SECTORS.as_mut_ptr().offset(READ_COUNT as! isize), lba)
+            std.ptr.write(READ_DRIVES.as_mut_ptr().offset(READ_COUNT as! isize), drv)
             READ_COUNT = READ_COUNT + 1
         }
         var i: u16 = 0
@@ -3589,10 +3601,103 @@ fn main() {
             }
             LARGE_VOLUME = 0
         }
+    test_default_drive_open_sequential_read()
+    test_default_drive_random_read_write()
+    test_default_drive_random_block_cross_volume()
+    test_default_drive_close()
+    test_default_drive_create_extend_close()
+    test_default_drive_create_sequential_write_close()
+    test_extended_default_drive_create_masks()
     println("Guest ASM main host test passed")
 }
 EOF
 
+# Extract the production AH=0Fh and AH=14h branch bodies with caller staging.
+{
+    printf '\n@unchecked\nfn dispatch21_open_seq(r: Intpack) -> u16 {\n    unsafe {\n        const fn_num = ((r.ax >> 8) & 0xFF) as! u8\n'
+    awk '
+        /^        } else if fn_num == 0x0F \{/ { print "        if fn_num == 0x0F {"; active=1; next }
+        active && /^        } else if fn_num == 0x13/ { active=0; next }
+        active { print }
+    ' "$kernel_source"
+    awk '
+        /^        } else if fn_num == 0x10 \|\| fn_num == 0x14 \|\| fn_num == 0x15 \|\| fn_num == 0x16 \{/ { print "        } else if fn_num == 0x10 || fn_num == 0x14 || fn_num == 0x15 || fn_num == 0x16 {"; active=1; next }
+        active && /^        } else if fn_num == 0x21/ { active=0; next }
+        active { sub(/FCBSEQ_FN = fn_num$/, "FCBSEQ_FN = fn_num as! u16"); print }
+    ' "$kernel_source"
+    printf '        } else { return 0xFFFF }\n    }\n}\n'
+} >>"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
+fn test_default_drive_open_sequential_read() {
+    unsafe {
+        MULTI_VOLUME = 1; CURRENT_DRIVE = 0; FATDRV = 0xFF; BUFDIRTY = 0; KEEP_VOLUME = 1
+        const fats_ptr = DRIVE_FATMEDIA.as_mut_ptr()
+        const dirs_ptr = DRIVE_DIRMEDIA.as_mut_ptr()
+        const data_ptr = DRIVE_DISK.as_mut_ptr()
+        const mem = MEMORY.as_mut_ptr()
+        const psp = PSP.as_mut_ptr()
+        var i: u16 = 0
+        while i < 4096 { std.ptr.write(fats_ptr.offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 1536 { std.ptr.write(dirs_ptr.offset(i as! isize), 0); i = i + 1 }
+        const name = [83,65,77,69,32,32,32,32,68,65,84]
+        i = 0
+        while i < 11 { std.ptr.write(dirs_ptr.offset(i as! isize), name[i as usize]); std.ptr.write(dirs_ptr.offset((512 + i) as! isize), name[i as usize]); i = i + 1 }
+        std.ptr.write(dirs_ptr.offset(11), 0x20); std.ptr.write(dirs_ptr.offset(26), 2); std.ptr.write(dirs_ptr.offset(28), 131)
+        std.ptr.write(dirs_ptr.offset(523), 0x20); std.ptr.write(dirs_ptr.offset(538), 2); std.ptr.write(dirs_ptr.offset(540), 129)
+        fat_set(fats_ptr, 2, 0xFFF); fat_set(fats_ptr.offset(1024), 2, 0xFFF)
+        fat_set(fats_ptr.offset(2048), 2, 0xFFF); fat_set(fats_ptr.offset(3072), 2, 0xFFF)
+        i = 0
+        while i < 131 { std.ptr.write(data_ptr.offset(i as! isize), (0x10 + i) as! u8); i = i + 1 }
+        i = 0
+        while i < 129 { std.ptr.write(data_ptr.offset((40960 + i) as! isize), (0x80 + i) as! u8); i = i + 1 }
+        var roots: [u8; 64] = [0; 64]
+        i = 0
+        while i < 32 { roots[i as usize] = std.ptr.read(dirs_ptr.offset(i as! isize)); roots[(32 + i) as usize] = std.ptr.read(dirs_ptr.offset((512 + i) as! isize)); i = i + 1 }
+        var fats: [u8; 4096] = [0; 4096]
+        i = 0
+        while i < 4096 { fats[i as usize] = std.ptr.read(fats_ptr.offset(i as! isize)); i = i + 1 }
+        std.ptr.write(mem.offset(0x4FFF), 0xA7); std.ptr.write(mem.offset(0x5025), 0xA7); std.ptr.write(mem.offset(0x5000), 0)
+        i = 0
+        while i < 11 { std.ptr.write(mem.offset((0x5001 + i) as! isize), name[i as usize]); i = i + 1 }
+        i = 0
+        while i < 260 { std.ptr.write(psp.offset((0x5FFF + i) as! isize), 0xD6); i = i + 1 }
+        const regs = Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0x6000, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5000, cx: 0, ax: 0x0F00, ip: 0, cs: 0, flags: 0 }
+        check(dispatch21_open_seq(regs) == 0, 710)
+        check(std.ptr.read(mem.offset(0x5000)) == 1 && std.ptr.read(mem.offset(0x5010)) == 131 && std.ptr.read(mem.offset(0x5011)) == 0, 711)
+        check(std.ptr.read(mem.offset(0x4FFF)) == 0xA7 && std.ptr.read(mem.offset(0x5025)) == 0xA7, 712)
+        CURRENT_DRIVE = 1
+        DMA_SEG = 0; DMA_OFF = 0x6000; READ_COUNT = 0
+        check(dispatch21_open_seq(Intpack { ax: 0x1400, ..regs }) == 0, 713)
+        check(READ_COUNT == 1 && READ_DRIVES[0] == 0 && READ_SECTORS[0] == 20 && std.ptr.read(mem.offset(0x5000)) == 1, 726)
+        i = 0
+        while i < 128 { check(std.ptr.read(psp.offset((0x6000 + i) as! isize)) == (0x10 + i) as! u8, 714); i = i + 1 }
+        check(std.ptr.read(mem.offset(0x5020)) == 1 && std.ptr.read(mem.offset(0x5021)) == 0, 715)
+        i = 0
+        while i < 128 { std.ptr.write(psp.offset((0x6000 + i) as! isize), 0xD6); i = i + 1 }
+        check(dispatch21_open_seq(Intpack { ax: 0x1400, ..regs }) == 3, 716)
+        check(READ_COUNT == 2 && READ_DRIVES[1] == 0 && READ_SECTORS[1] == 20, 727)
+        i = 0
+        while i < 3 { check(std.ptr.read(psp.offset((0x6000 + i) as! isize)) == (0x90 + i) as! u8, 717); i = i + 1 }
+        i = 3
+        while i < 128 { check(std.ptr.read(psp.offset((0x6000 + i) as! isize)) == 0, 718); i = i + 1 }
+        check(std.ptr.read(mem.offset(0x5020)) == 2 && std.ptr.read(mem.offset(0x5021)) == 0, 719)
+        i = 0
+        while i < 128 { std.ptr.write(psp.offset((0x6000 + i) as! isize), 0xD6); i = i + 1 }
+        check(dispatch21_open_seq(Intpack { ax: 0x1400, ..regs }) == 1, 720)
+        check(READ_COUNT == 2 && READ_COUNT > 0 && DRIVE_WRITE0 == 0 && DRIVE_WRITE1 == 0 && DRIVE_WRITE2 == 0 && DRIVE_WRITE3 == 0, 728)
+        i = 0
+        while i < 128 { check(std.ptr.read(psp.offset((0x6000 + i) as! isize)) == 0xD6, 721); i = i + 1 }
+        check(std.ptr.read(mem.offset(0x5020)) == 2 && std.ptr.read(mem.offset(0x5021)) == 0 && std.ptr.read(psp.offset(0x5FFF)) == 0xD6 && std.ptr.read(psp.offset(0x6080)) == 0xD6, 722)
+        i = 0
+        while i < 32 { check(std.ptr.read(dirs_ptr.offset(i as! isize)) == roots[i as usize] && std.ptr.read(dirs_ptr.offset((512 + i) as! isize)) == roots[(32 + i) as usize], 723); i = i + 1 }
+        i = 0
+        while i < 4096 { check(std.ptr.read(fats_ptr.offset(i as! isize)) == fats[i as usize], 724); i = i + 1 }
+        check(DRIVE_WRITE0 == 0 && DRIVE_WRITE1 == 0 && DRIVE_WRITE2 == 0 && DRIVE_WRITE3 == 0, 725)
+        println("AH=0Fh OPEN on default A:, then default B:, AH=14h reads: A binding, exact full and padded partial records, EOF, guards and unchanged volumes passed")
+    }
+}
+EOF
 extract_functions "$kernel_source" fat_get fat_set cluster_sector alloc_cluster >>"$work/harness.and"
 extract_functions "$kernel_source" find_file find_file_matching fcb_open fcb_open_matching | sed 's/^fn fcb_open(/fn kernel_fcb_open(/' >>"$work/harness.and"
 extract_functions "$kernel_source" fcb_open_matching | sed -e 's/^fn fcb_open_matching(/fn kernel_fcb_open_prod(/' -e 's/open_ent(drv, fcb, ent)/kernel_open_ent(drv, fcb, ent)/' >>"$work/harness.and"
@@ -3601,11 +3706,46 @@ extract_functions "$kernel_source" read_fat load_fat write_fat fcb_close fcb_clo
     | sed -e 's/disk_write_lba(drv, lba, fatsiz, img)/disk_write_lba(drv, lba, fatsiz as! u16, img)/' -e 's/^fn fcb_delete(/fn kernel_fcb_delete(/' -e 's/^fn fcb_create(/fn kernel_fcb_create(/' -e 's/open_ent(drv, fcb, target)/kernel_open_ent(drv, fcb, target)/' >>"$work/harness.and"
 extract_functions "$kernel_source" fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_in fcb_write_seq_far fcb_write_seq_piece fcb_piece_out fcb_read_seq_far fcb_read_seq_piece \
     | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
-extract_functions "$kernel_source" fcb_stage_in fcb_stage_out fcb_normalize fcb_drive fcb_trim_count fcb_write_random_piece fcb_write_block_eof fcb_write_random_block fcb_write_random_block28 fcb_store_rr \
+extract_functions "$kernel_source" fcb_normalize fcb_drive fcb_trim_count fcb_write_random_piece fcb_write_block_eof fcb_write_random_block fcb_write_random_block28 fcb_store_rr fcb_set_random_record \
+    | sed -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' -e 's/fcb_stage_in(/block28_stage_in(/g' -e 's/fcb_stage_out(/block28_stage_out(/g' >>"$work/harness.and"
+extract_functions "$kernel_source" fcb_open15 fcb_seq_work \
+    | sed -e 's/fcb_stage_in(/dispatch_stage_in(/g' -e 's/fcb_stage_out(/dispatch_stage_out(/g' -e 's/fcb_open(0, fcb)/kernel_fcb_open(0, fcb)/g' -e 's/fcb_create(drv, fcb,/kernel_fcb_create(drv, fcb,/g' >>"$work/harness.and"
+extract_functions "$kernel_source" fcb_stage_in fcb_stage_out \
+    | sed -e 's/^fn fcb_stage_in(/fn dispatch_stage_in(/' -e 's/^fn fcb_stage_out(/fn dispatch_stage_out(/' -e 's/std.x86.far_copy_from_seg(/fcb_memory_from_seg(/g' -e 's/std.x86.far_copy_to_seg(/fcb_memory_to_seg(/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' >>"$work/harness.and"
+extract_functions "$kernel_source" fcb_stage_in fcb_stage_out \
     | sed -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' >>"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
+static mut BLOCK27_MEMORY_CALLER: u8 = 0
+@unchecked
+fn block27_stage_in(r: Intpack) -> *mut u8 {
+    unsafe { if BLOCK27_MEMORY_CALLER != 0 { dispatch_stage_in(r) } else { fcb_stage_in(r) } }
+}
+@unchecked
+fn block27_stage_out(r: Intpack) {
+    unsafe { if BLOCK27_MEMORY_CALLER != 0 { dispatch_stage_out(r) } else { fcb_stage_out(r) } }
+}
+static mut BLOCK28_MEMORY_CALLER: u8 = 0
+@unchecked
+fn block28_stage_in(r: Intpack) -> *mut u8 {
+    unsafe { if BLOCK28_MEMORY_CALLER != 0 { dispatch_stage_in(r) } else { fcb_stage_in(r) } }
+}
+@unchecked
+fn block28_stage_out(r: Intpack) {
+    unsafe { if BLOCK28_MEMORY_CALLER != 0 { dispatch_stage_out(r) } else { fcb_stage_out(r) } }
+}
+EOF
 extract_functions "$kernel_source" fcb_read_random_piece fcb_read_random_block fcb_read_random_block27 \
-    | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
-# Extract the guest AH=27h dispatch branch so the host case enters through its real register/FCB staging path.
+    | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/fcb_stage_in(/block27_stage_in(/g' -e 's/fcb_stage_out(/block27_stage_out(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
+extract_functions "$kernel_source" fcb_read_random_far fcb_write_random_far rnd_work \
+    | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' \
+          -e 's/fcb_stage_in(/dispatch_stage_in(/g' -e 's/fcb_stage_out(/dispatch_stage_out(/g' \
+          -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
+static mut RND_DS: u16 = 0
+static mut RND_DX: u16 = 0
+static mut RND_FN: u8 = 0
+static mut RND_STATUS: u8 = 0
+EOF
 {
     printf '\n@unchecked\nfn dispatch21_27(r: Intpack) -> u16 {\n    unsafe {\n'
     awk '
@@ -3625,14 +3765,32 @@ extract_functions "$kernel_source" fcb_read_random_piece fcb_read_random_block f
     ' "$kernel_source"
     printf '    }\n}\n'
 } >>"$work/harness.and"
-
-
 {
     printf '\n@unchecked\nfn dispatch21_23(r: Intpack) -> u16 {\n    unsafe {\n        const fn_num = ((r.ax >> 8) & 0xFF) as! u8\n'
     awk '/^            if fn_num == 0x23 \{ return fcb_file_size\(r\) as! u16 \}/ { print; exit }' "$kernel_source"
     printf '        0xFFFF\n    }\n}\n'
 } >>"$work/harness.and"
 extract_functions "$kernel_source" fcb_file_size >>"$work/harness.and"
+extract_functions "$kernel_source" fcb_file_size \
+    | sed -e 's/^fn fcb_file_size(/fn fcb_file_size_memory(/' -e 's/fcb_stage_in(/dispatch_stage_in(/g' \
+          -e 's/std.x86.far_copy_to_seg(/fcb_memory_to_seg(/g' >>"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
+@unchecked
+fn dispatch21_23_memory(r: Intpack) -> u16 {
+    unsafe { if ((r.ax >> 8) & 0xFF) as! u8 == 0x23 { return fcb_file_size_memory(r) as! u16 }; 0xFFFF }
+}
+EOF
+{
+    printf '\n@unchecked\nfn dispatch21_24(r: Intpack) -> u16 {\n    unsafe {\n        const fn_num = ((r.ax >> 8) & 0xFF) as! u8\n        if fn_num == 0x24 {\n'
+    awk '
+        index($0, "fn_num == 0x23 || fn_num == 0x24") { branch=1; next }
+        branch && index($0, "fn_num == 0x27") { exit }
+        branch && /^            const raw = fcb_stage_in\(r\)/ { active=1 }
+        active { print }
+        active && /^            return 0$/ { exit }
+    ' "$kernel_source" | sed -e 's/fcb_stage_in(/dispatch_stage_in(/g' -e 's/std\.x86\.far_copy_to_seg(/fcb_memory_to_seg(/g'
+    printf '        }\n        0xFFFF\n    }\n}\n'
+} >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
 static mut SEARCH1112_DS: u16 = 0
 static mut SEARCH1112_DX: u16 = 0
@@ -3641,6 +3799,17 @@ static mut SEARCH1112_STATUS: u8 = 0
 static mut SEARCH1112_DTA: [u8; 40] = [0; 40]
 static mut SEARCH_DTA_SNAPSHOT: [u8; 35] = [0; 35]
 EOF
+# Extract the guest AH=21h/AH=22h dispatch branch, including production rnd_work.
+{
+    printf '\n@unchecked\nfn dispatch21_random(r: Intpack) -> u16 {\n    unsafe {\n        const fn_num = ((r.ax >> 8) & 0xFF) as! u8\n'
+    awk '
+        /^        } else if fn_num == 0x21 \|\| fn_num == 0x22 \{/ { active=1; next }
+        /^        } else if fn_num == 0x23/ { if (active) exit }
+        active { print }
+    ' "$kernel_source"
+    printf '        0xFFFF\n    }\n}\n'
+} >>"$work/harness.and"
+
 extract_functions "$kernel_source" fcb_search1112 | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/SEARCH1112_DTA.as_ptr()/SEARCH1112_DTA.as_mut_ptr()/g' >>"$work/harness.and"
 {
     printf '
@@ -3660,6 +3829,395 @@ fn dispatch21_search(r: Intpack) -> u16 {
 '
 } >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
+@unchecked
+fn fcb_memory_from_seg(_seg: u16, off: u16, dst: *mut u8, len: u16) {
+    var i: u16 = 0
+    while i < len { unsafe { std.ptr.write(dst.offset(i as! isize), MEMORY[(off + i) as usize]) }; i = i + 1 }
+}
+@unchecked
+fn fcb_memory_to_seg(_seg: u16, off: u16, src: *mut u8, len: u16) {
+    var i: u16 = 0
+    while i < len { unsafe { std.ptr.write(MEMORY.as_mut_ptr().offset((off + i) as! isize), std.ptr.read(src.offset(i as! isize))) }; i = i + 1 }
+}
+
+@unchecked
+fn dispatch21_open(r: Intpack) -> u16 {
+    unsafe {
+        const fn_num = ((r.ax >> 8) & 0xFF) as! u8
+        if fn_num == 0x0F {
+            OPEN15_DS = r.ds
+            OPEN15_DX = r.dx
+            fcb_open15()
+            return OPEN15_STATUS as! u16
+        }
+        if fn_num == 0x10 || fn_num == 0x14 || fn_num == 0x15 || fn_num == 0x16 {
+            FCBSEQ_DS = r.ds
+            FCBSEQ_DX = r.dx
+            FCBSEQ_FN = fn_num as! u16
+            DMA_SEG = r.es
+            DMA_OFF = r.di
+            fcb_seq_work()
+            return FCBSEQ_STATUS as! u16
+        }
+        0xFFFF
+    }
+}
+
+@unchecked
+fn dispatch21_28_create_case(r: Intpack) -> u16 {
+    unsafe {
+        BLOCK28_DS = r.ds
+        BLOCK28_DX = r.dx
+        BLOCK28_CX = r.cx
+        DMA_SEG = r.es
+        DMA_OFF = r.di
+        fcb_write_random_block28()
+        BLOCK28_STATUS as! u16
+    }
+}
+
+fn test_default_drive_create_extend_close() {
+    unsafe {
+        MULTI_VOLUME = 1
+        CURRENT_DRIVE = 0
+        var i: u16 = 0
+        while i < 1536 { std.ptr.write(DRIVE_DIRMEDIA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        const a_root = DRIVE_DIRMEDIA.as_mut_ptr()
+        const b_root = DRIVE_DIRMEDIA.as_mut_ptr().offset(512)
+        const name = [67,82,79,83,83,32,32,32,68,65,84]
+        i = 0
+        while i < 11 { std.ptr.write(b_root.offset(i as! isize), name[i as usize]); i = i + 1 }
+        std.ptr.write(b_root.offset(11), 0x20)
+        std.ptr.write(b_root.offset(26), 3)
+        std.ptr.write(b_root.offset(28), 0xB2)
+        std.ptr.write(b_root.offset(29), 0xB2)
+        i = 0
+        while i < 4096 { std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(0), 0xF8); std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1), 0xFF); std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(2), 0xFF)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1024), 0xF8); std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1025), 0xFF); std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1026), 0xFF)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(512), 0xF8); std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(513), 0xFF); std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(514), 0xFF)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1024), 0xF8); std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1025), 0xFF); std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1026), 0xFF)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1536), 0xF8); std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1537), 0xFF); std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1538), 0xFF)
+        FATDRV = 0xFF; BUFDIRTY = 0; FATDIRTY0 = 0; FATDIRTY1 = 0
+        var b_dir_before: [u8; 32] = [0; 32]
+        i = 0
+        while i < 32 { b_dir_before[i as usize] = std.ptr.read(b_root.offset(i as! isize)); i = i + 1 }
+        var b_fat_before: [u8; 1024] = [0; 1024]
+        i = 0
+        while i < 1024 { b_fat_before[i as usize] = DRIVE_FATMEDIA[(1024 + i as usize) as usize]; i = i + 1 }
+        i = 0
+        while i < 44 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5400 + i) as! isize), 0xA5); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5400), 0)
+        i = 0
+        while i < 11 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5401 + i) as! isize), name[i as usize]); i = i + 1 }
+        const create_regs = Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5400, cx: 0, ax: 0x1600, ip: 0, cs: 0, flags: 0 }
+        check(dispatch21_open(create_regs) == 0, 601)
+        check(MEMORY[0x5400] == 1, 602)
+        check(MEMORY[0x5410] == 0 && MEMORY[0x5411] == 0 && MEMORY[0x5412] == 0 && MEMORY[0x5413] == 0, 603)
+        i = 37
+        while i < 44 { check(MEMORY[(0x5400 + i) as usize] == 0xA5, 604); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x540E), 1); std.ptr.write(MEMORY.as_mut_ptr().offset(0x540F), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5421), 1); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5422), 0); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5423), 0); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5424), 0)
+        i = 0
+        while i < 37 { std.ptr.write(PSP.as_mut_ptr().offset((0x5400 + i) as! isize), MEMORY[(0x5400 + i) as usize]); i = i + 1 }
+        CURRENT_DRIVE = 1
+        check(dispatch21_28_create_case(Intpack { dx: 0x5400, cx: 0, di: 0x5500, es: 0, ax: 0x2800, ..create_regs }) == 0, 605)
+        i = 0
+        while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5400 + i) as! isize), PSP[(0x5400 + i) as usize]); i = i + 1 }
+        check(MEMORY[0x5400] == 1, 606)
+        i = 0
+        while i < 32 { check(std.ptr.read(b_root.offset(i as! isize)) == b_dir_before[i as usize], 607); i = i + 1 }
+        i = 0
+        while i < 1024 { check(DRIVE_FATMEDIA[(1024 + i as usize) as usize] == b_fat_before[i as usize], 608); i = i + 1 }
+        check(dispatch21_open(Intpack { ax: 0x1000, ..create_regs }) == 0, 609)
+        check(MEMORY[0x5400] == 1, 610)
+        i = 0
+        while i < 32 { check(std.ptr.read(b_root.offset(i as! isize)) == b_dir_before[i as usize], 617); i = i + 1 }
+        i = 0
+        while i < 1024 { check(DRIVE_FATMEDIA[(1024 + i as usize) as usize] == b_fat_before[i as usize], 618); i = i + 1 }
+        check(std.ptr.read(a_root.offset(26)) == 2 && std.ptr.read(a_root.offset(27)) == 0, 611)
+        check(std.ptr.read(a_root.offset(28)) == 1 && std.ptr.read(a_root.offset(29)) == 0, 612)
+        check(DRIVE_FATMEDIA[3] == 0xFF && DRIVE_FATMEDIA[4] == 0x0F, 619)
+        check(DRIVE_FATMEDIA[515] == 0xFF && DRIVE_FATMEDIA[516] == 0x0F, 620)
+        FATDRV = 0xFF; BUFDIRTY = 0
+        var reopen_a: [u8; 37] = [0; 37]
+        i = 0
+        while i < 12 { reopen_a[i as usize] = MEMORY[(0x5400 + i) as usize]; i = i + 1 }
+        check(kernel_fcb_open(0, reopen_a.as_mut_ptr()) == 0, 621)
+        check(reopen_a[0] == 1 && reopen_a[16] == 1 && reopen_a[17] == 0 && reopen_a[25] == 2 && reopen_a[26] == 0, 622)
+        println("AH=16h CREATE on default A:, AH=28h WRTEOF after switching to B:, then AH=10h CLOSE: FCB drive byte, guards, raw A: size/cluster and both FATs passed; same-name B: directory and FAT unchanged; cache-cleared A: reopen passed")
+    }
+}
+
+fn test_default_drive_create_sequential_write_close() {
+    unsafe {
+        MULTI_VOLUME = 1
+        CURRENT_DRIVE = 0
+        var i: u16 = 0
+        while i < 1536 { std.ptr.write(DRIVE_DIRMEDIA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 4096 { std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr(), 0xF8)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1), 0xFF)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(2), 0xFF)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(512), 0xF8)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(513), 0xFF)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(514), 0xFF)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1024), 0xF8)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1025), 0xFF)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1026), 0xFF)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1536), 0xF8)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1537), 0xFF)
+        std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1538), 0xFF)
+        FATDRV = 0xFF; BUFDIRTY = 0; FATDIRTY0 = 0; FATDIRTY1 = 0
+        const b_root = DRIVE_DIRMEDIA.as_mut_ptr().offset(512)
+        const name = [83,69,81,87,82,32,32,32,68,65,84]
+        i = 0
+        while i < 11 { std.ptr.write(b_root.offset(i as! isize), name[i as usize]); i = i + 1 }
+        std.ptr.write(b_root.offset(11), 0x20)
+        std.ptr.write(b_root.offset(26), 3)
+        std.ptr.write(b_root.offset(28), 0xB2); std.ptr.write(b_root.offset(29), 0xB2)
+        var b_dir_before: [u8; 32] = [0; 32]
+        i = 0
+        while i < 32 { b_dir_before[i as usize] = std.ptr.read(b_root.offset(i as! isize)); i = i + 1 }
+        var b_fat_before: [u8; 1024] = [0; 1024]
+        i = 0
+        while i < 1024 { b_fat_before[i as usize] = DRIVE_FATMEDIA[(1024 + i as usize) as usize]; i = i + 1 }
+        i = 0
+        while i < 44 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5400 + i) as! isize), 0xA5); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5400), 0)
+        i = 0
+        while i < 11 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5401 + i) as! isize), name[i as usize]); i = i + 1 }
+        const regs = Intpack { gs: 0, fs: 0, es: 0x1234, ds: 0x1234, di: 0x5600, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5400, cx: 0, ax: 0x1600, ip: 0, cs: 0, flags: 0 }
+        check(dispatch21_open(regs) == 0, 640)
+        check(MEMORY[0x5400] == 1, 641)
+        check(MEMORY[0x5410] == 0 && MEMORY[0x5411] == 0 && MEMORY[0x5412] == 0 && MEMORY[0x5413] == 0, 642)
+        check(MEMORY[0x5425] == 0xA5 && MEMORY[0x5426] == 0xA5, 643)
+        check(MEMORY[0x540C] == 0xA5 && MEMORY[0x540D] == 0 && MEMORY[0x5420] == 0xA5, 644)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x540C), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x540D), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5420), 0)
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x5600 + i) as! isize), ((i * 37 + 11) & 0xFF) as! u8); i = i + 1 }
+        CURRENT_DRIVE = 1
+        const write_status = dispatch21_open(Intpack { ax: 0x1500, ..regs })
+        if write_status != 0 {
+            println("SEQWRITE TRACE status {write_status}; DMA {DMA_SEG:04X}:{DMA_OFF:04X}; FCB drive {MEMORY[0x5400]}, extent {MEMORY[0x540D]:02X}{MEMORY[0x540C]:02X}, record {MEMORY[0x5420]}, RECSIZ {MEMORY[0x540F]:02X}{MEMORY[0x540E]:02X}, FILSIZ {MEMORY[0x5411]:02X}{MEMORY[0x5410]:02X}, cluster {MEMORY[0x541B]:02X}{MEMORY[0x541A]:02X}")
+            check(false, 645)
+        }
+        check(MEMORY[0x540C] == 0 && MEMORY[0x540D] == 0 && MEMORY[0x5420] == 1, 646)
+        check(MEMORY[0x540E] == 128 && MEMORY[0x540F] == 0 && MEMORY[0x5410] == 128 && MEMORY[0x5411] == 0, 647)
+        check(MEMORY[0x5425] == 0xA5 && MEMORY[0x5426] == 0xA5, 648)
+        check(DMA_SEG == 0x1234 && DMA_OFF == 0x5600, 649)
+        check(dispatch21_open(Intpack { ax: 0x1000, ..regs }) == 0, 650)
+        i = 37
+        while i < 44 { check(MEMORY[(0x5400 + i) as usize] == 0xA5, 651); i = i + 1 }
+        i = 0
+        while i < 32 { check(std.ptr.read(b_root.offset(i as! isize)) == b_dir_before[i as usize], 652); i = i + 1 }
+        i = 0
+        while i < 1024 { check(DRIVE_FATMEDIA[(1024 + i as usize) as usize] == b_fat_before[i as usize], 653); i = i + 1 }
+        check(DRIVE_FATMEDIA[3] == 0xFF && DRIVE_FATMEDIA[4] == 0x0F, 660)
+        check(DRIVE_FATMEDIA[515] == 0xFF && DRIVE_FATMEDIA[516] == 0x0F, 661)
+        FATDRV = 0xFF; BUFDIRTY = 0; FATDIRTY0 = 0; FATDIRTY1 = 0
+        READBACK_OPEN = 1
+        var reopen: [u8; 37] = [0; 37]
+        i = 0
+        while i < 12 { reopen[i as usize] = MEMORY[(0x5400 + i) as usize]; i = i + 1 }
+        check(kernel_fcb_open(0, reopen.as_mut_ptr()) == 0, 654)
+        check(reopen[16] == 128 && reopen[17] == 0 && reopen[25] != 0, 655)
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x5600 + i) as! isize), 0); i = i + 1 }
+        check(fcb_read_seq_far(0, reopen.as_mut_ptr(), 0x1234, 0x5600) == 0, 656)
+        i = 0
+        while i < 128 { check(PSP[(0x5600 + i) as usize] == ((i * 37 + 11) & 0xFF) as! u8, 657); i = i + 1 }
+        check(reopen[12] == 0 && reopen[13] == 0 && reopen[32] == 1, 658)
+        check(DMA_SEG == 0x1234 && DMA_OFF == 0x5600, 659)
+        check(fcb_read_seq_far(0, reopen.as_mut_ptr(), 0x1234, 0x5600) == 1, 662)
+        READBACK_OPEN = 0
+        println("AH=16h CREATE A:, default switched to B:, production AH=15h wrote 128 deterministic bytes to DTA 1234:5600, AH=10h close; returned status {write_status}, FCB drive/extent/record/RECSIZ/FILSIZ/cluster {MEMORY[0x5400]}/{MEMORY[0x540D]:02X}{MEMORY[0x540C]:02X}/{MEMORY[0x5420]}/{MEMORY[0x540F]:02X}{MEMORY[0x540E]:02X}/{MEMORY[0x5411]:02X}{MEMORY[0x5410]:02X}/{MEMORY[0x541B]:02X}{MEMORY[0x541A]:02X}; cache-cleared readback and B: unchanged")
+    }
+}
+
+fn run_extended_default_drive_create_mask(mask: u8, name: [u8; 11], base: u16, code: u16) {
+    unsafe {
+        MULTI_VOLUME = 1
+        KEEP_VOLUME = 1
+        CURRENT_DRIVE = 0
+        const dirs = DRIVE_DIRMEDIA.as_mut_ptr()
+        const fats = DRIVE_FATMEDIA.as_mut_ptr()
+        const memory = MEMORY.as_mut_ptr()
+        const psp = PSP.as_mut_ptr()
+        const fcbdata = FCBDATA.as_mut_ptr()
+        const sectors = SECTBUF.as_mut_ptr()
+        const dirsect = DIRSECT.as_mut_ptr()
+        var i: u16 = 0
+        while i < 2048 { std.ptr.write(dirs.offset(i as! isize), 0); i = i + 1 }
+        var b_i: u16 = 0
+        while b_i < 11 { std.ptr.write(dirs.offset((512 + b_i) as! isize), name[b_i as usize]); b_i = b_i + 1 }
+        std.ptr.write(dirs.offset(523), 0x20)
+        std.ptr.write(dirs.offset(538), 3)
+        std.ptr.write(dirs.offset(540), 0xB2)
+        std.ptr.write(dirs.offset(541), 0xB2)
+        i = 0
+        while i < 4096 { std.ptr.write(fats.offset(i as! isize), 0); i = i + 1 }
+        std.ptr.write(fats, 0xF8); std.ptr.write(fats.offset(1), 0xFF); std.ptr.write(fats.offset(2), 0xFF)
+        std.ptr.write(fats.offset(512), 0xF8); std.ptr.write(fats.offset(513), 0xFF); std.ptr.write(fats.offset(514), 0xFF)
+        std.ptr.write(fats.offset(1024), 0xF8); std.ptr.write(fats.offset(1025), 0xFF); std.ptr.write(fats.offset(1026), 0xFF)
+        std.ptr.write(fats.offset(1536), 0xF8); std.ptr.write(fats.offset(1537), 0xFF); std.ptr.write(fats.offset(1538), 0xFF)
+        var b_dir_before: [u8; 32] = [0; 32]
+        i = 0
+        while i < 32 { b_dir_before[i as usize] = DRIVE_DIRMEDIA[(512 + i as usize)]; i = i + 1 }
+        var b_fat_before: [u8; 1024] = [0; 1024]
+        i = 0
+        while i < 1024 { b_fat_before[i as usize] = DRIVE_FATMEDIA[(1024 + i as usize)]; i = i + 1 }
+        i = 0
+        while i < 48 { std.ptr.write(memory.offset((base + i) as! isize), 0xA5); i = i + 1 }
+        std.ptr.write(memory.offset(base as! isize), 0xFF)
+        std.ptr.write(memory.offset((base + 1) as! isize), 0x31); std.ptr.write(memory.offset((base + 2) as! isize), 0x42)
+        std.ptr.write(memory.offset((base + 3) as! isize), 0x53); std.ptr.write(memory.offset((base + 4) as! isize), 0x64)
+        std.ptr.write(memory.offset((base + 5) as! isize), 0x75); std.ptr.write(memory.offset((base + 6) as! isize), mask)
+        std.ptr.write(memory.offset((base + 7) as! isize), 0)
+        i = 0
+        while i < 11 { std.ptr.write(memory.offset((base + 8 + i) as! isize), name[i as usize]); i = i + 1 }
+        const regs = Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: base, cx: 0, ax: 0x1600, ip: 0, cs: 0, flags: 0 }
+        i = 0
+        while i < 44 { std.ptr.write(psp.offset((base + i) as! isize), MEMORY[(base + i) as usize]); i = i + 1 }
+        FATDRV = 0xFF; BUFDIRTY = 0; FATDIRTY0 = 0; FATDIRTY1 = 0
+        check(dispatch21_open(regs) == 0, code)
+        check(MEMORY[base as usize] == 0xFF && MEMORY[(base + 6) as usize] == mask, code + 1)
+        check(MEMORY[(base + 7) as usize] == 1, code + 2)
+        check(MEMORY[(base + 21) as usize] == 128 && MEMORY[(base + 22) as usize] == 0, code + 3)
+        i = 0
+        while i < 7 { check(MEMORY[(base + i) as usize] == [0xFF,0x31,0x42,0x53,0x64,0x75,mask][i as usize], code + 4); i = i + 1 }
+        i = 44
+        while i < 48 { check(MEMORY[(base + i) as usize] == 0xA5, code + 5); i = i + 1 }
+        std.ptr.write(memory.offset((base + 21) as! isize), 1); std.ptr.write(memory.offset((base + 22) as! isize), 0)
+        std.ptr.write(memory.offset((base + 40) as! isize), 1); std.ptr.write(memory.offset((base + 41) as! isize), 0)
+        std.ptr.write(memory.offset((base + 42) as! isize), 0); std.ptr.write(memory.offset((base + 43) as! isize), 0)
+        i = 0
+        while i < 44 { std.ptr.write(psp.offset((base + i) as! isize), MEMORY[(base + i) as usize]); i = i + 1 }
+        CURRENT_DRIVE = 1
+        check(dispatch21_28_create_case(Intpack { dx: base, cx: 0, di: 0x5500, es: 0, ax: 0x2800, ..regs }) == 0, code + 6)
+        i = 0
+        while i < 44 { std.ptr.write(memory.offset((base + i) as! isize), PSP[(base + i) as usize]); i = i + 1 }
+        check(dispatch21_open(Intpack { dx: base, ax: 0x1000, ..regs }) == 0, code + 7)
+        check(MEMORY[(base + 6) as usize] == mask && MEMORY[(base + 7) as usize] == 1, code + 8)
+        check(MEMORY[(base + 21) as usize] == 1 && MEMORY[(base + 22) as usize] == 0, code + 9)
+        i = 0
+        while i < 7 { check(MEMORY[(base + i) as usize] == [0xFF,0x31,0x42,0x53,0x64,0x75,mask][i as usize], code + 10); i = i + 1 }
+        i = 44
+        while i < 48 { check(MEMORY[(base + i) as usize] == 0xA5, code + 11); i = i + 1 }
+        var a_entry: *mut u8 = DRIVE_DIRMEDIA.as_mut_ptr()
+        check(std.ptr.read(a_entry.offset(11)) == mask, code + 12)
+        check(std.ptr.read(a_entry.offset(28)) == 1 && std.ptr.read(a_entry.offset(29)) == 0, code + 13)
+        check(std.ptr.read(a_entry.offset(26)) >= 2, code + 14)
+        check(DRIVE_FATMEDIA[3] == 0xFF && DRIVE_FATMEDIA[4] == 0x0F, code + 15)
+        check(DRIVE_FATMEDIA[515] == 0xFF && DRIVE_FATMEDIA[516] == 0x0F, code + 16)
+        i = 0
+        while i < 32 { check(DRIVE_DIRMEDIA[(512 + i as usize)] == b_dir_before[i as usize], code + 17); i = i + 1 }
+        i = 0
+        while i < 1024 { check(DRIVE_FATMEDIA[(1024 + i as usize)] == b_fat_before[i as usize], code + 18); i = i + 1 }
+        FATDRV = 0xFF; BUFDIRTY = 0; FATDIRTY0 = 0
+        i = 0
+        while i < 3002 { std.ptr.write(fcbdata.offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 512 { std.ptr.write(sectors.offset(i as! isize), 0); std.ptr.write(dirsect.offset(i as! isize), 0); i = i + 1 }
+        check(dispatch21_open(Intpack { dx: base, ax: 0x0F00, ..regs }) == 0, code + 19)
+        check(MEMORY[(base + 6) as usize] == mask && MEMORY[(base + 7) as usize] == 1, code + 20)
+        check(MEMORY[(base + 21) as usize] == 128 && MEMORY[(base + 22) as usize] == 0, code + 21)
+        check(MEMORY[(base + 23) as usize] == 1 && MEMORY[(base + 24) as usize] == 0 && MEMORY[(base + 25) as usize] == 0 && MEMORY[(base + 26) as usize] == 0, code + 24)
+        i = 0
+        while i < 7 { check(MEMORY[(base + i) as usize] == [0xFF,0x31,0x42,0x53,0x64,0x75,mask][i as usize], code + 22); i = i + 1 }
+        i = 44
+        while i < 48 { check(MEMORY[(base + i) as usize] == 0xA5, code + 23); i = i + 1 }
+        println("AH=16h/28h/10h extended CREATE mask {mask}: default A:, switched B:, attributes/size/FAT mirrors, B unchanged, header/guards and cache-cleared masked reopen passed")
+    }
+}
+
+fn test_extended_default_drive_create_masks() {
+    run_extended_default_drive_create_mask(0x02, [72,73,68,68,69,78,32,32,68,65,84], 0x5600, 630)
+    run_extended_default_drive_create_mask(0x04, [83,89,83,84,69,77,32,32,68,65,84], 0x5700, 660)
+}
+
+fn test_default_drive_close() {
+    unsafe {
+        MULTI_VOLUME = 1
+        KEEP_VOLUME = 1
+        CURRENT_DRIVE = 0
+        var dir_i: u16 = 0
+        while dir_i < 1024 { std.ptr.write(DRIVE_DIRMEDIA.as_mut_ptr().offset(dir_i as! isize), 0); dir_i = dir_i + 1 }
+        const a_root = DRIVE_DIRMEDIA.as_mut_ptr()
+        const b_root = DRIVE_DIRMEDIA.as_mut_ptr().offset(512)
+        var name_i: u16 = 0
+        while name_i < 11 {
+            const byte = [84,69,83,84,32,32,32,32,68,65,84][name_i as usize]
+            std.ptr.write(a_root.offset(name_i as! isize), byte)
+            std.ptr.write(b_root.offset(name_i as! isize), byte)
+            name_i = name_i + 1
+        }
+        std.ptr.write(a_root.offset(11), 0x20); std.ptr.write(a_root.offset(26), 2)
+        std.ptr.write(a_root.offset(28), 0x11); std.ptr.write(a_root.offset(29), 0x11)
+        std.ptr.write(b_root.offset(11), 0x20); std.ptr.write(b_root.offset(26), 3)
+        std.ptr.write(b_root.offset(28), 0x22); std.ptr.write(b_root.offset(29), 0x22)
+        FATDRV = 0xFF; BUFDIRTY = 0
+        var i: u16 = 0
+        while i < 44 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5000 + i) as! isize), 0xA5); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5000), 0)
+        name_i = 0
+        while name_i < 11 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5001 + name_i) as! isize), [84,69,83,84,32,32,32,32,68,65,84][name_i as usize]); name_i = name_i + 1 }
+        const open_regs = Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5000, cx: 0, ax: 0x0F00, ip: 0, cs: 0, flags: 0 }
+        check(dispatch21_open(open_regs) == 0, 577)
+        check(MEMORY[0x5000] == 1, 578)
+        check(MEMORY[0x5010] == 0x11 && MEMORY[0x5011] == 0x11 && MEMORY[0x5012] == 0 && MEMORY[0x5013] == 0, 579)
+        i = 37
+        while i < 44 { check(MEMORY[(0x5000 + i) as usize] == 0xA5, 587); i = i + 1 }
+        CURRENT_DRIVE = 1
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5010), 0xA5); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5011), 0x5A); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5018), 0)
+        check(dispatch21_open(Intpack { ax: 0x1000, ..open_regs }) == 0, 580)
+        check(std.ptr.read(a_root.offset(28)) == 0xA5 && std.ptr.read(a_root.offset(29)) == 0x5A, 581)
+        check(std.ptr.read(b_root.offset(28)) == 0x22 && std.ptr.read(b_root.offset(29)) == 0x22, 582)
+        FATDRV = 0xFF; BUFDIRTY = 0
+        var reopen_a: [u8; 37] = [0; 37]
+        var reopen_b: [u8; 37] = [0; 37]
+        name_i = 1
+        while name_i < 12 { reopen_a[name_i as usize] = MEMORY[(0x5000 + name_i) as usize]; reopen_b[name_i as usize] = MEMORY[(0x5000 + name_i) as usize]; name_i = name_i + 1 }
+        reopen_a[0] = 1; reopen_b[0] = 2
+        check(kernel_fcb_open(0, reopen_a.as_mut_ptr()) == 0, 583)
+        check(kernel_fcb_open(1, reopen_b.as_mut_ptr()) == 0, 584)
+        check(reopen_a[16] == 0xA5 && reopen_a[17] == 0x5A && reopen_a[18] == 0 && reopen_a[19] == 0, 585)
+        check(reopen_b[16] == 0x22 && reopen_b[17] == 0x22 && reopen_b[18] == 0 && reopen_b[19] == 0, 586)
+        i = 0
+        while i < 48 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5100 + i) as! isize), 0xA5); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5100), 0xFF)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5101), 0x31); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5102), 0x42); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5103), 0x53)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5104), 0x64); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5105), 0x75); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5106), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5107), 1)
+        i = 0
+        while i < 11 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5108 + i) as! isize), [84,69,83,84,32,32,32,32,68,65,84][i as usize]); i = i + 1 }
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5100, ax: 0x0F00, ..open_regs }) == 0, 588)
+        check(MEMORY[0x5100] == 0xFF && MEMORY[0x5101] == 0x31 && MEMORY[0x5106] == 0, 589)
+        check(MEMORY[0x5107] == 1 && MEMORY[0x5117] == 0xA5 && MEMORY[0x5118] == 0x5A, 590)
+        check(MEMORY[0x511F] == 0x40, 591)
+        i = 44
+        while i < 48 { check(MEMORY[(0x5100 + i) as usize] == 0xA5, 592); i = i + 1 }
+        CURRENT_DRIVE = 1
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5117), 0xB6); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5118), 0x6B)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x511F), 0)
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5100, ax: 0x1000, ..open_regs }) == 0, 593)
+        check(std.ptr.read(a_root.offset(28)) == 0xB6 && std.ptr.read(a_root.offset(29)) == 0x6B, 594)
+        check(std.ptr.read(b_root.offset(28)) == 0x22 && std.ptr.read(b_root.offset(29)) == 0x22, 595)
+        i = 0
+        while i < 7 { check(MEMORY[(0x5100 + i) as usize] == [0xFF,0x31,0x42,0x53,0x64,0x75,0][i as usize], 596); i = i + 1 }
+        FATDRV = 0xFF; BUFDIRTY = 0
+        var extended_reopen_a: [u8; 44] = [0; 44]
+        name_i = 0
+        while name_i < 44 { extended_reopen_a[name_i as usize] = MEMORY[(0x5100 + name_i) as usize]; name_i = name_i + 1 }
+        check(kernel_fcb_open(0, extended_reopen_a.as_mut_ptr().offset(7)) == 0, 597)
+        check(extended_reopen_a[23] == 0xB6 && extended_reopen_a[24] == 0x6B, 598)
+        println("FCB dispatch OPEN/CLOSE drive binding: normal and extended caller FCB staging preserved headers/guards; default A: resolved to 1; after switching to B:, CLOSE updated only A:; cache-cleared A:/B: reopen retained distinct metadata")
+    }
+}
+
 @unchecked
 fn verify_filesize(width: u16, records: u32, code: u16) {
     unsafe {
@@ -3845,6 +4403,77 @@ fn verify_filesize(width: u16, records: u32, code: u16) {
             guard_i = 0
             while guard_i < 35 { check(PSP[0x6200 + guard_i as! usize] == 0xDC, code + 57); guard_i = guard_i + 1 }
             println("AH=11h/12h across independent A:/B: roots: default-drive wildcard resumed on saved A: after B: became current; invalid saved DPB rejected without touching DTA; guards and no-write counters passed")
+            // Extended FCBs use a 7-byte prefix, then the normal FCB. Keep
+            // their 44-byte caller images independent while searching A:/B:.
+            media_i = 0
+            while media_i < 1024 { std.ptr.write(DRIVE_DIRMEDIA.as_mut_ptr().offset(media_i as! isize), 0); media_i = media_i + 1 }
+            const a_root = DRIVE_DIRMEDIA.as_mut_ptr()
+            const b_root = DRIVE_DIRMEDIA.as_mut_ptr().offset(512)
+            var ext_i: u16 = 0
+            while ext_i < 11 {
+                std.ptr.write(a_root.offset(ext_i as! isize), [70,73,82,83,84,32,32,32,68,65,84][ext_i as usize])
+                std.ptr.write(a_root.offset((32 + ext_i) as! isize), [70,73,82,83,84,32,32,32,68,65,84][ext_i as usize])
+                std.ptr.write(b_root.offset(ext_i as! isize), [70,73,82,83,84,32,32,32,68,65,84][ext_i as usize])
+                std.ptr.write(b_root.offset((32 + ext_i) as! isize), [70,73,82,83,84,32,32,32,68,65,84][ext_i as usize])
+                ext_i = ext_i + 1
+            }
+            std.ptr.write(a_root.offset(11), 2); std.ptr.write(a_root.offset(26), 3); std.ptr.write(a_root.offset(28), 0x11)
+            std.ptr.write(a_root.offset(32 + 11), 0); std.ptr.write(a_root.offset(32 + 26), 4); std.ptr.write(a_root.offset(32 + 28), 0x22)
+            std.ptr.write(b_root.offset(11), 4); std.ptr.write(b_root.offset(26), 5); std.ptr.write(b_root.offset(28), 0x33)
+            std.ptr.write(b_root.offset(32 + 11), 0); std.ptr.write(b_root.offset(32 + 26), 6); std.ptr.write(b_root.offset(32 + 28), 0x44)
+            const ext_a = p.offset(0x4700)
+            const ext_b = p.offset(0x4800)
+            ext_i = 0
+            while ext_i < 44 { std.ptr.write(ext_a.offset(ext_i as! isize), 0xA1); std.ptr.write(ext_b.offset(ext_i as! isize), 0xB2); ext_i = ext_i + 1 }
+            std.ptr.write(ext_a, 0xFF); std.ptr.write(ext_b, 0xFF)
+            ext_i = 1
+            while ext_i < 6 { std.ptr.write(ext_a.offset(ext_i as! isize), 0); std.ptr.write(ext_b.offset(ext_i as! isize), 0); ext_i = ext_i + 1 }
+            std.ptr.write(ext_a.offset(6), 2); std.ptr.write(ext_b.offset(6), 4)
+            std.ptr.write(ext_a.offset(7), 0); std.ptr.write(ext_b.offset(7), 2)
+            ext_i = 0
+            while ext_i < 11 {
+                const pattern = [70,73,82,83,84,32,32,32,68,65,84][ext_i as usize]
+                std.ptr.write(ext_a.offset((8 + ext_i) as! isize), pattern)
+                std.ptr.write(ext_b.offset((8 + ext_i) as! isize), pattern)
+                ext_i = ext_i + 1
+            }
+            std.ptr.write(ext_a.offset(23), 0xFF); std.ptr.write(ext_a.offset(24), 0xFF)
+            std.ptr.write(ext_b.offset(23), 0xFF); std.ptr.write(ext_b.offset(24), 0xFF)
+            var ext_save_a: [u8; 44] = [0; 44]
+            var ext_save_b: [u8; 44] = [0; 44]
+            ext_i = 0
+            while ext_i < 44 { ext_save_a[ext_i as usize] = std.ptr.read(ext_a.offset(ext_i as! isize)); ext_save_b[ext_i as usize] = std.ptr.read(ext_b.offset(ext_i as! isize)); ext_i = ext_i + 1 }
+            std.ptr.write(p.offset(0x6300), 0xE3); std.ptr.write(p.offset(0x6329), 0xE3)
+            DMA_SEG = 0; DMA_OFF = 0x6301; CURRENT_DRIVE = 0
+            check(dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4700, cx: 0, ax: 0x1100, ip: 0, cs: 0, flags: 0 }) == 0, code + 58)
+            check(PSP[0x6300] == 0xE3 && PSP[0x6329] == 0xE3, code + 59)
+            check(PSP[0x6301] == 0xFF && PSP[0x6307] == 2 && PSP[0x6308] == 1, code + 60)
+            check(PSP[0x6309] == 70 && PSP[0x6314] == 2 && PSP[0x6323] == 3 && PSP[0x6325] == 0x11, code + 61)
+            check(PSP[0x4717] == 0 && PSP[0x4718] == 0 && PSP[0x4719] == 0 && PSP[0x471A] == 0x10, code + 62)
+            ext_i = 0
+            while ext_i < 44 { if ext_i < 23 || ext_i > 26 { check(std.ptr.read(ext_a.offset(ext_i as! isize)) == ext_save_a[ext_i as usize], code + 63) }; ext_i = ext_i + 1 }
+            std.ptr.write(p.offset(0x6400), 0xE4); std.ptr.write(p.offset(0x6429), 0xE4)
+            DMA_OFF = 0x6401
+            check(dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4800, cx: 0, ax: 0x1100, ip: 0, cs: 0, flags: 0 }) == 0, code + 64)
+            check(PSP[0x6400] == 0xE4 && PSP[0x6429] == 0xE4, code + 65)
+            check(PSP[0x6401] == 0xFF && PSP[0x6407] == 4 && PSP[0x6408] == 2 && PSP[0x6409] == 70 && PSP[0x6414] == 4 && PSP[0x6423] == 5 && PSP[0x6425] == 0x33, code + 66)
+            check(PSP[0x4817] == 0 && PSP[0x4818] == 0 && PSP[0x4819] == 0x20 && PSP[0x481A] == 0x10, code + 72)
+            ext_i = 0
+            while ext_i < 44 { ext_save_b[ext_i as usize] = std.ptr.read(ext_b.offset(ext_i as! isize)); ext_i = ext_i + 1 }
+            CURRENT_DRIVE = 1; DMA_OFF = 0x6301
+            check(dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4700, cx: 0, ax: 0x1200, ip: 0, cs: 0, flags: 0 }) == 0, code + 67)
+            check(PSP[0x6307] == 2 && PSP[0x6314] == 0 && PSP[0x6323] == 4 && PSP[0x6325] == 0x22, code + 68)
+            check(PSP[0x4717] == 1 && PSP[0x4718] == 0 && PSP[0x4719] == 0 && PSP[0x471A] == 0x10, code + 69)
+            ext_i = 0
+            while ext_i < 44 { if ext_i < 23 || ext_i > 26 { check(std.ptr.read(ext_a.offset(ext_i as! isize)) == ext_save_a[ext_i as usize], code + 69) }; ext_i = ext_i + 1 }
+            CURRENT_DRIVE = 0; DMA_OFF = 0x6401
+            check(dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x4800, cx: 0, ax: 0x1200, ip: 0, cs: 0, flags: 0 }) == 0, code + 75)
+            check(PSP[0x6401] == 0xFF && PSP[0x6407] == 4 && PSP[0x6408] == 2 && PSP[0x6409] == 70 && PSP[0x6414] == 0 && PSP[0x6423] == 6 && PSP[0x6425] == 0x44, code + 73)
+            check(PSP[0x4807] == 2 && PSP[0x4808] == 70 && PSP[0x4817] == 1 && PSP[0x4818] == 0 && PSP[0x4819] == 0x20 && PSP[0x481A] == 0x10, code + 74)
+            var b_unchanged: u16 = 0
+            while b_unchanged < 44 { if b_unchanged < 23 || b_unchanged > 26 { check(std.ptr.read(ext_b.offset(b_unchanged as! isize)) == ext_save_b[b_unchanged as usize], code + 76) }; b_unchanged = b_unchanged + 1 }
+            check(PSP[0x6300] == 0xE3 && PSP[0x6329] == 0xE3 && PSP[0x6400] == 0xE4 && PSP[0x6429] == 0xE4, code + 71)
+            println("AH=11h/12h extended 44-byte FCBs: A:/B: interleaved with distinct masks and a changed default drive; saved cursors, 40-byte DTA guards, and caller fields passed")
             MULTI_VOLUME = 0
             CURRENT_DRIVE = 0
             println("AH=11h/12h wildcard: TEST*.ASM matched persisted TEST.ASM and TEST1234.ASM across decoys; metadata, cursor, pattern, guards and exhaustion passed")
@@ -3918,6 +4547,1760 @@ perl -e '
 ' >"$work/prn-oracle.and"
 cat "$work/prn-oracle.and" >>"$work/harness.and"
 
+cat >>"$work/harness.and" <<'EOF'
+fn test_default_drive_random_read_write() {
+    unsafe {
+        MULTI_VOLUME = 1; CURRENT_DRIVE = 0; FATDRV = 0xFF; BUFDIRTY = 0; KEEP_VOLUME = 1
+        const fats_ptr = DRIVE_FATMEDIA.as_mut_ptr()
+        const dirs_ptr = DRIVE_DIRMEDIA.as_mut_ptr()
+        const data_ptr = DRIVE_DISK.as_mut_ptr()
+        const mem = MEMORY.as_mut_ptr()
+        const psp = PSP.as_mut_ptr()
+        const name = [83,65,77,69,32,32,32,32,68,65,84]
+        var i: u16 = 0
+        while i < 4096 { std.ptr.write(fats_ptr.offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 1536 { std.ptr.write(dirs_ptr.offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 11 {
+            std.ptr.write(dirs_ptr.offset(i as! isize), name[i as usize])
+            std.ptr.write(dirs_ptr.offset((512 + i) as! isize), name[i as usize])
+            i = i + 1
+        }
+        std.ptr.write(dirs_ptr.offset(11), 0x20); std.ptr.write(dirs_ptr.offset(26), 2); std.ptr.write(dirs_ptr.offset(28), 0); std.ptr.write(dirs_ptr.offset(29), 1)
+        std.ptr.write(dirs_ptr.offset(523), 0x20); std.ptr.write(dirs_ptr.offset(538), 2); std.ptr.write(dirs_ptr.offset(540), 0); std.ptr.write(dirs_ptr.offset(541), 1)
+        i = 0
+        while i < 4 { fat_set(fats_ptr.offset((i * 1024) as! isize), 2, 0xFFF); i = i + 1 }
+        i = 0
+        while i < 256 {
+            std.ptr.write(data_ptr.offset(i as! isize), (0x20 + i) as! u8)
+            std.ptr.write(data_ptr.offset((40960 + i) as! isize), (0xA0 + i) as! u8)
+            i = i + 1
+        }
+        var fcb: [u8; 37] = [0; 37]
+        i = 0
+        while i < 11 { fcb[(i + 1) as usize] = name[i as usize]; i = i + 1 }
+        while i < 37 { std.ptr.write(mem.offset((0x5000 + i as! u16) as! isize), fcb[i as usize]); i = i + 1 }
+        i = 0
+        while i < 18 { std.ptr.write(psp.offset((0x5FFF + i as! u16) as! isize), 0xD6); i = i + 1 }
+        const regs = Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5000, cx: 0, ax: 0x0F00, ip: 0, cs: 0, flags: 0 }
+        check(dispatch21_open_seq(regs) == 0 && std.ptr.read(mem.offset(0x5000)) == 1, 730)
+        std.ptr.write(mem.offset(0x500E), 16); std.ptr.write(mem.offset(0x500F), 0)
+        std.ptr.write(mem.offset(0x5020), 0)
+        std.ptr.write(mem.offset(0x5021), 1); std.ptr.write(mem.offset(0x5022), 0); std.ptr.write(mem.offset(0x5023), 0); std.ptr.write(mem.offset(0x5024), 0)
+        CURRENT_DRIVE = 1
+        DMA_SEG = 0; DMA_OFF = 0x6000; READ_COUNT = 0
+        i = 0
+        while i < 16 { std.ptr.write(psp.offset((0x6000 + i as! u16) as! isize), 0xD6); i = i + 1 }
+        check(dispatch21_random(Intpack { ax: 0x2100, ..regs }) == 0 && READ_COUNT == 1 && READ_DRIVES[0] == 0 && READ_SECTORS[0] == 20, 731)
+        i = 0
+        while i < 16 { check(std.ptr.read(psp.offset((0x6000 + i as! u16) as! isize)) == (0x30 + i) as! u8, 732); i = i + 1 }
+        check(std.ptr.read(mem.offset(0x5020)) == 1 && std.ptr.read(mem.offset(0x5021)) == 1 && std.ptr.read(mem.offset(0x5022)) == 0 && std.ptr.read(psp.offset(0x5FFF)) == 0xD6 && std.ptr.read(psp.offset(0x6010)) == 0xD6, 733)
+        check(dispatch21_random(Intpack { ax: 0x2100, ..regs }) == 0 && READ_DRIVES[(READ_COUNT - 1) as! usize] == 0, 734)
+        check(READ_COUNT == 2 && READ_SECTORS[1] == 20 && std.ptr.read(mem.offset(0x5021)) == 1, 744)
+        std.ptr.write(mem.offset(0x500E), 128); std.ptr.write(mem.offset(0x500F), 0)
+        i = 0
+        while i < 128 { std.ptr.write(psp.offset((0x6000 + i as! u16) as! isize), (0xE0 + i) as! u8); i = i + 1 }
+        check(dispatch21_random(Intpack { ax: 0x2200, ..regs }) == 0, 735)
+        check(std.ptr.read(mem.offset(0x5020)) == 1 && std.ptr.read(mem.offset(0x5021)) == 1, 737)
+        check(dispatch21_open_seq(Intpack { ax: 0x1000, ..regs }) == 0, 738)
+        FATDRV = 0xFF; BUFDIRTY = 0
+        check(dispatch21_open_seq(Intpack { ax: 0x0F00, ..regs }) == 0, 739)
+        std.ptr.write(mem.offset(0x500E), 128); std.ptr.write(mem.offset(0x500F), 0)
+        std.ptr.write(mem.offset(0x5021), 1); std.ptr.write(mem.offset(0x5022), 0); std.ptr.write(mem.offset(0x5023), 0); std.ptr.write(mem.offset(0x5024), 0)
+        check(dispatch21_random(Intpack { ax: 0x2100, ..regs }) == 0, 740)
+        i = 0
+        while i < 128 { check(std.ptr.read(psp.offset((0x6000 + i as! u16) as! isize)) == (0xE0 + i) as! u8, 741); i = i + 1 }
+        i = 0
+        while i < 16 { check(std.ptr.read(data_ptr.offset(i as! isize)) == (0x20 + i) as! u8, 742); i = i + 1 }
+        i = 0
+        while i < 128 { check(std.ptr.read(data_ptr.offset((128 + i as! u16) as! isize)) == (0xE0 + i) as! u8, 745); i = i + 1 }
+        i = 0
+        while i < 256 { check(std.ptr.read(data_ptr.offset((40960 + i as! u16) as! isize)) == (0xA0 + i) as! u8, 746); i = i + 1 }
+        check(std.ptr.read(dirs_ptr.offset(512)) == name[0] && std.ptr.read(dirs_ptr.offset(540)) == 0 && std.ptr.read(dirs_ptr.offset(541)) == 1, 743)
+        println("AH=0Fh default A: OPEN, switch to B:, production AH=21h/22h repeated RR=1 access: A data binding, cursor, DTA guards, persisted overwrite after CLOSE/cache clear, and unchanged B: passed")
+        FAT_READ_COUNT = 0; FAT_WRITE_COUNT = 0; READ_COUNT = 0
+    }
+}
+EOF
+cat >>"$work/harness.and" <<'EOF'
+fn test_default_drive_random_block_cross_volume() {
+    unsafe {
+        MULTI_VOLUME = 1; CURRENT_DRIVE = 0; FATDRV = 0xFF; BUFDIRTY = 0; KEEP_VOLUME = 1
+        const fats_ptr = DRIVE_FATMEDIA.as_mut_ptr()
+        const dirs_ptr = DRIVE_DIRMEDIA.as_mut_ptr()
+        const data_ptr = DRIVE_DISK.as_mut_ptr()
+        const mem = MEMORY.as_mut_ptr()
+        const psp = PSP.as_mut_ptr()
+        const name = [83,65,77,69,32,32,32,32,68,65,84]
+        var i: u16 = 0
+        while i < 4096 { std.ptr.write(fats_ptr.offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 1536 { std.ptr.write(dirs_ptr.offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 11 { std.ptr.write(dirs_ptr.offset(i as! isize), name[i as usize]); std.ptr.write(dirs_ptr.offset((512 + i) as! isize), name[i as usize]); i = i + 1 }
+        std.ptr.write(dirs_ptr.offset(11), 0x20); std.ptr.write(dirs_ptr.offset(26), 2); std.ptr.write(dirs_ptr.offset(28), 0); std.ptr.write(dirs_ptr.offset(29), 3)
+        std.ptr.write(dirs_ptr.offset(523), 0x20); std.ptr.write(dirs_ptr.offset(538), 2); std.ptr.write(dirs_ptr.offset(540), 0); std.ptr.write(dirs_ptr.offset(541), 3)
+        i = 0
+        while i < 4 { const fat = fats_ptr.offset((i * 1024) as! isize); fat_set(fat, 2, 3); fat_set(fat, 3, 0xFFF); i = i + 1 }
+        fat_set(fats_ptr.offset(1536), 2, 3); fat_set(fats_ptr.offset(1536), 3, 0xFFF)
+        i = 0
+        while i < 768 {
+            std.ptr.write(data_ptr.offset(i as! isize), (0x21 + (i % 191)) as! u8)
+            std.ptr.write(data_ptr.offset((40960 + i as! u16) as! isize), (0x91 + (i % 97)) as! u8)
+            i = i + 1
+        }
+        var fcb: [u8; 37] = [0; 37]
+        i = 0
+        while i < 11 { fcb[(i + 1) as usize] = name[i as usize]; i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(mem.offset((0x5000 + i) as! isize), fcb[i as usize]); i = i + 1 }
+        i = 0
+        while i < 260 { std.ptr.write(psp.offset((0x7FFF + i) as! isize), 0xD6); i = i + 1 }
+        const regs = Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5000, cx: 0, ax: 0x0F00, ip: 0, cs: 0, flags: 0 }
+        check(dispatch21_open_seq(regs) == 0 && std.ptr.read(mem.offset(0x5000)) == 1, 760)
+        CURRENT_DRIVE = 1
+        i = 0; while i < 37 { std.ptr.write(psp.offset((0x4000 + i) as! isize), if i == 14 { 128 } else if i == 15 { 0 } else if i == 33 { 3 } else if i == 34 { 0 } else if i == 35 { 0 } else if i == 36 { 0xA5 } else { std.ptr.read(mem.offset((0x5000 + i) as! isize)) }); i = i + 1 }
+        i = 0; while i < 256 { std.ptr.write(psp.offset((0x8000 + i) as! isize), 0xC9); i = i + 1 }
+        DMA_SEG = 0; DMA_OFF = 0x8000; BLOCK27_DS = 0; BLOCK27_DX = 0x4000; BLOCK27_CX = 2
+        const read_status = dispatch21_27(Intpack { ax: 0x2700, cx: 2, dx: 0x4000, ..regs })
+        check(read_status == 0 && BLOCK27_STATUS == 0 && BLOCK27_ACTUAL == 2, 761)
+        i = 0
+        while i < 256 { check(std.ptr.read(psp.offset((0x8000 + i) as! isize)) == (0x21 + ((384 + i) % 191)) as! u8, 762); i = i + 1 }
+        i = 0; while i < 37 { fcb[i as usize] = std.ptr.read(psp.offset((0x4000 + i) as! isize)); i = i + 1 }
+        check(fcb[12] == 0 && fcb[13] == 0 && fcb[32] == 5 && fcb[33] == 5 && fcb[34] == 0 && fcb[35] == 0 && fcb[36] == 0xA5, 763)
+        fcb[33] = 3; fcb[34] = 0
+        i = 0; while i < 37 { std.ptr.write(psp.offset((0x4000 + i) as! isize), fcb[i as usize]); i = i + 1 }
+        i = 0
+        std.ptr.write(psp.offset(0x8FFF), 0xD6); std.ptr.write(psp.offset(0x9100), 0xD6)
+        while i < 256 { std.ptr.write(psp.offset((0x9000 + i) as! isize), (0xE3 + (i % 113)) as! u8); i = i + 1 }
+        DMA_SEG = 0; DMA_OFF = 0x9000; BLOCK28_DS = 0; BLOCK28_DX = 0x4000; BLOCK28_CX = 2
+        check(dispatch21_28(Intpack { ax: 0x2800, cx: 2, dx: 0x4000, ..regs }) == 0 && BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 2, 764)
+        i = 0; while i < 37 { fcb[i as usize] = std.ptr.read(psp.offset((0x4000 + i) as! isize)); i = i + 1 }
+        i = 0; while i < 37 { std.ptr.write(mem.offset((0x5000 + i) as! isize), fcb[i as usize]); i = i + 1 }
+        check(BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 2, 775)
+        check(fcb[12] == 0 && fcb[13] == 0 && fcb[32] == 5, 765)
+        check(fcb[33] == 5 && fcb[34] == 0 && fcb[35] == 0 && fcb[36] == 0xA5, 783)
+        check(std.ptr.read(psp.offset(0x7FFF)) == 0xD6 && std.ptr.read(psp.offset(0x8100)) == 0xD6, 766)
+        check(std.ptr.read(psp.offset(0x8FFF)) == 0xD6 && std.ptr.read(psp.offset(0x9100)) == 0xD6, 784)
+        check(dispatch21_open_seq(Intpack { ax: 0x1000, ..regs }) == 0, 785)
+        check(std.ptr.read(data_ptr.offset(512)) == 0xF2, 786)
+        i = 0; while i < 768 { check(std.ptr.read(data_ptr.offset(i as! isize)) == if i >= 384 && i < 640 { (0xE3 + ((i - 384) % 113)) as! u8 } else { (0x21 + (i % 191)) as! u8 }, 767); i = i + 1 }
+        i = 0; while i < 768 { check(std.ptr.read(data_ptr.offset((40960 + i) as! isize)) == (0x91 + (i % 97)) as! u8, 768); i = i + 1 }
+        FATDRV = 0xFF; BUFDIRTY = 0
+        check(dispatch21_open_seq(Intpack { ax: 0x0F00, ..regs }) == 0, 770)
+        i = 0; while i < 37 { std.ptr.write(psp.offset((0x4000 + i) as! isize), std.ptr.read(mem.offset((0x5000 + i) as! isize))); i = i + 1 }
+        std.ptr.write(psp.offset(0x4000 + 14), 128); std.ptr.write(psp.offset(0x4000 + 15), 0)
+        std.ptr.write(psp.offset(0x4000 + 33), 3); std.ptr.write(psp.offset(0x4000 + 34), 0); std.ptr.write(psp.offset(0x4000 + 35), 0)
+        DMA_SEG = 0; DMA_OFF = 0xA000; BLOCK27_DS = 0; BLOCK27_DX = 0x4000; BLOCK27_CX = 2
+        const reopened_read_status = dispatch21_27(Intpack { ax: 0x2700, cx: 2, dx: 0x4000, ..regs })
+        if reopened_read_status != 0 || BLOCK27_STATUS != 0 || BLOCK27_ACTUAL != 2 {
+            println("cache-cleared AH=27 status/AL {BLOCK27_STATUS}/{reopened_read_status}, CX {BLOCK27_ACTUAL}, size {std.ptr.read(psp.offset(0x4000 + 16))}/{std.ptr.read(psp.offset(0x4000 + 17))}, cursor {std.ptr.read(psp.offset(0x4000 + 33))}/{std.ptr.read(psp.offset(0x4000 + 34))}/{std.ptr.read(psp.offset(0x4000 + 35))}")
+        }
+        check(reopened_read_status == 0 && BLOCK27_STATUS == 0 && BLOCK27_ACTUAL == 2, 771)
+        check(std.ptr.read(psp.offset(0x4000 + 14)) == 128 && std.ptr.read(psp.offset(0x4000 + 15)) == 0, 787)
+        check(std.ptr.read(psp.offset(0x4000 + 33)) == 5 && std.ptr.read(psp.offset(0x4000 + 34)) == 0 && std.ptr.read(psp.offset(0x4000 + 35)) == 0, 788)
+        i = 0; while i < 37 { std.ptr.write(mem.offset((0x5000 + i as! u16) as! isize), std.ptr.read(psp.offset((0x4000 + i as! u16) as! isize))); i = i + 1 }
+        i = 0; while i < 256 { check(std.ptr.read(psp.offset((0xA000 + i) as! isize)) == (0xE3 + (i % 113)) as! u8, 772); i = i + 1 }
+        check(dispatch21_open_seq(Intpack { ax: 0x1000, ..regs }) == 0, 773)
+        check(std.ptr.read(data_ptr.offset(512)) == 0xF2 && std.ptr.read(data_ptr.offset(384)) == 0xE3 && std.ptr.read(data_ptr.offset(639)) == (0xE3 + (255 % 113)) as! u8, 774)
+        check(std.ptr.read(mem.offset(0x500E)) == 128 && std.ptr.read(mem.offset(0x500F)) == 0, 789)
+        check(std.ptr.read(mem.offset(0x5010)) == 0 && std.ptr.read(mem.offset(0x5011)) == 3 && std.ptr.read(mem.offset(0x5019)) == 2, 790)
+        i = 0
+        while i < 512 {
+            const expected = if i < 11 { name[i as usize] } else if i == 11 { 0x20 } else if i == 26 { 2 } else if i == 29 { 3 } else { 0 }
+            check(std.ptr.read(dirs_ptr.offset((512 + i) as! isize)) == expected, 791)
+            i = i + 1
+        }
+        i = 0
+        while i < 80 {
+            check(fat_get(fats_ptr.offset(1024), i) == fat_get(fats_ptr.offset(1536), i), 792)
+            if i == 2 { check(fat_get(fats_ptr.offset(1024), i) == 3, 793) }
+            else if i == 3 { check(fat_get(fats_ptr.offset(1024), i) == 0xFFF, 794) }
+            else { check(fat_get(fats_ptr.offset(1024), i) == 0, 795) }
+            i = i + 1
+        }
+        run_rename_dispatch_fixture()
+        println("AH=0Fh A: OPEN then switch to B:, AH=27h/AH=28h CX=2 RR=3 RECSIZ=128: 384..639 cross-sector read/write, cursor/count, guards, close, cache-cleared reopen, and unchanged B data/metadata passed")
+    }
+}
+EOF
+cat >>"$work/harness.and" <<'EOF'
+static mut USER_CHAR: u8 = 0
+EOF
+extract_functions "$kernel_source" fcb_rename mutate_fcb dispatch_fcb_mutation \
+    | sed -e 's/std.x86.far_copy_from_seg(/fcb_memory_from_seg(/g' -e 's/fcb_delete(drv,/kernel_fcb_delete(drv,/' >>"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
+
+@unchecked
+fn run_rename_dispatch_fixture() {
+    unsafe {
+        MULTI_VOLUME = 1
+        CURRENT_DRIVE = 0
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        const fat_media = DRIVE_FATMEDIA.as_mut_ptr()
+        const directories = DRIVE_DIRMEDIA.as_mut_ptr()
+        const data_media = DRIVE_DISK.as_mut_ptr()
+        const caller_memory = PSP.as_mut_ptr()
+        var i: u16 = 0
+        while i < 2048 { std.ptr.write(fat_media.offset(i as! isize), 0); i = i + 1 }
+        var source_name: [u8; 11] = [83,79,85,82,67,69,32,32,68,65,84]
+        var destination_name: [u8; 11] = [82,69,78,65,77,69,68,32,68,65,84]
+        var neighbor_name: [u8; 11] = [78,69,73,71,72,66,79,82,68,65,84]
+        var source_fcb: [u8; 37] = [0; 37]
+        source_fcb[0] = 0
+        i = 0
+        while i < 11 { source_fcb[(i + 1) as usize] = source_name[i as usize]; source_fcb[(i + 17) as usize] = destination_name[i as usize]; i = i + 1 }
+        var drive: u8 = 0
+        while drive < 2 {
+            var entry: u16 = 0
+            while entry < 512 { std.ptr.write(directories.offset((drive as! usize * 512 + entry as! usize) as! isize), 0); entry = entry + 1 }
+            drive = drive + 1
+        }
+        // The same source and destination names exist on B:, but AH=17h's drive-zero FCB is bound to current A:.
+        i = 0
+        while i < 11 {
+            std.ptr.write(directories.offset(i as! isize), source_name[i as usize])
+            std.ptr.write(directories.offset((32 + i) as! isize), neighbor_name[i as usize])
+            std.ptr.write(directories.offset((512 + i) as! isize), destination_name[i as usize])
+            std.ptr.write(directories.offset((512 + 32 + i) as! isize), source_name[i as usize])
+            i = i + 1
+        }
+        std.ptr.write(directories.offset(11), 0)
+        std.ptr.write(directories.offset(43), 0)
+        std.ptr.write(directories.offset(512 + 11), 0)
+        std.ptr.write(directories.offset(512 + 43), 0)
+        std.ptr.write(directories.offset(512 + 64), 0)
+        var fat_a = fat_media
+        var fat_b = fat_media.offset(1024)
+        fat_set(fat_a, 2, 0xFFF)
+        fat_set(fat_b, 2, 0xFFF)
+        fat_set(fat_b, 3, 0xFFF)
+        i = 0
+        while i < 512 { std.ptr.write(fat_media.offset((512 + i) as! isize), std.ptr.read(fat_media.offset(i as! isize))); std.ptr.write(fat_media.offset((1536 + i) as! isize), std.ptr.read(fat_media.offset((1024 + i) as! isize))); i = i + 1 }
+        var fat_snapshot: [u8; 2048] = [0; 2048]
+        i = 0
+        while i < 2048 { fat_snapshot[i as usize] = std.ptr.read(fat_media.offset(i as! isize)); i = i + 1 }
+        var dirs_snapshot: [u8; 1024] = [0; 1024]
+        i = 0
+        while i < 1024 { dirs_snapshot[i as usize] = std.ptr.read(directories.offset(i as! isize)); i = i + 1 }
+        var payload: [u8; 19] = [0; 19]
+        i = 0
+        while i < 19 { payload[i as usize] = (0x51 + (i % 83)) as! u8; std.ptr.write(data_media.offset(i as! isize), payload[i as usize]); i = i + 1 }
+        i = 0
+        while i < 19 { std.ptr.write(data_media.offset((40960 + i as! u16) as! isize), (0xA1 + (i % 47)) as! u8); i = i + 1 }
+        std.ptr.write(directories.offset(26), 2); std.ptr.write(directories.offset(28), 19)
+        std.ptr.write(directories.offset(512 + 26), 3); std.ptr.write(directories.offset(512 + 28), 7)
+        i = 0
+        while i < 1024 { dirs_snapshot[i as usize] = std.ptr.read(directories.offset(i as! isize)); i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(caller_memory.offset((0x5000 + i) as! isize), source_fcb[i as usize]); i = i + 1 }
+        const rename_ax = dispatch_fcb_mutation(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5000, cx: 0, ax: 0x1700, ip: 0, cs: 0, flags: 0 })
+        println("AH=17h dispatch trace: AX {rename_ax:04X}; FCB drive byte {FCBDATA[0]}, current drive {CURRENT_DRIVE}; source bytes @+1..+11 {FCBDATA[1]},{FCBDATA[2]},{FCBDATA[3]},{FCBDATA[4]},{FCBDATA[5]},{FCBDATA[6]},{FCBDATA[7]},{FCBDATA[8]},{FCBDATA[9]},{FCBDATA[10]},{FCBDATA[11]}; destination bytes @+17..+27 {FCBDATA[17]},{FCBDATA[18]},{FCBDATA[19]},{FCBDATA[20]},{FCBDATA[21]},{FCBDATA[22]},{FCBDATA[23]},{FCBDATA[24]},{FCBDATA[25]},{FCBDATA[26]},{FCBDATA[27]}; B: has same-name source/destination, A: source has no destination collision")
+        check(rename_ax == 0x1700, 810)
+        check(std.ptr.read(directories) == destination_name[0] && std.ptr.read(directories.offset(32)) == neighbor_name[0], 811)
+        check(std.ptr.read(directories.offset(512)) == destination_name[0] && std.ptr.read(directories.offset(512 + 32)) == source_name[0], 812)
+        i = 0
+        while i < 32 { check(std.ptr.read(directories.offset((32 + i) as! isize)) == dirs_snapshot[(32 + i) as usize], 813); check(std.ptr.read(directories.offset((512 + i) as! isize)) == dirs_snapshot[(512 + i) as usize], 814); check(std.ptr.read(directories.offset((512 + 32 + i) as! isize)) == dirs_snapshot[(512 + 32 + i) as usize], 815); i = i + 1 }
+        i = 0
+        while i < 2048 { check(std.ptr.read(fat_media.offset(i as! isize)) == fat_snapshot[i as usize], 816); i = i + 1 }
+        i = 11
+        while i < 32 { check(std.ptr.read(directories.offset(i as! isize)) == dirs_snapshot[i as usize], 817); i = i + 1 }
+        var source_found = false
+        var slot: u16 = 0
+        while slot < 16 {
+            var same_source = true
+            i = 0
+            while i < 11 { if std.ptr.read(directories.offset((slot * 32 + i) as! isize)) != source_name[i as usize] { same_source = false }; i = i + 1 }
+            if same_source { source_found = true }
+            slot = slot + 1
+        }
+        check(!source_found, 818)
+        i = 0
+        while i < 19 { check(std.ptr.read(data_media.offset(i as! isize)) == payload[i as usize], 819); check(std.ptr.read(data_media.offset((40960 + i as! u16) as! isize)) == (0xA1 + (i % 47)) as! u8, 820); i = i + 1 }
+        READBACK_OPEN = 1
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        i = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        var reopened: [u8; 37] = [0; 37]
+        i = 0
+        while i < 11 { reopened[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        check(kernel_fcb_open(0, reopened.as_mut_ptr()) == 0, 821)
+        check(reopened[25] == 2 && reopened[16] == 19 && reopened[17] == 0, 822)
+        check(fcb_read_seq_far(0, reopened.as_mut_ptr(), 0, 0) == 3, 823)
+        i = 0
+        while i < 19 { check(DTA[i as usize] == payload[i as usize], 824); i = i + 1 }
+        std.ptr.write(DTA.as_mut_ptr(), 0xCC)
+        check(fcb_read_seq_far(0, reopened.as_mut_ptr(), 0, 0) == 1, 825)
+        check(std.ptr.read(DTA.as_mut_ptr()) == 0xCC, 826)
+        READBACK_OPEN = 0
+        var delete_fat_before: [u8; 2048] = [0; 2048]
+        var delete_dirs_before: [u8; 1024] = [0; 1024]
+        i = 0
+        while i < 2048 { delete_fat_before[i as usize] = std.ptr.read(fat_media.offset(i as! isize)); i = i + 1 }
+        i = 0
+        while i < 1024 { delete_dirs_before[i as usize] = std.ptr.read(directories.offset(i as! isize)); i = i + 1 }
+        var delete_fcb: [u8; 37] = [0; 37]
+        delete_fcb[0] = 0
+        i = 0
+        while i < 11 { delete_fcb[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        delete_fcb[12] = 0xA7
+        delete_fcb[13] = 0x5C
+        delete_fcb[14] = 0x31
+        delete_fcb[15] = 0xD2
+        delete_fcb[18] = 0x93
+        delete_fcb[19] = 0xE1
+        i = 20
+        while i < 37 { delete_fcb[i as usize] = (0x40 + i) as! u8; i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(caller_memory.offset((0x5100 + i as u16) as! isize), delete_fcb[i as usize]); i = i + 1 }
+        std.ptr.write(caller_memory.offset(0x50FF), 0xB6)
+        std.ptr.write(caller_memory.offset(0x5125), 0x6B)
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        i = 0
+        while i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        const delete_ax = dispatch_fcb_mutation(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5100, cx: 0, ax: 0x1300, ip: 0, cs: 0, flags: 0 })
+        println("AH=13h dispatch trace: AX {delete_ax:04X}; A: entry marker {DIRMEDIA[0]:02X}; A: FAT copies {fat_get(fat_media, 2):03X}/{fat_get(fat_media.offset(512), 2):03X}; B: entry {DRIVE_DIRMEDIA[512]:02X}; caller FCB name {FCBDATA[1]} {FCBDATA[2]} {FCBDATA[3]} {FCBDATA[4]} {FCBDATA[5]} {FCBDATA[6]} {FCBDATA[7]} {FCBDATA[8]} {FCBDATA[9]} {FCBDATA[10]} {FCBDATA[11]}")
+        check(delete_ax == 0x1300, 827)
+        check(std.ptr.read(directories) == 0xE5, 828)
+        i = 0
+        while i < 32 { if i != 0 { check(std.ptr.read(directories.offset(i as! isize)) == delete_dirs_before[i as usize], 829) }; i = i + 1 }
+        i = 32
+        while i < 512 { check(std.ptr.read(directories.offset(i as! isize)) == delete_dirs_before[i as usize], 830); i = i + 1 }
+        i = 512
+        while i < 1024 { check(std.ptr.read(directories.offset(i as! isize)) == delete_dirs_before[i as usize], 831); i = i + 1 }
+        i = 0
+        while i < 37 {
+            if i < 16 || i > 17 { check(std.ptr.read(caller_memory.offset((0x5100 + i as u16) as! isize)) == delete_fcb[i as usize], 832) }
+            i = i + 1
+        }
+        check(std.ptr.read(caller_memory.offset(0x50FF)) == 0xB6 && std.ptr.read(caller_memory.offset(0x5125)) == 0x6B, 833)
+        check(fat_get(fat_media, 2) == 0 && fat_get(fat_media.offset(512), 2) == 0, 834)
+        i = 0
+        while i < 512 {
+            if i != 3 && i != 4 {
+                check(std.ptr.read(fat_media.offset(i as! isize)) == delete_fat_before[i as usize], 835)
+                check(std.ptr.read(fat_media.offset((512 + i) as! isize)) == delete_fat_before[(512 + i) as usize], 835)
+            }
+            check(std.ptr.read(fat_media.offset((1024 + i) as! isize)) == delete_fat_before[(1024 + i) as usize], 835)
+            check(std.ptr.read(fat_media.offset((1536 + i) as! isize)) == delete_fat_before[(1536 + i) as usize], 835)
+            i = i + 1
+        }
+        check(fat_get(fat_media, 3) == fat_get(fat_media.offset(512), 3) && fat_get(fat_media, 3) == fat_get(delete_fat_before.as_mut_ptr(), 3), 836)
+        check(fat_get(fat_media.offset(1024), 3) == 0xFFF && fat_get(fat_media.offset(1536), 3) == 0xFFF, 836)
+        i = 0
+        while i < 19 { check(std.ptr.read(data_media.offset(i as! isize)) == payload[i as usize], 837); check(std.ptr.read(data_media.offset((40960 + i as! u16) as! isize)) == (0xA1 + (i % 47)) as! u8, 838); i = i + 1 }
+        READBACK_OPEN = 1
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        i = 0
+        while i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        var deleted_open: [u8; 37] = [0; 37]
+        var b_open: [u8; 37] = [0; 37]
+        i = 0
+        while i < 11 { deleted_open[(i + 1) as usize] = destination_name[i as usize]; b_open[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        check(kernel_fcb_open(0, deleted_open.as_mut_ptr()) == 0xFF, 839)
+        check(kernel_fcb_open(1, b_open.as_mut_ptr()) == 0, 840)
+        check(b_open[25] == 3 && b_open[16] == 7 && b_open[17] == 0, 841)
+        var after_fat: [u8; 2048] = [0; 2048]
+        var after_dirs: [u8; 1024] = [0; 1024]
+        i = 0
+        while i < 2048 { after_fat[i as usize] = std.ptr.read(fat_media.offset(i as! isize)); i = i + 1 }
+        i = 0
+        while i < 1024 { after_dirs[i as usize] = std.ptr.read(directories.offset(i as! isize)); i = i + 1 }
+        const repeat_ax = dispatch_fcb_mutation(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5100, cx: 0, ax: 0x1300, ip: 0, cs: 0, flags: 0 })
+        check(repeat_ax == 0x13FF, 842)
+        i = 0
+        while i < 2048 { check(std.ptr.read(fat_media.offset(i as! isize)) == after_fat[i as usize], 843); i = i + 1 }
+        i = 0
+        while i < 1024 { check(std.ptr.read(directories.offset(i as! isize)) == after_dirs[i as usize], 844); i = i + 1 }
+        i = 0
+        while i < 19 { check(std.ptr.read(data_media.offset(i as! isize)) == payload[i as usize], 845); check(std.ptr.read(data_media.offset((40960 + i as! u16) as! isize)) == (0xA1 + (i % 47)) as! u8, 846); i = i + 1 }
+        var absent_probe: [u8; 37] = [0; 37]
+        i = 0
+        while i < 11 { absent_probe[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        absent_probe[14] = 1
+        absent_probe[33] = 0x34
+        absent_probe[34] = 0x12
+        i = 0
+        while i < 37 { std.ptr.write(PSP.as_mut_ptr().offset((0x5400 + i as u16) as! isize), absent_probe[i as usize]); i = i + 1 }
+        i = 0
+        while i < 35 { std.ptr.write(PSP.as_mut_ptr().offset((0x5500 + i as u16) as! isize), (0xD0 + (i % 31)) as! u8); i = i + 1 }
+        DMA_SEG = 0
+        DMA_OFF = 0x5501
+        const absent_search_writes = WRITE_COUNT
+        check(dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5400, cx: 0, ax: 0x1100, ip: 0, cs: 0, flags: 0 }) == 0xFF, 883)
+        check(PSP[0x5410] == 0xFF && PSP[0x5411] == 0xFF && WRITE_COUNT == absent_search_writes, 884)
+        i = 0
+        while i < 35 { check(PSP[(0x5500 + i) as usize] == (0xD0 + (i % 31)) as! u8, 885); i = i + 1 }
+        const absent_size_writes = WRITE_COUNT
+        check(dispatch21_23(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5400, cx: 0, ax: 0x2300, ip: 0, cs: 0, flags: 0 }) == 0xFF, 886)
+        check(PSP[0x5410] == 0xFF && PSP[0x5411] == 0xFF && PSP[0x5421] == 0x34 && PSP[0x5422] == 0x12 && PSP[0x5423] == 0 && PSP[0x5424] == 0 && PSP[0x540E] == 1 && WRITE_COUNT == absent_size_writes, 887)
+        i = 0
+        while i < 35 { check(PSP[(0x5500 + i) as usize] == (0xD0 + (i % 31)) as! u8, 900); i = i + 1 }
+        println("AH=11h SEARCH FIRST and AH=23h FILESIZE after repeated AH=13h delete: absent RENAMED.DAT returns FFh, preserves DTA and all RR bytes, and performs no media writes")
+
+        var reused_fcb: [u8; 37] = [0; 37]
+        reused_fcb[0] = 1
+        i = 0
+        while i < 11 { reused_fcb[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        i = 0
+        while i < 44 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5200 + i as u16) as! isize), 0xA5); i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5200 + i as u16) as! isize), reused_fcb[i as usize]); i = i + 1 }
+        const create_regs = Intpack { gs: 0, fs: 0, es: 0x1234, ds: 0, di: 0x6000, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5200, cx: 0, ax: 0x1600, ip: 0, cs: 0, flags: 0 }
+        check(dispatch21_open(create_regs) == 0 && MEMORY[0x5200] == 1, 847)
+        i = 0
+        while i < 11 { check(std.ptr.read(directories.offset(i as! isize)) == destination_name[i as usize], 848); i = i + 1 }
+        check(std.ptr.read(directories.offset(26)) == 0 && std.ptr.read(directories.offset(27)) == 0, 849)
+        check(MEMORY[0x5220] == 0 && MEMORY[0x5221] == 0 && MEMORY[0x5222] == 0, 850)
+        i = 37
+        while i < 44 { check(MEMORY[(0x5200 + i) as usize] == 0xA5, 850); i = i + 1 }
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x6000 + i as u16) as! isize), (0x35 + ((i * 37 + 11) % 191)) as! u8); i = i + 1 }
+        check(dispatch21_open(Intpack { ax: 0x1500, ..create_regs }) == 0, 851)
+        check(MEMORY[0x5220] == 1 && MEMORY[0x5221] == 0 && MEMORY[0x5222] == 0, 852)
+        check(MEMORY[0x5210] == 128 && MEMORY[0x5211] == 0, 853)
+        check(dispatch21_open(Intpack { ax: 0x1000, ..create_regs }) == 0, 859)
+        check(MEMORY[0x5220] == 1, 859)
+        check(std.ptr.read(directories.offset(28)) == 128 && std.ptr.read(directories.offset(29)) == 0, 860)
+        check(std.ptr.read(directories.offset(26)) == 2 && std.ptr.read(directories.offset(27)) == 0, 861)
+        check(fat_get(fat_media, 2) == 0xFFF && fat_get(fat_media.offset(512), 2) == 0xFFF, 854)
+        i = 0
+        while i < 32 { check(std.ptr.read(directories.offset((32 + i) as! isize)) == after_dirs[(32 + i) as usize], 857); i = i + 1 }
+        check(fat_get(fat_media, 3) == fat_get(after_fat.as_mut_ptr(), 3) && fat_get(fat_media.offset(512), 3) == fat_get(after_fat.as_mut_ptr().offset(512), 3), 855)
+        check(fat_get(fat_media.offset(1024), 2) == 0xFFF && fat_get(fat_media.offset(1536), 2) == 0xFFF, 856)
+        check(std.ptr.read(directories.offset(512)) == destination_name[0] && std.ptr.read(directories.offset(512 + 8)) == destination_name[8] && std.ptr.read(directories.offset(512 + 26)) == 3 && std.ptr.read(directories.offset(512 + 28)) == 7, 857)
+        i = 0
+        while i < 128 { check(std.ptr.read(data_media.offset(((cluster_sector(get_dpb(0), 2) - 20) * 512 + i) as! isize)) == (0x35 + ((i * 37 + 11) % 191)) as! u8, 858); i = i + 1 }
+        check(std.ptr.read(directories.offset(28)) == 128 && std.ptr.read(directories.offset(29)) == 0, 860)
+        check(std.ptr.read(directories.offset(26)) == 2 && std.ptr.read(directories.offset(27)) == 0, 861)
+        READBACK_OPEN = 1
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        i = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        var created_reopen: [u8; 37] = [0; 37]
+        created_reopen[0] = 1
+        i = 0
+        while i < 11 { created_reopen[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        check(kernel_fcb_open(0, created_reopen.as_mut_ptr()) == 0, 862)
+        check(created_reopen[25] == 2 && created_reopen[16] == 128 && created_reopen[17] == 0, 863)
+        check(fcb_read_seq_far(0, created_reopen.as_mut_ptr(), 0, 0) == 0, 864)
+        i = 0
+        while i < 128 { check(DTA[i as usize] == (0x35 + ((i * 37 + 11) % 191)) as! u8, 865); i = i + 1 }
+        std.ptr.write(DTA.as_mut_ptr(), 0xCC)
+        check(fcb_read_seq_far(0, created_reopen.as_mut_ptr(), 0, 0) == 1 && DTA[0] == 0xCC, 866)
+        check(std.ptr.read(directories.offset(512)) == destination_name[0] && std.ptr.read(directories.offset(512 + 26)) == 3 && std.ptr.read(directories.offset(512 + 28)) == 7, 867)
+
+        var replace_fcb: [u8; 37] = [0; 37]
+        replace_fcb[0] = 1
+        i = 0
+        while i < 11 { replace_fcb[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        i = 0
+        while i < 44 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5300 + i as u16) as! isize), 0xA5); i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5300 + i as u16) as! isize), replace_fcb[i as usize]); i = i + 1 }
+        const replace_regs = Intpack { gs: 0, fs: 0, es: 0x1234, ds: 0, di: 0x6100, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5300, cx: 0, ax: 0x1600, ip: 0, cs: 0, flags: 0 }
+        check(dispatch21_open(replace_regs) == 0 && MEMORY[0x5300] == 1, 868)
+        check(dispatch21_open(Intpack { ax: 0x1000, ..replace_regs }) == 0, 870)
+        i = 0
+        while i < 128 { check(std.ptr.read(data_media.offset(((cluster_sector(get_dpb(0), 2) - 20) * 512 + i) as! isize)) == (0x35 + ((i * 37 + 11) % 191)) as! u8, 882); i = i + 1 }
+        check(std.ptr.read(directories.offset(28)) == 0 && std.ptr.read(directories.offset(29)) == 0 && std.ptr.read(directories.offset(26)) == 0 && std.ptr.read(directories.offset(27)) == 0, 869)
+        i = 0
+        while i < 11 { check(std.ptr.read(directories.offset(i as! isize)) == destination_name[i as usize], 871); i = i + 1 }
+        check(std.ptr.read(directories.offset(26)) == 0 && std.ptr.read(directories.offset(27)) == 0 && std.ptr.read(directories.offset(28)) == 0 && std.ptr.read(directories.offset(29)) == 0, 872)
+        check(fat_get(fat_media, 2) == 0 && fat_get(fat_media.offset(512), 2) == 0, 873)
+        i = 0
+        while i < 2048 { check(std.ptr.read(fat_media.offset(i as! isize)) == after_fat[i as usize], 874); i = i + 1 }
+        i = 32
+        while i < 512 { check(std.ptr.read(directories.offset(i as! isize)) == after_dirs[i as usize], 875); i = i + 1 }
+        i = 512
+        while i < 1024 { check(std.ptr.read(directories.offset(i as! isize)) == after_dirs[i as usize], 876); i = i + 1 }
+        check(std.ptr.read(directories.offset(512)) == destination_name[0] && std.ptr.read(directories.offset(512 + 26)) == 3 && std.ptr.read(directories.offset(512 + 28)) == 7, 877)
+        var live_probe: [u8; 37] = [0; 37]
+        i = 0
+        while i < 11 { live_probe[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        live_probe[14] = 1
+        live_probe[33] = 0xA1
+        live_probe[34] = 0xB2
+        live_probe[35] = 0xC3
+        live_probe[36] = 0xD4
+        i = 0
+        while i < 37 { std.ptr.write(PSP.as_mut_ptr().offset((0x5600 + i as u16) as! isize), live_probe[i as usize]); i = i + 1 }
+        i = 0
+        while i < 35 { std.ptr.write(PSP.as_mut_ptr().offset((0x5700 + i as u16) as! isize), (0x80 + (i % 47)) as! u8); i = i + 1 }
+        DMA_SEG = 0
+        DMA_OFF = 0x5701
+        const live_search_writes = WRITE_COUNT
+        check(dispatch21_search(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5600, cx: 0, ax: 0x1100, ip: 0, cs: 0, flags: 0 }) == 0, 888)
+        check(PSP[0x5701] == 1 && PSP[0x571B] == 0 && PSP[0x571C] == 0 && PSP[0x571D] == 0 && PSP[0x571E] == 0, 889)
+        check(PSP[0x571A] == 0 && PSP[0x5719] == 0 && PSP[0x560E] == 1 && PSP[0x5610] == 0 && PSP[0x5611] == 0, 890)
+        check(PSP[0x571E] == 0 && PSP[0x571F] == 0 && PSP[0x5720] == 0 && PSP[0x5721] == 0, 891)
+        check(WRITE_COUNT == live_search_writes && PSP[0x5700] == 0x80 && PSP[0x5722] == (0x80 + (34 % 47)) as! u8, 899)
+        i = 0
+        while i < 35 { std.ptr.write(SEARCH_DTA_SNAPSHOT.as_mut_ptr().offset(i as! isize), PSP[(0x5700 + i) as usize]); i = i + 1 }
+        const live_size1_writes = WRITE_COUNT
+        check(dispatch21_23(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5600, cx: 0, ax: 0x2300, ip: 0, cs: 0, flags: 0 }) == 0, 892)
+        check(PSP[0x5621] == 0 && PSP[0x5622] == 0 && PSP[0x5623] == 0 && PSP[0x5624] == 0, 893)
+        check(PSP[0x560E] == 1 && PSP[0x560F] == 0 && PSP[0x5610] == 0 && PSP[0x5611] == 0 && PSP[0x5624] == 0 && WRITE_COUNT == live_size1_writes, 894)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x560E), 128)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x560F), 0)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x5621), 0x11)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x5622), 0x22)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x5623), 0x33)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x5624), 0x44)
+        const live_size128_writes = WRITE_COUNT
+        check(dispatch21_23(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5600, cx: 0, ax: 0x2300, ip: 0, cs: 0, flags: 0 }) == 0, 895)
+        check(PSP[0x5621] == 0 && PSP[0x5622] == 0 && PSP[0x5623] == 0 && PSP[0x5624] == 0x44, 896)
+        check(PSP[0x560E] == 128 && PSP[0x560F] == 0 && PSP[0x5610] == 0 && PSP[0x5611] == 0 && WRITE_COUNT == live_size128_writes, 897)
+        i = 0
+        while i < 35 { check(PSP[(0x5700 + i) as usize] == SEARCH_DTA_SNAPSHOT[i as usize], 898); i = i + 1 }
+        println("AH=11h SEARCH FIRST after no-write replacement: live empty RENAMED.DAT returns raw size/cluster zero; AH=23h FILESIZE succeeds with RR zero at sizes 1 and 128, preserving record size, caller sentinels and DTA without media writes")
+        READBACK_OPEN = 1
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        i = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        var empty_reopen: [u8; 37] = [0; 37]
+        empty_reopen[0] = 1
+        i = 0
+        while i < 11 { empty_reopen[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        check(kernel_fcb_open(0, empty_reopen.as_mut_ptr()) == 0, 878)
+        check(empty_reopen[25] == 0 && empty_reopen[16] == 0 && empty_reopen[17] == 0, 879)
+        i = 0
+        while i < 128 { std.ptr.write(DTA.as_mut_ptr().offset(i as! isize), (0x61 + ((i * 29 + 7) % 83)) as! u8); i = i + 1 }
+        check(fcb_read_seq_far(0, empty_reopen.as_mut_ptr(), 0, 0) == 1, 880)
+        i = 0
+        while i < 128 { check(DTA[i as usize] == (0x61 + ((i * 29 + 7) % 83)) as! u8, 881); i = i + 1 }
+        const empty_eof_writes = WRITE_COUNT
+        const empty_eof_reads = READ_COUNT
+        i = 0
+        while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5800 + i as u16) as! isize), empty_reopen[i as usize]); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x580E), 128)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x580F), 0)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x61FF), 0xB7)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6300), 0x7B)
+        i = 0
+        while i < 256 { std.ptr.write(PSP.as_mut_ptr().offset((0x6200 + i as u16) as! isize), (0x29 + ((i * 17 + 5) % 193)) as! u8); i = i + 1 }
+        var eof_rr: u16 = 0
+        while eof_rr < 2 {
+            const requested_rr = if eof_rr == 0 { 0 as! u32 } else { 130 as! u32 }
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x5821), requested_rr as! u8)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x5822), (requested_rr >> 8) as! u8)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x5823), (requested_rr >> 16) as! u8)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x5824), 0xD4)
+            DMA_SEG = 0
+            DMA_OFF = 0x6200
+            const random_eof = dispatch21_random(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0x6200, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5800, cx: 0, ax: 0x2100, ip: 0, cs: 0, flags: 0 })
+            check(random_eof == 1, 901)
+            check(MEMORY[0x5821] == requested_rr as! u8 && MEMORY[0x5822] == (requested_rr >> 8) as! u8 && MEMORY[0x5823] == (requested_rr >> 16) as! u8 && MEMORY[0x5824] == 0xD4, 902)
+            check(MEMORY[0x580C] == (requested_rr / 128) as! u8 && MEMORY[0x580D] == ((requested_rr / 128) >> 8) as! u8 && MEMORY[0x5820] == (requested_rr % 128) as! u8, 903)
+            BLOCK27_DS = 0
+            BLOCK27_DX = 0x5800
+            BLOCK27_CX = 2
+            DMA_SEG = 0
+            DMA_OFF = 0x6200
+            const block_eof = dispatch21_27(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0x6200, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5800, cx: 2, ax: 0x2700, ip: 0, cs: 0, flags: 0 })
+            check(block_eof == 1 && BLOCK27_STATUS == 1 && BLOCK27_ACTUAL == 0, 904)
+            check(MEMORY[0x5821] == requested_rr as! u8 && MEMORY[0x5822] == (requested_rr >> 8) as! u8 && MEMORY[0x5823] == (requested_rr >> 16) as! u8 && MEMORY[0x5824] == 0xD4, 905)
+            check(MEMORY[0x580C] == (requested_rr / 128) as! u8 && MEMORY[0x580D] == ((requested_rr / 128) >> 8) as! u8 && MEMORY[0x5820] == (requested_rr % 128) as! u8, 906)
+            i = 0
+            while i < 256 { check(PSP[(0x6200 + i) as usize] == (0x29 + ((i * 17 + 5) % 193)) as! u8, 907); i = i + 1 }
+            check(PSP[0x61FF] == 0xB7 && PSP[0x6300] == 0x7B, 908)
+            check(WRITE_COUNT == empty_eof_writes && READ_COUNT == empty_eof_reads, 909)
+            eof_rr = eof_rr + 1
+        }
+        println("Cache-cleared empty RENAMED.DAT: production AH=21h and AH=27h reads at RR=0 and RR=130 return EOF, preserve RR/NR/extent and DTA guards, report block CX=0, perform no media I/O, and return no released-cluster payload")
+
+        var record_fcb: [u8; 37] = [0; 37]
+        record_fcb[0] = 1
+        i = 0
+        while i < 11 { record_fcb[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        i = 0
+        while i < 44 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5900 + i as u16) as! isize), 0xA5); i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5900 + i as u16) as! isize), record_fcb[i as usize]); i = i + 1 }
+        const record_regs = Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5900, cx: 0, ax: 0x0F00, ip: 0, cs: 0, flags: 0 }
+        check(dispatch21_open(record_regs) == 0, 910)
+        check(MEMORY[0x590E] == 128 && MEMORY[0x590F] == 0, 911)
+        check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 0, 912)
+        i = 0
+        while i < 3 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x590E + i as u16) as! isize), if i == 0 { 3 } else { 0 }); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 0)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x63FF), 0xB8)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6400), 0xD1)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6401), 0xE2)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6402), 0xF3)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6403), 0x8B)
+        DMA_SEG = 0
+        DMA_OFF = 0x6400
+        check(dispatch21_open(Intpack { ax: 0x1500, di: 0x6400, ..record_regs }) == 0, 913)
+        check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 1, 914)
+        check(MEMORY[0x590E] == 3 && MEMORY[0x590F] == 0 && MEMORY[0x5910] == 3 && MEMORY[0x5911] == 0, 915)
+        check(PSP[0x63FF] == 0xB8 && PSP[0x6403] == 0x8B, 916)
+        check(dispatch21_open(Intpack { ax: 0x1000, ..record_regs }) == 0, 917)
+        check(std.ptr.read(directories.offset(26)) == 2 && std.ptr.read(directories.offset(27)) == 0, 918)
+        check(std.ptr.read(directories.offset(28)) == 3 && std.ptr.read(directories.offset(29)) == 0, 919)
+        check(fat_get(fat_media, 2) == 0xFFF && fat_get(fat_media.offset(512), 2) == 0xFFF, 920)
+        check(fat_get(fat_media, 3) == fat_get(after_fat.as_mut_ptr(), 3) && fat_get(fat_media.offset(512), 3) == fat_get(after_fat.as_mut_ptr().offset(512), 3), 921)
+        check(fat_get(fat_media, 4) == fat_get(after_fat.as_mut_ptr(), 4) && fat_get(fat_media.offset(512), 4) == fat_get(after_fat.as_mut_ptr().offset(512), 4), 922)
+        i = 32
+        while i < 512 { check(std.ptr.read(directories.offset(i as! isize)) == after_dirs[i as usize], 923); i = i + 1 }
+        i = 512
+        while i < 1024 { check(std.ptr.read(directories.offset(i as! isize)) == after_dirs[i as usize], 924); i = i + 1 }
+        READBACK_OPEN = 1
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        i = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        var record_reopen: [u8; 37] = [0; 37]
+        record_reopen[0] = 1
+        i = 0
+        while i < 11 { record_reopen[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5900 + i as u16) as! isize), record_reopen[i as usize]); i = i + 1 }
+        check(dispatch21_open(Intpack { ax: 0x0F00, ..record_regs }) == 0, 925)
+        check(MEMORY[0x590E] == 128 && MEMORY[0x590F] == 0 && MEMORY[0x5910] == 3 && MEMORY[0x5911] == 0, 926)
+        check(MEMORY[0x5920] == 0 && MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0, 927)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 0)
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x6400 + i as u16) as! isize), 0xA6); i = i + 1 }
+        std.ptr.write(PSP.as_mut_ptr().offset(0x63FF), 0xB9)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6480), 0x8C)
+        DMA_SEG = 0
+        DMA_OFF = 0x6400
+        const short_read = dispatch21_open_seq(Intpack { es: 0, di: 0x6400, dx: 0x5900, ax: 0x1400, ..record_regs })
+        check(short_read == 3, 928)
+        check(PSP[0x63FF] == 0xB9 && PSP[0x6400] == 0xD1 && PSP[0x6401] == 0xE2 && PSP[0x6402] == 0xF3 && PSP[0x6480] == 0x8C, 929)
+        i = 3
+        while i < 128 { check(PSP[(0x6400 + i) as usize] == 0, 930); i = i + 1 }
+        check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 1 && MEMORY[0x590E] == 128, 931)
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x6400 + i as u16) as! isize), 0x5A); i = i + 1 }
+        std.ptr.write(PSP.as_mut_ptr().offset(0x63FF), 0xB8)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6480), 0x8B)
+        const eof_dta: [u8; 128] = [0x5A; 128]
+        const eof_nr = MEMORY[0x5920]
+        const eof_extent = MEMORY[0x590C]
+        const eof_extent_hi = MEMORY[0x590D]
+        const next_short_read = dispatch21_open_seq(Intpack { es: 0, di: 0x6400, dx: 0x5900, ax: 0x1400, ..record_regs })
+        check(next_short_read == 1, 932)
+        i = 0
+        while i < 128 { check(PSP[(0x6400 + i) as usize] == eof_dta[i as usize], 933); i = i + 1 }
+        check(PSP[0x63FF] == 0xB8 && PSP[0x6480] == 0x8B, 934)
+        check(MEMORY[0x590C] == eof_extent && MEMORY[0x590D] == eof_extent_hi && MEMORY[0x5920] == eof_nr, 935)
+        println("AH=15h writes one 3-byte record to empty RENAMED.DAT and AH=10h closes: size 3 and FAT/neighbor state persisted; cache-cleared AH=0Fh resets RECSIZ=128; extracted AH=14h returns D1 E2 F3 plus 125 zero padding with status 3 and guards intact, then EOF without DTA or cursor changes")
+
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        i = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        var random_fcb: [u8; 37] = [0; 37]
+        random_fcb[0] = 1
+        i = 0
+        while i < 11 { random_fcb[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5900 + i as u16) as! isize), random_fcb[i as usize]); i = i + 1 }
+        check(dispatch21_open(Intpack { ax: 0x0F00, ..record_regs }) == 0, 936)
+        check(MEMORY[0x590E] == 128 && MEMORY[0x590F] == 0 && MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 0, 937)
+        var random_byte: u16 = 0
+        while random_byte < 256 { std.ptr.write(PSP.as_mut_ptr().offset((0x6500 + random_byte) as! isize), 0xA6); random_byte = random_byte + 1 }
+        std.ptr.write(PSP.as_mut_ptr().offset(0x64FF), 0xB1)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6600), 0x1B)
+        const random_writes = WRITE_COUNT
+        DMA_SEG = 0
+        DMA_OFF = 0x6500
+        const random_first = dispatch21_random(Intpack { ds: 0, dx: 0x5900, di: 0x6500, ax: 0x2100, ..record_regs })
+        check(random_first == 3, 938)
+        check(MEMORY[0x5921] == 0 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 939)
+        check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 0, 940)
+        check(PSP[0x64FF] == 0xB1 && PSP[0x6500] == 0xD1 && PSP[0x6501] == 0xE2 && PSP[0x6502] == 0xF3 && PSP[0x6600] == 0x1B, 941)
+        random_byte = 3
+        while random_byte < 128 { check(PSP[(0x6500 + random_byte) as usize] == 0, 942); random_byte = random_byte + 1 }
+        random_byte = 128
+        while random_byte < 256 { check(PSP[(0x6500 + random_byte) as usize] == 0xA6, 943); random_byte = random_byte + 1 }
+        const random_repeat = dispatch21_random(Intpack { ds: 0, dx: 0x5900, di: 0x6500, ax: 0x2100, ..record_regs })
+        check(random_repeat == 3 && MEMORY[0x5921] == 0 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 944)
+        check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 0, 945)
+        check(PSP[0x6500] == 0xD1 && PSP[0x6501] == 0xE2 && PSP[0x6502] == 0xF3 && PSP[0x64FF] == 0xB1 && PSP[0x6600] == 0x1B, 946)
+        random_byte = 3
+        while random_byte < 128 { check(PSP[(0x6500 + random_byte) as usize] == 0, 947); random_byte = random_byte + 1 }
+        BLOCK27_MEMORY_CALLER = 1
+        BLOCK27_DS = 0
+        BLOCK27_DX = 0x5900
+        BLOCK27_CX = 2
+        DMA_SEG = 0
+        DMA_OFF = 0x6500
+        const staged_random = dispatch_stage_in(Intpack { ds: BLOCK27_DS, dx: BLOCK27_DX, ..record_regs })
+        const (random_drive_ok, random_drive) = fcb_drive(fcb_normalize(staged_random))
+        check(random_drive_ok && random_drive == 0, 948)
+        check(std.ptr.read(staged_random.offset(16)) == 3 && std.ptr.read(staged_random.offset(17)) == 0 && std.ptr.read(staged_random.offset(25)) == 2, 948)
+        check(std.ptr.read(staged_random.offset(14)) == 128 && std.ptr.read(staged_random.offset(15)) == 0 && std.ptr.read(staged_random.offset(33)) == 0 && std.ptr.read(staged_random.offset(34)) == 0 && std.ptr.read(staged_random.offset(35)) == 0, 948)
+        const random_block = dispatch21_27(Intpack { ds: 0, dx: 0x5900, di: 0x6500, cx: 2, ax: 0x2700, ..record_regs })
+        if random_block != 3 || BLOCK27_STATUS != 3 || BLOCK27_ACTUAL != 1 { println("RANDOM BLOCK TRACE staged DS:DX 0000:5900, DMA 0000:6500, drive {random_drive}, FILSIZ {std.ptr.read(staged_random.offset(16))}, cluster {std.ptr.read(staged_random.offset(25))}, RECSIZ {std.ptr.read(staged_random.offset(14))}, RR {std.ptr.read(staged_random.offset(35)):02X}{std.ptr.read(staged_random.offset(34)):02X}{std.ptr.read(staged_random.offset(33)):02X}, CX 2; return/status/count {random_block}/{BLOCK27_STATUS}/{BLOCK27_ACTUAL}; caller RR {MEMORY[0x5924]:02X}{MEMORY[0x5923]:02X}{MEMORY[0x5922]:02X}{MEMORY[0x5921]:02X}; NR {MEMORY[0x5920]}"); check(false, 948) }
+        check(MEMORY[0x5921] == 1 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 949)
+        check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 1, 950)
+        check(PSP[0x64FF] == 0xB1 && PSP[0x6500] == 0xD1 && PSP[0x6501] == 0xE2 && PSP[0x6502] == 0xF3 && PSP[0x6600] == 0x1B, 951)
+        random_byte = 3
+        while random_byte < 128 { check(PSP[(0x6500 + random_byte) as usize] == 0, 952); random_byte = random_byte + 1 }
+        random_byte = 128
+        while random_byte < 256 { check(PSP[(0x6500 + random_byte) as usize] == 0xA6, 953); random_byte = random_byte + 1 }
+        check(WRITE_COUNT == random_writes, 954)
+        var eof_random_buffer: [u8; 128] = [0x5A; 128]
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x6500 + i as u16) as! isize), eof_random_buffer[i as usize]); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921), 1)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5922), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5923), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5924), 0)
+        const random_eof_rr = dispatch21_random(Intpack { ds: 0, dx: 0x5900, di: 0x6500, ax: 0x2100, ..record_regs })
+        check(random_eof_rr == 1 && MEMORY[0x5921] == 1 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 955)
+        check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 1, 956)
+        i = 0
+        while i < 128 { check(PSP[(0x6500 + i as u16) as usize] == 0x5A, 957); i = i + 1 }
+        std.ptr.write(PSP.as_mut_ptr().offset(0x64FF), 0xB1)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6600), 0x1B)
+        BLOCK27_DS = 0
+        BLOCK27_DX = 0x5900
+        BLOCK27_CX = 2
+        DMA_SEG = 0
+        DMA_OFF = 0x6500
+        const random_block_eof = dispatch21_27(Intpack { ds: 0, dx: 0x5900, di: 0x6500, cx: 2, ax: 0x2700, ..record_regs })
+        check(random_block_eof == 1 && BLOCK27_STATUS == 1 && BLOCK27_ACTUAL == 0, 958)
+        check(MEMORY[0x5921] == 1 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 959)
+        check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 1, 960)
+        i = 0
+        while i < 128 { check(PSP[(0x6500 + i as u16) as usize] == 0x5A, 961); i = i + 1 }
+        check(PSP[0x64FF] == 0xB1 && PSP[0x6600] == 0x1B, 962)
+        check(WRITE_COUNT == random_writes, 963)
+        // Exercise FILESIZE against the same persisted three-byte file without reseeding it.
+        var filesize_widths: [u16; 6] = [1, 2, 3, 63, 64, 128]
+        var filesize_case: u16 = 0
+        while filesize_case < 6 {
+            const filesize_fcb: u16 = 0x5900
+            var filesize_i: u16 = 0
+            while filesize_i < 37 {
+                std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + filesize_i) as! isize), (filesize_i * 29 + 7) as! u8)
+                filesize_i = filesize_i + 1
+            }
+            std.ptr.write(PSP.as_mut_ptr().offset(0x58FF), 0xB6)
+            std.ptr.write(PSP.as_mut_ptr().offset(0x5925), 0x6B)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 0) as! isize), 1)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 1) as! isize), 82)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 2) as! isize), 69)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 3) as! isize), 78)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 4) as! isize), 65)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 5) as! isize), 77)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 6) as! isize), 69)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 7) as! isize), 68)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 8) as! isize), 32)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 9) as! isize), 68)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 10) as! isize), 65)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 11) as! isize), 84)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 14) as! isize), filesize_widths[filesize_case as usize] as! u8)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 15) as! isize), (filesize_widths[filesize_case as usize] >> 8) as! u8)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 33) as! isize), 0xA1)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 34) as! isize), 0xB2)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 35) as! isize), 0xC3)
+            std.ptr.write(PSP.as_mut_ptr().offset((filesize_fcb + 36) as! isize), 0xD4)
+            var filesize_before: [u8; 37] = [0; 37]
+            filesize_i = 0
+            while filesize_i < 37 {
+                filesize_before[filesize_i as usize] = PSP[(filesize_fcb + filesize_i) as usize]
+                filesize_i = filesize_i + 1
+            }
+            const filesize_width = filesize_widths[filesize_case as usize]
+            const filesize_records = if filesize_width == 1 { 3 as! u8 } else if filesize_width == 2 { 2 as! u8 } else { 1 as! u8 }
+            const filesize_writes = WRITE_COUNT
+            const filesize_fat_writes = FAT_WRITE_COUNT
+            READBACK_OPEN = 1
+            const filesize_status = dispatch21_23(Intpack { ds: 0, dx: filesize_fcb, ax: 0x2300, ..record_regs })
+            check(filesize_status == 0, 964 + filesize_case * 10)
+            check(PSP[0x58FF] == 0xB6 && PSP[0x5925] == 0x6B, 965 + filesize_case * 10)
+            check(PSP[(filesize_fcb + 33) as usize] == filesize_records, 966 + filesize_case * 10)
+            check(PSP[(filesize_fcb + 34) as usize] == 0 && PSP[(filesize_fcb + 35) as usize] == 0, 967 + filesize_case * 10)
+            check(PSP[(filesize_fcb + 36) as usize] == if filesize_width < 64 { 0 } else { 0xD4 }, 968 + filesize_case * 10)
+            filesize_i = 0
+            while filesize_i < 37 {
+                if filesize_i < 33 || filesize_i > 36 { check(PSP[(filesize_fcb + filesize_i) as usize] == filesize_before[filesize_i as usize], 969 + filesize_case * 10) }
+                filesize_i = filesize_i + 1
+            }
+            check(WRITE_COUNT == filesize_writes && FAT_WRITE_COUNT == filesize_fat_writes, 970 + filesize_case * 10)
+            filesize_case = filesize_case + 1
+        }
+        println("Persisted RENAMED.DAT AH=23h FILESIZE: real guest dispatch on the unchanged three-byte file returned RR counts 3/2/1/1/1/1 for RECSIZ 1/2/3/63/64/128; RR4 overwritten below 64 and preserved at/above 64; caller fields/guards and no-write counters passed")
+        var compare_fcb: [u8; 37] = [0; 37]
+        compare_fcb[0] = 1
+        i = 0
+        while i < 11 { compare_fcb[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5900 + i as u16) as! isize), compare_fcb[i as usize]); i = i + 1 }
+        check(dispatch21_open(Intpack { ax: 0x0F00, ..record_regs }) == 0, 971)
+        check(MEMORY[0x590E] == 128 && MEMORY[0x590F] == 0, 972)
+        i = 0
+        while i < 37 { compare_fcb[i as usize] = MEMORY[(0x5900 + i) as usize]; i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(PSP.as_mut_ptr().offset((0x5900 + i as u16) as! isize), compare_fcb[i as usize]); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), 2)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590C), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590D), 0)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x590E), 2)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x590F), 0)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x58FF), 0xB6)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x5925), 0x6B)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5922), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5923), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5924), 0)
+        i = 0
+        while i < 258 { std.ptr.write(PSP.as_mut_ptr().offset((0x64FF + i as u16) as! isize), 0xA6); i = i + 1 }
+        std.ptr.write(PSP.as_mut_ptr().offset(0x64FF), 0xB1)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6506), 0x1B)
+        BLOCK27_MEMORY_CALLER = 1
+        BLOCK27_DS = 0
+        BLOCK27_DX = 0x5900
+        BLOCK27_CX = 3
+        DMA_SEG = 0
+        DMA_OFF = 0x6500
+        const compare_writes = WRITE_COUNT
+        const compare_fat_writes = FAT_WRITE_COUNT
+        const compare_size_status = dispatch21_23(Intpack { ds: 0, dx: 0x5900, ax: 0x2300, ..record_regs })
+        check(compare_size_status == 0 && PSP[0x5921] == 2 && PSP[0x5922] == 0 && PSP[0x5923] == 0 && PSP[0x5924] == 0, 973)
+        check(PSP[0x590E] == 2 && PSP[0x590F] == 0 && PSP[0x58FF] == 0xB6 && PSP[0x5925] == 0x6B, 974)
+        check(PSP[0x64FF] == 0xB1 && PSP[0x6500] == 0xA6 && PSP[0x6503] == 0xA6 && PSP[0x6504] == 0xA6 && PSP[0x6505] == 0xA6 && PSP[0x6506] == 0x1B, 975)
+        const compare_block_status = dispatch21_27(Intpack { ds: 0, dx: 0x5900, di: 0x6500, cx: 3, ax: 0x2700, ..record_regs })
+        check(compare_block_status == 3 && BLOCK27_STATUS == 3 && BLOCK27_ACTUAL == 2, 976)
+        check(PSP[0x64FF] == 0xB1 && PSP[0x6500] == 0xD1 && PSP[0x6501] == 0xE2 && PSP[0x6502] == 0xF3 && PSP[0x6503] == 0 && PSP[0x6504] == 0xA6 && PSP[0x6505] == 0xA6 && PSP[0x6506] == 0x1B, 977)
+        check(MEMORY[0x5921] == 2 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 978)
+        check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 2, 979)
+        i = 0
+        while i < 37 {
+            if i != 12 && i != 13 && i != 14 && i != 15 && i != 32 && i != 33 && i != 34 && i != 35 && i != 36 { check(MEMORY[(0x5900 + i) as usize] == compare_fcb[i as usize], 980) }
+            i = i + 1
+        }
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x6500 + i as u16) as! isize), 0x5A); i = i + 1 }
+        std.ptr.write(PSP.as_mut_ptr().offset(0x64FF), 0xB1)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6580), 0x8C)
+        const compare_eof = dispatch21_27(Intpack { ds: 0, dx: 0x5900, di: 0x6500, cx: 1, ax: 0x2700, ..record_regs })
+        check(compare_eof == 1 && BLOCK27_STATUS == 1 && BLOCK27_ACTUAL == 0, 981)
+        i = 0
+        while i < 128 { check(PSP[(0x6500 + i as u16) as usize] == 0x5A, 982); i = i + 1 }
+        check(PSP[0x64FF] == 0xB1 && PSP[0x6580] == 0x8C, 983)
+        check(MEMORY[0x5921] == 2 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0 && MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 2, 984)
+        check(WRITE_COUNT == compare_writes && FAT_WRITE_COUNT == compare_fat_writes, 985)
+        var request_case: u16 = 0
+        while request_case < 4 {
+            const request_width: u16 = if request_case < 2 { 1 } else { 3 }
+            const request_count: u16 = if request_case == 0 || request_case == 2 { 3 / request_width } else if request_case == 1 { 4 } else { 2 }
+            const expected_count: u16 = if request_width == 1 { 3 } else { 1 }
+            const exact_request = request_case == 0 || request_case == 2
+            var request_fcb: [u8; 37] = [0; 37]
+            request_fcb[0] = 1
+            i = 0
+            while i < 11 { request_fcb[(i + 1) as usize] = destination_name[i as usize]; i = i + 1 }
+            i = 0
+            while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5900 + i as u16) as! isize), request_fcb[i as usize]); i = i + 1 }
+            check(dispatch21_open(Intpack { ax: 0x0F00, ..record_regs }) == 0, 986 + request_case * 20)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), request_width as! u8)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), (request_width >> 8) as! u8)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x590C), 0)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x590D), 0)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 0)
+            i = 0
+            while i < 4 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5921 + i) as! isize), 0); i = i + 1 }
+            std.ptr.write(PSP.as_mut_ptr().offset(0x64FF), 0xB1)
+            i = 0
+            while i < 8 { std.ptr.write(PSP.as_mut_ptr().offset((0x6500 + i as u16) as! isize), 0xA6); i = i + 1 }
+            std.ptr.write(PSP.as_mut_ptr().offset(0x6508), 0x1B)
+            DMA_SEG = 0
+            DMA_OFF = 0x6500
+            BLOCK27_MEMORY_CALLER = 1
+            BLOCK27_DS = 0
+            BLOCK27_DX = 0x5900
+            BLOCK27_CX = request_count
+            const request_writes = WRITE_COUNT
+            const request_fat_writes = FAT_WRITE_COUNT
+            const request_status = dispatch21_27(Intpack { ds: 0, dx: 0x5900, di: 0x6500, cx: request_count, ax: 0x2700, ..record_regs })
+            check(request_status == if exact_request { 0 } else { 1 } && BLOCK27_STATUS == if exact_request { 0 } else { 1 } && BLOCK27_ACTUAL == expected_count, 987 + request_case * 20)
+            check(MEMORY[0x5921] == expected_count as! u8 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 988 + request_case * 20)
+            check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == expected_count as! u8, 989 + request_case * 20)
+            check(PSP[0x64FF] == 0xB1 && PSP[0x6500] == 0xD1 && PSP[0x6501] == 0xE2 && PSP[0x6502] == 0xF3, 990 + request_case * 20)
+            i = 3
+            while i < 8 { check(PSP[(0x6500 + i) as usize] == 0xA6, 991 + request_case * 20); i = i + 1 }
+            check(PSP[0x6508] == 0x1B, 992 + request_case * 20)
+            check(WRITE_COUNT == request_writes && FAT_WRITE_COUNT == request_fat_writes, 993 + request_case * 20)
+            const request_rr = MEMORY[0x5921] as u16 | ((MEMORY[0x5922] as u16) << 8) | ((MEMORY[0x5923] as u16) << 16) | ((MEMORY[0x5924] as u16) << 24)
+            check(request_rr == expected_count, 994 + request_case * 20)
+            i = 0
+            while i < 8 { std.ptr.write(PSP.as_mut_ptr().offset((0x6500 + i as u16) as! isize), 0x5A); i = i + 1 }
+            const request_eof = dispatch21_27(Intpack { ds: 0, dx: 0x5900, di: 0x6500, cx: 1, ax: 0x2700, ..record_regs })
+            check(request_eof == 1 && BLOCK27_STATUS == 1 && BLOCK27_ACTUAL == 0, 995 + request_case * 20)
+            i = 0
+            while i < 8 { check(PSP[(0x6500 + i as u16) as usize] == 0x5A, 996 + request_case * 20); i = i + 1 }
+            check(PSP[0x64FF] == 0xB1 && PSP[0x6508] == 0x1B, 997 + request_case * 20)
+            check(MEMORY[0x5921] == expected_count as! u8 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0 && MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == expected_count as! u8, 998 + request_case * 20)
+            check(WRITE_COUNT == request_writes && FAT_WRITE_COUNT == request_fat_writes, 999 + request_case * 20)
+            request_case = request_case + 1
+        }
+        var boundary_case: u16 = 0
+        while boundary_case < 4 {
+            var boundary_off: u16 = 0xFFFB
+            var expected_status: u8 = 3
+            var expected_records: u16 = 2
+            if boundary_case == 1 { boundary_off = 0xFFFC }
+            if boundary_case == 2 { boundary_off = 0xFFFD; expected_status = 2; expected_records = 1 }
+            if boundary_case == 3 { boundary_off = 0xFFFF; expected_status = 2; expected_records = 0 }
+            std.ptr.write(PSP.as_mut_ptr().offset(0xFFFB), 0x5A)
+            std.ptr.write(PSP.as_mut_ptr().offset(0xFFFC), 0x5A)
+            std.ptr.write(PSP.as_mut_ptr().offset(0xFFFD), 0x5A)
+            std.ptr.write(PSP.as_mut_ptr().offset(0xFFFE), 0x5A)
+            std.ptr.write(PSP.as_mut_ptr().offset(0xFFFF), 0x5A)
+            std.ptr.write(MEMORY.as_mut_ptr(), 0xC7)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(1), 0xD8)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(2), 0xE9)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(3), 0xFA)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), 2)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), 0)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x590C), 0)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(0x590D), 0)
+            i = 0
+            while i < 4 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5921 + i) as! isize), 0); i = i + 1 }
+            DMA_SEG = 0
+            DMA_OFF = boundary_off
+            BLOCK27_DS = 0
+            BLOCK27_DX = 0x5900
+            BLOCK27_CX = 2
+            const boundary_writes = WRITE_COUNT
+            const boundary_fat_writes = FAT_WRITE_COUNT
+            const boundary_status = dispatch21_27(Intpack { ds: 0, dx: 0x5900, di: boundary_off, cx: 2, ax: 0x2700, ..record_regs })
+            check(boundary_status == expected_status as! u16 && BLOCK27_STATUS == expected_status && BLOCK27_ACTUAL == expected_records, 1000 + boundary_case * 10)
+            if boundary_case == 0 {
+                check(PSP[0xFFFB] == 0xD1 && PSP[0xFFFC] == 0xE2 && PSP[0xFFFD] == 0xF3 && PSP[0xFFFE] == 0 && PSP[0xFFFF] == 0x5A, 1001)
+            } else if boundary_case == 1 {
+                check(PSP[0xFFFC] == 0xD1 && PSP[0xFFFD] == 0xE2 && PSP[0xFFFE] == 0xF3 && PSP[0xFFFF] == 0, 1011)
+            } else if boundary_case == 2 {
+                check(PSP[0xFFFD] == 0xD1 && PSP[0xFFFE] == 0xE2 && PSP[0xFFFF] == 0x5A, 1021)
+            } else {
+                check(PSP[0xFFFF] == 0x5A && MEMORY[0] == 0xC7 && MEMORY[1] == 0xD8 && MEMORY[2] == 0xE9 && MEMORY[3] == 0xFA, 1031)
+            }
+            const expected_rr = expected_records as! u8
+            check(MEMORY[0x5921] == expected_rr && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0 && MEMORY[0x5920] == expected_rr, 1003 + boundary_case * 10)
+            check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && WRITE_COUNT == boundary_writes && FAT_WRITE_COUNT == boundary_fat_writes, 1004 + boundary_case * 10)
+            boundary_case = boundary_case + 1
+        }
+        println("Persisted RENAMED.DAT AH=27h RECSIZ=2 CX=2 at DMA offsets FFFBh/FFFCh/FFFDh/FFFFh: AL/CX 3/2, 3/2, 2/1, 2/0; payload, padding, segment-end and offset-zero guards, RR/NR/extent, and no-write counters passed")
+        var write_boundary_case: u16 = 0
+        var write_boundary_offsets: [u16; 4] = [0xFFFF, 0xFFFD, 0xFFFC, 0xFFFB]
+        var write_boundary_sizes: [u16; 4] = [1, 3, 4, 5]
+        var write_boundary_expected: [u16; 4] = [0, 1, 2, 2]
+        var write_boundary_statuses: [u8; 4] = [2, 2, 2, 0]
+        var write_boundary_payloads: [u8; 20] = [0xA1,0,0,0,0, 0xB1,0xB2,0xB3,0,0, 0xC1,0xC2,0xC3,0xC4,0, 0xD1,0xD2,0xD3,0xD4,0xD5]
+        while write_boundary_case < 4 {
+            const write_offset = write_boundary_offsets[write_boundary_case as usize]
+            const write_size = write_boundary_sizes[write_boundary_case as usize]
+            const write_payload_base = write_boundary_case * 5
+            check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x0F00, ..record_regs }) == 0, 1100 + write_boundary_case * 40)
+            i = 0
+            while i < 37 {
+                std.ptr.write(PSP.as_mut_ptr().offset((0x5900 + i) as! isize), MEMORY[(0x5900 + i) as usize])
+                i = i + 1
+            }
+            std.ptr.write(PSP.as_mut_ptr().offset(0x590E), 2)
+            std.ptr.write(PSP.as_mut_ptr().offset(0x590F), 0)
+            std.ptr.write(PSP.as_mut_ptr().offset(0x590C), 0)
+            std.ptr.write(PSP.as_mut_ptr().offset(0x590D), 0)
+            std.ptr.write(PSP.as_mut_ptr().offset(0x5920), 0)
+            i = 0
+            while i < 4 { std.ptr.write(PSP.as_mut_ptr().offset((0x5921 + i) as! isize), 0); i = i + 1 }
+            i = 0
+            while i < write_size {
+                std.ptr.write(PSP.as_mut_ptr().offset((write_offset + i) as! isize), write_boundary_payloads[(write_payload_base + i) as usize])
+                i = i + 1
+            }
+            std.ptr.write(MEMORY.as_mut_ptr(), 0xC7)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(1), 0xD8)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(2), 0xE9)
+            std.ptr.write(MEMORY.as_mut_ptr().offset(3), 0xFA)
+            DMA_SEG = 0
+            DMA_OFF = write_offset
+            BLOCK28_DS = 0
+            BLOCK28_DX = 0x5900
+            BLOCK28_CX = 2
+            const write_boundary_writes = WRITE_COUNT
+            const write_boundary_fat_writes = FAT_WRITE_COUNT
+            const write_boundary_result = dispatch21_28(Intpack { ds: 0, dx: 0x5900, di: write_offset, cx: 2, ax: 0x2800, ..record_regs })
+            check(write_boundary_result == write_boundary_statuses[write_boundary_case as usize] as! u16 && BLOCK28_STATUS == write_boundary_statuses[write_boundary_case as usize] && BLOCK28_ACTUAL == write_boundary_expected[write_boundary_case as usize], 1101 + write_boundary_case * 40)
+            check(PSP[write_offset as usize] == write_boundary_payloads[write_payload_base as usize], 1102 + write_boundary_case * 40)
+            if write_size > 1 { check(PSP[(write_offset + 1) as usize] == write_boundary_payloads[(write_payload_base + 1) as usize], 1103 + write_boundary_case * 40) }
+            if write_size > 2 { check(PSP[(write_offset + 2) as usize] == write_boundary_payloads[(write_payload_base + 2) as usize], 1104 + write_boundary_case * 40) }
+            if write_size > 3 { check(PSP[(write_offset + 3) as usize] == write_boundary_payloads[(write_payload_base + 3) as usize], 1105 + write_boundary_case * 40) }
+            if write_offset == 0xFFFF { check(MEMORY[0] == 0xC7 && MEMORY[1] == 0xD8 && MEMORY[2] == 0xE9 && MEMORY[3] == 0xFA, 1106) }
+            check(PSP[0x590C] == 0 && PSP[0x590D] == 0 && PSP[0x5920] == write_boundary_expected[write_boundary_case as usize] as! u8, 1107 + write_boundary_case * 40)
+            check(PSP[0x5921] == write_boundary_expected[write_boundary_case as usize] as! u8 && PSP[0x5922] == 0 && PSP[0x5923] == 0 && PSP[0x5924] == 0, 1108 + write_boundary_case * 40)
+            check(WRITE_COUNT >= write_boundary_writes && FAT_WRITE_COUNT >= write_boundary_fat_writes, 1109 + write_boundary_case * 40)
+            i = 0
+            while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5900 + i) as! isize), PSP[(0x5900 + i) as usize]); i = i + 1 }
+            check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x1000, ..record_regs }) == 0, 1110 + write_boundary_case * 40)
+            const write_size_expected: u16 = if write_boundary_case < 2 { 3 } else { 4 }
+            check(std.ptr.read(directories.offset(28)) == write_size_expected as! u8 && std.ptr.read(directories.offset(29)) == 0, 1111 + write_boundary_case * 40)
+            i = 0
+            while i < 256 {
+                check(FATMEDIA[i as usize] == FATMEDIA[(512 + i) as usize], 1118 + write_boundary_case * 40)
+                i = i + 1
+            }
+            FATDRV = 0xFF
+            BUFDIRTY = 0
+            i = 0
+            while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+            i = 0
+            while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5900 + i) as! isize), 0); i = i + 1 }
+            i = 0
+            while i < 11 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5901 + i) as! isize), destination_name[i as usize]); i = i + 1 }
+            check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x0F00, ..record_regs }) == 0, 1112 + write_boundary_case * 40)
+            check(MEMORY[0x590E] == 128 && MEMORY[0x590F] == 0 && MEMORY[0x5910] == write_size_expected as! u8, 1113 + write_boundary_case * 40)
+            DMA_SEG = 0
+            DMA_OFF = 0x7000
+            std.ptr.write(PSP.as_mut_ptr().offset(0x6FFF), 0xB1)
+            std.ptr.write(PSP.as_mut_ptr().offset(0x7080), 0x1B)
+            i = 0
+            while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x7000 + i) as! isize), 0x5A); i = i + 1 }
+            const readback_guard_low = PSP[0x6FFF]
+            const readback_guard_high = PSP[0x7080]
+            const readback_status = dispatch21_open_seq(Intpack { ds: 0, dx: 0x5900, di: 0x7000, es: 0, ax: 0x1400, ..record_regs })
+            check(readback_status == 3, 1114 + write_boundary_case * 40)
+            var payload_index: u16 = 0
+            while payload_index < write_size_expected {
+                var expected_byte: u8 = 0
+                if write_boundary_case == 0 { expected_byte = if payload_index == 0 { 0xD1 } else if payload_index == 1 { 0xE2 } else { 0xF3 } }
+                else if write_boundary_case == 1 { expected_byte = if payload_index == 0 { 0xB1 } else if payload_index == 1 { 0xB2 } else { 0xF3 } }
+                else if write_boundary_case == 2 { expected_byte = write_boundary_payloads[(10 + payload_index) as usize] }
+                else { expected_byte = write_boundary_payloads[(15 + payload_index) as usize] }
+                check(PSP[(0x7000 + payload_index) as usize] == expected_byte, 1115 + write_boundary_case * 40)
+                payload_index = payload_index + 1
+            }
+            i = write_size_expected
+            while i < 128 { check(PSP[(0x7000 + i) as usize] == 0, 1116 + write_boundary_case * 40); i = i + 1 }
+            check(PSP[0x6FFF] == readback_guard_low && PSP[0x7080] == readback_guard_high && MEMORY[0] == 0xC7 && MEMORY[1] == 0xD8 && MEMORY[2] == 0xE9 && MEMORY[3] == 0xFA, 1117 + write_boundary_case * 40)
+            write_boundary_case = write_boundary_case + 1
+        }
+        // Continue on the four-byte file left by the final segment-end write.
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), 2)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590C), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590D), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 1)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921), 1)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5922), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5923), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5924), 0)
+        std.ptr.write(PSP.as_mut_ptr().offset(0xFFFF), 0x5A)
+        std.ptr.write(MEMORY.as_mut_ptr(), 0xC7)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(1), 0xD8)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(2), 0xE9)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(3), 0xFA)
+        DMA_SEG = 0
+        DMA_OFF = 0xFFFF
+        BLOCK28_DS = 0
+        BLOCK28_DX = 0x5900
+        BLOCK28_CX = 1
+        BLOCK28_MEMORY_CALLER = 1
+        const trim_writes = WRITE_COUNT
+        const trim_fat_writes = FAT_WRITE_COUNT
+        const trim_status = dispatch21_28(Intpack { ds: 0, dx: 0x5900, di: 0xFFFF, cx: 1, ax: 0x2800, ..record_regs })
+        check(trim_status == 2 && BLOCK28_STATUS == 2 && BLOCK28_ACTUAL == 0, 1200)
+        check(PSP[0xFFFF] == 0x5A && MEMORY[0] == 0xC7 && MEMORY[1] == 0xD8 && MEMORY[2] == 0xE9 && MEMORY[3] == 0xFA, 1201)
+        check(MEMORY[0x5921] == 1 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0 && MEMORY[0x5920] == 1, 1202)
+        check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && WRITE_COUNT == trim_writes && FAT_WRITE_COUNT == trim_fat_writes, 1203)
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x1000, ..record_regs }) == 0, 1204)
+        check(std.ptr.read(directories.offset(28)) == 4 && std.ptr.read(directories.offset(29)) == 0 && std.ptr.read(directories.offset(26)) == 2, 1205)
+        check(fat_get(fat_media, 2) == 0xFFF && fat_get(fat_media.offset(512), 2) == 0xFFF, 1206)
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        i = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x0F00, ..record_regs }) == 0, 1225)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), 2)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 0)
+        DMA_SEG = 0
+        DMA_OFF = 0x7000
+        check(dispatch21_open_seq(Intpack { ds: 0, dx: 0x5900, di: 0x7000, es: 0, ax: 0x1400, ..record_regs }) == 0, 1226)
+        check(PSP[0x7000] == 0xD1 && PSP[0x7001] == 0xD2, 1227)
+        check(dispatch21_open_seq(Intpack { ds: 0, dx: 0x5900, di: 0x7002, es: 0, ax: 0x1400, ..record_regs }) == 0, 1228)
+        check(PSP[0x7002] == 0xD3 && PSP[0x7003] == 0xD4, 1229)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921), 1)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5922), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5923), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5924), 0)
+        check(fat_get(fat_media, 2) == 0xFFF && fat_get(fat_media.offset(512), 2) == 0xFFF, 1206)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), 2)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590C), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590D), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 1)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921), 1)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5922), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5923), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5924), 0)
+        BLOCK28_DS = 0
+        BLOCK28_DX = 0x5900
+        BLOCK28_CX = 0
+        println("WRTEOF entry: FCB RECSIZ {MEMORY[0x590E]}/{MEMORY[0x590F]}, RR {MEMORY[0x5921]}/{MEMORY[0x5922]}/{MEMORY[0x5923]}/{MEMORY[0x5924]}, CX {BLOCK28_CX}")
+        const wrteof_status = dispatch21_28(Intpack { ds: 0, dx: 0x5900, di: 0xFFFF, cx: 0, ax: 0x2800, ..record_regs })
+        println("WRTEOF trace after dispatch: caller size {MEMORY[0x5910]}/{MEMORY[0x5911]} RR {MEMORY[0x5921]}/{MEMORY[0x5922]}; staged size {FCBDATA[16]}/{FCBDATA[17]} RR {FCBDATA[33]}/{FCBDATA[34]}; status/actual {BLOCK28_STATUS}/{BLOCK28_ACTUAL}")
+        check(wrteof_status == 0 && BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 0, 1207)
+        check(PSP[0xFFFF] == 0x5A && MEMORY[0] == 0xC7 && MEMORY[1] == 0xD8 && MEMORY[2] == 0xE9 && MEMORY[3] == 0xFA, 1208)
+        check(MEMORY[0x5921] == 1 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0 && MEMORY[0x5920] == 1, 1209)
+        check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0, 1210)
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x1000, ..record_regs }) == 0, 1211)
+        println("WRTEOF CLOSE: directory size {std.ptr.read(directories.offset(28))}/{std.ptr.read(directories.offset(29))}, cluster {std.ptr.read(directories.offset(26))}; FAT2 mirrors {fat_get(fat_media, 2)}/{fat_get(fat_media.offset(512), 2)}")
+        check(std.ptr.read(directories.offset(28)) == 2 && std.ptr.read(directories.offset(29)) == 0 && std.ptr.read(directories.offset(26)) == 2, 1212)
+        check(fat_get(fat_media, 2) == 0xFFF && fat_get(fat_media.offset(512), 2) == 0xFFF, 1213)
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        i = 0
+        while i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5900 + i) as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 11 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5901 + i as! u16) as! isize), destination_name[i as usize]); i = i + 1 }
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x0F00, ..record_regs }) == 0, 1214)
+        check(MEMORY[0x590E] == 128 && MEMORY[0x590F] == 0 && MEMORY[0x5910] == 2 && MEMORY[0x5911] == 0, 1215)
+        check(MEMORY[0x5919] == 2 && fat_get(FATIMG.as_mut_ptr(), 2) == 0xFFF, 1216)
+        DMA_SEG = 0
+        DMA_OFF = 0x7000
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6FFF), 0xB1)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x7000), 0x5A)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x7080), 0x1B)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5922), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5923), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5924), 0)
+        const short_read_status = dispatch21_open_seq(Intpack { ds: 0, dx: 0x5900, di: 0x7000, es: 0, ax: 0x1400, ..record_regs })
+        println("WRTEOF reopen read: status {short_read_status}; DTA {PSP[0x7000]}/{PSP[0x7001]}/{PSP[0x7002]}; RR {MEMORY[0x5921]}; NR {MEMORY[0x5920]}")
+        check(short_read_status == 3, 1217)
+        check(PSP[0x7000] == 0xD1 && PSP[0x7001] == 0xD2, 1218)
+        i = 2
+        while i < 128 { check(PSP[(0x7000 + i as u16) as usize] == 0, 1219); i = i + 1 }
+        check(PSP[0x6FFF] == 0xB1 && PSP[0x7080] == 0x1B && MEMORY[0x5920] == 1, 1220)
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x7000 + i as u16) as! isize), 0xA6); i = i + 1 }
+        const trunc_eof = dispatch21_open_seq(Intpack { ds: 0, dx: 0x5900, di: 0x7000, es: 0, ax: 0x1400, ..record_regs })
+        check(trunc_eof == 1, 1221)
+        i = 0
+        while i < 128 { check(PSP[(0x7000 + i as u16) as usize] == 0xA6, 1222); i = i + 1 }
+        check(MEMORY[0x5920] == 1 && PSP[0x6FFF] == 0xB1 && PSP[0x7080] == 0x1B, 1223)
+        check(FAT_READ_COUNT > 0 && FAT_WRITE_COUNT >= trim_fat_writes && WRITE_COUNT > trim_writes, 1224)
+        // Distinguish a segment-trimmed zero from explicit CX=0 on the same two-byte file.
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x0F00, ..record_regs }) == 0, 1300)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), 2)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590C), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590D), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 1)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921), 1)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5922), 1)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5923), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5924), 0)
+        const packed_before_1 = fat_get(fat_media, 1)
+        const packed_before_4 = fat_get(fat_media, 4)
+        const packed_before_5 = fat_get(fat_media, 5)
+        const packed_before_6 = fat_get(fat_media, 6)
+        check(std.ptr.read(directories.offset(28)) == 2 && std.ptr.read(directories.offset(29)) == 0, 1301)
+        check(fat_get(fat_media, 2) == 0xFFF && fat_get(fat_media.offset(512), 2) == 0xFFF, 1302)
+        std.ptr.write(PSP.as_mut_ptr().offset(0xFFFF), 0x5A)
+        std.ptr.write(MEMORY.as_mut_ptr(), 0xC7)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(1), 0xD8)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(2), 0xE9)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(3), 0xFA)
+        DMA_SEG = 0
+        DMA_OFF = 0xFFFF
+        BLOCK28_DS = 0
+        BLOCK28_DX = 0x5900
+        BLOCK28_CX = 1
+        BLOCK28_MEMORY_CALLER = 1
+        const nofit_writes = WRITE_COUNT
+        const nofit_fat_writes = FAT_WRITE_COUNT
+        const nofit_status = dispatch21_28(Intpack { ds: 0, dx: 0x5900, di: 0xFFFF, cx: 1, ax: 0x2800, ..record_regs })
+        check(nofit_status == 2 && BLOCK28_STATUS == 2 && BLOCK28_ACTUAL == 0, 1303)
+        check(PSP[0xFFFF] == 0x5A && MEMORY[0] == 0xC7 && MEMORY[1] == 0xD8 && MEMORY[2] == 0xE9 && MEMORY[3] == 0xFA, 1304)
+        check(MEMORY[0x5921] == 1 && MEMORY[0x5922] == 1 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1305)
+        check(MEMORY[0x5920] == 1 && MEMORY[0x590C] == 2 && MEMORY[0x590D] == 0, 1306)
+        check(WRITE_COUNT == nofit_writes && FAT_WRITE_COUNT == nofit_fat_writes, 1307)
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x1000, ..record_regs }) == 0, 1308)
+        check(std.ptr.read(directories.offset(28)) == 2 && std.ptr.read(directories.offset(29)) == 0 && std.ptr.read(directories.offset(26)) == 2, 1309)
+        check(fat_get(fat_media, 2) == 0xFFF && fat_get(fat_media.offset(512), 2) == 0xFFF, 1310)
+        check(fat_get(fat_media, 1) == packed_before_1 && fat_get(fat_media, 4) == packed_before_4 && fat_get(fat_media, 5) == packed_before_5 && fat_get(fat_media, 6) == packed_before_6, 1311)
+        check(fat_get(fat_media.offset(512), 1) == packed_before_1 && fat_get(fat_media.offset(512), 4) == packed_before_4 && fat_get(fat_media.offset(512), 5) == packed_before_5 && fat_get(fat_media.offset(512), 6) == packed_before_6, 1312)
+
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), 2)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590C), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590D), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 1)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921), 1)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5922), 1)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5923), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5924), 0)
+        BLOCK28_CX = 0
+        const extend_status = dispatch21_28(Intpack { ds: 0, dx: 0x5900, di: 0xFFFF, cx: 0, ax: 0x2800, ..record_regs })
+        check(extend_status == 0 && BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 0, 1313)
+        check(PSP[0xFFFF] == 0x5A && MEMORY[0] == 0xC7 && MEMORY[1] == 0xD8 && MEMORY[2] == 0xE9 && MEMORY[3] == 0xFA, 1314)
+        check(MEMORY[0x5921] == 1 && MEMORY[0x5922] == 1 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1315)
+        check(MEMORY[0x5920] == 1 && MEMORY[0x590C] == 2 && MEMORY[0x590D] == 0, 1316)
+        i = 0
+        while i < 37 { std.ptr.write(PSP.as_mut_ptr().offset((0x5900 + i as u16) as! isize), MEMORY[(0x5900 + i) as usize]); i = i + 1 }
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x1000, ..record_regs }) == 0, 1317)
+        check(std.ptr.read(directories.offset(28)) == 2 && std.ptr.read(directories.offset(29)) == 2 && std.ptr.read(directories.offset(26)) == 2, 1318)
+        check(fat_get(fat_media, 2) == 3 && fat_get(fat_media, 3) == 0xFFF, 1319)
+        check(fat_get(fat_media.offset(512), 2) == 3 && fat_get(fat_media.offset(512), 3) == 0xFFF, 1320)
+        check(fat_get(fat_media, 1) == packed_before_1 && fat_get(fat_media, 4) == packed_before_4 && fat_get(fat_media, 5) == packed_before_5 && fat_get(fat_media, 6) == packed_before_6, 1321)
+        check(fat_get(fat_media.offset(512), 1) == packed_before_1 && fat_get(fat_media.offset(512), 4) == packed_before_4 && fat_get(fat_media.offset(512), 5) == packed_before_5 && fat_get(fat_media.offset(512), 6) == packed_before_6, 1322)
+        FATDRV = 0xFF
+        BUFDIRTY = 0
+        i = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5900 + i as u16) as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 11 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5901 + i as u16) as! isize), destination_name[i as usize]); i = i + 1 }
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x0F00, ..record_regs }) == 0, 1323)
+        check(MEMORY[0x590E] == 128 && MEMORY[0x590F] == 0 && MEMORY[0x5910] == 2 && MEMORY[0x5911] == 2 && MEMORY[0x5919] == 2, 1324)
+        DMA_SEG = 0
+        DMA_OFF = 0x7000
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6FFF), 0xB1)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x7080), 0x1B)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 0)
+        var extension_read: u16 = 0
+        var extension_read_status: u8 = 0
+        while extension_read < 5 {
+            i = 0
+            while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x7000 + i as u16) as! isize), 0xA6); i = i + 1 }
+            extension_read_status = dispatch21_open_seq(Intpack { ds: 0, dx: 0x5900, di: 0x7000, es: 0, ax: 0x1400, ..record_regs }) as! u8
+            check(extension_read_status == if extension_read == 4 { 3 } else { 0 }, 1325 + extension_read * 3)
+            if extension_read == 0 { check(PSP[0x7000] == 0xD1 && PSP[0x7001] == 0xD2, 1340) }
+            extension_read = extension_read + 1
+        }
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x7000 + i as u16) as! isize), 0xA6); i = i + 1 }
+        const extension_eof = dispatch21_open_seq(Intpack { ds: 0, dx: 0x5900, di: 0x7000, es: 0, ax: 0x1400, ..record_regs })
+        check(extension_eof == 1 && MEMORY[0x5920] == 5, 1341)
+        i = 0
+        while i < 128 { check(PSP[(0x7000 + i as u16) as usize] == 0xA6, 1342); i = i + 1 }
+        check(PSP[0x6FFF] == 0xB1 && PSP[0x7080] == 0x1B, 1343)
+        check(fat_get(fat_media, 2) == 3 && fat_get(fat_media, 3) == 0xFFF && fat_get(fat_media.offset(512), 2) == 3 && fat_get(fat_media.offset(512), 3) == 0xFFF, 1344)
+        BLOCK28_MEMORY_CALLER = 0
+        println("RENAMED.DAT AH=28h RR=257 RECSIZ=2 DMA=FFFFh: trimmed CX=1 returned AL=2/CX=0 with size 2 and chain intact; explicit CX=0 extended to 514 bytes on 2->3->FFFh; CLOSE, cache-cleared OPEN, prefix, packed FAT neighbors, mirrors and EOF passed")
+        // Compare a segment-trimmed zero with explicit WRTEOF on this persisted 514-byte file.
+        BLOCK28_MEMORY_CALLER = 1
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), 2)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5922), 1)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5923), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5924), 0)
+        BLOCK28_DS = 0; BLOCK28_DX = 0x5900; BLOCK28_CX = 1
+        DMA_SEG = 0; DMA_OFF = 0xFFFF
+        std.ptr.write(PSP.as_mut_ptr().offset(0xFFFF), 0x5A)
+        std.ptr.write(MEMORY.as_mut_ptr(), 0xC7)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(1), 0xD8)
+        const trim_514_status = dispatch21_28(Intpack { ds: 0, dx: 0x5900, di: 0xFFFF, cx: 1, ax: 0x2800, ..record_regs })
+        check(trim_514_status == 2 && BLOCK28_STATUS == 2 && BLOCK28_ACTUAL == 0, 1345)
+        check(MEMORY[0x5920] == 0 && MEMORY[0x5921] == 0 && MEMORY[0x5922] == 1 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1346)
+        check(PSP[0xFFFF] == 0x5A && MEMORY[0] == 0xC7 && MEMORY[1] == 0xD8, 1347)
+        check(std.ptr.read(directories.offset(28)) == 2 && std.ptr.read(directories.offset(29)) == 2, 1348)
+        check(fat_get(fat_media, 2) == 3 && fat_get(fat_media, 3) == 0xFFF && fat_get(fat_media.offset(512), 2) == 3 && fat_get(fat_media.offset(512), 3) == 0xFFF, 1349)
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x1000, ..record_regs }) == 0, 1350)
+        check(std.ptr.read(directories.offset(28)) == 2 && std.ptr.read(directories.offset(29)) == 2 && fat_get(fat_media, 2) == 3 && fat_get(fat_media, 3) == 0xFFF, 1351)
+
+        FATDRV = 0xFF; BUFDIRTY = 0
+        i = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), 2)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5922), 1)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5923), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5924), 0)
+        BLOCK28_DS = 0; BLOCK28_DX = 0x5900; BLOCK28_CX = 0
+        const truncate_514_status = dispatch21_28(Intpack { ds: 0, dx: 0x5900, di: 0xFFFF, cx: 0, ax: 0x2800, ..record_regs })
+        check(truncate_514_status == 0 && BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 0, 1352)
+        check(MEMORY[0x5920] == 0 && MEMORY[0x5921] == 0 && MEMORY[0x5922] == 1 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1353)
+        check(PSP[0xFFFF] == 0x5A && MEMORY[0] == 0xC7 && MEMORY[1] == 0xD8, 1354)
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x1000, ..record_regs }) == 0, 1355)
+        check(std.ptr.read(directories.offset(28)) == 0 && std.ptr.read(directories.offset(29)) == 2 && std.ptr.read(directories.offset(26)) == 2, 1356)
+        check(fat_get(fat_media, 2) == 0xFFF && fat_get(fat_media, 3) == 0 && fat_get(fat_media.offset(512), 2) == 0xFFF && fat_get(fat_media.offset(512), 3) == 0, 1357)
+        check(fat_get(fat_media, 1) == packed_before_1 && fat_get(fat_media, 4) == packed_before_4 && fat_get(fat_media, 5) == packed_before_5 && fat_get(fat_media, 6) == packed_before_6, 1358)
+        check(fat_get(fat_media.offset(512), 1) == packed_before_1 && fat_get(fat_media.offset(512), 4) == packed_before_4 && fat_get(fat_media.offset(512), 5) == packed_before_5 && fat_get(fat_media.offset(512), 6) == packed_before_6, 1359)
+
+        FATDRV = 0xFF; BUFDIRTY = 0
+        i = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5900 + i as u16) as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 11 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5901 + i as u16) as! isize), destination_name[i as usize]); i = i + 1 }
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x0F00, ..record_regs }) == 0, 1360)
+        check(MEMORY[0x5910] == 0 && MEMORY[0x5911] == 2 && MEMORY[0x5919] == 2, 1361)
+        DMA_SEG = 0; DMA_OFF = 0x7000
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6FFF), 0xB1)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x7080), 0x1B)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 0)
+        var truncate_read: u16 = 0
+        while truncate_read < 4 {
+            i = 0
+            while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x7000 + i as u16) as! isize), 0xA6); i = i + 1 }
+            check(dispatch21_open_seq(Intpack { ds: 0, dx: 0x5900, di: 0x7000, es: 0, ax: 0x1400, ..record_regs }) == 0, 1362 + truncate_read)
+            if truncate_read == 0 { check(PSP[0x7000] == 0xD1 && PSP[0x7001] == 0xD2, 1366) }
+            check(PSP[0x6FFF] == 0xB1 && PSP[0x7080] == 0x1B, 1367)
+            truncate_read = truncate_read + 1
+        }
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x7000 + i as u16) as! isize), 0xA6); i = i + 1 }
+        check(dispatch21_open_seq(Intpack { ds: 0, dx: 0x5900, di: 0x7000, es: 0, ax: 0x1400, ..record_regs }) == 1, 1368)
+        i = 0
+        while i < 128 { check(PSP[(0x7000 + i as u16) as usize] == 0xA6, 1369); i = i + 1 }
+        check(PSP[0x6FFF] == 0xB1 && PSP[0x7080] == 0x1B, 1370)
+
+        // Append two records to the persisted 512-byte file. The first
+        // dispatch is trimmed by the segment boundary; retry from the
+        // returned FCB cursor rather than restoring RR=256.
+        BLOCK28_MEMORY_CALLER = 1
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), 2); std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921), 0); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5922), 1)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5923), 0); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5924), 0)
+        std.ptr.write(PSP.as_mut_ptr().offset(0xFFFC), 0xB7)
+        std.ptr.write(PSP.as_mut_ptr().offset(0xFFFF), 0xC8)
+        std.ptr.write(PSP.as_mut_ptr().offset(0), 0xD9)
+        std.ptr.write(PSP.as_mut_ptr().offset(0xFFFD), 0xA1)
+        std.ptr.write(PSP.as_mut_ptr().offset(0xFFFE), 0xB2)
+        BLOCK28_DS = 0; BLOCK28_DX = 0x5900; BLOCK28_CX = 2
+        DMA_SEG = 0; DMA_OFF = 0xFFFD
+        const append_trim_status = dispatch21_28(Intpack { ds: 0, dx: 0x5900, di: 0xFFFD, cx: 2, ax: 0x2800, ..record_regs })
+        check(append_trim_status == 2 && BLOCK28_STATUS == 2 && BLOCK28_ACTUAL == 1, 1371)
+        check(MEMORY[0x5920] == 1 && MEMORY[0x5921] == 1 && MEMORY[0x5922] == 1 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1372)
+        check(MEMORY[0x590E] == 2 && MEMORY[0x590F] == 0 && PSP[0xFFFD] == 0xA1 && PSP[0xFFFE] == 0xB2, 1373)
+        check(PSP[0xFFFC] == 0xB7 && PSP[0xFFFF] == 0xC8 && PSP[0] == 0xD9, 1374)
+        check(MEMORY[0x5910] == 2 && MEMORY[0x5911] == 2 && MEMORY[0x5912] == 0 && MEMORY[0x5913] == 0, 1375)
+
+        // Retry using the staged-out FCB cursor at RR=257; do not restage RR.
+        std.ptr.write(PSP.as_mut_ptr().offset(0x7000), 0xC3)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x7001), 0xD4)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x6FFF), 0xE5)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x7002), 0xF6)
+        BLOCK28_DS = 0; BLOCK28_DX = 0x5900; BLOCK28_CX = 1
+        DMA_SEG = 0; DMA_OFF = 0x7000
+        const append_retry_status = dispatch21_28(Intpack { ds: 0, dx: 0x5900, di: 0x7000, cx: 1, ax: 0x2800, ..record_regs })
+        check(append_retry_status == 0 && BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 1, 1376)
+        check(MEMORY[0x5920] == 2 && MEMORY[0x5921] == 2 && MEMORY[0x5922] == 1 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1377)
+        check(MEMORY[0x590E] == 2 && MEMORY[0x590F] == 0 && PSP[0x7000] == 0xC3 && PSP[0x7001] == 0xD4, 1378)
+        check(PSP[0x6FFF] == 0xE5 && PSP[0x7002] == 0xF6, 1379)
+        check(MEMORY[0x5910] == 4 && MEMORY[0x5911] == 2 && MEMORY[0x5912] == 0 && MEMORY[0x5913] == 0, 1380)
+        check(fcb_close(0, MEMORY.as_mut_ptr().offset(0x5900)) == 0, 1381)
+        check(std.ptr.read(directories.offset(28)) == 4 && std.ptr.read(directories.offset(29)) == 2 && std.ptr.read(directories.offset(26)) == 2, 1382)
+        check(fat_get(fat_media, 2) == 3 && fat_get(fat_media, 3) == 0xFFF, 1383)
+        check(fat_get(fat_media.offset(512), 2) == 3 && fat_get(fat_media.offset(512), 3) == 0xFFF, 1384)
+        check(fat_get(fat_media, 1) == packed_before_1 && fat_get(fat_media, 4) == packed_before_4 && fat_get(fat_media, 5) == packed_before_5 && fat_get(fat_media, 6) == packed_before_6, 1385)
+        check(fat_get(fat_media.offset(512), 1) == packed_before_1 && fat_get(fat_media.offset(512), 4) == packed_before_4 && fat_get(fat_media.offset(512), 5) == packed_before_5 && fat_get(fat_media.offset(512), 6) == packed_before_6, 1386)
+
+        FATDRV = 0xFF; BUFDIRTY = 0
+        i = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5900 + i as u16) as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 11 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5901 + i as u16) as! isize), destination_name[i as usize]); i = i + 1 }
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x0F00, ..record_regs }) == 0, 1387)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), 2); std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921), 0); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5922), 1)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5923), 0); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5924), 0)
+        std.ptr.write(PSP.as_mut_ptr().offset(0xFFFC), 0x91)
+        std.ptr.write(PSP.as_mut_ptr().offset(0xFFFF), 0x92)
+        std.ptr.write(PSP.as_mut_ptr(), 0x93)
+        std.ptr.write(PSP.as_mut_ptr().offset(0xFFFD), 0xA6)
+        std.ptr.write(PSP.as_mut_ptr().offset(0xFFFE), 0xA7)
+        var read_writes = WRITE_COUNT
+        BLOCK27_MEMORY_CALLER = 1
+        DMA_SEG = 0; DMA_OFF = 0xFFFD
+        const read_trim_status = dispatch21_27(Intpack { ds: 0, dx: 0x5900, di: 0xFFFD, cx: 2, ax: 0x2700, ..record_regs })
+        check(read_trim_status == 2 && BLOCK27_STATUS == 2 && BLOCK27_ACTUAL == 1, 1388)
+        check(PSP[0xFFFD] == 0xA1 && PSP[0xFFFE] == 0xB2, 1389)
+        check(PSP[0xFFFC] == 0x91 && PSP[0xFFFF] == 0x92 && PSP[0] == 0x93, 1390)
+        check(MEMORY[0x590C] == 2 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 1 && MEMORY[0x5921] == 1 && MEMORY[0x5922] == 1 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1391)
+        DMA_SEG = 0; DMA_OFF = 0x7100
+        std.ptr.write(PSP.as_mut_ptr().offset(0x70FF), 0xC9)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x7102), 0xDA)
+        check(dispatch21_27(Intpack { ds: 0, dx: 0x5900, di: 0x7100, cx: 1, ax: 0x2700, ..record_regs }) == 0, 1392)
+        check(BLOCK27_STATUS == 0 && BLOCK27_ACTUAL == 1, 1393)
+        check(MEMORY[0x590C] == 2 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 2 && MEMORY[0x5921] == 2 && MEMORY[0x5922] == 1 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1394)
+        // Exercise the extracted production AH=24h bridge on the persisted 516-byte file.
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), 2); std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590C), 2); std.ptr.write(MEMORY.as_mut_ptr().offset(0x590D), 0); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921), 0xEF); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5922), 0xBE); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5923), 0xAD); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5924), 0xDE)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x58FF), 0x71); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5925), 0x72)
+        var rnd_caller_before: [u8; 37] = [0; 37]
+        i = 0
+        while i < 37 { rnd_caller_before[i as usize] = MEMORY[(0x5900 + i) as usize]; i = i + 1 }
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x7200 + i) as! isize), 0xA9); i = i + 1 }
+        std.ptr.write(PSP.as_mut_ptr().offset(0x71FF), 0x87); std.ptr.write(PSP.as_mut_ptr().offset(0x7280), 0x98)
+        const setrr_writes = WRITE_COUNT
+        DMA_SEG = 0; DMA_OFF = 0x7200
+        check(dispatch21_24(Intpack { ds: 0, dx: 0x5900, ax: 0x2400, ..record_regs }) == 0, 1400)
+        check(MEMORY[0x5921] == 0 && MEMORY[0x5922] == 1 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1401)
+        i = 0
+        while i < 37 {
+            if i < 33 || i > 36 { check(MEMORY[(0x5900 + i) as usize] == rnd_caller_before[i as usize], 1402) }
+            i = i + 1
+        }
+        check(MEMORY[0x58FF] == 0x71 && MEMORY[0x5925] == 0x72, 1403)
+        i = 0
+        while i < 128 { check(PSP[(0x7200 + i) as usize] == 0xA9, 1404); i = i + 1 }
+        check(PSP[0x71FF] == 0x87 && PSP[0x7280] == 0x98 && WRITE_COUNT == setrr_writes, 1405)
+        check(dispatch21_random(Intpack { ds: 0, dx: 0x5900, es: 0, di: 0x7200, ax: 0x2100, ..record_regs }) == 0, 1406)
+        check(PSP[0x7200] == 0xA1 && PSP[0x7201] == 0xB2 && MEMORY[0x5921] == 0 && MEMORY[0x5922] == 1 && MEMORY[0x5920] == 0, 1407)
+        i = 0
+        while i < 126 { check(PSP[(0x7202 + i) as usize] == 0xA9, 1408); i = i + 1 }
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, di: 0x7200, ax: 0x1400, ..record_regs }) == 0, 1409)
+        check(PSP[0x7200] == 0xA1 && PSP[0x7201] == 0xB2 && MEMORY[0x5920] == 1, 1410)
+        check(dispatch21_24(Intpack { ds: 0, dx: 0x5900, ax: 0x2400, ..record_regs }) == 0, 1411)
+        check(MEMORY[0x5921] == 1 && MEMORY[0x5922] == 1 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1412)
+        check(dispatch21_random(Intpack { ds: 0, dx: 0x5900, es: 0, di: 0x7200, ax: 0x2100, ..record_regs }) == 0, 1413)
+        check(PSP[0x7200] == 0xC3 && PSP[0x7201] == 0xD4 && MEMORY[0x5920] == 1, 1414)
+        i = 2
+        while i < 128 { check(PSP[(0x7200 + i) as usize] == 0xA9, 1415); i = i + 1 }
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, di: 0x7200, ax: 0x1400, ..record_regs }) == 0, 1416)
+        check(PSP[0x7200] == 0xC3 && PSP[0x7201] == 0xD4 && MEMORY[0x5920] == 2, 1417)
+        check(dispatch21_24(Intpack { ds: 0, dx: 0x5900, ax: 0x2400, ..record_regs }) == 0, 1418)
+        check(MEMORY[0x5921] == 2 && MEMORY[0x5922] == 1 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1419)
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x7200 + i) as! isize), 0x5A); i = i + 1 }
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, di: 0x7200, ax: 0x1400, ..record_regs }) == 1, 1420)
+        check(MEMORY[0x5920] == 2 && MEMORY[0x5921] == 2 && MEMORY[0x5922] == 1 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1421)
+        i = 0
+        while i < 128 { check(PSP[(0x7200 + i) as usize] == 0x5A, 1422); i = i + 1 }
+        check(PSP[0x71FF] == 0x87 && PSP[0x7280] == 0x98 && WRITE_COUNT == setrr_writes, 1423)
+        println("Persisted 516-byte RENAMED.DAT AH=24h: production SETRNDREC maps EXTENT=2/NR=0,1,2 to RR=256,257,258; AH=21h returns A1 B2/C3 D4 without cursor advance; AH=14h advances twice then EOF; RR/FCB/DTA guards and no-write count passed")
+        // Use the production SETRNDREC result as the caller FCB for AH=22h.
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), 2); std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590C), 2); std.ptr.write(MEMORY.as_mut_ptr().offset(0x590D), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 1)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x58FF), 0x71); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5925), 0x72)
+        const setrr_write_status = dispatch21_24(Intpack { ds: 0, dx: 0x5900, ax: 0x2400, ..record_regs })
+        check(setrr_write_status == 0 && MEMORY[0x5921] == 1 && MEMORY[0x5922] == 1 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1424)
+        var random_write_fcb: [u8; 37] = [0; 37]
+        i = 0
+        while i < 37 { random_write_fcb[i as usize] = MEMORY[(0x5900 + i) as usize]; i = i + 1 }
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x7200 + i) as! isize), 0xA9); i = i + 1 }
+        std.ptr.write(PSP.as_mut_ptr().offset(0x71FF), 0x87); std.ptr.write(PSP.as_mut_ptr().offset(0x7280), 0x98)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x7200), 0xE7); std.ptr.write(PSP.as_mut_ptr().offset(0x7201), 0xF8)
+        const random_write_status = dispatch21_random(Intpack { ds: 0, dx: 0x5900, es: 0, di: 0x7200, ax: 0x2200, ..record_regs })
+        check(random_write_status == 0 && RND_STATUS == 0, 1425)
+        check(MEMORY[0x5920] == 1 && MEMORY[0x5921] == 1 && MEMORY[0x5922] == 1 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1426)
+        check(MEMORY[0x590C] == random_write_fcb[12] && MEMORY[0x590D] == random_write_fcb[13] && MEMORY[0x590E] == random_write_fcb[14] && MEMORY[0x590F] == random_write_fcb[15], 1427)
+        check(MEMORY[0x5920] == random_write_fcb[32] && MEMORY[0x5921] == random_write_fcb[33] && MEMORY[0x5922] == random_write_fcb[34] && MEMORY[0x5923] == random_write_fcb[35] && MEMORY[0x5924] == random_write_fcb[36], 1450)
+        check(MEMORY[0x58FF] == 0x71 && MEMORY[0x5925] == 0x72, 1428)
+        check(PSP[0x71FF] == 0x87 && PSP[0x7280] == 0x98 && PSP[0x7200] == 0xE7 && PSP[0x7201] == 0xF8, 1429)
+        i = 2
+        while i < 128 { check(PSP[(0x7200 + i) as usize] == 0xA9, 1430); i = i + 1 }
+        check(std.ptr.read(directories.offset(28)) == 4 && std.ptr.read(directories.offset(29)) == 2 && std.ptr.read(directories.offset(26)) == 2, 1431)
+        check(fat_get(fat_media, 2) == 3 && fat_get(fat_media, 3) == 0xFFF && fat_get(fat_media.offset(512), 2) == 3 && fat_get(fat_media.offset(512), 3) == 0xFFF, 1432)
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x1000, ..record_regs }) == 0, 1433)
+        read_writes = WRITE_COUNT
+        FATDRV = 0xFF; BUFDIRTY = 0
+        i = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 37 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5900 + i as u16) as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 11 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5901 + i as u16) as! isize), destination_name[i as usize]); i = i + 1 }
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x0F00, ..record_regs }) == 0, 1434)
+        check(std.ptr.read(directories.offset(28)) == 4 && std.ptr.read(directories.offset(29)) == 2 && std.ptr.read(directories.offset(26)) == 2, 1435)
+        check(fat_get(FATIMG.as_mut_ptr(), 2) == 3 && fat_get(FATIMG.as_mut_ptr(), 3) == 0xFFF, 1436)
+        check(fat_get(fat_media, 2) == 3 && fat_get(fat_media, 3) == 0xFFF && fat_get(fat_media.offset(512), 2) == 3 && fat_get(fat_media.offset(512), 3) == 0xFFF, 1437)
+        DMA_SEG = 0; DMA_OFF = 0x7200
+        std.ptr.write(PSP.as_mut_ptr().offset(0x71FF), 0x87); std.ptr.write(PSP.as_mut_ptr().offset(0x7280), 0x98)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), 2); std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590C), 2); std.ptr.write(MEMORY.as_mut_ptr().offset(0x590D), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 0)
+        check(dispatch21_24(Intpack { ds: 0, dx: 0x5900, ax: 0x2400, ..record_regs }) == 0, 1451)
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x7200 + i as u16) as! isize), 0xA9); i = i + 1 }
+        check(dispatch21_random(Intpack { ds: 0, dx: 0x5900, es: 0, di: 0x7200, ax: 0x2100, ..record_regs }) == 0, 1438)
+        check(PSP[0x7200] == 0xA1 && PSP[0x7201] == 0xB2 && MEMORY[0x5920] == 0, 1439)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 1)
+        check(dispatch21_24(Intpack { ds: 0, dx: 0x5900, ax: 0x2400, ..record_regs }) == 0, 1452)
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x7200 + i as u16) as! isize), 0xA9); i = i + 1 }
+        check(dispatch21_random(Intpack { ds: 0, dx: 0x5900, es: 0, di: 0x7200, ax: 0x2100, ..record_regs }) == 0, 1442)
+        check(PSP[0x7200] == 0xE7 && PSP[0x7201] == 0xF8 && MEMORY[0x5920] == 1, 1443)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 2)
+        check(dispatch21_24(Intpack { ds: 0, dx: 0x5900, ax: 0x2400, ..record_regs }) == 0, 1453)
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x7200 + i as u16) as! isize), 0x5A); i = i + 1 }
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, di: 0x7200, ax: 0x1400, ..record_regs }) == 1, 1444)
+        check(MEMORY[0x5920] == 2 && PSP[0x7200] == 0x5A && PSP[0x7201] == 0x5A, 1445)
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x7200 + i as u16) as! isize), 0x5A); i = i + 1 }
+        check(dispatch21_random(Intpack { ds: 0, dx: 0x5900, es: 0, di: 0x7200, ax: 0x2100, ..record_regs }) == 1, 1446)
+        check(MEMORY[0x5920] == 2 && MEMORY[0x5921] == 2 && MEMORY[0x5922] == 1 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1447)
+        i = 0
+        while i < 128 { check(PSP[(0x7200 + i as u16) as usize] == 0x5A, 1448); i = i + 1 }
+        check(PSP[0x71FF] == 0x87 && PSP[0x7280] == 0x98 && MEMORY[0x58FF] == 0x71 && MEMORY[0x5925] == 0x72, 1449)
+        println("Persisted RENAMED.DAT AH=22h from production AH=24h RR=257: wrote E7 F8 without changing the FCB cursor; CLOSE preserved size 516 and chain; cache-cleared random/sequential reads retained A1 B2 at RR=256, returned E7 F8 at 257 and EOF at 258; B and guards stayed unchanged")
+        check(PSP[0x7100] == 0xC3 && PSP[0x7101] == 0xD4 && PSP[0x70FF] == 0xC9 && PSP[0x7102] == 0xDA, 1395)
+        i = 0
+        while i < 4 { std.ptr.write(PSP.as_mut_ptr().offset((0x7300 + i) as! isize), 0x5A); i = i + 1 }
+        std.ptr.write(PSP.as_mut_ptr().offset(0x72FF), 0xE9)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x7304), 0xFA)
+        check(dispatch21_27(Intpack { ds: 0, dx: 0x5900, di: 0x7300, cx: 1, ax: 0x2700, ..record_regs }) == 1, 1396)
+        check(BLOCK27_STATUS == 1 && BLOCK27_ACTUAL == 0 && MEMORY[0x5920] == 2 && MEMORY[0x5921] == 2 && MEMORY[0x5922] == 1 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1397)
+        i = 0
+        while i < 4 { check(PSP[(0x7300 + i) as usize] == 0x5A, 1398); i = i + 1 }
+        check(PSP[0x72FF] == 0xE9 && PSP[0x7304] == 0xFA && WRITE_COUNT == read_writes, 1399)
+        println("Persisted 516-byte RENAMED.DAT AH=27h RR=256 RECSIZ=2: FFFDh trim returned AL=2/CX=1, A1 B2, RR=257/NR=1/EXTENT=2; safe-DMA retry used returned cursor for C3 D4, RR=258/NR=2/EXTENT=2; following EOF preserved cursor/DTA and reads made no writes")
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x1000, ..record_regs }) == 0, 1399)
+        FATDRV = 0xFF; BUFDIRTY = 0
+        i = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x0F00, ..record_regs }) == 0, 1454)
+        check(std.ptr.read(directories.offset(28)) == 4 && std.ptr.read(directories.offset(29)) == 2 && std.ptr.read(directories.offset(26)) == 2, 1455)
+        check(fat_get(FATIMG.as_mut_ptr(), 2) == 3 && fat_get(FATIMG.as_mut_ptr(), 3) == 0xFFF, 1456)
+        check(fat_get(fat_media, 2) == 3 && fat_get(fat_media, 3) == 0xFFF && fat_get(fat_media.offset(512), 2) == 3 && fat_get(fat_media.offset(512), 3) == 0xFFF, 1457)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), 5)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5920), 0x31)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921), 0x32)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5922), 0x33)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5923), 0x34)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5924), 0x35)
+        const five_file_size = dispatch21_23_memory(Intpack { ds: 0, dx: 0x5900, ax: 0x2300, ..record_regs })
+        check(five_file_size == 0, 1458)
+        check(MEMORY[0x5920] == 0x31 && MEMORY[0x5921] == 104 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1459)
+        check(MEMORY[0x590E] == 5 && MEMORY[0x590F] == 0, 1460)
+        var five_record_fcb: [u8; 37] = [0; 37]
+        i = 0
+        while i < 37 { five_record_fcb[i as usize] = MEMORY[(0x5900 + i) as usize]; i = i + 1 }
+        i = 0
+        while i < 5 { std.ptr.write(PSP.as_mut_ptr().offset((0x7200 + i as u16) as! isize), (0xC1 + i) as! u8); i = i + 1 }
+        std.ptr.write(PSP.as_mut_ptr().offset(0x71FF), 0x87)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x7205), 0x98)
+        DMA_SEG = 0; DMA_OFF = 0x7200
+        const five_write_status = dispatch21_random(Intpack { ds: 0, dx: 0x5900, es: 0, di: 0x7200, ax: 0x2200, ..record_regs })
+        check(five_write_status == 0 && RND_STATUS == 0, 1461)
+        i = 0
+        while i < 37 { if i != 12 && i != 13 && (i < 16 || i > 19) && i != 24 && i != 32 { check(MEMORY[(0x5900 + i) as usize] == five_record_fcb[i as usize], 1462) }; i = i + 1 }
+        check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5910] == 13 && MEMORY[0x5911] == 2 && MEMORY[0x5912] == 0 && MEMORY[0x5913] == 0 && MEMORY[0x5918] == 0 && MEMORY[0x5920] == 104 && MEMORY[0x5921] == 104 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1485)
+        check((MEMORY[0x5918] & 0x40) == 0 && MEMORY[0x5919] == five_record_fcb[25], 1486)
+        check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 104 && MEMORY[0x5921] == 104 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1484)
+        check(MEMORY[0x5910] == 13 && MEMORY[0x5911] == 2 && MEMORY[0x5912] == 0 && MEMORY[0x5913] == 0, 1483)
+        check(PSP[0x71FF] == 0x87 && PSP[0x7205] == 0x98, 1463)
+        i = 0
+        while i < 5 { check(PSP[(0x7200 + i) as usize] == (0xC1 + i) as! u8, 1464); i = i + 1 }
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x1000, ..record_regs }) == 0, 1465)
+        check(std.ptr.read(directories.offset(28)) == 13 && std.ptr.read(directories.offset(29)) == 2 && std.ptr.read(directories.offset(30)) == 0 && std.ptr.read(directories.offset(31)) == 0 && std.ptr.read(directories.offset(26)) == 2, 1466)
+        check(fat_get(fat_media, 2) == 3 && fat_get(fat_media, 3) == 0xFFF && fat_get(fat_media.offset(512), 2) == 3 && fat_get(fat_media.offset(512), 3) == 0xFFF, 1467)
+        check(std.ptr.read(DRIVE_DIRMEDIA.as_mut_ptr().offset(512 + 28)) == 7 && std.ptr.read(DRIVE_DIRMEDIA.as_mut_ptr().offset(512 + 29)) == 0 && std.ptr.read(DRIVE_DIRMEDIA.as_mut_ptr().offset(512 + 30)) == 0 && std.ptr.read(DRIVE_DIRMEDIA.as_mut_ptr().offset(512 + 31)) == 0 && std.ptr.read(DRIVE_DIRMEDIA.as_mut_ptr().offset(512 + 26)) == 3 && std.ptr.read(DRIVE_DIRMEDIA.as_mut_ptr().offset(512 + 27)) == 0 && fat_get(DRIVE_FATMEDIA.as_mut_ptr().offset(3072), 3) == 0xFFF, 1468)
+        FATDRV = 0xFF; BUFDIRTY = 0
+        i = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x0F00, ..record_regs }) == 0, 1469)
+        check(std.ptr.read(directories.offset(28)) == 13 && std.ptr.read(directories.offset(29)) == 2 && std.ptr.read(directories.offset(30)) == 0 && std.ptr.read(directories.offset(31)) == 0 && std.ptr.read(directories.offset(26)) == 2, 1470)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), 5)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), 4)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921), 128)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5922), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5923), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5924), 0)
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x7400 + i as u16) as! isize), 0x5A); i = i + 1 }
+        std.ptr.write(PSP.as_mut_ptr().offset(0x73FF), 0xA7)
+        std.ptr.write(PSP.as_mut_ptr().offset(0x7480), 0xB8)
+        DMA_SEG = 0; DMA_OFF = 0x7400
+        check(dispatch21_random(Intpack { ds: 0, dx: 0x5900, es: 0, di: 0x7400, ax: 0x2100, ..record_regs }) == 0, 1471)
+        check(PSP[0x7400] == 0xA1 && PSP[0x7401] == 0xB2 && PSP[0x7402] == 0xE7 && PSP[0x7403] == 0xF8, 1472)
+        check(PSP[0x73FF] == 0xA7 && PSP[0x7480] == 0xB8, 1473)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), 5)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921), 104)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5922), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5923), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5924), 0)
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x7400 + i as u16) as! isize), 0x5A); i = i + 1 }
+        DMA_SEG = 0; DMA_OFF = 0x7400
+        check(dispatch21_random(Intpack { ds: 0, dx: 0x5900, es: 0, di: 0x7400, ax: 0x2100, ..record_regs }) == 0, 1474)
+        i = 0
+        while i < 5 { check(PSP[(0x7400 + i as u16) as usize] == (0xC1 + i) as! u8, 1475); i = i + 1 }
+        check(PSP[0x73FF] == 0xA7 && PSP[0x7480] == 0xB8, 1476)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921), 105)
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x7400 + i as u16) as! isize), 0x5A); i = i + 1 }
+        DMA_SEG = 0; DMA_OFF = 0x7400
+        check(dispatch21_random(Intpack { ds: 0, dx: 0x5900, es: 0, di: 0x7400, ax: 0x2100, ..record_regs }) == 1, 1477)
+        i = 0
+        while i < 128 { check(PSP[(0x7400 + i as u16) as usize] == 0x5A, 1478); i = i + 1 }
+        check(std.ptr.read(DRIVE_DIRMEDIA.as_mut_ptr().offset(512 + 28)) == 7 && std.ptr.read(DRIVE_DIRMEDIA.as_mut_ptr().offset(512 + 29)) == 0 && std.ptr.read(DRIVE_DIRMEDIA.as_mut_ptr().offset(512 + 30)) == 0 && std.ptr.read(DRIVE_DIRMEDIA.as_mut_ptr().offset(512 + 31)) == 0 && std.ptr.read(DRIVE_DIRMEDIA.as_mut_ptr().offset(512 + 26)) == 3 && std.ptr.read(DRIVE_DIRMEDIA.as_mut_ptr().offset(512 + 27)) == 0, 1479)
+        check(fat_get(DRIVE_FATMEDIA.as_mut_ptr().offset(3072), 3) == 0xFFF, 1480)
+        check(dispatch21_23_memory(Intpack { ds: 0, dx: 0x5900, ax: 0x2300, ..record_regs }) == 0, 1481)
+        check(MEMORY[0x5920] == 105 && MEMORY[0x5921] == 105 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1482)
+        println("Persisted RENAMED.DAT: AH=23h at RECSIZ=5 returned RR=104; returned open caller FCB drove AH=22h writing C1 C2 C3 C4 C5 at offset 520; production AH=10h CLOSE and cache-cleared OPEN persisted size 525, metadata and both FAT mirrors; AH=21h verified A1 B2 E7 F8 at offset 512, payload and EOF, and FILESIZE returned 105. B same-name file and FAT survived; bytes 516..519 unchecked.")
+        var eof_fcb_snapshot: [u8; 37] = [0; 37]
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E), 4)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F), 0)
+        check(dispatch21_23_memory(Intpack { ds: 0, dx: 0x5900, ax: 0x2300, ..record_regs }) == 0, 1487)
+        i = 0
+        while i < 37 { eof_fcb_snapshot[i as usize] = MEMORY[(0x5900 + i) as usize]; i = i + 1 }
+        check(MEMORY[0x5920] == eof_fcb_snapshot[32] && MEMORY[0x5921] == 132 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1488)
+        check(MEMORY[0x590E] == 4 && MEMORY[0x590F] == 0 && MEMORY[0x58FF] == 0x71 && MEMORY[0x5925] == 0x72, 1489)
+        i = 0
+        while i < 37 {
+            if i != 14 && i != 15 && (i < 33 || i > 36) { check(MEMORY[(0x5900 + i) as usize] == eof_fcb_snapshot[i as usize], 1490) }
+            i = i + 1
+        }
+        const extend_before_writes = WRITE_COUNT
+        const extend_before_fat_writes = FAT_WRITE_COUNT
+        BLOCK28_MEMORY_CALLER = 1
+        check(dispatch21_28(Intpack { ds: 0, dx: 0x5900, cx: 0, ax: 0x2800, ..record_regs }) == 0, 1491)
+        check(BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 0, 1492)
+        check(MEMORY[0x5921] == 132 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1493)
+        check(MEMORY[0x58FF] == 0x71 && MEMORY[0x5925] == 0x72, 1494)
+        i = 0
+        while i < 37 {
+            if i != 12 && i != 13 && (i < 16 || i > 23) && i != 24 && i != 32 {
+                check(MEMORY[(0x5900 + i) as usize] == eof_fcb_snapshot[i as usize], 1495)
+            }
+            i = i + 1
+        }
+        check(MEMORY[0x590E] == 4 && MEMORY[0x590F] == 0 && MEMORY[0x5910] == 16 && MEMORY[0x5911] == 2 && MEMORY[0x5912] == 0 && MEMORY[0x5913] == 0 && MEMORY[0x5918] == 0 && MEMORY[0x5919] == 2 && MEMORY[0x5920] == 4 && MEMORY[0x5921] == 132 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1525)
+        check(MEMORY[0x58FF] == 0x71 && MEMORY[0x5925] == 0x72, 1526)
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x1000, ..record_regs }) == 0, 1496)
+        BLOCK28_MEMORY_CALLER = 0
+        check(std.ptr.read(directories.offset(28)) == 16 && std.ptr.read(directories.offset(29)) == 2 && std.ptr.read(directories.offset(30)) == 0 && std.ptr.read(directories.offset(31)) == 0, 1497)
+        check(fat_get(fat_media, 2) == 3 && fat_get(fat_media, 3) == 0xFFF && fat_get(fat_media.offset(512), 2) == 3 && fat_get(fat_media.offset(512), 3) == 0xFFF, 1498)
+        check(WRITE_COUNT > extend_before_writes && FAT_WRITE_COUNT > extend_before_fat_writes, 1499)
+        FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+        i = 0
+        while i < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x0F00, ..record_regs }) == 0, 1500)
+        check(MEMORY[0x5910] == 16 && MEMORY[0x5911] == 2 && MEMORY[0x5912] == 0 && MEMORY[0x5913] == 0 && MEMORY[0x5918] == 0x40 && MEMORY[0x5919] == 2, 1501)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E as! isize), 4); std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F as! isize), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921 as! isize), 130); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5922 as! isize), 0); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5923 as! isize), 0); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5924 as! isize), 0)
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x7400 + i) as! isize), 0x5A); i = i + 1 }
+        std.ptr.write(PSP.as_mut_ptr().offset(0x73FF as! isize), 0xA7); std.ptr.write(PSP.as_mut_ptr().offset(0x7480 as! isize), 0xB8)
+        DMA_SEG = 0; DMA_OFF = 0x7400
+        check(dispatch21_random(Intpack { ds: 0, dx: 0x5900, es: 0, di: 0x7400, ax: 0x2100, ..record_regs }) == 0, 1502)
+        i = 0
+        while i < 4 { check(PSP[(0x7400 + i) as usize] == (0xC1 + i) as! u8, 1503); i = i + 1 }
+        check(MEMORY[0x5921] == 130 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1504)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921 as! isize), 131)
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x7400 + i as! u16) as! isize), 0x5A); i = i + 1 }
+        DMA_SEG = 0; DMA_OFF = 0x7400
+        check(dispatch21_random(Intpack { ds: 0, dx: 0x5900, es: 0, di: 0x7400, ax: 0x2100, ..record_regs }) == 0, 1519)
+        check(PSP[0x7400] == 0xC5 && MEMORY[0x5921] == 131 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1520)
+        check(PSP[0x73FF] == 0xA7 && PSP[0x7480] == 0xB8, 1521)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921 as! isize), 132)
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x7400 + i as! u16) as! isize), 0x5A); i = i + 1 }
+        DMA_SEG = 0; DMA_OFF = 0x7400
+        check(dispatch21_random(Intpack { ds: 0, dx: 0x5900, es: 0, di: 0x7400, ax: 0x2100, ..record_regs }) == 1, 1522)
+        i = 0
+        while i < 128 { check(PSP[(0x7400 + i) as usize] == 0x5A, 1523); i = i + 1 }
+        check(MEMORY[0x5921] == 132 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0 && PSP[0x73FF] == 0xA7 && PSP[0x7480] == 0xB8, 1524)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E as! isize), 4); std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F as! isize), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921 as! isize), 131); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5922 as! isize), 0); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5923 as! isize), 0); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5924 as! isize), 0)
+        eof_fcb_snapshot = [0; 37]
+        i = 0
+        while i < 37 { eof_fcb_snapshot[i as usize] = MEMORY[(0x5900 + i) as usize]; i = i + 1 }
+        const truncate_before_writes = WRITE_COUNT
+        const truncate_before_fat_writes = FAT_WRITE_COUNT
+        BLOCK28_MEMORY_CALLER = 1
+        check(dispatch21_28(Intpack { ds: 0, dx: 0x5900, cx: 0, ax: 0x2800, ..record_regs }) == 0, 1505)
+        check(BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 0 && MEMORY[0x590E] == 4 && MEMORY[0x590F] == 0 && MEMORY[0x5910] == 12 && MEMORY[0x5911] == 2 && MEMORY[0x5918] == 0 && MEMORY[0x5919] == 2 && MEMORY[0x5920] == 3 && MEMORY[0x5921] == 131 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x590C] == 1 && MEMORY[0x590D] == 0, 1506)
+        check(MEMORY[0x58FF] == 0x71 && MEMORY[0x5925] == 0x72, 1507)
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x1000, ..record_regs }) == 0, 1508)
+        BLOCK28_MEMORY_CALLER = 0
+        check(std.ptr.read(directories.offset(28)) == 12 && std.ptr.read(directories.offset(29)) == 2 && std.ptr.read(directories.offset(30)) == 0 && std.ptr.read(directories.offset(31)) == 0, 1509)
+        check(fat_get(fat_media, 2) == 3 && fat_get(fat_media, 3) == 0xFFF && fat_get(fat_media.offset(512), 2) == 3 && fat_get(fat_media.offset(512), 3) == 0xFFF, 1510)
+        check(WRITE_COUNT > truncate_before_writes && FAT_WRITE_COUNT > truncate_before_fat_writes, 1511)
+        FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+        i = 0
+        while i < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        i = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x0F00, ..record_regs }) == 0, 1512)
+        check(MEMORY[0x5910] == 12 && MEMORY[0x5911] == 2 && MEMORY[0x5918] == 0x40 && MEMORY[0x5919] == 2, 1513)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x590E as! isize), 4); std.ptr.write(MEMORY.as_mut_ptr().offset(0x590F as! isize), 0)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921 as! isize), 130); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5922 as! isize), 0); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5923 as! isize), 0); std.ptr.write(MEMORY.as_mut_ptr().offset(0x5924 as! isize), 0)
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x7400 + i) as! isize), 0x5A); i = i + 1 }
+        DMA_SEG = 0; DMA_OFF = 0x7400
+        check(dispatch21_random(Intpack { ds: 0, dx: 0x5900, es: 0, di: 0x7400, ax: 0x2100, ..record_regs }) == 0, 1514)
+        i = 0
+        while i < 4 { check(PSP[(0x7400 + i) as usize] == (0xC1 + i) as! u8, 1515); i = i + 1 }
+        check(PSP[0x7404] == 0x5A, 1516)
+        std.ptr.write(MEMORY.as_mut_ptr().offset(0x5921 as! isize), 131)
+        i = 0
+        while i < 128 { std.ptr.write(PSP.as_mut_ptr().offset((0x7400 + i) as! isize), 0x5A); i = i + 1 }
+        DMA_SEG = 0; DMA_OFF = 0x7400
+        check(dispatch21_random(Intpack { ds: 0, dx: 0x5900, es: 0, di: 0x7400, ax: 0x2100, ..record_regs }) == 1, 1517)
+        i = 0
+        while i < 128 { check(PSP[(0x7400 + i) as usize] == 0x5A, 1518); i = i + 1 }
+        println("Persisted 525-byte RENAMED.DAT: AH=23h RECSIZ=4 returned RR=132; unchanged returned FCB drove AH=28h CX=0 to 528, then CLOSE/cache-clear OPEN verified C1-C5 and EOF. AH=28h CX=0 at RR=131 truncated to 524; CLOSE/cache-clear OPEN verified C1-C4 and exact EOF. Cursor, status, guards, both FATs, and B isolation passed; extension gap unchecked.")
+        println("Persisted RENAMED.DAT AH=28h append RR=256 RECSIZ=2: DMA FFFDh returned AL=2/CX=1 and RR=257; retry at safe DMA used returned cursor, persisted 514 then 516 bytes, allocated cluster 3 in both FATs, and cache-cleared reopen verified D1 D2, appended A1 B2 C3 D4, EOF and guards")
+        BLOCK28_MEMORY_CALLER = 0
+        println("RENAMED.DAT AH=28h RR=256 RECSIZ=2 DMA=FFFFh on persisted 514-byte file: trimmed CX=1 preserved size and 2->3->FFFh; explicit CX=0 WRTEOF truncated to 512, retained cluster 2, freed cluster 3 in both FAT mirrors; CLOSE, cache-cleared OPEN, D1 D2 prefix, exact EOF, packed neighbors and guards passed")
+        BLOCK28_MEMORY_CALLER = 0
+        println("Persisted RENAMED.DAT AH=28h RR=1 RECSIZ=2: segment-end CX=1 returned AL=2/CX=0 and preserved 4 bytes; explicit CX=0 returned AL=0/CX=0 and truncated to 2; production CLOSE, both FAT mirrors, cache-cleared reopen, D1 D2 plus zero padding, EOF and guards passed")
+        println("Persisted RENAMED.DAT AH=28h RECSIZ=2 CX=2 at DMA offsets FFFFh/FFFDh/FFFCh/FFFBh: AL/CX 2/0, 2/1, 2/2, 0/2; safe segment-end staging, zero-wrap guards, cursor/status, close sizes 3/3/4/4, cache-cleared explicit reopen and exact payload checks passed")
+        BLOCK27_MEMORY_CALLER = 0
+        println("Persisted RENAMED.DAT AH=27h exact/excess requests: RECSIZ=1 CX=3/4 and RECSIZ=3 CX=1/2 at RR=0 return exact AL=0/CX=3 or 1 and excess AL=1 with CX=3 or 1; RR bytes, NR/extent, D1 E2 F3, untouched surplus/guards and following EOF remain correct without writes")
+        println("Persisted RENAMED.DAT RECSIZ=2 comparison: AH=23h reports RR=2; AH=27h RR=0 CX=3 returns AL=3/CX=2 and D1 E2 F3 00, leaves record three and guards intact, and sets RR=2/NR=2/extent=0; following EOF preserves the four-byte RR, cursor and poisoned buffer")
+        println("Persisted RENAMED.DAT random reads: two AH=21h RR=0 reads return the padded D1 E2 F3 record without cursor advance; AH=27h RR=0 CX=2 returns status 3/CX=1, leaves record two and guards unchanged; subsequent AH=21h and AH=27h EOF preserve RR, cursor, DTA and media-write count")
+        READBACK_OPEN = 0
+        println("AH=13h then AH=16h/15h/10h: deleted A: slot 0 and freed cluster 2 were reused; AH=16h replaced the 128-byte file with an empty entry and freed both FAT copies; cache-cleared reopen reached EOF without changing the 128-byte DTA; B: same-name file stayed unchanged")
+        READBACK_OPEN = 0
+        println("AH=13h default-drive FCB DELETE: AX=1300h, caller fields/guards preserved, E5h entry, A: chain freed in both FAT mirrors with packed neighbors intact; B: same-name file/FAT and surrounding entries unchanged; cache-cleared A: open failed/B: open passed; repeat returned 13FFh without persistent changes")
+        println("AH=17h default-drive FCB RENAME: A: source renamed despite B: same-name destination; cache-cleared metadata/payload reopen and EOF, B: and neighboring entries/FAT mirrors unchanged")
+    }
+}
+EOF
 sed -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' \
     -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' "$work/harness.and" >"$work/harness-adapted.and"
 mv "$work/harness-adapted.and" "$work/harness.and"

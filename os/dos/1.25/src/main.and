@@ -668,7 +668,7 @@ fn aux_in() -> u8 {
         const rp = std.ptr.addr_of_mut(mut r)
         loop {
             const _ = std.x86.interrupt(0x14, rp)
-            if (r.ax >> 8) & 1 != 0 { break }
+            if ((r.ax >> 8) & 1) != 0 { break }
         }
         (r.ax & 0xFF) as! u8
     }
@@ -771,20 +771,21 @@ fn back_mes() {
 }
 
 @unchecked
-fn backstep(ib: *mut u8, ah: u8, dh: u16, bh: u16) -> u16 {
+fn backstep(ib: *mut u8, ah: u8, dh: u16, bh: u16, startpos: u8) -> u16 {
     unsafe {
         if dh == 0 { return (dh << 8) | (bh & 0xFF) }
         const last = std.ptr.read(ib.offset((dh - 1) as! isize))
+        back_mes()
         if last < 32 && last != 9 { back_mes() }
         else if last == 9 {
-            var cells: u16 = 1
-            var scan: u16 = dh - 1
-            while scan > 0 {
-                scan = scan - 1
+            var col = startpos as! u16; var erase_from = col
+            var scan: u16 = 0; while scan < dh - 1 {
                 const c2 = std.ptr.read(ib.offset(scan as! isize))
-                if c2 == 9 { break }
-                if c2 >= 32 { cells = cells + 1 }
+                if c2 == 9 { col = (col + 8) & 0xFFF8; erase_from = col }
+                else if c2 < 32 { col = col + 2 } else { col = col + 1 }
+                scan = scan + 1
             }
+            var cells = (CARPOS as! u16 + 1) - erase_from; if cells > 0 { cells = cells - 1 }
             while cells > 0 { back_mes(); cells = cells - 1 }
         }
         const b = if ah == 0 && bh > 0 { bh - 1 } else { bh }
@@ -907,7 +908,7 @@ fn buffered_input(seg: u16, off: u16) {
                     nl_pad(startpos)
                     continue
                 } else if k == 68 { // D
-                    const packed = backstep(ib, ah, dh, bh)
+                    const packed = backstep(ib, ah, dh, bh, startpos)
                     dh = (packed >> 8) as! u16
                     bh = packed & 255
                 } else if k == 80 { // P
@@ -924,7 +925,7 @@ fn buffered_input(seg: u16, off: u16) {
                 continue
             }
             if ch == 127 || ch == 8 {
-                const packed = backstep(ib, ah, dh, bh)
+                const packed = backstep(ib, ah, dh, bh, startpos)
                 dh = (packed >> 8) as! u16
                 bh = packed & 255
                 continue
@@ -1571,24 +1572,49 @@ fn bios_layout(dpb: *mut Dpb, drv: u8) -> u8 {
     }
 }
 
-@unchecked
-fn read_le16(p: *mut u8, at: isize) -> u16 {
-    unsafe { (std.ptr.read(p.offset(at)) as! u16) | ((std.ptr.read(p.offset(at + 1)) as! u16) << 8) }
+// The BIOS fills one complete sector before parsing. Borrow it for the
+// duration of each check. No pointer or disk write crosses this boundary.
+fn bpb_word(boot: [u8; 512], at: usize) -> u16 {
+    (boot[at] as! u16) | ((boot[at + 1] as! u16) << 8)
 }
 
-// Narrow the drive's layout to the one in the boot sector's BPB, if that
-// layout fits the drive. A 720 KiB disk in a 1.44 MB drive is only
-// identified this way. Disks without a usable BPB keep the drive's layout.
-@unchecked
-fn apply_bpb_layout(dpb: *mut Dpb, boot: *mut u8) {
+fn bpb_geometry(boot: [u8; 512], sectors: u16, max_spt: u8, max_heads: u8) -> (u16, u8, u8) {
+    const total = bpb_word(boot, 19)
+    const spt = bpb_word(boot, 24)
+    const heads = bpb_word(boot, 26)
+    if bpb_word(boot, 11) != 512 || total == 0 || total > sectors ||
+       spt == 0 || spt > max_spt as! u16 || heads == 0 || heads > max_heads as! u16 {
+        return (sectors, max_spt, max_heads)
+    }
+    (total, spt as! u8, heads as! u8)
+}
+
+// Return zero for an invalid layout. Use wide intermediates even on wcc.
+// The last packed FAT12 entry requires two bytes at floor(3*index/2).
+fn bpb_data(boot: [u8; 512], sectors: u16) -> (u16, u16, u16) {
+    const total = bpb_word(boot, 19) as! u32
+    const spc = boot[13]
+    const reserved = bpb_word(boot, 14) as! u32
+    const copies = boot[16] as! u32
+    const entries = bpb_word(boot, 17) as! u32
+    const size = bpb_word(boot, 22) as! u32
+    if bpb_word(boot, 11) != 512 || total == 0 || total > sectors as! u32 ||
+       spc == 0 || (spc & (spc - 1)) != 0 || reserved == 0 || copies == 0 ||
+       entries == 0 || size == 0 || size > 9 { return (0, 0, 0) }
+    const root = reserved + copies * size
+    const data = root + (entries + 15) / 16
+    if data >= total { return (0, 0, 0) }
+    const last = (total - data) / (spc as! u32) + 1
+    if last < 2 || last * 3 / 2 + 2 > size * 512 { return (0, 0, 0) }
+    (root as! u16, data as! u16, last as! u16)
+}
+
+fn apply_bpb_layout(dpb: *mut Dpb) {
+    // Caller has completed the BIOS read into BOOTBUF and owns this DPB.
     unsafe {
-        const total = read_le16(boot, 19)
-        const spt = read_le16(boot, 24)
-        const heads = read_le16(boot, 26)
-        if read_le16(boot, 11) != 512 || total == 0 || total > (*dpb).sectors { return }
-        if spt == 0 || spt > (*dpb).spt as! u16 || heads == 0 || heads > (*dpb).heads as! u16 { return }
-        (*dpb).spt = spt as! u8
-        (*dpb).heads = heads as! u8
+        const (total, spt, heads) = bpb_geometry(BOOTBUF, (*dpb).sectors, (*dpb).spt, (*dpb).heads)
+        (*dpb).spt = spt
+        (*dpb).heads = heads
         (*dpb).sectors = total
     }
 }
@@ -1835,61 +1861,24 @@ fn init_drive(dpb: *mut Dpb, drv: u8) -> u8 {
         if rst != 0 {
             return rst
         }
-        apply_bpb_layout(dpb, bp)
+        apply_bpb_layout(dpb)
         (*dpb).drvnum = drv
-        // BPB layout (FAT12): bytes/sector at 11, sectors/cluster at 13,
-        // reserved sectors at 14, FAT count at 16, root entries at 17, total
-        // sectors (16-bit) at 19, sectors/FAT at 22, sectors/track at 24,
-        // heads at 26.
-        const bps_lo = std.ptr.read(bp.offset(11)) as! u16
-        const bps_hi = std.ptr.read(bp.offset(12)) as! u16
-        (*dpb).secsize = bps_lo | (bps_hi << 8)
-        const spc = std.ptr.read(bp.offset(13))
-        const total_lo = std.ptr.read(bp.offset(19)) as! u16
-        const total_hi = std.ptr.read(bp.offset(20)) as! u16
-        const total = total_lo | (total_hi << 8)
-        const fatcnt = std.ptr.read(bp.offset(16))
-        const fatsiz = std.ptr.read(bp.offset(22))
         const sectors = (*dpb).sectors
-        if (*dpb).secsize != 512 || spc == 0 || (spc & (spc - 1)) != 0 || fatcnt == 0 || fatsiz == 0 || fatsiz > 9 || total == 0 || total > sectors {
-            // BPB-less floppy fallback: 320 KiB media (1 head, 40
-            // cylinders, 8 sectors/track) carried no BPB, so DOSINIT
-            // used the DPT's fixed geometry instead (IO.ASM SDDRIVE:
-            // 512 bytes/sector, 1 sector/cluster, 1 reserved, 2 FATs,
-            // 64 root entries) with FIGFATSIZ fixed-point sizing.
-            if bpbless_layout(dpb) {
-                return init_drive_nobpb(dpb, drv, sectors)
-            }
-            return 0xFF
-        }
-        (*dpb).clushft = clushift(spc)
-        (*dpb).clumask = spc - 1
-        const res_lo = std.ptr.read(bp.offset(14)) as! u16
-        const res_hi = std.ptr.read(bp.offset(15)) as! u16
-        (*dpb).firfat = res_lo | (res_hi << 8)
-        (*dpb).fatcnt = std.ptr.read(bp.offset(16))
-        const ent_lo = std.ptr.read(bp.offset(17)) as! u16
-        const ent_hi = std.ptr.read(bp.offset(18)) as! u16
-        (*dpb).maxent = ent_lo | (ent_hi << 8)
-        if (*dpb).maxent == 0 {
+        const (root, data, last) = bpb_data(BOOTBUF, sectors)
+        if data == 0 {
             if !bpbless_layout(dpb) { return 0xFF }
             return init_drive_nobpb(dpb, drv, sectors)
         }
-        (*dpb).fatsiz = fatsiz
-        if (*dpb).firfat == 0 || ((*dpb).firfat as! u32) + (fatcnt as! u32) * (fatsiz as! u32) >= total as! u32 {
-            if !bpbless_layout(dpb) { return 0xFF }
-            return init_drive_nobpb(dpb, drv, sectors)
-        }
-        // FIRDIR is the first root-directory sector; FIRREC is the first
-        // data sector after the root directory (MSDOS.ASM GETDPB).
-        (*dpb).firdir = (*dpb).firfat + ((*dpb).fatcnt as! u16) * ((*dpb).fatsiz as! u16)
-        const rootsecs = ((*dpb).maxent * 32) / (*dpb).secsize
-        (*dpb).firrec = (*dpb).firdir + rootsecs
-        if (*dpb).maxent == 0 || (*dpb).firdir >= total || rootsecs == 0 || (*dpb).firrec >= total {
-            if !bpbless_layout(dpb) { return 0xFF }
-            return init_drive_nobpb(dpb, drv, sectors)
-        }
-        (*dpb).maxclus = ((total - (*dpb).firrec) >> (*dpb).clushft) + 1
+        (*dpb).secsize = 512
+        (*dpb).clushft = clushift(BOOTBUF[13])
+        (*dpb).clumask = BOOTBUF[13] - 1
+        (*dpb).firfat = bpb_word(BOOTBUF, 14)
+        (*dpb).fatcnt = BOOTBUF[16]
+        (*dpb).maxent = bpb_word(BOOTBUF, 17)
+        (*dpb).fatsiz = BOOTBUF[22]
+        (*dpb).firdir = root
+        (*dpb).firrec = data
+        (*dpb).maxclus = last
         (*dpb).devnum = 0
         (*dpb).fat = 0
         return 0
@@ -2218,14 +2207,18 @@ fn fcb_search(drv: u8, fcb: *mut u8, dta: *mut u8, attr: u8, first: bool) -> u8 
         if first {
             const id = device_id(fcb.offset(1))
             if id != 0 {
-                std.ptr.write(fcb.offset(16), id)
-                std.ptr.write(fcb.offset(17), 0)
+                std.ptr.write(fcb.offset(16), 0)
+                std.ptr.write(fcb.offset(17), id)
                 std.ptr.write(fcb.offset(18), 0)
                 std.ptr.write(fcb.offset(19), 0)
                 std.ptr.write(dta, 0)
                 var i: u8 = 1
-                while i < 12 {
+                while i < 5 {
                     std.ptr.write(dta.offset(i as! isize), std.ptr.read(fcb.offset(i as! isize)))
+                    i = i + 1
+                }
+                while i < 12 {
+                    std.ptr.write(dta.offset(i as! isize), 0x20)
                     i = i + 1
                 }
                 var j: u8 = 12
@@ -2245,6 +2238,11 @@ fn fcb_search(drv: u8, fcb: *mut u8, dta: *mut u8, attr: u8, first: bool) -> u8 
                 ((std.ptr.read(fcb.offset(19)) as! u16) << 8)
             entry_index = (std.ptr.read(fcb.offset(16)) as! u16) |
                 ((std.ptr.read(fcb.offset(17)) as! u16) << 8)
+            if (entry_index >> 8) >= 0x80 {
+                std.ptr.write(fcb.offset(16), 0xFF)
+                std.ptr.write(fcb.offset(17), 0xFF)
+                return 0xFF
+            }
             if saved_dpb != dpb_id || entry_index == 0xFFFF {
                 return 0xFF
             }
@@ -3205,8 +3203,11 @@ fn fcb_read_seq_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recsi
                 std.ptr.write(fcb.offset(15), 0)
             }
             const status = read_device(devid, dta, piece_len)
-            if status == 1 {
+            if devid == DEV_CON && CON_CTRLZ {
                 std.ptr.write(fcb.offset(24), devid & 0xBF)
+            }
+            if status == 1 {
+                if devid == DEV_CON { std.ptr.write(fcb.offset(24), devid & 0xBF) }
                 return status
             }
             if piece_off + piece_len < rsize { return status }
@@ -3809,9 +3810,9 @@ fn device_id(name: *mut u8) -> u8 {
         const c1 = std.ptr.read(name.offset(1))
         const c2 = std.ptr.read(name.offset(2))
         const c3 = std.ptr.read(name.offset(3))
-        // The seven bytes after the four-letter stem must be blanks.
+        // DEVNAME checks only the remaining four name bytes, not the extension.
         var i: u8 = 4
-        while i < 11 {
+        while i < 8 {
             if std.ptr.read(name.offset(i as! isize)) != 0x20 { return 0 }
             i = i + 1
         }
@@ -3856,7 +3857,8 @@ fn open_device(fcb: *mut u8, id: u8) {
 
 // Read one record of `count` bytes from a device into `buf`,
 // following READDEV. CON reads a buffered line through BUFIN with
-// CR translated to LF and stops after the LF, at Ctrl-Z, or at EOF;
+// CR translated to LF and stops after the LF or at EOF. A leading Ctrl-Z
+// line marks EOF; Ctrl-Z elsewhere in a line is ordinary input data;
 // the record is padded with zeros to `count` bytes. AUX reads byte
 // by byte until Ctrl-Z or the record fills. PRN, LST and NUL return
 // EOF immediately. Returns 0 for a full record, 1 at EOF, and 3
@@ -3885,39 +3887,26 @@ fn read_device(id: u8, buf: *mut u8, count: u16) -> u8 {
 @unchecked
 fn read_con_record(buf: *mut u8, count: u16) -> u8 {
     unsafe {
-        // BUFIN reads one line into CONBUF (capacity 128). The
-        // stored length excludes the CR, so the CR is handled
-        // synthetically at line end: TRANBUF emits it as LF and
-        // stops (the record is partial unless it filled exactly).
-        // A record longer than the line continues with the next
-        // line; the CONTPOS mechanism carries a line across
-        // records when a record ends mid-line.
+        CON_CTRLZ = false
+        // BUFIN's length excludes CR, but TRANBUF retains CR and consumes
+        // the LF inserted after it as the record terminator.
         var filled: u16 = 0
-        var saw_ctrlz: bool = false
         while filled < count {
-            if CON_LINE_POS >= CON_LINE_LEN {
+            if CON_LINE_POS >= CON_LINE_LEN + 2 || (CON_LINE_LEN == 0 && CON_LINE_POS == 0) {
                 std.ptr.write(CONBUF.as_mut_ptr(), 128)
                 const seg = std.x86.get_ds()
                 const off = off(CONBUF.as_mut_ptr())
                 buffered_input(seg, off)
                 CON_LINE_LEN = std.ptr.read(CONBUF.as_mut_ptr().offset(1)) as! u16
                 CON_LINE_POS = 0
-                if CON_LINE_LEN == 0 {
-                    // An empty line still yields its CR-as-LF, like
-                    // TRANBUF's CR branch: one LF byte, then the
-                    // record ends. With no bytes gathered yet, the
-                    // original's OR AL,1 path reports EOF instead
-                    // of a partial record.
-                    if filled == 0 {
-                        return 1
-                    }
-                    break
-                }
                 if CON_LINE_LEN == 1 && std.ptr.read(CONBUF.as_mut_ptr().offset(2)) == 0x1A {
                     // A lone Ctrl-Z line marks EOF: return it as one
                     // byte plus padding, like the first-character
                     // path in READCON.
+                    CON_CTRLZ = true
+                    CON_LINE_POS = CON_LINE_LEN + 2
                     std.ptr.write(buf.offset(filled as! isize), 0x1A)
+                    con_out(10)
                     filled = filled + 1
                     var j: u16 = filled
                     while j < count {
@@ -3927,34 +3916,21 @@ fn read_con_record(buf: *mut u8, count: u16) -> u8 {
                     return if filled < count { 3 } else { 0 }
                 }
             }
-            const c = std.ptr.read(CONBUF.as_mut_ptr().offset((CON_LINE_POS + 2) as! isize))
+            const c = if CON_LINE_POS < CON_LINE_LEN {
+                std.ptr.read(CONBUF.as_mut_ptr().offset((CON_LINE_POS + 2) as! isize))
+            } else if CON_LINE_POS == CON_LINE_LEN {
+                13
+            } else {
+                10
+            }
             CON_LINE_POS = CON_LINE_POS + 1
             std.ptr.write(buf.offset(filled as! isize), c)
             filled = filled + 1
-            if c == 0x1A {
-                saw_ctrlz = true
+            if c == 10 {
+                con_out(10)
+                if filled < count { continue }
                 break
             }
-            if CON_LINE_POS >= CON_LINE_LEN {
-                // Line exhausted: TRANBUF's CR branch writes LF
-                // and stops the record.
-                if filled < count {
-                    std.ptr.write(buf.offset(filled as! isize), 10)
-                    filled = filled + 1
-                }
-                break
-            }
-        }
-        if saw_ctrlz {
-            if filled < count {
-                var j: u16 = filled
-                while j < count {
-                    std.ptr.write(buf.offset(j as! isize), 0)
-                    j = j + 1
-                }
-                return 3
-            }
-            return 0
         }
         if filled < count {
             var j: u16 = filled
@@ -3998,14 +3974,13 @@ fn write_device(id: u8, buf: *mut u8, count: u16) -> u8 {
     }
 }
 
-// CON line state for read_con_record: the current BUFIN line and the
-// position within it. CON_LINE_LEN counts the characters BUFIN
-// stored (excluding the trailing CR); CON_LINE_POS is the next one
-// to hand out. DGROUP statics keep the state across records.
-// CONBUF is the BUFIN staging area (131 bytes, as in the original's
-// CONBUF): byte 0 capacity, byte 1 length, then text and CR.
+// CON line state for read_con_record. CON_LINE_LEN counts BUFIN text,
+// excluding CR; CON_LINE_POS walks that text followed by CR and LF so
+// either terminator byte can cross an FCB-record boundary.
+// CONBUF is BUFIN's 131-byte staging area: capacity, length, text, CR.
 static mut CON_LINE_LEN: u16 = 0
 static mut CON_LINE_POS: u16 = 0
+static mut CON_CTRLZ: bool = false
 static mut CONBUF: [u8; 131] = [0; 131]
 
 // Allocate a new cluster for a file. Scans FATIMG for a free entry (< 0xFF8).
@@ -4964,13 +4939,34 @@ fn fcb_search1112() {
             // normal FCB and uses the extended attributes.
             const attr = std.ptr.read(fcb.offset(6))
             const normal_fcb = fcb.offset(7)
-            const (valid, ext_drv) = fcb_drive(normal_fcb)
+            const (valid, initial_drv) = fcb_drive(normal_fcb)
             if !valid {
                 std.ptr.write(normal_fcb.offset(16), 0xFF)
                 std.ptr.write(normal_fcb.offset(17), 0xFF)
                 fcb_stage_out(regs)
                 SEARCH1112_STATUS = 0xFF
                 return
+            }
+            var ext_drv = initial_drv
+            if SEARCH1112_FIRST == 0 {
+                const saved_dpb = (std.ptr.read(normal_fcb.offset(18)) as! u16) |
+                    ((std.ptr.read(normal_fcb.offset(19)) as! u16) << 8)
+                var candidate: u8 = 0
+                while candidate < drive_count() {
+                    const candidate_dpb = get_dpb(candidate)
+                    if !candidate_dpb.is_null() && off(candidate_dpb as *mut u8) == saved_dpb {
+                        ext_drv = candidate
+                        break
+                    }
+                    candidate = candidate + 1
+                }
+                if candidate == drive_count() {
+                    std.ptr.write(normal_fcb.offset(16), 0xFF)
+                    std.ptr.write(normal_fcb.offset(17), 0xFF)
+                    fcb_stage_out(regs)
+                    SEARCH1112_STATUS = 0xFF
+                    return
+                }
             }
             const status = fcb_search(ext_drv, normal_fcb, SEARCH1112_DTA.as_mut_ptr(), attr, SEARCH1112_FIRST != 0)
             fcb_stage_out(regs)
@@ -5145,6 +5141,11 @@ fn parse29() {
         if PARSE29_POS < PARSE29_LEN && PARSE29_INBUF[PARSE29_POS as usize] == 0x2E {
             PARSE29_POS = PARSE29_POS + 1
             PARSE29_FPOS = 9
+            var ext_i: u16 = 0
+            while ext_i < 3 {
+                std.ptr.write(PARSE29_FCB.as_mut_ptr().offset((9 + ext_i) as! isize), 0x20)
+                ext_i = ext_i + 1
+            }
             parse29_field(3)
         }
         if PARSE29_RESULT != 0xFF {
@@ -5296,7 +5297,7 @@ fn abs_disk_work(r: Intpack, writing: bool) -> u16 {
         }
         if boot_status == 0 || (*dpb).spt == 0 {
             if bios_layout(dpb, drv) != 0 { return 0xFF }
-            if boot_status == 0 { apply_bpb_layout(dpb, boot) }
+            if boot_status == 0 { apply_bpb_layout(dpb) }
         }
         if r.dx >= (*dpb).sectors || r.cx > (*dpb).sectors - r.dx { return 0xFF }
         var sector: [u8; 512] = [0; 512]
@@ -5326,8 +5327,11 @@ fn abs_disk_work(r: Intpack, writing: bool) -> u16 {
 @interrupt
 @unchecked
 fn int22_handler(r: Intpack) -> u16 {
-    SHELL_RET_OFF = r.dx
-    SHELL_RET_SEG = r.ds
+    // The interrupt frame is the only input to this record.
+    unsafe {
+        SHELL_RET_OFF = r.dx
+        SHELL_RET_SEG = r.ds
+    }
     0
 }
 
@@ -5829,7 +5833,7 @@ fn run_fcb_probe() {
                     i = i + 1
                 }
             }
-            const status = fcb_rename(0, PROBEFCB.as_mut_ptr(), OPEN_ENT.as_mut_ptr())
+            const status = fcb_rename(0, PROBEFCB.as_mut_ptr(), OPEN_ENT.as_mut_ptr(), 0)
             puts(std.ptr.addr_of_mut(mut P15LBL) as *mut u8, 4)
             puthex(status as! u16)
             putb(0x0D); putb(0x0A)

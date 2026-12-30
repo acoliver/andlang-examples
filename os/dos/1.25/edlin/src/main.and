@@ -90,7 +90,7 @@ fn con_out(c: u8) {
 // Write a '$'-terminated string (INT 21h AH=09h). The string is in
 // the program's own data segment, so DS:DX is the pointer directly.
 @unchecked
-fn print_str(p: *mut u8) {
+fn print_str(p: *u8) {
     unsafe { const _ = interrupt21(0x0900, 0, 0, p as usize as! u16, 0, 0) }
 }
 
@@ -102,7 +102,7 @@ fn print_crlf() {
 
 // Print a '$'-terminated message followed by CR/LF.
 @unchecked
-fn print_msg(p: *mut u8) {
+fn print_msg(p: *u8) {
     print_str(p)
     print_crlf()
 }
@@ -234,7 +234,7 @@ fn get_key() -> u8 {
 // Print `prompt` (no trailing newline), read one echoed key, then
 // print CR/LF. Returns true when the key was Y or y.
 @unchecked
-fn prompt_yn(prompt: *mut u8) -> bool {
+fn prompt_yn(prompt: *u8) -> bool {
     print_str(prompt)
     const k = upper(get_key())
     print_crlf()
@@ -309,41 +309,41 @@ static mut PN_OFF: u16 = 0
 
 // Messages, '$'-terminated for AH=09h.
 static mut BANNER: [u8; 22] = [69,68,76,73,78,32,32,118,101,114,115,105,111,110,32,49,46,48,50,36,0,0] // "EDLIN  version 1.02$"
-static mut MSG_END_INPUT: [u8; 19] = [69,110,100,32,111,102,32,105,110,112,117,116,32,102,105,108,101,36,0] // "End of input file$"
-static mut MSG_NEW_FILE: [u8; 10] = [78,101,119,32,102,105,108,101,36,0] // "New file$"
-static mut MSG_BAD_CMD: [u8; 13] = [66,97,100,32,99,111,109,109,97,110,100,36,0] // "Bad command$"
-static mut MSG_NOT_FOUND: [u8; 24] = [83,101,97,114,99,104,32,115,116,114,105,110,103,32,110,111,116,32,102,111,117,110,100,36] // "Search string not found$"
-static mut MSG_END_OF_FILE: [u8; 13] = [69,110,100,32,111,102,32,102,105,108,101,36,0] // "End of file$"
-static mut MSG_ABORT: [u8; 20] = [65,98,111,114,116,32,101,100,105,116,32,40,89,47,78,41,63,32,36,0] // "Abort edit (Y/N)? $"
-static mut MSG_SAVE: [u8; 19] = [83,97,118,101,32,101,100,105,116,32,40,89,47,78,41,63,32,36,0] // "Save edit (Y/N)? $"
-static mut MSG_READONLY: [u8; 16] = [82,101,97,100,32,111,110,108,121,32,102,105,108,101,36,0] // "Read only file$"
-static mut MSG_TOO_LARGE: [u8; 15] = [70,105,108,101,32,116,111,111,32,108,97,114,103,101,36] // "File too large$"
-static mut MSG_LOAD_LONG: [u8; 42] = [76,105,110,101,32,111,118,101,114,32,50,53,53,32,99,104,97,114,97,99,116,101,114,115,44,32,102,105,108,101,32,110,111,116,32,108,111,97,100,101,100,36] // "Line over 255 characters, file not loaded$"
-static mut MSG_LOAD_LARGE: [u8; 32] = [70,105,108,101,32,116,111,111,32,108,97,114,103,101,44,32,102,105,108,101,32,110,111,116,32,108,111,97,100,101,100,36] // "File too large, file not loaded$"
-static mut MSG_LOAD_READ: [u8; 28] = [82,101,97,100,32,101,114,114,111,114,44,32,102,105,108,101,32,110,111,116,32,108,111,97,100,101,100,36] // "Read error, file not loaded$"
-static mut MSG_CANNOT_CREATE: [u8; 19] = [67,97,110,110,111,116,32,99,114,101,97,116,101,32,102,105,108,101,36] // "Cannot create file$"
-static mut MSG_CANNOT_BACKUP: [u8; 27] = [67,97,110,110,111,116,32,99,114,101,97,116,101,32,98,97,99,107,117,112,32,102,105,108,101,36,0] // "Cannot create backup file$"
-static mut MSG_DISK_FULL: [u8; 11] = [68,105,115,107,32,102,117,108,108,36,0] // "Disk full$"
-static mut MSG_BAD_NAME: [u8; 15] = [66,97,100,32,102,105,108,101,32,110,97,109,101,36,0] // "Bad file name$"
-static mut MSG_FILE_NOT_FOUND: [u8; 16] = [70,105,108,101,32,110,111,116,32,102,111,117,110,100,36,0] // "File not found$"
-static mut MSG_USAGE: [u8; 15] = [69,68,76,73,78,32,102,105,108,101,110,97,109,101,36] // "EDLIN filename$"
-static mut MSG_YN: [u8; 8] = [40,89,47,78,41,63,32,36] // "(Y/N)? $"
-static mut HELP_1: [u8; 47] = [97,45,108,32,99,111,109,109,97,110,100,32,114,97,110,103,101,32,102,111,114,32,108,105,110,101,32,110,117,109,98,101,114,115,32,40,49,45,57,57,57,57,41,36,0,0,0] // "a-l command range for line numbers (1-9999)$"
-static mut HELP_2: [u8; 29] = [65,32,97,112,112,101,110,100,32,105,110,115,101,114,116,32,109,111,100,101,36,0,0,0,0,0,0,0,0] // "A append insert mode$"
-static mut HELP_3: [u8; 28] = [67,32,110,32,99,111,112,121,32,99,117,114,114,101,110,116,32,108,105,110,101,32,97,102,116,101,114,36] // "C n copy current line after n$"
-static mut HELP_4: [u8; 24] = [68,32,100,101,108,101,116,101,32,108,105,110,101,115,32,105,110,32,114,97,110,103,101,36] // "D delete lines in range$"
-static mut HELP_5: [u8; 31] = [69,32,101,110,100,32,97,110,100,32,115,97,118,101,32,101,100,105,116,32,105,102,32,99,104,97,110,103,101,100,36] // "E end and save edit if changed$"
-static mut HELP_6: [u8; 39] = [71,32,111,108,100,94,110,101,119,94,32,103,108,111,98,97,108,32,114,101,112,108,97,99,101,32,105,110,32,114,97,110,103,101,36,0,0,0,0] // "G old^new^ global replace in range$"
-static mut HELP_7: [u8; 39] = [73,32,105,110,115,101,114,116,32,108,105,110,101,115,32,40,67,116,114,108,45,90,32,101,110,100,115,41,36,0,0,0,0,0,0,0,0,0,0] // "I insert lines (Ctrl-Z ends)$"
-static mut HELP_8: [u8; 26] = [76,32,108,105,115,116,32,108,105,110,101,115,32,105,110,32,114,97,110,103,101,36,0,0,0,0] // "L list lines in range$"
-static mut HELP_9: [u8; 28] = [77,32,110,32,109,111,118,101,32,99,117,114,114,101,110,116,32,108,105,110,101,32,97,102,116,101,114,36] // "M n move current line after n$"
-static mut HELP_10: [u8; 30] = [81,32,113,117,105,116,32,119,105,116,104,111,117,116,32,115,97,118,105,110,103,32,99,104,97,110,103,101,115,36] // "Q quit without saving changes$"
-static mut HELP_11: [u8; 31] = [82,32,114,101,112,108,97,99,101,32,108,105,110,101,115,32,105,110,32,114,97,110,103,101,36,0,0,0,0,0,0] // "R replace lines in range$"
-static mut HELP_12: [u8; 28] = [83,32,115,116,114,105,110,103,32,115,101,97,114,99,104,32,102,111,114,119,97,114,100,36,0,0,0,0] // "S string search forward$"
-static mut HELP_13: [u8; 31] = [84,32,102,105,108,101,110,97,109,101,32,108,111,97,100,32,97,110,111,116,104,101,114,32,102,105,108,101,36,0,0] // "T filename load another file$"
-static mut HELP_14: [u8; 30] = [87,32,119,114,105,116,101,32,99,117,114,114,101,110,116,32,102,105,108,101,32,116,111,32,100,105,115,107,36,0] // "W write current file to disk$"
-static mut HELP_15: [u8; 28] = [110,32,100,105,115,112,108,97,121,32,108,105,110,101,32,110,36,0,0,0,0,0,0,0,0,0,0,0] // "n display line n$"
-static mut HELP_16: [u8; 36] = [72,47,63,32,116,104,105,115,32,104,101,108,112,32,108,105,115,116,36,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] // "H/? this help list$"
+static MSG_END_INPUT: [u8; 19] = [69,110,100,32,111,102,32,105,110,112,117,116,32,102,105,108,101,36,0] // "End of input file$"
+static MSG_NEW_FILE: [u8; 10] = [78,101,119,32,102,105,108,101,36,0] // "New file$"
+static MSG_BAD_CMD: [u8; 13] = [66,97,100,32,99,111,109,109,97,110,100,36,0] // "Bad command$"
+static MSG_NOT_FOUND: [u8; 24] = [83,101,97,114,99,104,32,115,116,114,105,110,103,32,110,111,116,32,102,111,117,110,100,36] // "Search string not found$"
+static MSG_END_OF_FILE: [u8; 13] = [69,110,100,32,111,102,32,102,105,108,101,36,0] // "End of file$"
+static MSG_ABORT: [u8; 20] = [65,98,111,114,116,32,101,100,105,116,32,40,89,47,78,41,63,32,36,0] // "Abort edit (Y/N)? $"
+static MSG_SAVE: [u8; 19] = [83,97,118,101,32,101,100,105,116,32,40,89,47,78,41,63,32,36,0] // "Save edit (Y/N)? $"
+static MSG_READONLY: [u8; 16] = [82,101,97,100,32,111,110,108,121,32,102,105,108,101,36,0] // "Read only file$"
+static MSG_TOO_LARGE: [u8; 15] = [70,105,108,101,32,116,111,111,32,108,97,114,103,101,36] // "File too large$"
+static MSG_LOAD_LONG: [u8; 42] = [76,105,110,101,32,111,118,101,114,32,50,53,53,32,99,104,97,114,97,99,116,101,114,115,44,32,102,105,108,101,32,110,111,116,32,108,111,97,100,101,100,36] // "Line over 255 characters, file not loaded$"
+static MSG_LOAD_LARGE: [u8; 32] = [70,105,108,101,32,116,111,111,32,108,97,114,103,101,44,32,102,105,108,101,32,110,111,116,32,108,111,97,100,101,100,36] // "File too large, file not loaded$"
+static MSG_LOAD_READ: [u8; 28] = [82,101,97,100,32,101,114,114,111,114,44,32,102,105,108,101,32,110,111,116,32,108,111,97,100,101,100,36] // "Read error, file not loaded$"
+static MSG_CANNOT_CREATE: [u8; 19] = [67,97,110,110,111,116,32,99,114,101,97,116,101,32,102,105,108,101,36] // "Cannot create file$"
+static MSG_CANNOT_BACKUP: [u8; 27] = [67,97,110,110,111,116,32,99,114,101,97,116,101,32,98,97,99,107,117,112,32,102,105,108,101,36,0] // "Cannot create backup file$"
+static MSG_DISK_FULL: [u8; 11] = [68,105,115,107,32,102,117,108,108,36,0] // "Disk full$"
+static MSG_BAD_NAME: [u8; 15] = [66,97,100,32,102,105,108,101,32,110,97,109,101,36,0] // "Bad file name$"
+static MSG_FILE_NOT_FOUND: [u8; 16] = [70,105,108,101,32,110,111,116,32,102,111,117,110,100,36,0] // "File not found$"
+static MSG_USAGE: [u8; 15] = [69,68,76,73,78,32,102,105,108,101,110,97,109,101,36] // "EDLIN filename$"
+static MSG_YN: [u8; 8] = [40,89,47,78,41,63,32,36] // "(Y/N)? $"
+static HELP_1: [u8; 47] = [97,45,108,32,99,111,109,109,97,110,100,32,114,97,110,103,101,32,102,111,114,32,108,105,110,101,32,110,117,109,98,101,114,115,32,40,49,45,57,57,57,57,41,36,0,0,0] // "a-l command range for line numbers (1-9999)$"
+static HELP_2: [u8; 29] = [65,32,97,112,112,101,110,100,32,105,110,115,101,114,116,32,109,111,100,101,36,0,0,0,0,0,0,0,0] // "A append insert mode$"
+static HELP_3: [u8; 28] = [67,32,110,32,99,111,112,121,32,99,117,114,114,101,110,116,32,108,105,110,101,32,97,102,116,101,114,36] // "C n copy current line after n$"
+static HELP_4: [u8; 24] = [68,32,100,101,108,101,116,101,32,108,105,110,101,115,32,105,110,32,114,97,110,103,101,36] // "D delete lines in range$"
+static HELP_5: [u8; 31] = [69,32,101,110,100,32,97,110,100,32,115,97,118,101,32,101,100,105,116,32,105,102,32,99,104,97,110,103,101,100,36] // "E end and save edit if changed$"
+static HELP_6: [u8; 39] = [71,32,111,108,100,94,110,101,119,94,32,103,108,111,98,97,108,32,114,101,112,108,97,99,101,32,105,110,32,114,97,110,103,101,36,0,0,0,0] // "G old^new^ global replace in range$"
+static HELP_7: [u8; 39] = [73,32,105,110,115,101,114,116,32,108,105,110,101,115,32,40,67,116,114,108,45,90,32,101,110,100,115,41,36,0,0,0,0,0,0,0,0,0,0] // "I insert lines (Ctrl-Z ends)$"
+static HELP_8: [u8; 26] = [76,32,108,105,115,116,32,108,105,110,101,115,32,105,110,32,114,97,110,103,101,36,0,0,0,0] // "L list lines in range$"
+static HELP_9: [u8; 28] = [77,32,110,32,109,111,118,101,32,99,117,114,114,101,110,116,32,108,105,110,101,32,97,102,116,101,114,36] // "M n move current line after n$"
+static HELP_10: [u8; 30] = [81,32,113,117,105,116,32,119,105,116,104,111,117,116,32,115,97,118,105,110,103,32,99,104,97,110,103,101,115,36] // "Q quit without saving changes$"
+static HELP_11: [u8; 31] = [82,32,114,101,112,108,97,99,101,32,108,105,110,101,115,32,105,110,32,114,97,110,103,101,36,0,0,0,0,0,0] // "R replace lines in range$"
+static HELP_12: [u8; 28] = [83,32,115,116,114,105,110,103,32,115,101,97,114,99,104,32,102,111,114,119,97,114,100,36,0,0,0,0] // "S string search forward$"
+static HELP_13: [u8; 31] = [84,32,102,105,108,101,110,97,109,101,32,108,111,97,100,32,97,110,111,116,104,101,114,32,102,105,108,101,36,0,0] // "T filename load another file$"
+static HELP_14: [u8; 30] = [87,32,119,114,105,116,101,32,99,117,114,114,101,110,116,32,102,105,108,101,32,116,111,32,100,105,115,107,36,0] // "W write current file to disk$"
+static HELP_15: [u8; 28] = [110,32,100,105,115,112,108,97,121,32,108,105,110,101,32,110,36,0,0,0,0,0,0,0,0,0,0,0] // "n display line n$"
+static HELP_16: [u8; 36] = [72,47,63,32,116,104,105,115,32,104,101,108,112,32,108,105,115,116,36,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] // "H/? this help list$"
 
 // Length of 1-based line n in bytes.
 @unchecked
@@ -700,13 +700,13 @@ fn load_file(fcb: *mut u8) -> u8 {
 @unchecked
 fn print_load_error(status: u8) {
     if status == LOAD_NOT_FOUND {
-        print_msg(MSG_FILE_NOT_FOUND.as_mut_ptr())
+        print_msg(MSG_FILE_NOT_FOUND.as_ptr())
     } else if status == LOAD_LONG_LINE {
-        print_msg(MSG_LOAD_LONG.as_mut_ptr())
+        print_msg(MSG_LOAD_LONG.as_ptr())
     } else if status == LOAD_TOO_LARGE {
-        print_msg(MSG_LOAD_LARGE.as_mut_ptr())
+        print_msg(MSG_LOAD_LARGE.as_ptr())
     } else {
-        print_msg(MSG_LOAD_READ.as_mut_ptr())
+        print_msg(MSG_LOAD_READ.as_ptr())
     }
 }
 
@@ -730,7 +730,7 @@ fn write_byte(b: u8) -> u8 {
 fn save_file() -> bool {
     unsafe {
         if READONLY != 0 {
-            print_msg(MSG_READONLY.as_mut_ptr())
+            print_msg(MSG_READONLY.as_ptr())
             return false
         }
         // Existence check through a scratch copy so FILE_FCB's
@@ -764,13 +764,13 @@ fn save_file() -> bool {
             std.ptr.write(RENAME_FCB.as_mut_ptr().offset(26), 65)
             std.ptr.write(RENAME_FCB.as_mut_ptr().offset(27), 75)
             if fcb_call(0x17, RENAME_FCB.as_mut_ptr()) != 0 {
-                print_msg(MSG_CANNOT_BACKUP.as_mut_ptr())
+                print_msg(MSG_CANNOT_BACKUP.as_ptr())
                 return false
             }
         }
         reset_source(FILE_FCB.as_mut_ptr(), 1)
         if fcb_call(0x16, FILE_FCB.as_mut_ptr()) != 0 {
-            print_msg(MSG_CANNOT_CREATE.as_mut_ptr())
+            print_msg(MSG_CANNOT_CREATE.as_ptr())
             return false
         }
         set_dta(DTA.as_mut_ptr())
@@ -788,18 +788,18 @@ fn save_file() -> bool {
             if ok && write_byte(0x0A) != 0 { ok = false }
             if !ok {
                 const _ = fcb_call(0x10, FILE_FCB.as_mut_ptr())
-                print_msg(MSG_DISK_FULL.as_mut_ptr())
+                print_msg(MSG_DISK_FULL.as_ptr())
                 return false
             }
             line = line + 1
         }
         if write_byte(0x1A) != 0 {
             const _ = fcb_call(0x10, FILE_FCB.as_mut_ptr())
-            print_msg(MSG_DISK_FULL.as_mut_ptr())
+            print_msg(MSG_DISK_FULL.as_ptr())
             return false
         }
         if fcb_call(0x10, FILE_FCB.as_mut_ptr()) != 0 {
-            print_msg(MSG_DISK_FULL.as_mut_ptr())
+            print_msg(MSG_DISK_FULL.as_ptr())
             return false
         }
         CHANGED = 0
@@ -830,7 +830,7 @@ fn insert_lines(pos: u16) {
             if len == 1 && std.ptr.read(INBUF.as_mut_ptr().offset(2)) == 0x1A { break }
             if len == 0 && count > 0 { break }
             if !insert_text(pos + count, INBUF.as_mut_ptr().offset(2), len as! u16) {
-                print_msg(MSG_TOO_LARGE.as_mut_ptr())
+                print_msg(MSG_TOO_LARGE.as_ptr())
                 break
             }
             count = count + 1
@@ -866,7 +866,7 @@ fn replace_lines(first: u16, last: u16) {
                 if replace_text(line, INBUF.as_mut_ptr().offset(2), n as! u16) {
                     CHANGED = 1
                 } else {
-                    print_msg(MSG_TOO_LARGE.as_mut_ptr())
+                    print_msg(MSG_TOO_LARGE.as_ptr())
                     break
                 }
             }
@@ -880,8 +880,9 @@ fn replace_lines(first: u16, last: u16) {
 // 1-based line number, or 0 when not found.
 @unchecked
 fn search_forward(needle: *mut u8, nlen: u16) -> u16 {
-    var line: u16 = CURRENT + 1
-    while line <= NCNT {
+    const (current, last) = unsafe { (CURRENT, NCNT) }
+    var line: u16 = current + 1
+    while line <= last {
         if line_contains(line, needle, nlen) { return line }
         line = line + 1
     }
@@ -897,12 +898,12 @@ fn do_global(text: *mut u8, arg_off: u16, first: u16, mut last: u16) {
         var start = off
         while std.ptr.read(text.offset(off as! isize)) != 94 && std.ptr.read(text.offset(off as! isize)) != 13 { off = off + 1 }
         if std.ptr.read(text.offset(off as! isize)) != 94 {
-            print_msg(MSG_BAD_CMD.as_mut_ptr())
+            print_msg(MSG_BAD_CMD.as_ptr())
             return
         }
         const olen = off - start
         if olen == 0 || olen > 127 {
-            print_msg(MSG_BAD_CMD.as_mut_ptr())
+            print_msg(MSG_BAD_CMD.as_ptr())
             return
         }
         var k: u16 = 0
@@ -915,7 +916,7 @@ fn do_global(text: *mut u8, arg_off: u16, first: u16, mut last: u16) {
         while std.ptr.read(text.offset(off as! isize)) != 94 && std.ptr.read(text.offset(off as! isize)) != 13 { off = off + 1 }
         const nlen = off - start
         if nlen > 127 {
-            print_msg(MSG_BAD_CMD.as_mut_ptr())
+            print_msg(MSG_BAD_CMD.as_ptr())
             return
         }
         k = 0
@@ -928,12 +929,12 @@ fn do_global(text: *mut u8, arg_off: u16, first: u16, mut last: u16) {
             global = true
             off = skip_spaces(text, off + 1)
             if std.ptr.read(text.offset(off as! isize)) != 13 {
-                print_msg(MSG_BAD_CMD.as_mut_ptr())
+                print_msg(MSG_BAD_CMD.as_ptr())
                 return
             }
         }
         if first < 1 || first > NCNT {
-            print_msg(MSG_END_OF_FILE.as_mut_ptr())
+            print_msg(MSG_END_OF_FILE.as_ptr())
             return
         }
         if last > NCNT { last = NCNT }
@@ -946,7 +947,7 @@ fn do_global(text: *mut u8, arg_off: u16, first: u16, mut last: u16) {
             } else if line_contains(line, OLD_BUF.as_mut_ptr(), olen) {
                 matched = matched + 1
                 print_line(line)
-                if prompt_yn(MSG_YN.as_mut_ptr()) {
+                if prompt_yn(MSG_YN.as_ptr()) {
                     const made = replace_in_line(line, OLD_BUF.as_mut_ptr(), olen, NEW_BUF.as_mut_ptr(), nlen, false)
                     if made > 0 { CHANGED = 1 }
                 }
@@ -954,7 +955,7 @@ fn do_global(text: *mut u8, arg_off: u16, first: u16, mut last: u16) {
             line = line + 1
         }
         if matched == 0 {
-            print_msg(MSG_NOT_FOUND.as_mut_ptr())
+            print_msg(MSG_NOT_FOUND.as_ptr())
         }
     }
 }
@@ -972,7 +973,7 @@ fn do_search(text: *mut u8, arg_off: u16) {
             while std.ptr.read(text.offset(end as! isize)) != 13 { end = end + 1 }
             nlen = end - off
             if nlen > 127 {
-                print_msg(MSG_BAD_CMD.as_mut_ptr())
+                print_msg(MSG_BAD_CMD.as_ptr())
                 return
             }
             var k: u16 = 0
@@ -982,14 +983,14 @@ fn do_search(text: *mut u8, arg_off: u16) {
             }
             LAST_SEARCH_LEN = nlen
         } else if LAST_SEARCH_LEN == 0 {
-            print_msg(MSG_BAD_CMD.as_mut_ptr())
+            print_msg(MSG_BAD_CMD.as_ptr())
             return
         } else {
             nlen = LAST_SEARCH_LEN
         }
         const found = search_forward(needle, nlen)
         if found == 0 {
-            print_msg(MSG_NOT_FOUND.as_mut_ptr())
+            print_msg(MSG_NOT_FOUND.as_ptr())
         } else {
             CURRENT = found
             print_line(found)
@@ -1004,14 +1005,14 @@ fn do_search(text: *mut u8, arg_off: u16) {
 fn do_copy(source: u16, text: *mut u8, arg_off: u16) {
     unsafe {
         if source < 1 || source > NCNT {
-            print_msg(MSG_END_OF_FILE.as_mut_ptr())
+            print_msg(MSG_END_OF_FILE.as_ptr())
             return
         }
         var dest: u16 = source
         const off = skip_spaces(text, arg_off)
         if is_digit(std.ptr.read(text.offset(off as! isize))) {
             if !parse_number(text, off) {
-                print_msg(MSG_BAD_CMD.as_mut_ptr())
+                print_msg(MSG_BAD_CMD.as_ptr())
                 return
             }
             dest = PN_VAL
@@ -1028,7 +1029,7 @@ fn do_copy(source: u16, text: *mut u8, arg_off: u16) {
             CHANGED = 1
             CURRENT = dest + 1
         } else {
-            print_msg(MSG_TOO_LARGE.as_mut_ptr())
+            print_msg(MSG_TOO_LARGE.as_ptr())
         }
     }
 }
@@ -1038,16 +1039,16 @@ fn do_copy(source: u16, text: *mut u8, arg_off: u16) {
 fn do_move(source: u16, text: *mut u8, arg_off: u16) {
     unsafe {
         if source < 1 || source > NCNT {
-            print_msg(MSG_END_OF_FILE.as_mut_ptr())
+            print_msg(MSG_END_OF_FILE.as_ptr())
             return
         }
         const off = skip_spaces(text, arg_off)
         if !is_digit(std.ptr.read(text.offset(off as! isize))) {
-            print_msg(MSG_BAD_CMD.as_mut_ptr())
+            print_msg(MSG_BAD_CMD.as_ptr())
             return
         }
         if !parse_number(text, off) {
-            print_msg(MSG_BAD_CMD.as_mut_ptr())
+            print_msg(MSG_BAD_CMD.as_ptr())
             return
         }
         var dest: u16 = PN_VAL
@@ -1066,7 +1067,7 @@ fn do_move(source: u16, text: *mut u8, arg_off: u16) {
             CHANGED = 1
             CURRENT = insert_pos
         } else {
-            print_msg(MSG_TOO_LARGE.as_mut_ptr())
+            print_msg(MSG_TOO_LARGE.as_ptr())
         }
     }
 }
@@ -1082,7 +1083,7 @@ fn do_transfer(text: *mut u8, arg_off: u16) {
         while i < 37 { std.ptr.write(TRANSFER_FCB.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         const res = parse29(text.offset(off as! isize), TRANSFER_FCB.as_mut_ptr())
         if res.code == 0xFF || std.ptr.read(TRANSFER_FCB.as_mut_ptr().offset(1)) == 32 {
-            print_msg(MSG_FILE_NOT_FOUND.as_mut_ptr())
+            print_msg(MSG_FILE_NOT_FOUND.as_ptr())
             return
         }
         const status = load_file(TRANSFER_FCB.as_mut_ptr())
@@ -1096,28 +1097,28 @@ fn do_transfer(text: *mut u8, arg_off: u16) {
             i = i + 1
         }
         READONLY = 0
-        print_msg(MSG_END_INPUT.as_mut_ptr())
+        print_msg(MSG_END_INPUT.as_ptr())
     }
 }
 
 @unchecked
 fn do_help() {
-    print_msg(HELP_1.as_mut_ptr())
-    print_msg(HELP_2.as_mut_ptr())
-    print_msg(HELP_3.as_mut_ptr())
-    print_msg(HELP_4.as_mut_ptr())
-    print_msg(HELP_5.as_mut_ptr())
-    print_msg(HELP_6.as_mut_ptr())
-    print_msg(HELP_7.as_mut_ptr())
-    print_msg(HELP_8.as_mut_ptr())
-    print_msg(HELP_9.as_mut_ptr())
-    print_msg(HELP_10.as_mut_ptr())
-    print_msg(HELP_11.as_mut_ptr())
-    print_msg(HELP_12.as_mut_ptr())
-    print_msg(HELP_13.as_mut_ptr())
-    print_msg(HELP_14.as_mut_ptr())
-    print_msg(HELP_15.as_mut_ptr())
-    print_msg(HELP_16.as_mut_ptr())
+    print_msg(HELP_1.as_ptr())
+    print_msg(HELP_2.as_ptr())
+    print_msg(HELP_3.as_ptr())
+    print_msg(HELP_4.as_ptr())
+    print_msg(HELP_5.as_ptr())
+    print_msg(HELP_6.as_ptr())
+    print_msg(HELP_7.as_ptr())
+    print_msg(HELP_8.as_ptr())
+    print_msg(HELP_9.as_ptr())
+    print_msg(HELP_10.as_ptr())
+    print_msg(HELP_11.as_ptr())
+    print_msg(HELP_12.as_ptr())
+    print_msg(HELP_13.as_ptr())
+    print_msg(HELP_14.as_ptr())
+    print_msg(HELP_15.as_ptr())
+    print_msg(HELP_16.as_ptr())
 }
 
 // Dispatch one command line. The text is INBUF+2, CR-terminated;
@@ -1126,18 +1127,18 @@ fn do_help() {
 fn dispatch(text: *mut u8, len: u8) {
     unsafe {
         if parse_range(text) != 0 {
-            print_msg(MSG_BAD_CMD.as_mut_ptr())
+            print_msg(MSG_BAD_CMD.as_ptr())
             return
         }
         const off = CMD_PTR_OFF
         const c = std.ptr.read(text.offset(off as! isize))
         if c == 13 {
             if RANGE_PRESENT == 0 {
-                print_msg(MSG_BAD_CMD.as_mut_ptr())
+                print_msg(MSG_BAD_CMD.as_ptr())
                 return
             }
             if RANGE_FIRST > NCNT {
-                print_msg(MSG_END_OF_FILE.as_mut_ptr())
+                print_msg(MSG_END_OF_FILE.as_ptr())
             } else {
                 CURRENT = RANGE_FIRST
                 print_line(CURRENT)
@@ -1155,7 +1156,7 @@ fn dispatch(text: *mut u8, len: u8) {
             const first = if RANGE_PRESENT != 0 { RANGE_FIRST } else { CURRENT }
             const last = if RANGE_PRESENT != 0 { RANGE_LAST } else { CURRENT }
             if first < 1 || first > NCNT {
-                print_msg(MSG_END_OF_FILE.as_mut_ptr())
+                print_msg(MSG_END_OF_FILE.as_ptr())
             } else {
                 delete_range(first, if last > NCNT { NCNT } else { last })
                 CHANGED = 1
@@ -1164,7 +1165,7 @@ fn dispatch(text: *mut u8, len: u8) {
         } else if cmd == 69 {
             if CHANGED == 0 {
                 EXIT_FLAG = 1
-            } else if prompt_yn(MSG_SAVE.as_mut_ptr()) {
+            } else if prompt_yn(MSG_SAVE.as_ptr()) {
                 if save_file() { EXIT_FLAG = 1 }
             }
         } else if cmd == 71 {
@@ -1182,7 +1183,7 @@ fn dispatch(text: *mut u8, len: u8) {
             const first = if RANGE_PRESENT != 0 { RANGE_FIRST } else { 1 }
             const last = if RANGE_PRESENT != 0 { RANGE_LAST } else { NCNT }
             if first > NCNT {
-                print_msg(MSG_END_OF_FILE.as_mut_ptr())
+                print_msg(MSG_END_OF_FILE.as_ptr())
             } else {
                 var line: u16 = first
                 const stop = if last > NCNT { NCNT } else { last }
@@ -1197,14 +1198,14 @@ fn dispatch(text: *mut u8, len: u8) {
         } else if cmd == 81 {
             if CHANGED == 0 {
                 EXIT_FLAG = 1
-            } else if prompt_yn(MSG_ABORT.as_mut_ptr()) {
+            } else if prompt_yn(MSG_ABORT.as_ptr()) {
                 EXIT_FLAG = 1
             }
         } else if cmd == 82 {
             const first = if RANGE_PRESENT != 0 { RANGE_FIRST } else { CURRENT }
             const last = if RANGE_PRESENT != 0 { RANGE_LAST } else { CURRENT }
             if first < 1 || first > NCNT {
-                print_msg(MSG_END_OF_FILE.as_mut_ptr())
+                print_msg(MSG_END_OF_FILE.as_ptr())
             } else {
                 replace_lines(first, if last > NCNT { NCNT } else { last })
             }
@@ -1215,7 +1216,7 @@ fn dispatch(text: *mut u8, len: u8) {
         } else if cmd == 87 {
             const _ = save_file()
         } else {
-            print_msg(MSG_BAD_CMD.as_mut_ptr())
+            print_msg(MSG_BAD_CMD.as_ptr())
         }
     }
 }
@@ -1257,7 +1258,7 @@ fn main() {
         }
         std.ptr.write(TAIL.as_mut_ptr().offset((2 + len) as! isize), 13)
         if len == 0 {
-            print_msg(MSG_USAGE.as_mut_ptr())
+            print_msg(MSG_USAGE.as_ptr())
             return
         }
         // A /R switch anywhere in the tail makes the file read-only.
@@ -1272,14 +1273,14 @@ fn main() {
         while j < 37 { std.ptr.write(FILE_FCB.as_mut_ptr().offset(j as! isize), 0); j = j + 1 }
         const res = parse29(TAIL.as_mut_ptr().offset(2), FILE_FCB.as_mut_ptr())
         if res.code == 0xFF || std.ptr.read(FILE_FCB.as_mut_ptr().offset(1)) == 32 {
-            print_msg(MSG_BAD_NAME.as_mut_ptr())
+            print_msg(MSG_BAD_NAME.as_ptr())
             return
         }
         const status = load_file(FILE_FCB.as_mut_ptr())
         if status == LOAD_OK {
-            print_msg(MSG_END_INPUT.as_mut_ptr())
+            print_msg(MSG_END_INPUT.as_ptr())
         } else if status == LOAD_NOT_FOUND {
-            print_msg(MSG_NEW_FILE.as_mut_ptr())
+            print_msg(MSG_NEW_FILE.as_ptr())
         } else {
             print_load_error(status)
             return

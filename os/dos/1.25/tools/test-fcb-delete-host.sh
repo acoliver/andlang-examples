@@ -38,6 +38,7 @@ struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, fir
 static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 0, fatcnt: 2, maxent: 16, firrec: 20, maxclus: 20, fatsiz: 1, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 0 }
 static mut DIRSECT: [u8; 512] = [0; 512]
 static mut FATIMG: [u8; 64] = [0; 64]
+static mut FATMIRROR: [u8; 64] = [0; 64]
 static mut LASTENT: u16 = 0
 static mut FATDIRTY0: u8 = 0
 static mut FATDIRTY1: u8 = 0
@@ -48,12 +49,15 @@ static mut DIR_WRITES: u16 = 0
 static mut LOADS: u16 = 0
 static mut SKIPPED_ENTRIES: [u8; 64] = [0; 64]
 static mut FAIL_CODE: u8 = 0
+const DEV_PRN: u8 = 0xFB
+const DEV_LST: u8 = 0xFC
+const DEV_NUL: u8 = 0xFD
+const DEV_AUX: u8 = 0xFE
+const DEV_CON: u8 = 0xFF
 
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
 fn off(_ptr: *mut u8) -> u16 { 1 }
-@unchecked
-fn device_id(_name: *mut u8) -> u8 { 0 }
 @unchecked
 fn load_fat(_drv: u8) -> u8 { unsafe { LOADS = LOADS + 1 }; 0 }
 @unchecked
@@ -69,7 +73,14 @@ fn disk_write_lba(_drv: u8, sec: u16, _count: u16, src: *mut u8) -> u8 {
     0
 }
 @unchecked
-fn write_fat(_drv: u8) -> u8 { unsafe { FAT_WRITES = FAT_WRITES + 1 }; 0 }
+fn write_fat(_drv: u8) -> u8 {
+    unsafe {
+        var i: u16 = 0
+        while i < 64 { std.ptr.write(FATMIRROR.as_mut_ptr().offset(i as! isize), FATIMG[i as usize]); i = i + 1 }
+        FAT_WRITES = FAT_WRITES + 1
+    }
+    0
+}
 fn check(ok: bool, code: u8) { if !ok { print("FAIL {code}"); std.process.exit(code as! i32) } }
 fn name_entry(slot: u16, name: *mut u8, attr: u8, cluster: u16) {
     unsafe {
@@ -236,11 +247,62 @@ fn main() {
         check(dispatch_fcb_mutation(regs) == 0x13FF, 39)
         i = 0
         while i < 44 { check(std.ptr.read(CALLER.as_mut_ptr().offset(i as! isize)) == std.ptr.read(snapshot.as_ptr().offset(i as! isize)) || i == 8 || i == 9 || i == 10, 40); i = i + 1 }
-        print("PASS: FCB DELETE dispatcher/direct exact, wildcard 08h/10h, hidden/system masks, markers, no-match, release and packed FAT preservation")
+
+        // Exact NUL.TXT is a device even when a live root entry collides.
+        // Both normal and extended AH=13 calls must fail before disk work.
+        var nul_names: [u8; 22] = [78,85,76,32,32,32,32,32,84,88,84, 78,85,76,49,32,32,32,32,84,88,84]
+        name_entry(0, nul_names.as_mut_ptr(), 0, 19)
+        name_entry(1, nul_names.as_mut_ptr().offset(11), 0, 20)
+        std.ptr.write(DIRSECT.as_mut_ptr().offset(64), 0)
+        fat_set(FATIMG.as_mut_ptr(), 18, 0xFFF)
+        fat_set(FATIMG.as_mut_ptr(), 19, 0xFFF)
+        fat_set(FATIMG.as_mut_ptr(), 20, 0xFFF)
+        fat_set(FATIMG.as_mut_ptr(), 21, 0xFFF)
+        i = 0
+        while i < 44 { std.ptr.write(CALLER.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
+        std.ptr.write(CALLER.as_mut_ptr(), 0)
+        std.ptr.write(CALLER.as_mut_ptr().offset(1), 78); std.ptr.write(CALLER.as_mut_ptr().offset(2), 85); std.ptr.write(CALLER.as_mut_ptr().offset(3), 76)
+        std.ptr.write(CALLER.as_mut_ptr().offset(4), 32); std.ptr.write(CALLER.as_mut_ptr().offset(5), 32); std.ptr.write(CALLER.as_mut_ptr().offset(6), 32); std.ptr.write(CALLER.as_mut_ptr().offset(7), 32); std.ptr.write(CALLER.as_mut_ptr().offset(8), 32)
+        std.ptr.write(CALLER.as_mut_ptr().offset(9), 84); std.ptr.write(CALLER.as_mut_ptr().offset(10), 88); std.ptr.write(CALLER.as_mut_ptr().offset(11), 84)
+        i = 0
+        while i < 44 { std.ptr.write(snapshot.as_mut_ptr().offset(i as! isize), std.ptr.read(CALLER.as_mut_ptr().offset(i as! isize))); i = i + 1 }
+        const device_loads = LOADS
+        const device_dir_writes = DIR_WRITES
+        const device_fat_writes = FAT_WRITES
+        check(dispatch_fcb_mutation(Intpack { ax: 0x1300 }) == 0x13FF, 41)
+        i = 0
+        while i < 44 { check(std.ptr.read(CALLER.as_mut_ptr().offset(i as! isize)) == std.ptr.read(snapshot.as_ptr().offset(i as! isize)), 42); i = i + 1 }
+        check(DIRSECT[0] == 78 && fat_get(FATIMG.as_mut_ptr(), 19) == 0xFFF, 43)
+        std.ptr.write(CALLER.as_mut_ptr(), 0xFF)
+        std.ptr.write(CALLER.as_mut_ptr().offset(6), 0)
+        std.ptr.write(CALLER.as_mut_ptr().offset(7), 0)
+        i = 0
+        while i < 11 { std.ptr.write(CALLER.as_mut_ptr().offset((8 + i) as! isize), std.ptr.read(nul_names.as_ptr().offset(i as! isize))); i = i + 1 }
+        i = 0
+        while i < 44 { std.ptr.write(snapshot.as_mut_ptr().offset(i as! isize), std.ptr.read(CALLER.as_mut_ptr().offset(i as! isize))); i = i + 1 }
+        check(dispatch_fcb_mutation(Intpack { ax: 0x1300 }) == 0x13FF, 44)
+        i = 0
+        while i < 44 { check(std.ptr.read(CALLER.as_mut_ptr().offset(i as! isize)) == std.ptr.read(snapshot.as_ptr().offset(i as! isize)), 45); i = i + 1 }
+        check(DIRSECT[0] == 78 && fat_get(FATIMG.as_mut_ptr(), 19) == 0xFFF, 46)
+        check(LOADS == device_loads && DIR_WRITES == device_dir_writes && FAT_WRITES == device_fat_writes, 51)
+
+        // NU?.TXT and NUL1.TXT are not reserved device names; they use disk.
+        std.ptr.write(CALLER.as_mut_ptr(), 0)
+        std.ptr.write(CALLER.as_mut_ptr().offset(1), 78); std.ptr.write(CALLER.as_mut_ptr().offset(2), 85); std.ptr.write(CALLER.as_mut_ptr().offset(3), 0x3F)
+        std.ptr.write(CALLER.as_mut_ptr().offset(4), 32); std.ptr.write(CALLER.as_mut_ptr().offset(5), 32); std.ptr.write(CALLER.as_mut_ptr().offset(6), 32); std.ptr.write(CALLER.as_mut_ptr().offset(7), 32); std.ptr.write(CALLER.as_mut_ptr().offset(8), 32)
+        std.ptr.write(CALLER.as_mut_ptr().offset(9), 84); std.ptr.write(CALLER.as_mut_ptr().offset(10), 88); std.ptr.write(CALLER.as_mut_ptr().offset(11), 84)
+        check(dispatch_fcb_mutation(Intpack { ax: 0x1300 }) == 0x1300, 47)
+        check(DIRSECT[0] == 0xE5 && fat_get(FATIMG.as_mut_ptr(), 19) == 0 && fat_get(FATMIRROR.as_mut_ptr(), 19) == 0, 48)
+        check(fat_get(FATMIRROR.as_mut_ptr(), 18) == 0xFFF && fat_get(FATMIRROR.as_mut_ptr(), 20) == 0xFFF, 52)
+        std.ptr.write(CALLER.as_mut_ptr().offset(1), 78); std.ptr.write(CALLER.as_mut_ptr().offset(2), 85); std.ptr.write(CALLER.as_mut_ptr().offset(3), 76); std.ptr.write(CALLER.as_mut_ptr().offset(4), 49)
+        check(dispatch_fcb_mutation(Intpack { ax: 0x1300 }) == 0x1300, 49)
+        check(DIRSECT[32] == 0xE5 && fat_get(FATIMG.as_mut_ptr(), 20) == 0 && fat_get(FATMIRROR.as_mut_ptr(), 20) == 0, 50)
+        check(fat_get(FATMIRROR.as_mut_ptr(), 18) == 0xFFF && fat_get(FATMIRROR.as_mut_ptr(), 21) == 0xFFF, 53)
+        print("PASS: FCB DELETE dispatcher/direct exact, wildcard 08h/10h, hidden/system masks, markers, no-match, device collision, disk controls, release and packed FAT preservation")
     }
 }
 EOF
 
-extract_functions "$kernel_source" fcb_search fcb_delete fat_get fat_set mutate_fcb dispatch_fcb_mutation | sed 's/const fat = FATIMG.as_mut_ptr()/const fat = FATIMG.as_mut_ptr()/g' >>"$work/harness.and"
+extract_functions "$kernel_source" device_id fcb_search fcb_delete fat_get fat_set mutate_fcb dispatch_fcb_mutation | sed 's/const fat = FATIMG.as_mut_ptr()/const fat = FATIMG.as_mut_ptr()/g' >>"$work/harness.and"
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"

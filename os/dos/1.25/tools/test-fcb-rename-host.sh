@@ -42,14 +42,19 @@ static mut MEDIA: [u8; 1024] = [0; 1024]
 static mut MULTI_SECTOR: u8 = 0
 static mut FAT: [u8; 64] = [0; 64]
 static mut WRITES: u16 = 0
+static mut READS: u16 = 0
 static mut FAIL_CODE: u8 = 0
 static mut FCBDATA: [u8; 44] = [0; 44]
 static mut CALLER: [u8; 44] = [0; 44]
 static mut USER_CHAR: u8 = 0
+const DEV_PRN: u8 = 0xFB
+const DEV_LST: u8 = 0xFC
+const DEV_NUL: u8 = 0xFD
+const DEV_AUX: u8 = 0xFE
+const DEV_CON: u8 = 0xFF
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
 @unchecked
-fn device_id(_name: *mut u8) -> u8 { 0 }
 @unchecked
 fn get_current_drive() -> u8 { 0 }
 @unchecked
@@ -65,8 +70,9 @@ fn fcb_stage_in(_r: Intpack) -> *mut u8 {
 @unchecked
 fn read_dir_sector(_drv: u8, sec: u16) -> u8 {
     unsafe {
-        if MULTI_SECTOR == 0 { return if sec == 4 { 0 } else { 1 } }
+        if MULTI_SECTOR == 0 { if sec != 4 { return 1 }; READS = READS + 1; return 0 }
         if sec < 4 || sec > 5 { return 1 }
+        READS = READS + 1
         var i: u16 = 0
         const base = (sec - 4) * 512
         while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), std.ptr.read(MEDIA.as_mut_ptr().offset((base + i) as! isize))); i = i + 1 }
@@ -245,11 +251,96 @@ fn main() {
         check(MEDIA[18 * 32] == 76 && MEDIA[18 * 32 + 1] == 65 && MEDIA[18 * 32 + 2] == 84 && MEDIA[18 * 32 + 3] == 69, 23)
         check(MEDIA[14 * 32 + 22] == 0x45 && MEDIA[14 * 32 + 23] == 0x23 && MEDIA[14 * 32 + 26] == 12 && MEDIA[14 * 32 + 28] == 0x44 && MEDIA[14 * 32 + 31] == 0x11, 24)
         check(FAT[0] == fat_before[0] && FAT[63] == fat_before[63], 25)
-        print("PASS: FCB RENAME exact, wildcard substitution/multiple matches, attributes, cross-sector partial collision, metadata and FAT preservation")
+
+        // RENAME's initial FINDNAME recognizes NUL.TXT as a device before
+        // searching the colliding disk entry, for normal and extended FCBs.
+        MULTI_SECTOR = 0
+        (*dpb).maxent = 16
+        i = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        var nul_txt: [u8; 11] = [78,85,76,32,32,32,32,32,84,88,84]
+        var nul1_txt: [u8; 11] = [78,85,76,49,32,32,32,32,84,88,84]
+        var alpha_txt: [u8; 11] = [65,76,80,72,65,32,32,32,84,88,84]
+        entry(0, nul_txt.as_mut_ptr(), 0, 0x12345678, 0x4321, 7)
+        entry(1, nul1_txt.as_mut_ptr(), 0, 0x87654321, 0x1234, 8)
+        entry(2, alpha_txt.as_mut_ptr(), 0, 0x10203040, 0x5678, 9)
+        std.ptr.write(DIRSECT.as_mut_ptr().offset(96), 0)
+        i = 0
+        while i < 44 { std.ptr.write(CALLER.as_mut_ptr().offset(i as! isize), (i * 17 + 3) as! u8); i = i + 1 }
+        std.ptr.write(CALLER.as_mut_ptr(), 0)
+        std.ptr.write(CALLER.as_mut_ptr().offset(16), 0)
+        i = 0
+        while i < 11 { std.ptr.write(CALLER.as_mut_ptr().offset((i + 1) as! isize), nul_txt[i as usize]); std.ptr.write(CALLER.as_mut_ptr().offset((i + 17) as! isize), delta[i as usize]); i = i + 1 }
+        READS = 0
+        WRITES = 0
+        check(dispatch_fcb_mutation(regs) == 0x17FF, 37)
+        check(READS == 0 && WRITES == 0 && DIRSECT[0] == 78 && DIRSECT[28] == 0x78, 38)
+        i = 12
+        while i < 16 { check(CALLER[i as usize] == (i * 17 + 3) as! u8, 39); i = i + 1 }
+        i = 28
+        while i < 37 { check(CALLER[i as usize] == (i * 17 + 3) as! u8, 54); i = i + 1 }
+        i = 37
+        while i < 44 { check(CALLER[i as usize] == (i * 17 + 3) as! u8, 40); i = i + 1 }
+        std.ptr.write(CALLER.as_mut_ptr(), 0xFF)
+        std.ptr.write(CALLER.as_mut_ptr().offset(6), 0)
+        std.ptr.write(CALLER.as_mut_ptr().offset(7), 0)
+        i = 1
+        while i < 6 { std.ptr.write(CALLER.as_mut_ptr().offset(i as! isize), 0xA0 + i as! u8); i = i + 1 }
+        i = 0
+        while i < 11 { std.ptr.write(CALLER.as_mut_ptr().offset((i + 8) as! isize), nul_txt[i as usize]); std.ptr.write(CALLER.as_mut_ptr().offset((i + 24) as! isize), delta[i as usize]); i = i + 1 }
+        check(dispatch_fcb_mutation(regs) == 0x17FF, 41)
+        check(READS == 0 && WRITES == 0 && DIRSECT[0] == 78 && DIRSECT[28] == 0x78, 42)
+        i = 1
+        while i < 6 { check(CALLER[i as usize] == (0xA0 + i) as! u8, 43); i = i + 1 }
+        i = 37
+        while i < 44 { check(CALLER[i as usize] == (i * 17 + 3) as! u8, 44); i = i + 1 }
+
+        // A wildcard source bypasses the exact DEVNAME match and searches
+        // the colliding disk name; NUL1.TXT is an ordinary near-name.
+        std.ptr.write(CALLER.as_mut_ptr(), 0)
+        std.ptr.write(CALLER.as_mut_ptr().offset(16), 0)
+        i = 0
+        while i < 11 { std.ptr.write(CALLER.as_mut_ptr().offset((i + 1) as! isize), nul_txt[i as usize]); std.ptr.write(CALLER.as_mut_ptr().offset((i + 17) as! isize), delta[i as usize]); i = i + 1 }
+        std.ptr.write(CALLER.as_mut_ptr().offset(3), 0x3F)
+        READS = 0
+        const wildcard_status = dispatch_fcb_mutation(regs)
+        if wildcard_status != 0x1700 { print("WILDCARD STATUS {wildcard_status}"); check(false, 45) }
+        check(DIRSECT[0] == 68 && DIRSECT[32] == 78 && READS > 0 && WRITES == 1, 46)
+        i = 0
+        while i < 11 { std.ptr.write(CALLER.as_mut_ptr().offset((i + 1) as! isize), nul1_txt[i as usize]); std.ptr.write(CALLER.as_mut_ptr().offset((i + 17) as! isize), omega[i as usize]); i = i + 1 }
+        READS = 0
+        check(dispatch_fcb_mutation(regs) == 0x1700, 47)
+        check(DIRSECT[32] == 79 && DIRSECT[64] == 65 && READS > 0 && WRITES == 2, 48)
+
+        // A literal reserved destination is rejected without a destination
+        // collision. Wildcard substitution that forms NUL.TXT is rejected too.
+        i = 0
+        while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+        entry(0, alpha_txt.as_mut_ptr(), 0, 0x10203040, 0x5678, 9)
+        entry(1, nul_txt.as_mut_ptr(), 0, 0x87654321, 0x1234, 8)
+        std.ptr.write(DIRSECT.as_mut_ptr().offset(64), 0)
+        std.ptr.write(CALLER.as_mut_ptr(), 0)
+        std.ptr.write(CALLER.as_mut_ptr().offset(16), 0)
+        i = 0
+        while i < 11 { std.ptr.write(CALLER.as_mut_ptr().offset((i + 1) as! isize), alpha_txt[i as usize]); std.ptr.write(CALLER.as_mut_ptr().offset((i + 17) as! isize), nul_txt[i as usize]); i = i + 1 }
+        READS = 0
+        WRITES = 0
+        check(dispatch_fcb_mutation(regs) == 0x17FF, 49)
+        check(READS == 1 && WRITES == 0 && DIRSECT[0] == 65 && DIRSECT[32] == 78, 50)
+        i = 0
+        while i < 11 { std.ptr.write(CALLER.as_mut_ptr().offset((i + 1) as! isize), nul_txt[i as usize]); std.ptr.write(CALLER.as_mut_ptr().offset((i + 17) as! isize), nul_txt[i as usize]); i = i + 1 }
+        std.ptr.write(CALLER.as_mut_ptr().offset(3), 0x3F)
+        std.ptr.write(CALLER.as_mut_ptr().offset(19), 0x3F)
+        READS = 0
+        check(dispatch_fcb_mutation(regs) == 0x17FF, 51)
+        check(READS > 0 && WRITES == 0 && DIRSECT[0] == 65 && DIRSECT[32] == 78, 52)
+        i = 0
+        while i < 64 { check(FAT[i as usize] == fat_before[i as usize], 53); i = i + 1 }
+        print("PASS: FCB RENAME exact, wildcard substitution/multiple matches, device collisions, near-name, reserved destinations, metadata and FAT preservation")
     }
 }
 EOF
 
-extract_functions "$kernel_source" fcb_rename fcb_normalize mutate_fcb dispatch_fcb_mutation >>"$work/harness.and"
+extract_functions "$kernel_source" device_id fcb_rename fcb_normalize mutate_fcb dispatch_fcb_mutation >>"$work/harness.and"
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"

@@ -818,9 +818,12 @@ fn emit_dad(a: u16, b: u16) {
 
 @unchecked
 fn next_label() -> u16 {
-    const id = LABEL_NEXT
-    LABEL_NEXT = LABEL_NEXT + 1
-    id
+    // Only the single-pass translator advances this counter.
+    unsafe {
+        const id = LABEL_NEXT
+        LABEL_NEXT = id + 1
+        id
+    }
 }
 
 @unchecked
