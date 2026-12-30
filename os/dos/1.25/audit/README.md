@@ -1854,3 +1854,15 @@ continuing through switch letters and inspecting attached slash bytes rather
 than skipping the complete pattern token. The root search is the extracted
 guest `fcb_search` with synthetic sectors; no guest COM or stack-fit claim is
 made.
+
+A further cancellation case starts with `OLD` at column 5, enters `A`, physical
+LF and `B`, then uses ESC/E. The next key is observed at column 5, not zero;
+Tab reaches column 8, Backspace erases it, and `X` plus ESC/U saves `XLD\r`.
+The exact echo is 28 bytes: `41 0D 0A 42 5C 0D 0A`, eight spaces, three
+`08 20 08` sequences, then `58 4C 44 0D`. All 11 keys are consumed and caller,
+output and keyboard sentinels are checked. Pinned `NEWLIN` saves STARTPOS
+(`MSDOS.ASM:2724-2731`), `PHYCRLF` preserves it while returning to GETCH
+(`2799-2801`), and KILNEW pads to it before restarting through NEWLIN
+(`2803-2811,3100-3108`). This is extracted host code only, not guest execution
+or runtime stack-fit evidence; #80 guest verification still needs to connect
+runtime stack fit, and C01 remains open.

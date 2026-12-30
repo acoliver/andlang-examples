@@ -2751,3 +2751,19 @@ template. Capacity zero remains a no-input return. This matches pinned BUFIN:
 guards using host-extracted source; they do not establish guest execution or
 stack fit. #80 guest verification still needs to connect runtime stack fit,
 and C01 remains open.
+
+Physical-newline cancellation now checks `STARTPOS` across `PHYCRLF` and the
+`KILNEW` restart. Starting at column 5 with template `OLD`, the fixture enters
+`A`, LF, `B`, ESC/E, then reads Tab at column 5, reaches column 8, backspaces
+the tab, enters `X`, and uses ESC/U. The final buffer is length 3, `XLD\r`,
+showing that cancellation reset the template cursor without changing the
+original template. The captured 28 bytes are `41 0D 0A 42 5C 0D 0A`, eight
+spaces, three `08 20 08` erase sequences, and `58 4C 44 0D`. It consumes all
+11 input bytes, reads LF-following `B` at column 0, reads the first key after
+ESC/E at column 5, and checks the Tab/backspace columns 8/5 plus input, output
+and caller-buffer sentinels. Pinned `NEWLIN` saves `STARTPOS` (`MSDOS.ASM:2724-2731`);
+`PHYCRLF` emits CR/LF and returns to `GETCH` without resetting it (`2799-2801`);
+`KILNEW` calls CRLF, pads with `STARTPOS` through TAB, then enters NEWLIN
+(`2803-2811,3100-3108`). This is extracted host production code, not guest
+execution or runtime stack-fit evidence. #80 guest verification still needs
+to connect runtime stack fit, and C01 remains open.

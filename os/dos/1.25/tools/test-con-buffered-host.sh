@@ -921,6 +921,32 @@ fn main() {
         check(KEYBOARD_POS == 4 && KEYBOARD[4] == 0xA5 && READ_COL[2] == 2, 209)
         check(OUTPUT_LEN == 3 && OUTPUT[0] == 65 && OUTPUT[1] == 66 && OUTPUT[2] == 13 && OUTPUT[3] == 0xA5 && CARPOS == 0, 210)
 
+        KEYBOARD_POS = 0; OUTPUT_LEN = 0; CARPOS = 5; CON_LINE_LEN = 0; CON_LINE_POS = 0
+        var newline_cancel_i: u16 = 0
+        while newline_cancel_i < 32 { std.ptr.write(OUTPUT.as_mut_ptr().offset(newline_cancel_i as! isize), 0xA5); newline_cancel_i = newline_cancel_i + 1 }
+        std.ptr.write(CONBUF.as_mut_ptr(), 8); std.ptr.write(CONBUF.as_mut_ptr().offset(1), 3)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(2), 79); std.ptr.write(CONBUF.as_mut_ptr().offset(3), 76); std.ptr.write(CONBUF.as_mut_ptr().offset(4), 68); std.ptr.write(CONBUF.as_mut_ptr().offset(5), 13)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(6), 0xA5); std.ptr.write(CONBUF.as_mut_ptr().offset(9), 0xA5); std.ptr.write(CONBUF.as_mut_ptr().offset(10), 0xA5)
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 65); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 10); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 66)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 69)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(5), 9); std.ptr.write(KEYBOARD.as_mut_ptr().offset(6), 8); std.ptr.write(KEYBOARD.as_mut_ptr().offset(7), 88)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(8), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(9), 85); std.ptr.write(KEYBOARD.as_mut_ptr().offset(10), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(11), 0xA5); KEYBOARD_LEN = 11
+        buffered_input(0, 0)
+        check(CONBUF[0] == 8 && CONBUF[1] == 3 && CONBUF[2] == 88 && CONBUF[3] == 76 && CONBUF[4] == 68 && CONBUF[5] == 13, 110)
+        check(CONBUF[6] == 0xA5 && CONBUF[9] == 0xA5 && CONBUF[10] == 0xA5, 111)
+        check(KEYBOARD_POS == 11 && KEYBOARD[11] == 0xA5 && OUTPUT_LEN == 28 && CARPOS == 0, 112)
+        check(READ_COL[0] == 5 && READ_COL[1] == 6 && READ_COL[2] == 0 && READ_COL[5] == 5 && READ_COL[6] == 8 && READ_COL[7] == 5, 113)
+        check(OUTPUT[0] == 65 && OUTPUT[1] == 13 && OUTPUT[2] == 10 && OUTPUT[3] == 66 && OUTPUT[4] == 92 && OUTPUT[5] == 13 && OUTPUT[6] == 10, 114)
+        newline_cancel_i = 7
+        while newline_cancel_i < 15 { check(OUTPUT[newline_cancel_i as usize] == 32, 115); newline_cancel_i = newline_cancel_i + 1 }
+        newline_cancel_i = 15
+        while newline_cancel_i < 24 {
+            const erase_phase = (newline_cancel_i - 15) % 3
+            check(OUTPUT[newline_cancel_i as usize] == if erase_phase == 0 { 8 } else if erase_phase == 1 { 32 } else { 8 }, 116)
+            newline_cancel_i = newline_cancel_i + 1
+        }
+        check(OUTPUT[24] == 88 && OUTPUT[25] == 76 && OUTPUT[26] == 68 && OUTPUT[27] == 13 && OUTPUT[28] == 0xA5, 117)
+
     }
     }
 
