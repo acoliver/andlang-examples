@@ -668,9 +668,21 @@ status. `STORE` (`2067-2095`) routes the NUL DEVID through `WRTDEV` before its
 `JCXZ WRTEOFJ`; `WRTDEV` (`2011-2045`) returns `RECCNT` without device output
 for NUL, and `FINBLK` (`1428-1451`) reports the resulting status/count and
 cursor. The guest helper's no-op `fcb_write_block_eof` device branch is
-consistent with that path. These are extracted-host observations, not complete
-INT 21h or guest execution. #80 guest verification still needs to connect
-runtime stack fit, and C01 remains open.
+consistent with that path. A continuation case now starts the same opened NUL
+FCB at `RR=127`, `RECSIZ=128`, `CX=2`, and DMA `FF80h`. AH=28h returns
+`AL/CX=2/1`, with `RR=128`, `NR=0`, `EXTENT=1`; all DMA bytes and guards
+remain unchanged. The harness stages that returned FCB without rewriting RR,
+retries one record at safe DMA `6300h`, and gets `AL/CX=0/1`, `RR=129`,
+`NR=1`, `EXTENT=1`. AH=27h on that returned FCB then reports EOF with
+`AL/CX=1/0` and leaves RR and guarded DMA unchanged. It checks `DEVID=FDh`,
+RECSIZ, size/date/time/first-cluster metadata and zero disk, FAT, directory,
+or console I/O. A scratch caller control resets RR to 127 before retry and
+observes RR 128 rather than the expected 129. Pinned `PARTSEG` derives the
+accepted count from the segment room (`MSDOS.ASM:1542-1557`); `FINBLK` adds
+only completed CX to RR (`1428-1451`), and `WRTDEV` returns the accepted count
+without NUL output (`2011-2045`). These are extracted-host observations, not
+complete INT 21h or guest execution. #80 guest verification still needs to
+connect runtime stack fit, and C01 remains open.
 
 Pinned `MSDOS.ASM:867-929` routes the recognized device name through OPENDEV,
 which initializes FCB offsets 13-24 and stores the device ID. `LOAD` branches

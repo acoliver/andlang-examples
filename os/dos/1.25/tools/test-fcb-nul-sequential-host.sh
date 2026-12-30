@@ -260,6 +260,65 @@ fn main() {
         check_block(fcb[32] == 1 && fcb[12] == 1 && fcb[13] == 0, 55, BLOCK27_STATUS, BLOCK27_ACTUAL)
         i = 0
         while i < 256 { check_block(FAR_MEMORY[(0x6200 + i) as usize] == 0xCC, 56, BLOCK27_STATUS, BLOCK27_ACTUAL); i = i + 1 }
+        // A partial block write at FF80h accepts one of two records. Retry
+        // through the returned FCB, not the original RR, with safe DMA.
+        i = 0
+        while i < 128 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0xFF80 + i) as! isize), 0xCC); i = i + 1 }
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0xFF7F as! isize), 0xA5)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr(), 0x5A)
+        fcb[33] = 127; fcb[34] = 0; fcb[35] = 0; fcb[36] = 0
+        far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        BLOCK28_DS = 0; BLOCK28_DX = 0x6000; BLOCK28_CX = 2
+        DMA_SEG = 0; DMA_OFF = 0xFF80
+        fcb_write_random_block28()
+        check_block(BLOCK28_STATUS == 2 && BLOCK28_ACTUAL == 1, 103, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        check_block(fcb[24] == DEV_NUL && fcb[33] == 128 && fcb[34] == 0 && fcb[35] == 0, 104, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        check_block(fcb[32] == 0 && fcb[12] == 1 && fcb[13] == 0, 105, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        check_block(FAR_MEMORY[0xFF7F] == 0xA5 && FAR_MEMORY[0] == 0x5A, 86, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        i = 0
+        while i < 128 { check_block(FAR_MEMORY[(0xFF80 + i) as usize] == 0xCC, 100, BLOCK28_STATUS, BLOCK28_ACTUAL); i = i + 1 }
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x62FF as! isize), 0xA5)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6380 as! isize), 0x5A)
+        i = 0
+        while i < 128 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6300 + i) as! isize), (i ^ 0x5A) as! u8); i = i + 1 }
+        far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        BLOCK28_DS = 0; BLOCK28_DX = 0x6000; BLOCK28_CX = 1
+        DMA_SEG = 0; DMA_OFF = 0x6300
+        fcb_write_random_block28()
+        check_block(BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 1, 87, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        check_block(fcb[24] == DEV_NUL && fcb[33] == 129 && fcb[34] == 0 && fcb[35] == 0, 88, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        check_block(fcb[32] == 1 && fcb[12] == 1 && fcb[13] == 0, 89, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        check_block(fcb[14] == 128 && fcb[15] == 0 && fcb[16] == 0 && fcb[17] == 0 && fcb[18] == 0 && fcb[19] == 0, 90, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        check_block(fcb[20] == 0x34 && fcb[21] == 0x12 && fcb[22] == 0x78 && fcb[23] == 0x56 && fcb[25] == 0xA1 && fcb[26] == 0xB2 && fcb[27] == 0xC3 && fcb[28] == 0xD4, 91, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        check_block(FAR_MEMORY[0x62FF] == 0xA5 && FAR_MEMORY[0x6380] == 0x5A, 92, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        i = 0
+        // Scratch-only caller regression: resetting RR to the original value
+        // before retry leaves the cursor at 128 instead of the correct 129.
+        fcb[33] = 127; fcb[34] = 0; fcb[35] = 0; fcb[36] = 0
+        far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        BLOCK28_DS = 0; BLOCK28_DX = 0x6000; BLOCK28_CX = 1
+        fcb_write_random_block28()
+        check_block(BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 1, 101, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        check_block(fcb[33] == 128 && fcb[32] == 0 && fcb[12] == 1, 102, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        fcb[33] = 129; fcb[34] = 0; fcb[35] = 0; fcb[36] = 0
+        while i < 128 { check_block(FAR_MEMORY[(0x6300 + i) as usize] == ((i ^ 0x5A) as! u8), 93, BLOCK28_STATUS, BLOCK28_ACTUAL); i = i + 1 }
+        BLOCK27_DS = 0; BLOCK27_DX = 0x6000; BLOCK27_CX = 1
+        DMA_SEG = 0; DMA_OFF = 0x6400
+        i = 0
+        while i < 130 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6400 + i) as! isize), 0xCC); i = i + 1 }
+        far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        fcb_read_random_block27()
+        check_block(BLOCK27_STATUS == 1 && BLOCK27_ACTUAL == 0, 94, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        check_block(fcb[24] == DEV_NUL && fcb[33] == 129 && fcb[34] == 0 && fcb[35] == 0, 95, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(fcb[32] == 1 && fcb[12] == 1 && fcb[13] == 0, 96, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(FAR_MEMORY[0x63FF] == 0 && FAR_MEMORY[0x6482] == 0, 97, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        i = 0
+        while i < 130 { check_block(FAR_MEMORY[(0x6400 + i) as usize] == 0xCC, 98, BLOCK27_STATUS, BLOCK27_ACTUAL); i = i + 1 }
+        check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CONSOLE_WRITES == 0, 99)
         // SETUP/PARTSEG must count whole 128-byte records at each DMA boundary.
         // FEFFh fits both with one spare byte; FF00h is exact-end; FF80h fits one; FF81h fits none.
         var boundary_index: u8 = 0
