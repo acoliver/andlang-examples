@@ -901,7 +901,6 @@ fn buffered_input(seg: u16, off: u16) {
                     nl_pad(startpos)
                     dh = 0
                     bh = 0
-                    ah = 0
                 } else if k == 74 { // J
                     store_line(seg, off, ib, dh)
                     bl = dh
@@ -948,7 +947,6 @@ fn buffered_input(seg: u16, off: u16) {
                 nl_pad(startpos)
                 dh = 0
                 bh = 0
-                ah = 0
                 continue
             }
             if dh >= dl {

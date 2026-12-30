@@ -257,6 +257,7 @@ fixture supplements, but does not replace, the sequential FCB and NUL/CON
 checks above.
 The active MSVER configuration is `NOT IBM`: `ESCCH=1Bh`, `CANCEL='X'-'@'`
 (Ctrl-X), and `TOGLINS=FALSE` (`MSDOS.ASM:42-61`). The non-IBM `ESCTAB` maps
+
 ESC/`E` to KILNEW, ESC/`J` to REEDIT and ESC/`R` to TWOESC; plain ESC needs a
 following key (`221-252,2767-2776,2874-2876,2939-2971`). Starting at column 5,
 `OLD`, ESC/`E`, ESC/`J`, `NEW`, CR stores length 3 and `4E 45 57 0D`, consumes
@@ -272,6 +273,16 @@ template reuse, cancel-on-empty via Ctrl-X, five-cell column restoration at the
 next keyboard read, exact output, stored bytes, sentinels and final cursor.
 ESC/`R` also verifies the literal-ESC alternative, echoed as `5E 5B 0D`.
 This tests host production code only, not a guest run or runtime stack fit.
+
+Insert-mode state also survives the pinned KILNEW and REEDIT restart paths:
+neither changes `AH` before PUTNEW/NEWLIN (`MSDOS.ASM:2731-2733,2803-2811,
+2942-2954`). Scripted insert-mode cases cancel with ESC/E or Ctrl-X, or save
+with ESC/J, then type `X` before ESC/U. They check exact saved lines, output,
+lengths, consumed keys, the next key's column and guards. The full parent
+source failed the ESC/E saved-line assertion because the guest cleared insert
+mode on cancel; it now preserves mode on both cancel routes. The fixture also
+checks the ESC/J re-edit path. These remain host-extracted tests, not guest
+execution or runtime stack-fit evidence; #80 and C01 stay open.
 
 The fixture also starts with `OLD` at column 5, enables insert mode, types `X`,
 copies the original suffix with ESC/U and saves `XOLD` as a replacement template
