@@ -108,15 +108,22 @@ emits `41 42 08 20 08 43 0D 0A`; Ctrl-Z correction stores `X\r` and emits
 `5E 5A 08 20 08 08 20 08 58 0D 0A`. Tab deletion checks starting columns 0,
 3 and 7, a prior tab, and caret-echoed Ctrl-Z. It checks exact tab spaces,
 every `08 20 08` erase triplet, stored text, final column, consumed keys and
-guards. At column 0 the tab echo is eight spaces and deletion emits eight
-erase triplets, counting BACKUP's first triplet plus seven TABBAK iterations;
-columns 3 and 7 erase five and one cells. The prior-tab record retains the
-first tab and `X`; Ctrl-Z remains stored while its two caret cells are erased
-with the deleted tab. Pinned `BACKSP`/`BACKUP`/`BAKTAB`/`BACKMES`
-(`MSDOS.ASM:2813-2874`) has `BACKUP` decrement `DH` and `DI` then fall through
-to `BACKMES`; `BAKTAB` computes the repeat count from `STARTPOS` and preceding
-input. The port now computes the visible erase span from that start column and
-buffer prefix. These checks do not establish guest execution.
+guards. Column 0, 3 and 7 cases erase eight, five and one cells; a prior-tab
+case retains the first tab and `X`. The caret-control tab cases distinguish
+control width from input-byte count: Ctrl-A at column zero echoes two cells,
+then a tab emits six spaces and deletion emits six erase triplets (initial
+BACKUP plus five TABBAK iterations). Printable `A` followed by embedded
+Ctrl-Z places the tab at column three, so it emits and erases five cells.
+Assertions check exact spaces and erase bytes, stored BUFIN control bytes,
+input position, record data, deferred LF and guards. Embedded Ctrl-Z remains
+stored data; only leading Ctrl-Z takes READCON's `1Ah` EOF path. Pinned
+`BACKSP`/`BACKUP`/`BAKTAB`/`BACKMES` (`MSDOS.ASM:2813-2874`) has `BACKUP`
+decrement `DH` and `DI` then fall through to `BACKMES`; `BAKTAB` derives the
+repeat count from `STARTPOS` and the preceding buffer, with the initial erase
+already performed. The production fix computes the visible tab start after
+scanning the prefix. The full parent at `d9d2771cd2a1d642cd12d5a5fd68873cbb99e89b`
+fails the Ctrl-A tab assertion 43; updated source passes. These checks do not
+establish guest execution.
 
 `MSDOS.ASM` OPENDEV instead starts at offset 13 and writes through offset 24;
 this leaves NR/RR and other later FCB bytes alone. The K07 sentinels make the

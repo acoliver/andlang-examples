@@ -241,12 +241,20 @@ start with no erase echo, ordinary correction (`AB`, backspace, `C` stores `AC`
 and echoes `41 42 08 20 08 43 0D 0A`), and deleting caret-echoed Ctrl-Z before
 entering `X`. The latter stores `X\r` and echoes
 `5E 5A 08 20 08 08 20 08 58 0D 0A`. Input consumption, output bytes, record
-length and guards are checked. Pinned `BACKSP`/`BACKUP`/`BACKMES`
-(`MSDOS.ASM:2813-2875`) shows `BACKUP` decrementing `DH` and `DI` before falling
-through to `BACKMES`; non-tab control bytes call `BACKMES` a second time. Tab
-erase uses its separate `BAKTAB` loop. The host fixture follows those paths.
-This narrow fixture supplements, but does not replace, the sequential FCB and
-NUL/CON checks above.
+length and guards are checked. Pinned `BACKSP`/`BACKUP`/`BAKTAB`/`BACKMES`
+(`MSDOS.ASM:2813-2874`) shows `BACKUP` decrementing `DH` and `DI` before
+falling through to `BACKMES`; non-tab control bytes call `BACKMES` a second
+time. For a tab after one caret-echoed Ctrl-A at column zero, the prefix uses
+two display cells, the tab emits six spaces, and BAKTAB erases six cells total:
+BACKUP's initial erase plus five loop calls. The embedded-Ctrl-Z control after
+printable `A` emits five tab spaces and erases five cells. Tests assert exact
+`08 20 08` repetition, stored BUFIN bytes, input position, CR/LF record
+boundary, guards and output. This embedded Ctrl-Z remains data; a leading
+Ctrl-Z is separately recognized by READCON as EOF and returns `1Ah`. The
+complete parent guest source at `d9d2771cd2a1d642cd12d5a5fd68873cbb99e89b`
+fails the new Ctrl-A tab assertion 43; current source passes. This narrow
+fixture supplements, but does not replace, the sequential FCB and NUL/CON
+checks above.
 
 Initial directory
 entries are slots 0-5: deleted

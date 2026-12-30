@@ -186,22 +186,47 @@ fn main() {
         KEYBOARD_POS = 0; OUTPUT_LEN = 0; CARPOS = 0
         oi2 = 0
         while oi2 < 40 { std.ptr.write(OUTPUT.as_mut_ptr().offset(oi2 as! isize), 0xA5); oi2 = oi2 + 1 }
-        std.ptr.write(KEYBOARD.as_mut_ptr(), 0x1A); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 9); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 8); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 88); std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(5), 0xA5); KEYBOARD_LEN = 5
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 1); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 9); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 8); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 88); std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(5), 0xA5); KEYBOARD_LEN = 6
         var control_tab_record: [u8; 4] = [0; 4]
         check(read_con_record(control_tab_record.as_mut_ptr(), 4) == 0, 41)
-        check(control_tab_record[0] == 0x1A && control_tab_record[1] == 88 && control_tab_record[2] == 13 && control_tab_record[3] == 10, 42)
-        check(KEYBOARD_POS == 5 && KEYBOARD[5] == 0xA5 && OUTPUT_LEN == 35 && CARPOS == 0, 43)
-        check(OUTPUT[0] == 94 && OUTPUT[1] == 90, 44)
-        oi2 = 2
+        check(control_tab_record[0] == 1, 55)
+        check(control_tab_record[1] == 88, 56)
+        check(control_tab_record[2] == 13, 57)
+        check(control_tab_record[3] == 10, 58)
+        check(KEYBOARD_POS == 5 && KEYBOARD[5] == 0xA5 && OUTPUT_LEN == 29 && CARPOS == 0, 43)
+        check(OUTPUT[0] == 94 && OUTPUT[1] == 65 && OUTPUT[2] == 32, 44)
+        oi2 = 3
         while oi2 < 8 { check(OUTPUT[oi2 as usize] == 32, 45); oi2 = oi2 + 1 }
-        while oi2 < 32 {
+        while oi2 < 26 {
             const phase3 = (oi2 - 8) % 3
             check(OUTPUT[oi2 as usize] == if phase3 == 0 { 8 } else if phase3 == 1 { 32 } else { 8 }, 46)
             oi2 = oi2 + 1
         }
-        check(OUTPUT[32] == 88 && OUTPUT[33] == 13 && OUTPUT[34] == 10 && OUTPUT[35] == 0xA5, 47)
+        check(OUTPUT[26] == 88 && OUTPUT[27] == 13 && OUTPUT[28] == 10 && OUTPUT[29] == 0xA5, 47)
+
+        KEYBOARD_POS = 0; OUTPUT_LEN = 0; CARPOS = 0
+        oi2 = 0
+        while oi2 < 40 { std.ptr.write(OUTPUT.as_mut_ptr().offset(oi2 as! isize), 0xA5); oi2 = oi2 + 1 }
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 65); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 0x1A); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 9); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 8); std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 88); std.ptr.write(KEYBOARD.as_mut_ptr().offset(5), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(6), 0xA5); KEYBOARD_LEN = 7
+        var embedded_control_tab: [u8; 4] = [0; 4]
+        check(read_con_record(embedded_control_tab.as_mut_ptr(), 4) == 0, 48)
+        check(embedded_control_tab[0] == 65 && embedded_control_tab[1] == 0x1A && embedded_control_tab[2] == 88 && embedded_control_tab[3] == 13, 49)
+        check(KEYBOARD_POS == 6 && KEYBOARD[6] == 0xA5, 55)
+        check(OUTPUT_LEN == 25, 56)
+        var embedded_lf: [u8; 1] = [0; 1]
+        check(read_con_record(embedded_lf.as_mut_ptr(), 1) == 0 && embedded_lf[0] == 10, 57)
+        check(KEYBOARD_POS == 6 && OUTPUT_LEN == 26 && CARPOS == 0, 58)
+        check(OUTPUT[0] == 65 && OUTPUT[1] == 94 && OUTPUT[2] == 90, 51)
+        oi2 = 3
+        while oi2 < 8 { check(OUTPUT[oi2 as usize] == 32, 52); oi2 = oi2 + 1 }
+        while oi2 < 23 {
+            const phase4 = (oi2 - 8) % 3
+            check(OUTPUT[oi2 as usize] == if phase4 == 0 { 8 } else if phase4 == 1 { 32 } else { 8 }, 53)
+            oi2 = oi2 + 1
+        }
+        check(OUTPUT[23] == 88 && OUTPUT[24] == 13 && OUTPUT[25] == 10 && OUTPUT[26] == 0xA5, 54)
     }
-    print("PASS: buffered CON boundaries, backspace at start, correction, caret-control deletion, tab deletion, EOF, guards, and BIOS echo")
+    print("PASS: buffered CON boundaries, caret-control tab deletion, embedded Ctrl-Z data, EOF, guards, and BIOS echo")
 }
 EOF
 

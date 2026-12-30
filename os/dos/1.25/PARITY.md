@@ -740,26 +740,33 @@ checks that the first call consumed four of five scripted input bytes, the
 second consumes the buffered LF while keyboard position stays at four and the
 fifth scripted keyboard byte remains a sentinel; output sentinels remain unchanged. A leading Ctrl-Z plus CR returns `1Ah` plus
 zero padding and produces `^Z` followed by CR and LF, again with guarded output and exact input consumption.
-Three additional cases drive the production editor: backspace at the start
+Three earlier cases drive the production editor: backspace at the start
 leaves the next character intact and emits no erase; `AB`, backspace, `C`, CR
 stores `AC` plus CR and echoes `41 42 08 20 08 43 0D 0A`; and Ctrl-Z,
 backspace, `X`, CR stores `X` plus CR and echoes
-`5E 5A 08 20 08 08 20 08 58 0D 0A`. Each
-checks consumed input, line length, stored text, record guards and output
-sentinels. Pinned `MSDOS.ASM:2813-2874` has `BACKSP` call `BACKUP` when `DH`
-is nonzero; `BACKUP` decrements `DH` and `DI` and falls through to `BACKMES`,
-which emits `08 20 08`. For non-tab control bytes, `BACKSP` calls `BACKMES`
-a second time. `BAKTAB` computes repeat count from `STARTPOS` and scans the
-preceding input, then loops through `BACKMES`. Tab cases now start at columns
-0, 3 and 7, follow a prior tab, or follow caret-echoed Ctrl-Z. The checks
-cover eight, five and one erase cells at the three columns, eight cells after
-a prior tab, eight cells for the caret-control prefix plus tab, exact echo and
-stored bytes, final column, input consumption and guards. The column-zero
-case's eight erases are BACKUP's first `BACKMES` plus seven TABBAK calls. The
-port calculates that visible span from `STARTPOS` and the input prefix. The
-pinned flow also includes `BUFIN`/`BUFOUT` (`2705-2800,2992-3014`),
-`READCON`/`TRANBUF` (`1791-1857`), and `OUT` (`3017-3040`). The focused test
-is host-extracted evidence, not a complete INT 21h or guest run. The broader
+`5E 5A 08 20 08 08 20 08 58 0D 0A`. Each checks consumed input, line length,
+stored text, record guards and output sentinels. Pinned
+`MSDOS.ASM:2813-2874` has `BACKSP` call `BACKUP` when `DH` is nonzero;
+`BACKUP` decrements `DH` and `DI` and falls through to `BACKMES`, which emits
+`08 20 08`. For non-tab control bytes, `BACKSP` calls `BACKMES` a second time.
+`BAKTAB` derives its repeat count from `STARTPOS`, `DH` and the preceding
+buffer, then loops through `BACKMES`. Tab cases start at columns 0, 3 and 7,
+follow a prior tab, and follow a caret-echoed control. The column-zero case
+uses Ctrl-A, not leading Ctrl-Z: the control's caret echo occupies two cells,
+the tab emits six spaces, and deletion is six exact `08 20 08` triplets (the
+initial `BACKUP` erase plus five `TABBAK` calls). With printable `A` before
+embedded Ctrl-Z, the tab emits five spaces and deletion is five triplets.
+Assertions check exact output, stored control bytes, input position, line
+length, final column, guards and the deferred LF where the record fills before
+LF. `BUFIN` stores the Ctrl-Z byte in these cases; that is distinct from a
+line beginning with Ctrl-Z, which `READCON` returns as `1Ah` and latches as
+EOF. The regression changes the tab erase start to the visual column after
+scanning the prefix, so caret-echoed controls before the tab do not get erased
+again. `BUFIN`/`BUFOUT` are at `2705-2800,2992-3014`, `READCON`/`TRANBUF` at
+`1791-1857`, and `OUT` at `3017-3040`. The full parent source at
+`d9d2771cd2a1d642cd12d5a5fd68873cbb99e89b` fails the new column-zero
+assertion 43; current source passes. This is host-extracted evidence, not a
+complete INT 21h or guest run. The broader
 sequential FCB fixture separately covers NUL and CON; #80 guest verification
 still needs to connect runtime stack fit, and C01 remains open.
 

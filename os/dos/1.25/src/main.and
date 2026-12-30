@@ -783,7 +783,7 @@ fn backstep(ib: *mut u8, ah: u8, dh: u16, bh: u16, startpos: u8) -> u16 {
                 const c2 = std.ptr.read(ib.offset(scan as! isize))
                 if c2 == 9 { col = (col + 8) & 0xFFF8; erase_from = col }
                 else if c2 < 32 { col = col + 2 } else { col = col + 1 }
-                scan = scan + 1
+                erase_from = col; scan = scan + 1
             }
             var cells = (CARPOS as! u16 + 1) - erase_from; if cells > 0 { cells = cells - 1 }
             while cells > 0 { back_mes(); cells = cells - 1 }
