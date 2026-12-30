@@ -741,13 +741,16 @@ second consumes the buffered LF while keyboard position stays at four and the
 fifth scripted keyboard byte remains a sentinel; output sentinels remain unchanged. A leading Ctrl-Z plus CR returns `1Ah` plus
 zero padding and produces `^Z` followed by CR and LF, again with guarded output and exact input consumption.
 Three additional cases drive the production editor: backspace at the start
-leaves the next character intact; `AB`, backspace, `C`, CR stores `AC\r` and
-produces `ABC\r\n` (the reference does not erase ordinary characters); and
-Ctrl-Z, backspace, `X`, CR stores `X\r` and captures `^Z`, backspace-space-
-backspace, `X`, CR/LF. Each checks consumed input, length, record guards and
-an output sentinel. Pinned `BACKSP`/`BACKUP`/`BACKMES` (`MSDOS.ASM:2813-2870`)
-backs up only when `DH` is nonzero and calls `BACKMES` for control bytes; this
-matches the port's `backstep` behavior. The pinned flow also includes
+leaves the next character intact and emits no erase; `AB`, backspace, `C`, CR
+stores `AC` plus CR and echoes `41 42 08 20 08 43 0D 0A`; and Ctrl-Z,
+backspace, `X`, CR stores `X` plus CR and echoes
+`5E 5A 08 20 08 08 20 08 58 0D 0A`. Each
+checks consumed input, line length, stored text, record guards and output
+sentinels. In pinned `MSDOS.ASM:2813-2875`, `BACKSP` calls `BACKUP` when `DH`
+is nonzero; `BACKUP` decrements `DH` and `DI` and falls through to `BACKMES`,
+which emits `08 20 08`. For non-tab control bytes, `BACKSP` calls `BACKMES`
+a second time. Tab erase continues through `BAKTAB` and its repeated
+`BACKMES` calls. The port now follows that flow. The pinned flow also includes
 `BUFIN`/`BUFOUT` (`2705-2800,2992-3014`), `READCON`/`TRANBUF` (`1791-1857`),
 and `OUT` (`3017-3040`). No production discrepancy was found in these cases.
 This focused test is host-extracted evidence, not a complete INT 21h or guest

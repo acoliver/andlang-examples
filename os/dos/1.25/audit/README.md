@@ -237,13 +237,17 @@ one-byte call consumes the buffered LF without another keyboard read. Assertions
 check exact captured bytes, keyboard position, and input/output sentinels. A leading Ctrl-Z
 returns `1Ah` plus zero padding and captures caret-Z, CR and LF; input position
 and output sentinel checked. Additional scripted cases check backspace at the
-start, ordinary correction (`AB`, backspace, `C` stores `AC` with no erase
-echo), and deleting caret-echoed Ctrl-Z before entering `X`. The latter stores
-`X` and captures the reference's single backspace-space-backspace erase
-triplet. Input consumption, output bytes, record length and guards are checked.
-Pinned `BACKSP`/`BACKUP`/`BACKMES` (`MSDOS.ASM:2813-2870`) matches the current
-production behavior; no discrepancy was found. This narrow fixture supplements,
-but does not replace, the sequential FCB and NUL/CON checks above.
+start with no erase echo, ordinary correction (`AB`, backspace, `C` stores `AC`
+and echoes `41 42 08 20 08 43 0D 0A`), and deleting caret-echoed Ctrl-Z before
+entering `X`. The latter stores `X\r` and echoes
+`5E 5A 08 20 08 08 20 08 58 0D 0A`. Input consumption, output bytes, record
+length and guards are checked. Pinned `BACKSP`/`BACKUP`/`BACKMES`
+(`MSDOS.ASM:2813-2875`) shows `BACKUP` decrementing `DH` and `DI` before falling
+through to `BACKMES`; non-tab control bytes call `BACKMES` a second time. Tab
+erase uses its separate `BAKTAB` loop. The host fixture follows those paths.
+This narrow fixture supplements, but does not replace, the sequential FCB and
+NUL/CON checks above.
+
 Initial directory
 entries are slots 0-5: deleted
 `TEST.ASM`, `TEST.ASM`, `TEST1234.ASM`, `TEST.TXT`, `MIXED.ASM`, and

@@ -103,10 +103,13 @@ and emits the buffered LF while the keyboard sentinel remains untouched. Leading
 Ctrl-Z produces caret-Z, CR and LF plus a padded record. Added scripted
 backspace-at-start, ordinary `AB`/backspace/`C`, and Ctrl-Z/backspace/`X`
 cases check exact stored records, echo bytes, input positions and guards.
-Ordinary character backspace changes the input buffer without an erase echo;
-control-byte backspace emits one backspace-space-backspace triplet, as in
-pinned `BACKSP`/`BACKMES` (`MSDOS.ASM:2813-2870`). No production discrepancy
-was found. These checks do not establish guest execution.
+Backspace at the start emits no erase. Ordinary correction stores `AC\r` and
+emits `41 42 08 20 08 43 0D 0A`; Ctrl-Z correction stores `X\r` and emits
+`5E 5A 08 20 08 08 20 08 58 0D 0A`. Pinned `BACKSP`/`BACKUP`/`BACKMES`
+(`MSDOS.ASM:2813-2875`) has `BACKUP` decrement `DH` and `DI` then fall through
+to `BACKMES`, with non-tab control bytes calling `BACKMES` again. Tab erase
+uses `BAKTAB`. The production port now matches these echo paths. These checks
+do not establish guest execution.
 
 `MSDOS.ASM` OPENDEV instead starts at offset 13 and writes through offset 24;
 this leaves NR/RR and other later FCB bytes alone. The K07 sentinels make the

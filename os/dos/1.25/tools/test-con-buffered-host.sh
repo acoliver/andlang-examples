@@ -122,8 +122,8 @@ fn main() {
         var corrected: [u8; 4] = [9; 4]
         check(read_con_record(corrected.as_mut_ptr(), 4) == 0, 17)
         check(corrected[0] == 65 && corrected[1] == 67 && corrected[2] == 13 && corrected[3] == 10, 18)
-        check(KEYBOARD_POS == 5 && OUTPUT_LEN == 5 && CON_LINE_LEN == 2 && !CON_CTRLZ, 19)
-        check(OUTPUT[0] == 65 && OUTPUT[1] == 66 && OUTPUT[2] == 67 && OUTPUT[3] == 13 && OUTPUT[4] == 10 && OUTPUT[5] == 0xA5, 20)
+        check(KEYBOARD_POS == 5 && OUTPUT_LEN == 8 && CON_LINE_LEN == 2 && !CON_CTRLZ, 19)
+        check(OUTPUT[0] == 65 && OUTPUT[1] == 66 && OUTPUT[2] == 8 && OUTPUT[3] == 32 && OUTPUT[4] == 8 && OUTPUT[5] == 67 && OUTPUT[6] == 13 && OUTPUT[7] == 10 && OUTPUT[8] == 0xA5, 20)
 
         KEYBOARD_POS = 0; OUTPUT_LEN = 0
         std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(1), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(2), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(3), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(4), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(5), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(6), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(7), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(8), 0xA5)
@@ -131,8 +131,8 @@ fn main() {
         var control_corrected: [u8; 4] = [9; 4]
         check(read_con_record(control_corrected.as_mut_ptr(), 3) == 0, 21)
         check(control_corrected[0] == 88 && control_corrected[1] == 13 && control_corrected[2] == 10 && control_corrected[3] == 9, 22)
-        check(KEYBOARD_POS == 4 && OUTPUT_LEN == 8 && CON_LINE_LEN == 1 && !CON_CTRLZ, 23)
-        check(OUTPUT[0] == 94 && OUTPUT[1] == 90 && OUTPUT[2] == 8 && OUTPUT[3] == 32 && OUTPUT[4] == 8 && OUTPUT[5] == 88 && OUTPUT[6] == 13 && OUTPUT[7] == 10 && OUTPUT[8] == 0xA5, 24)
+        check(KEYBOARD_POS == 4 && OUTPUT_LEN == 11 && CON_LINE_LEN == 1 && !CON_CTRLZ, 23)
+        check(OUTPUT[0] == 94 && OUTPUT[1] == 90 && OUTPUT[2] == 8 && OUTPUT[3] == 32 && OUTPUT[4] == 8 && OUTPUT[5] == 8 && OUTPUT[6] == 32 && OUTPUT[7] == 8 && OUTPUT[8] == 88 && OUTPUT[9] == 13 && OUTPUT[10] == 10 && OUTPUT[11] == 0xA5, 24)
     }
     print("PASS: buffered CON boundaries, backspace at start, correction, caret-control deletion, EOF, guards, and BIOS echo")
 }

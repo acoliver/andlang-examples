@@ -775,6 +775,7 @@ fn backstep(ib: *mut u8, ah: u8, dh: u16, bh: u16) -> u16 {
     unsafe {
         if dh == 0 { return (dh << 8) | (bh & 0xFF) }
         const last = std.ptr.read(ib.offset((dh - 1) as! isize))
+        back_mes()
         if last < 32 && last != 9 { back_mes() }
         else if last == 9 {
             var cells: u16 = 1
