@@ -395,6 +395,8 @@ static mut BLOCK28_CX: u16 = 0
 static mut BLOCK28_SP: u16 = 0
 static mut BLOCK28_STATUS: u8 = 0
 static mut BLOCK28_ACTUAL: u16 = 0
+static mut DEVICE_BLOCK_WRITE: bool = false
+static mut DEVICE_BLOCK_STOPPED: bool = false
 
 // INT 21h AH=0Fh (FCB open) bridging statics. Same rationale as
 // BLOCK27_*: DS:DX and the interrupted program's SP are staged here
@@ -4006,27 +4008,37 @@ fn read_con_record(buf: *mut u8, count: u16) -> u8 {
 }
 
 // Write `count` bytes from `buf` to a device, following WRTDEV.
-// CON and PRN/LST stop at Ctrl-Z; AUX stops after Ctrl-Z; NUL
-// discards everything. Returns 0 (all bytes accepted) in all cases:
-// WRTDEV's ENDWRDEV reports CX = RECCNT unconditionally.
+// CON and PRN/LST stop before Ctrl-Z; AUX sends it then stops. During
+// AH=28h, the stop applies to the rest of the full request. NUL discards
+// everything. Returns 0 because ENDWRDEV restores the full RECCNT.
 @unchecked
 fn write_device(id: u8, buf: *mut u8, count: u16) -> u8 {
     unsafe {
         if id == DEV_NUL {
             return 0
         }
+        if DEVICE_BLOCK_WRITE && DEVICE_BLOCK_STOPPED { return 0 }
         var i: u16 = 0
         while i < count {
             const c = std.ptr.read(buf.offset(i as! isize))
             if id == DEV_CON {
-                if c == 0x1A { return 0 }
+                if c == 0x1A {
+                    if DEVICE_BLOCK_WRITE { DEVICE_BLOCK_STOPPED = true }
+                    return 0
+                }
                 con_out(c)
             } else if id == DEV_AUX {
                 aux_out(c)
-                if c == 0x1A { return 0 }
+                if c == 0x1A {
+                    if DEVICE_BLOCK_WRITE { DEVICE_BLOCK_STOPPED = true }
+                    return 0
+                }
             } else {
                 // PRN and LST both go to the printer.
-                if c == 0x1A { return 0 }
+                if c == 0x1A {
+                    if DEVICE_BLOCK_WRITE { DEVICE_BLOCK_STOPPED = true }
+                    return 0
+                }
                 bios_print(c)
             }
             i = i + 1
@@ -4785,6 +4797,8 @@ fn fcb_write_random_block28() {
         const dropped: u16 = BLOCK28_CX - remaining
         var read: u32 = 0
         var status: u8 = 0
+        DEVICE_BLOCK_WRITE = (std.ptr.read(fcb.offset(24)) & 0x80) != 0 && BLOCK28_CX != 0
+        DEVICE_BLOCK_STOPPED = false
         if BLOCK28_CX == 0 {
             // CX=0 is the WRTEOF form: fcb_write_random_block(0)
             // routes through fcb_write_block_eof at RR * recsize.
@@ -4835,6 +4849,8 @@ fn fcb_write_random_block28() {
         // does not run WRTEOF.
         BLOCK28_STATUS = if status == 0 && fcb_fit_trims(DMA_OFF, recsize, BLOCK28_CX) { 2 } else { status }
         BLOCK28_ACTUAL = BLOCK28_CX - dropped - remaining
+        DEVICE_BLOCK_WRITE = false
+        DEVICE_BLOCK_STOPPED = false
         fcb_stage_out(regs)
     }
 }

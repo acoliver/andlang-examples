@@ -67,6 +67,8 @@ static mut BLOCK28_DX: u16 = 0
 static mut BLOCK28_CX: u16 = 0
 static mut BLOCK28_STATUS: u8 = 0
 static mut BLOCK28_ACTUAL: u16 = 0
+static mut DEVICE_BLOCK_WRITE: bool = false
+static mut DEVICE_BLOCK_STOPPED: bool = false
 
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }

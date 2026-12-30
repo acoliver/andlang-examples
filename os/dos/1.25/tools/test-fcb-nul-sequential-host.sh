@@ -84,6 +84,8 @@ static mut BLOCK28_DX: u16 = 0
 static mut BLOCK28_CX: u16 = 0
 static mut BLOCK28_STATUS: u8 = 0
 static mut BLOCK28_ACTUAL: u16 = 0
+static mut DEVICE_BLOCK_WRITE: bool = false
+static mut DEVICE_BLOCK_STOPPED: bool = false
 static mut DMA_SEG: u16 = 0
 static mut DMA_OFF: u16 = 0
 static mut FCBDATA: [u8; 44] = [0; 44]
@@ -1068,8 +1070,8 @@ fn main() {
         check(CONSOLE_WRITES == aux_console_writes, 309)
         std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6D00), 0x50)
         std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6D01), 0x51)
-        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6D02), 0x1A)
-        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6D03), 0x52)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6D02), 0x53)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6D03), 0x1A)
         std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6D04), 0x53)
         std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6D05), 0x54)
         std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6D06), 0x1A)
@@ -1079,12 +1081,23 @@ fn main() {
         BLOCK28_DS = 0; BLOCK28_DX = 0x6900; DMA_SEG = 0; DMA_OFF = 0x6D00
         BLOCK28_CX = 2; AUX_OUT_LEN = 0
         fcb_write_random_block28()
-        check_block(BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 2 && AUX_OUT_LEN == 6, 250, BLOCK28_STATUS, BLOCK28_ACTUAL)
-        check(AUX_OUTBUF[0] == 0x50 && AUX_OUTBUF[1] == 0x51 && AUX_OUTBUF[2] == 0x1A && AUX_OUTBUF[3] == 0x53 && AUX_OUTBUF[4] == 0x54 && AUX_OUTBUF[5] == 0x1A, 293)
+        check_block(BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 2 && AUX_OUT_LEN == 4, 250, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        check(AUX_OUTBUF[0] == 0x50 && AUX_OUTBUF[1] == 0x51 && AUX_OUTBUF[2] == 0x53 && AUX_OUTBUF[3] == 0x1A, 293)
         far_copy_from_seg(0, 0x6900, eof_aux_fcb.as_mut_ptr(), 37)
         check(eof_aux_fcb[24] == 0xBE && eof_aux_fcb[33] == 129 && eof_aux_fcb[34] == 0 && eof_aux_fcb[35] == 0 && eof_aux_fcb[36] == 0, 294)
         check(eof_aux_fcb[32] == 1 && eof_aux_fcb[12] == 1 && eof_aux_fcb[13] == 0, 295)
-        check(FAR_MEMORY[0x6C00] == 0xA5 && FAR_MEMORY[0x6C05] == 0x5A && FAR_MEMORY[0x6D00] == 0x50 && FAR_MEMORY[0x6D01] == 0x51 && FAR_MEMORY[0x6D02] == 0x1A && FAR_MEMORY[0x6D03] == 0x52 && FAR_MEMORY[0x6D04] == 0x53 && FAR_MEMORY[0x6D05] == 0x54 && FAR_MEMORY[0x6D06] == 0x1A && FAR_MEMORY[0x6D07] == 0x55, 296)
+        check(FAR_MEMORY[0x6C00] == 0xA5 && FAR_MEMORY[0x6C05] == 0x5A && FAR_MEMORY[0x6D00] == 0x50 && FAR_MEMORY[0x6D01] == 0x51 && FAR_MEMORY[0x6D02] == 0x53 && FAR_MEMORY[0x6D03] == 0x1A && FAR_MEMORY[0x6D04] == 0x53 && FAR_MEMORY[0x6D05] == 0x54 && FAR_MEMORY[0x6D06] == 0x1A && FAR_MEMORY[0x6D07] == 0x55, 296)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6D00), 0x58)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6D01), 0x59)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6D02), 0x5A)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6D03), 0x57)
+        far_copy_to_seg(0, 0x6900, eof_aux_fcb.as_mut_ptr(), 37)
+        BLOCK28_CX = 1; AUX_OUT_LEN = 0
+        fcb_write_random_block28()
+        check_block(BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 1 && AUX_OUT_LEN == 4, 245, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        check(AUX_OUTBUF[0] == 0x58 && AUX_OUTBUF[1] == 0x59 && AUX_OUTBUF[2] == 0x5A && AUX_OUTBUF[3] == 0x57, 246)
+        far_copy_from_seg(0, 0x6900, eof_aux_fcb.as_mut_ptr(), 37)
+        check(eof_aux_fcb[24] == 0xBE && eof_aux_fcb[33] == 130 && eof_aux_fcb[32] == 2 && eof_aux_fcb[12] == 1, 247)
         i = 0
         while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6C01 + i) as! isize), 0xCC); i = i + 1 }
         far_copy_to_seg(0, 0x6900, eof_aux_fcb.as_mut_ptr(), 37)
@@ -1093,7 +1106,7 @@ fn main() {
         check(RND_STATUS == 1 && AUX_REQUESTS == 2 && AUX_RESPONSE_POS == 2, 297)
         check(FAR_MEMORY[0x6C00] == 0xA5 && FAR_MEMORY[0x6C01] == 0xCC && FAR_MEMORY[0x6C04] == 0xCC && FAR_MEMORY[0x6C05] == 0x5A, 298)
         far_copy_from_seg(0, 0x6900, eof_aux_fcb.as_mut_ptr(), 37)
-        check(eof_aux_fcb[24] == 0xBE && eof_aux_fcb[33] == 129 && eof_aux_fcb[32] == 1 && eof_aux_fcb[12] == 1, 299)
+        check(eof_aux_fcb[24] == 0xBE && eof_aux_fcb[33] == 130 && eof_aux_fcb[32] == 2 && eof_aux_fcb[12] == 1, 299)
         check(fcb_close(0, eof_aux_fcb.as_mut_ptr()) == 0 && eof_aux_fcb[24] == 0xBE, 300)
         check(fcb_open(0, eof_aux_fcb.as_mut_ptr()) == 0 && eof_aux_fcb[24] == DEV_AUX, 301)
         eof_aux_fcb[14] = 4; eof_aux_fcb[15] = 0
@@ -1106,7 +1119,38 @@ fn main() {
         check(eof_aux_fcb[24] == 0xBE && eof_aux_fcb[33] == 128 && eof_aux_fcb[32] == 0 && eof_aux_fcb[12] == 1, 303)
         check(FAR_MEMORY[0x6C00] == 0xA5 && FAR_MEMORY[0x6C01] == 0x42 && FAR_MEMORY[0x6C02] == 0x1A && FAR_MEMORY[0x6C03] == 0 && FAR_MEMORY[0x6C04] == 0 && FAR_MEMORY[0x6C05] == 0x5A, 304)
         check(fcb_close(0, eof_aux_fcb.as_mut_ptr()) == 0 && DISK_READS == aux_disk_reads && DISK_WRITES == aux_disk_writes && FAT_LOADS == aux_fat_loads && DIR_READS == aux_dir_reads && CONSOLE_WRITES == aux_console_writes, 305)
-        print("PASS: NUL/AUX controls and CON sequential/block OPEN/read/CLOSE, latched AUX EOF with AH=15h/AH=28h writes, per-record Ctrl-Z stop, byte-exact routing and no unintended I/O")
+        var con_fcb: [u8; 37] = [0; 37]
+        con_fcb[1] = 67; con_fcb[2] = 79; con_fcb[3] = 78; con_fcb[4] = 32
+        con_fcb[5] = 32; con_fcb[6] = 32; con_fcb[7] = 32; con_fcb[8] = 32
+        con_fcb[9] = 84; con_fcb[10] = 88; con_fcb[11] = 84
+        check(fcb_open(0, con_fcb.as_mut_ptr()) == 0 && con_fcb[24] == DEV_CON, 248)
+        con_fcb[14] = 4; con_fcb[15] = 0
+        const con_guard_before = CONSOLE_WRITES
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6EFF), 0xA5)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6F08), 0x5A)
+        const con_bytes: [u8; 8] = [0x41, 0x1A, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47]
+        i = 0
+        while i < 8 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6F00 + i) as! isize), con_bytes[i as usize]); i = i + 1 }
+        far_copy_to_seg(0, 0x6900, con_fcb.as_mut_ptr(), 37)
+        BLOCK28_DS = 0; BLOCK28_DX = 0x6900; DMA_SEG = 0; DMA_OFF = 0x6F00; BLOCK28_CX = 2; CON_OUT_LEN = 0
+        fcb_write_random_block28()
+        check_block(BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 2 && CON_OUT_LEN == 1, 249, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        check(CON_OUTBUF[0] == 0x41 && CONSOLE_WRITES == con_guard_before + 1, 250)
+        far_copy_from_seg(0, 0x6900, con_fcb.as_mut_ptr(), 37)
+        check(con_fcb[24] == DEV_CON && con_fcb[33] == 2 && con_fcb[32] == 2 && con_fcb[12] == 0, 251)
+        check(FAR_MEMORY[0x6EFF] == 0xA5 && FAR_MEMORY[0x6F08] == 0x5A && FAR_MEMORY[0x6F00] == 0x41 && FAR_MEMORY[0x6F01] == 0x1A && FAR_MEMORY[0x6F07] == 0x47, 252)
+        const next_con: [u8; 4] = [0x48, 0x49, 0x4A, 0x4B]
+        i = 0
+        while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6F00 + i) as! isize), next_con[i as usize]); i = i + 1 }
+        far_copy_to_seg(0, 0x6900, con_fcb.as_mut_ptr(), 37)
+        BLOCK28_CX = 1; CON_OUT_LEN = 0
+        fcb_write_random_block28()
+        check_block(BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 1 && CON_OUT_LEN == 4, 253, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        check(CON_OUTBUF[0] == 0x48 && CON_OUTBUF[1] == 0x49 && CON_OUTBUF[2] == 0x4A && CON_OUTBUF[3] == 0x4B, 254)
+        far_copy_from_seg(0, 0x6900, con_fcb.as_mut_ptr(), 37)
+        check(con_fcb[24] == DEV_CON && con_fcb[33] == 3 && con_fcb[32] == 3 && con_fcb[12] == 0, 255)
+        check(FAR_MEMORY[0x6EFF] == 0xA5 && FAR_MEMORY[0x6F08] == 0x5A, 256)
+        print("PASS: NUL/AUX controls and CON/AUX block writes, request-wide Ctrl-Z stop, next-request reset, byte-exact routing and guards")
     }
 }
 EOF

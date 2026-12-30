@@ -2366,19 +2366,29 @@ adapters, not physical serial I/O, complete interrupt-handler execution or
 guest execution. A follow-up on that same open FCB first reads `A 1A` to
 latch DEVID as BEh, then writes `a b 1A c` through production AH=15h. AUX
 receives exactly `a b 1A`, DEVID remains BEh, and the sequential cursor moves
-to NR=0/EXTENT=1. Production AH=28h then writes two 4-byte records from RR
-127, each containing Ctrl-Z before its final byte. AUX receives
-`P Q 1A S T 1A`: Ctrl-Z stops the current WRTDEV record, but does not stop
-the enclosing multi-record block. The call returns AL/CX=0/2 with RR=129,
-NR=1/EXTENT=1, and leaves DEVID BEh. The next AH=21h returns EOF without
-consuming the queued AUX response or changing guarded DTA bytes. No printer,
-console, disk, FAT or directory output occurs. This exposed that the block
-writer passed BEh directly to `write_device`, which recognized only FEh as
-AUX and sent the bytes to the printer path. It now sets STORE's transient
-40h bit before each device-record write, matching the sequential path and
-reference `STORE`/`WRTDEV` routing. The complete parent source fails the new
-AH=28h AUX-byte assertion; the updated routine passes. This host fixture uses
-scripted AUX and memory adapters, not physical serial I/O or guest execution.
+to NR=0/EXTENT=1. Production AH=28h then writes two 4-byte records from RR 127. The first
+contains `P Q S 1A`; AUX receives exactly `P Q S 1A`, including the marker, and
+none of the second record is sent. The call still returns AL/CX=0/2 with
+RR=129, NR=1/EXTENT=1, and leaves DEVID BEh. A separate following AH=28h
+request with marker-free `X Y Z W` sends all four bytes, proving the stop state
+is request-local. The next AH=21h returns EOF without consuming the queued AUX
+response or changing guarded DTA bytes. No printer, console, disk, FAT or
+directory output occurs. Pinned source proves this is request-wide, not per-record: `BLKWRT` calls
+`STORE` once (`MSDOS.ASM:1425-1429`); `SETUP` computes bytes as record-count
+× RECSIZ and returns that full trimmed byte count in CX (`1471-1585`); and
+`WRTDEV` loads SI from DMA once (`2011-2014`). `WRTAUX` transmits each byte,
+then `LOOPNZ` exits on the first Ctrl-Z (`2029-2035`). `ENDWRDEV` restores
+`CX=[RECCNT]` before `ADDREC` (`2042-2046,1990-2002`), so all trimmed records
+remain credited and RR/NR/extent advances by the full completed count. CON and
+LST compare Ctrl-Z before output; AUX sends it before testing. The guest's
+block loop had called the one-record write engine repeatedly, so an explicit
+latch now carries the marker stop across the whole AH=28h request while each
+accepted record still updates its cursor. The complete parent source fails the first block-output assertion
+because it sends bytes from the second record. The updated routine passes.
+The fixture also runs the same two-record marker case through CON: it outputs
+only `A` before Ctrl-Z, retains the full credited count and cursor, and a
+separate marker-free request outputs all bytes. This uses scripted device and
+memory adapters, not physical serial I/O or guest execution.
 #80 guest verification still needs to connect runtime stack fit, and C01
 remains open.
 
