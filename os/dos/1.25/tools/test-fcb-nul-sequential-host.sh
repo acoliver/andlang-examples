@@ -826,9 +826,7 @@ fn main() {
         check(AUX_REQUESTS == 9 && AUX_RESPONSE_POS == 9 && AUX_LAST_AH == 2 && AUX_LAST_PORT == 0, 217)
         check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CONSOLE_WRITES == 0, 218)
 
-        // READDEV's LOOPNZ stops on Ctrl-Z, while SETFCB pads a short final
-        // record. Exercise the marker in every position and retain later AUX
-        // bytes for the next sequential read, including across OPEN again.
+        // READDEV stops on Ctrl-Z, SETFCB pads short records, and AUX DEVID latches EOF before later reads.
         var marker_case: u8 = 0
         while marker_case < 3 {
             const marker_pos = if marker_case == 0 { 0 } else if marker_case == 1 { 1 } else { 3 }
@@ -861,71 +859,71 @@ fn main() {
             check(FAR_MEMORY[0x6702] == (if marker_pos < 2 { 0 } else if marker_pos == 2 { 0x1A } else { 0x43 }), 225)
             check(FAR_MEMORY[0x6703] == (if marker_pos == 3 { 0x1A } else { 0 }), 226)
             check(FAR_MEMORY[0x66FF] == 0xA5 && FAR_MEMORY[0x6704] == 0x5A, 227)
-            check(aux_fcb[24] == DEV_AUX && aux_fcb[32] == 1 && aux_fcb[12] == 0 && aux_fcb[13] == 0, 228)
+            check(aux_fcb[24] == 0xBE && aux_fcb[32] == 1 && aux_fcb[12] == 0 && aux_fcb[13] == 0, 228)
             check(AUX_REQUESTS == marker_pos as u16 + 1 && AUX_RESPONSE_POS == marker_pos as u16 + 1, 229)
             i = 0
-            while i < 3 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6700 + i) as! isize), 0xCC); i = i + 1 }
-            aux_fcb[14] = 3; aux_fcb[15] = 0
-            check(fcb_read_seq_far(0, aux_fcb.as_mut_ptr(), 0, 0x6700) == 0, 230)
-            check(FAR_MEMORY[0x6700] == 0x58 && FAR_MEMORY[0x6701] == 0x59 && FAR_MEMORY[0x6702] == 0x5A, 231)
-            check(FAR_MEMORY[0x66FF] == 0xA5 && FAR_MEMORY[0x6703] == (if marker_pos == 3 { 0x1A } else { 0 }), 232)
-            check(FAR_MEMORY[0x6704] == 0x5A, 235)
-            check(aux_fcb[24] == DEV_AUX && aux_fcb[32] == 2 && AUX_REQUESTS == marker_pos as u16 + 4 && AUX_RESPONSE_POS == marker_pos as u16 + 4, 233)
+            while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6700 + i) as! isize), 0xCC); i = i + 1 }
+            check(fcb_read_seq_far(0, aux_fcb.as_mut_ptr(), 0, 0x6700) == 1, 230)
+            i = 0
+            while i < 4 { check(FAR_MEMORY[(0x6700 + i) as usize] == 0xCC, 231); i = i + 1 }
+            check(FAR_MEMORY[0x66FF] == 0xA5 && FAR_MEMORY[0x6704] == 0x5A, 232)
+            check(aux_fcb[24] == 0xBE && aux_fcb[32] == 1 && AUX_REQUESTS == marker_pos as u16 + 1 && AUX_RESPONSE_POS == marker_pos as u16 + 1, 233)
             marker_case = marker_case + 1
         }
         check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CONSOLE_WRITES == 0, 234)
-
-        // In one AH=27h request, a marker at the end of record 128 is a
-        // full record. A marker inside record 129 ends the transfer with a
-        // padded partial record; bytes after it remain for the next call.
-        // This exercises the same READDEV/SETFCB/FINBLK path as DOS.
+        // A final-slot Ctrl-Z keeps its record full, then AH=27h reports EOF
+        // for the unfilled request. A fresh FCB covers the partial-record path.
         var block_aux_fcb: [u8; 37] = [0; 37]
         block_aux_fcb[1] = 65; block_aux_fcb[2] = 85; block_aux_fcb[3] = 88; block_aux_fcb[4] = 32
         block_aux_fcb[5] = 32; block_aux_fcb[6] = 32; block_aux_fcb[7] = 32; block_aux_fcb[8] = 32
         block_aux_fcb[9] = 84; block_aux_fcb[10] = 88; block_aux_fcb[11] = 84
         check(fcb_open(0, block_aux_fcb.as_mut_ptr()) == 0 && block_aux_fcb[24] == DEV_AUX, 249)
-        block_aux_fcb[14] = 4; block_aux_fcb[15] = 0; block_aux_fcb[33] = 127
+        block_aux_fcb[14] = 4; block_aux_fcb[33] = 127
         std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(0), 0x6041)
         std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(1), 0x6042)
         std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(2), 0x6043)
         std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(3), 0x601A)
         std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(4), 0x6044)
-        std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(5), 0x601A)
-        std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(6), 0x6045)
-        std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(7), 0x6046)
-        std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(8), 0x6047)
-        std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(9), 0x6048)
-        AUX_RESPONSE_COUNT = 10; AUX_RESPONSE_POS = 0; AUX_REQUESTS = 0
+        AUX_RESPONSE_COUNT = 5; AUX_RESPONSE_POS = 0; AUX_REQUESTS = 0
         i = 0
-        while i < 12 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x67FF + i) as! isize), 0xCC); i = i + 1 }
+        while i < 8 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x67FF + i) as! isize), 0xCC); i = i + 1 }
         std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x67FF), 0xA5)
-        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6808), 0x5A)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6804), 0x5A)
         far_copy_to_seg(0, 0x6000, block_aux_fcb.as_mut_ptr(), 37)
-        BLOCK27_DS = 0; BLOCK27_DX = 0x6000; BLOCK27_CX = 3
+        BLOCK27_DS = 0; BLOCK27_DX = 0x6000; BLOCK27_CX = 2
         DMA_SEG = 0; DMA_OFF = 0x6800
         fcb_read_random_block27()
-        check_block(BLOCK27_STATUS == 3 && BLOCK27_ACTUAL == 2, 236, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(BLOCK27_STATUS == 1 && BLOCK27_ACTUAL == 1, 236, BLOCK27_STATUS, BLOCK27_ACTUAL)
         far_copy_from_seg(0, 0x6000, block_aux_fcb.as_mut_ptr(), 37)
-        check_block(block_aux_fcb[24] == DEV_AUX && block_aux_fcb[33] == 129 && block_aux_fcb[34] == 0 && block_aux_fcb[35] == 0, 237, BLOCK27_STATUS, BLOCK27_ACTUAL)
-        check_block(block_aux_fcb[32] == 1 && block_aux_fcb[12] == 1 && block_aux_fcb[13] == 0, 238, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(block_aux_fcb[24] == 0xBE && block_aux_fcb[33] == 128 && block_aux_fcb[32] == 0, 237, BLOCK27_STATUS, BLOCK27_ACTUAL)
         check(FAR_MEMORY[0x6800] == 65 && FAR_MEMORY[0x6801] == 66 && FAR_MEMORY[0x6802] == 67 && FAR_MEMORY[0x6803] == 0x1A, 239)
-        check(FAR_MEMORY[0x6804] == 68 && FAR_MEMORY[0x6805] == 0x1A && FAR_MEMORY[0x6806] == 0 && FAR_MEMORY[0x6807] == 0, 240)
-        check(FAR_MEMORY[0x67FF] == 0xA5 && FAR_MEMORY[0x6808] == 0x5A && AUX_REQUESTS == 6 && AUX_RESPONSE_POS == 6, 241)
+        check(FAR_MEMORY[0x6804] == 0x5A && FAR_MEMORY[0x67FF] == 0xA5 && FAR_MEMORY[0x6805] == 0xCC && AUX_REQUESTS == 4, 241)
+        check(fcb_close(0, block_aux_fcb.as_mut_ptr()) == 0, 250)
+        check(fcb_open(0, block_aux_fcb.as_mut_ptr()) == 0 && block_aux_fcb[24] == DEV_AUX, 251)
+        block_aux_fcb[14] = 4; block_aux_fcb[33] = 127
+        std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(0), 0x6041)
+        std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(1), 0x601A)
+        AUX_RESPONSE_COUNT = 2; AUX_RESPONSE_POS = 0; AUX_REQUESTS = 0
+        i = 0
+        while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6810 + i) as! isize), 0xCC); i = i + 1 }
         far_copy_to_seg(0, 0x6000, block_aux_fcb.as_mut_ptr(), 37)
-        BLOCK27_DS = 0; BLOCK27_DX = 0x6000; BLOCK27_CX = 1
+        BLOCK27_DS = 0; BLOCK27_DX = 0x6000; BLOCK27_CX = 1; DMA_OFF = 0x6810
         fcb_read_random_block27()
-        check_block(BLOCK27_STATUS == 0 && BLOCK27_ACTUAL == 1, 242, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(BLOCK27_STATUS == 3 && BLOCK27_ACTUAL == 1, 252, BLOCK27_STATUS, BLOCK27_ACTUAL)
         far_copy_from_seg(0, 0x6000, block_aux_fcb.as_mut_ptr(), 37)
-        check_block(block_aux_fcb[24] == DEV_AUX && block_aux_fcb[33] == 130 && block_aux_fcb[34] == 0 && block_aux_fcb[35] == 0, 243, BLOCK27_STATUS, BLOCK27_ACTUAL)
-        check_block(block_aux_fcb[32] == 2 && block_aux_fcb[12] == 1 && block_aux_fcb[13] == 0, 244, BLOCK27_STATUS, BLOCK27_ACTUAL)
-        check(FAR_MEMORY[0x6800] == 69 && FAR_MEMORY[0x6801] == 70 && FAR_MEMORY[0x6802] == 71 && FAR_MEMORY[0x6803] == 72, 245)
-        check(FAR_MEMORY[0x67FF] == 0xA5 && FAR_MEMORY[0x6804] == 68 && FAR_MEMORY[0x6805] == 0x1A && FAR_MEMORY[0x6806] == 0 && FAR_MEMORY[0x6807] == 0 && FAR_MEMORY[0x6808] == 0x5A, 246)
-        check(AUX_REQUESTS == 10 && AUX_RESPONSE_POS == 10 && AUX_LAST_AH == 2 && AUX_LAST_PORT == 0, 247)
-        check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CONSOLE_WRITES == 0, 248)
-        check(fcb_close(0, block_aux_fcb.as_mut_ptr()) == 0 && block_aux_fcb[24] == DEV_AUX, 250)
+        check_block(block_aux_fcb[24] == 0xBE && block_aux_fcb[33] == 128 && block_aux_fcb[32] == 0, 253, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check(FAR_MEMORY[0x6810] == 65 && FAR_MEMORY[0x6811] == 0x1A && FAR_MEMORY[0x6812] == 0 && FAR_MEMORY[0x6813] == 0, 254)
+        check(AUX_REQUESTS == 2 && AUX_RESPONSE_POS == 2, 255)
+        far_copy_to_seg(0, 0x6000, block_aux_fcb.as_mut_ptr(), 37)
+        fcb_read_random_block27()
+        check_block(BLOCK27_STATUS == 1 && BLOCK27_ACTUAL == 0, 252, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check(AUX_REQUESTS == 2 && AUX_RESPONSE_POS == 2, 253)
+        check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CONSOLE_WRITES == 0, 254)
+        check(fcb_close(0, block_aux_fcb.as_mut_ptr()) == 0 && block_aux_fcb[24] == 0xBE, 255)
+
 
         check(fcb_close(0, fcb.as_mut_ptr()) == 0, 156)
-        print("PASS: NUL/AUX controls and CON sequential/block OPEN/read/CLOSE, AUX Ctrl-Z sequential and AH=27h boundary/partial records with pending data, timeout retry, DTA guards and no unintended I/O")
+        print("PASS: NUL/AUX controls and CON sequential/block OPEN/read/CLOSE, AUX Ctrl-Z EOF latch and AH=27h boundary/partial records, timeout retry, DTA guards and no unintended I/O")
     }
 }
 EOF

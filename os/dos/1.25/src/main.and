@@ -2909,7 +2909,7 @@ fn fcb_read_random_block(drv: u8, fcb: *mut u8, dta: *mut u8, dta_capacity: u32,
             var dev_done: u16 = 0
             var dev_result: u8 = 0
             while dev_done < requested {
-                const status = read_device(std.ptr.read(fcb.offset(24)), dta.offset((dev_done as u32 * recsize) as! isize), recsize as! u16)
+                const status = fcb_read_seq_piece(drv, fcb, dta.offset((dev_done as u32 * recsize) as! isize), 0, recsize as! u16, recsize as! u16)
                 if status == 0xFF { dev_result = status; break }
                 if status == 1 { dev_result = 1; break }
                 dev_done = dev_done + 1
@@ -3235,6 +3235,9 @@ fn fcb_read_seq_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recsi
         if dta.is_null() { return 0xFF }
         const devid = std.ptr.read(fcb.offset(24))
         if (devid & 0x80) != 0 {
+            if devid == DEV_AUX && (devid & 0x40) == 0 {
+                return 1
+            }
             var rsize = (std.ptr.read(fcb.offset(14)) as! u16) | ((std.ptr.read(fcb.offset(15)) as! u16) << 8)
             if rsize == 0 {
                 rsize = 128
@@ -3242,6 +3245,13 @@ fn fcb_read_seq_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recsi
                 std.ptr.write(fcb.offset(15), 0)
             }
             const status = read_device(devid, dta, piece_len)
+            if devid == DEV_AUX {
+                var i: u16 = 0
+                while i < piece_len {
+                    if std.ptr.read(dta.offset(i as! isize)) == 0x1A { std.ptr.write(fcb.offset(24), devid & 0xBF); break }
+                    i = i + 1
+                }
+            }
             if devid == DEV_CON && CON_CTRLZ {
                 std.ptr.write(fcb.offset(24), devid & 0xBF)
             }

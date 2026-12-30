@@ -35,6 +35,7 @@ extract_functions() {
 }
 
 cat >"$work/harness.and" <<'EOF'
+const DEV_AUX: u8 = 0xFE
 const DEV_CON: u8 = 0xFF
 struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
 const FILE_SIZE: u32 = 129 * 128 + 5

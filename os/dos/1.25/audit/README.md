@@ -231,18 +231,21 @@ console I/O are asserted. `MSDOS.ASM:433-437` routes AUXIN through STATCHK to
 BIOSAUXIN; `1817-1828` stores READDEV bytes through Ctrl-Z or record completion.
 Bit-7 timeout handling is a port-specific BIOS policy, not a rule established
 by DOS assembly. A bounded follow-up queue places Ctrl-Z at the leading,
-embedded and final slot of a four-byte AUX record, then leaves `X Y Z` for the
-next sequential call. It checks marker retention, zero padding after a partial
-record, status 3 versus status 0 at the final slot, exact DTA guards, DEVID,
-NR, and receive counts; it closes and reopens before each case and verifies
-OPEN consumes no input. Before the production fix, the complete fixture failed
-at the leading-case zero-padding assertion. `READDEV` is at
-`MSDOS.ASM:1817-1828`; `SETFCB` computes status and zero-fills the partial
-record tail at `1955-1980`. `DEVNAME`/`OPENDEV` (`516-543,909-929`) identify
-and initialize AUX, and `SEQRD`/`FINSEQ` (`1396-1451`) advance the record
-cursor. The AndLang AUX path now does the fill in its bounded record buffer.
-This extracted host harness does not establish physical
-UART behavior, guest INT 21h execution or runtime stack fit.
+embedded and final slot of a four-byte AUX record. The sequential cases check
+marker retention, partial-record zero padding, status and exact DTA guards.
+READDEV clears bit 40h on the AUX FCB when the marker is received (`FEh` to
+`BEh`); a repeated read returns EOF without another receive or DTA change.
+CLOSE/OPEN restores `FEh`, and a fresh scripted read proves reopened AUX can
+consume input. The independent AH=27h case checks exact AL/CX, RR/NR/extent,
+DTA, guards and receive count for both a full-record final-slot marker followed
+by EOF and a partial record. The complete parent kernel source from
+`2f04226202dccd6130b7d8f4793e01773e3aa9ee` fails assertion 228 because it
+leaves DEVID at `FEh`. `READDEV` is at `MSDOS.ASM:1817-1828`; `ENDRDDEV` clears
+the EOF bit and `SETFCB` classifies status and zero-fills the partial tail at
+`1955-1980`. `DEVNAME`/`OPENDEV` (`516-543,909-929`) initialize AUX, and
+`SEQRD`/`FINSEQ` (`1396-1451`) advance the record cursor. The port now mirrors
+that EOF latch and record padding. This extracted host harness does not
+establish physical UART behavior, guest INT 21h execution or runtime stack fit.
 
 The CON fixture captures output separately from returned FCB data. Its input
 adapter models BUFIN echo as entered text (control-Z as `^Z`) followed by CR;

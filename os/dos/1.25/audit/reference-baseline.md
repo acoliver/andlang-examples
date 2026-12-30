@@ -88,6 +88,15 @@ The complete parent source fails the DEVID transition assertion. This is
 synthetic-host evidence, not guest execution; #80 runtime-stack verification
 and C01 remain open.
 
+The same extracted fixture checks AUX Ctrl-Z against pinned `READDEV` and
+`ENDRDDEV` (`MSDOS.ASM:1817-1828`). Leading, embedded and final-slot markers
+retain the marker byte; short records are zero-padded. The AUX FCB changes from
+`FEh` to `BEh`, repeated EOF does not request another byte, and CLOSE/OPEN
+restores `FEh` so a newly scripted byte can be consumed. The AH=27h cases check
+AL/CX, cursor, DTA and guards for full and partial records. The complete parent
+source leaves `FEh` set and fails assertion 228. These are scripted host
+observations, not guest execution or physical UART evidence.
+
 The CON/NUL host fixture now captures output separately from the DTA. It models
 BUFIN echo as entered text (control-Z rendered `^Z`) and CR, then checks the
 production READCON output: LF follows LF consumption, not CR when the pair is

@@ -677,33 +677,32 @@ specify INT 14h bit-7 timeout interpretation; that retry policy is specific to
 the port's BIOS adapter. A second queue tests Ctrl-Z at byte 0, byte 1, and the
 last byte of a four-byte record. The first two reads return status 3 with the
 marker retained and the remaining DTA bytes zeroed; the final-slot marker
-returns status 0. Each case then reads the three queued `X Y Z` bytes on the
-next sequential call, with exact BIOS receive counts, NR, DEVID and outer DTA
-guards checked. Each case closes and reopens AUX before resetting the caller's
-NR, and OPEN itself consumes no input. The pre-fix production source failed
-at the first zero-padding assertion (code 224). Pinned `MSDOS.ASM:1817-1828`
-shows `READDEV` storing through Ctrl-Z; `SETFCB` at `1955-1980` classifies a
-short record and zero-fills its DTA tail. `DEVNAME`/`OPENDEV` at `516-543` and
-`909-929` set the AUX device ID, while `SEQRD`/`FINSEQ` at `1396-1451` own the
-record cursor advance. The port now performs that tail fill
-in the AUX device read path. These checks use extracted host code, not physical
-UART or guest INT 21h execution. #80 guest verification still needs to connect
-runtime stack fit; C01 remains open.
+returns status 0. In every case, READDEV clears AUX DEVID bit 40h at the marker.
+A following sequential read returns EOF without another BIOS receive, does not
+change the DTA, and leaves NR/extent unchanged. CLOSE then OPEN restores
+DEVID `FEh`; a new scripted read proves that the reopened FCB can consume input.
+OPEN itself consumes no input. The pre-latch source fails assertion 228 against
+the complete parent kernel from `2f04226202dccd6130b7d8f4793e01773e3aa9ee`.
+Pinned `MSDOS.ASM:1817-1828` has READDEV's `LOOPNZ` exit on Ctrl-Z and
+ENDRDDEV clear bit 40h; `SETFCB` at `1955-1980` classifies partial records and
+zero-fills their DTA tail. `DEVNAME`/`OPENDEV` at `516-543` and `909-929` set
+AUX DEVID, while `SEQRD`/`FINSEQ` at `1396-1451` own cursor advancement. The
+port now preserves the marker, pads short records, and latches EOF on the FCB.
+These checks use extracted host code, not physical UART or guest INT 21h
+execution. #80 guest verification still needs to connect runtime stack fit;
+C01 remains open.
 
-A block-read case uses production `fcb_open` and `fcb_read_random_block27` with
-RECSIZ=4, RR=127 and CX=3. Scripted AUX bytes place Ctrl-Z at the end of record
-128, then inside record 129, followed by four pending bytes. The first AH=27h
-workhorse returns AL=3/CX=2, advances RR to 129 (NR=1, extent=1), stores the
-first full record and the second partial record with zero fill, and leaves both
-outer DTA guards unchanged. The next call returns AL=0/CX=1, consumes the four
-pending bytes as record 130, and advances RR to 130 (NR=2, extent=1). The test
-checks DEVID `FEh`, every byte of both transferred records, the untouched DTA
-tail, and exact BIOS request count. This follows `BLKRD`/`FINBLK` at
-`MSDOS.ASM:1420-1451`, `READDEV` at 1817-1828, and `SETFCB` at 1955-1980:
-a marker in the last requested byte counts as a full record, while a marker
-inside the next record yields status 3 and leaves subsequent AUX bytes for the
-next request. The fixture exercises extracted source with scripted BIOS and
-segmented-memory adapters, not guest execution or runtime stack-fit behavior.
+The independent AH=27h case starts with RR=127, RECSIZ=4 and CX=2. A marker in
+the last byte of record 128 completes that record, then the latched EOF ends the
+request: AL/CX is 1/1, RR/NR/extent is 128/0/1, and only four BIOS receives
+occur. All four DTA bytes are checked, along with the untouched tail and guards.
+The fixture then closes/reopens the FCB, scripts `A,Ctrl-Z`, and requests one
+record: AL/CX is 3/1, RR/NR/extent is 128/0/1, and the DTA contains `A,1Ah,0,0`.
+A repeated block read returns AL/CX 1/0 without another receive or DTA change.
+The caller FCB retains `BEh` through EOF and changes back to `FEh` only on
+reopen. These results follow BLKRD/FINBLK (`MSDOS.ASM:1420-1451`), READDEV
+(`1817-1828`) and SETFCB (`1955-1980`). The fixture uses scripted BIOS and
+segmented-memory adapters, not guest execution or runtime stack-fit evidence.
 #80 guest verification still needs to connect runtime stack fit; C01 remains
 open.
 
@@ -803,11 +802,10 @@ discarded the data. The focused fixture confirms two writes advance NR twice,
 then a further NUL read returns EOF without advancing it or changing the DTA.
 A scratch-only negative control that bypasses the write cursor update fails the
 NR assertion, so the fixture detects that regression. The clear at
-`MSDOS.ASM:1840` is reached from the console-input path, not
-generic device EOF. The previous port cleared DEVID bit 40h for every status-1
-device read, so the first NUL EOF changed `FDh` to `BDh`; the fixture reproduced
-that failure against the complete parent implementation, and the port now
-limits that bit clear to CON.
+`MSDOS.ASM:1840` is reached from the console-input path, not generic device
+EOF. NUL remains `FDh` because its immediate EOF does not clear DEVID. CON
+clears bit 40h on leading Ctrl-Z, and AUX clears it when READDEV sees Ctrl-Z;
+this makes repeated reads return EOF without another input operation.
 
 The expanded host fixture now executes the production `read_con_record`,
 `read_device`, sequential FCB read and OPEN paths with only `buffered_input`,

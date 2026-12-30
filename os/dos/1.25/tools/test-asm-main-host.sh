@@ -81,6 +81,7 @@ extract_functions() {
 
 cat >>"$work/harness.and" <<'EOF'
 
+const DEV_AUX: u8 = 0xFE
 const DEV_CON: u8 = 0xFF
 static mut PSP: [u8; 65536] = [0; 65536]
 static mut HEX_OUT: [u8; 4096] = [0; 4096]
