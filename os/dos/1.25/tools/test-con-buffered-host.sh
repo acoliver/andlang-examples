@@ -366,9 +366,78 @@ fn main() {
         check(CONBUF[6] == 13 && CONBUF[7] == 0xA5 && CONBUF[8] == 0xA5, 127)
         check(KEYBOARD_POS == 4 && KEYBOARD[4] == 0xA5 && OUTPUT_LEN == 3 && OUTPUT[0] == 65 && OUTPUT[1] == 66 && OUTPUT[2] == 13 && OUTPUT[3] == 0xA5, 128)
         check(READ_COL[2] == 3 && CARPOS == 0, 129)
+
+        KEYBOARD_POS = 0; OUTPUT_LEN = 0; CARPOS = 3; CON_LINE_LEN = 0; CON_LINE_POS = 0
+
+        copy_i = 0
+        while copy_i < 12 { std.ptr.write(OUTPUT.as_mut_ptr().offset(copy_i as! isize), 0xA5); copy_i = copy_i + 1 }
+        std.ptr.write(CONBUF.as_mut_ptr(), 8); std.ptr.write(CONBUF.as_mut_ptr().offset(1), 4)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(2), 65); std.ptr.write(CONBUF.as_mut_ptr().offset(3), 66); std.ptr.write(CONBUF.as_mut_ptr().offset(4), 67); std.ptr.write(CONBUF.as_mut_ptr().offset(5), 68); std.ptr.write(CONBUF.as_mut_ptr().offset(6), 13)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(7), 0xA5); std.ptr.write(CONBUF.as_mut_ptr().offset(8), 0xA5)
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 85)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 8)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 80)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(5), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(6), 80)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(7), 88)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(8), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(9), 81)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(10), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(11), 85)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(12), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(13), 0xA5); KEYBOARD_LEN = 13
+        buffered_input(0, 0)
+        check(CONBUF[0] == 8 && CONBUF[1] == 5 && CONBUF[2] == 65 && CONBUF[3] == 66 && CONBUF[4] == 67 && CONBUF[5] == 88 && CONBUF[6] == 88 && CONBUF[7] == 13, 131)
+        check(CONBUF[8] == 0xA5 && CONBUF[9] == 0xA5 && KEYBOARD_POS == 13 && KEYBOARD[13] == 0xA5, 132)
+        check(OUTPUT_LEN == 10 && CARPOS == 0, 133)
+        check(OUTPUT[0] == 65 && OUTPUT[1] == 66 && OUTPUT[2] == 67 && OUTPUT[3] == 68 && OUTPUT[4] == 8 && OUTPUT[5] == 32 && OUTPUT[6] == 8 && OUTPUT[7] == 88 && OUTPUT[8] == 88 && OUTPUT[9] == 13 && OUTPUT[10] == 0xA5, 134)
+
+        KEYBOARD_POS = 0; OUTPUT_LEN = 0; CARPOS = 3; CON_LINE_LEN = 0; CON_LINE_POS = 0
+        copy_i = 0
+        while copy_i < 12 { std.ptr.write(OUTPUT.as_mut_ptr().offset(copy_i as! isize), 0xA5); copy_i = copy_i + 1 }
+        std.ptr.write(CONBUF.as_mut_ptr(), 8); std.ptr.write(CONBUF.as_mut_ptr().offset(1), 4)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(2), 65); std.ptr.write(CONBUF.as_mut_ptr().offset(3), 66); std.ptr.write(CONBUF.as_mut_ptr().offset(4), 67); std.ptr.write(CONBUF.as_mut_ptr().offset(5), 68); std.ptr.write(CONBUF.as_mut_ptr().offset(6), 13)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(7), 0xA5); std.ptr.write(CONBUF.as_mut_ptr().offset(8), 0xA5)
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 85)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 8); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 88)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(5), 85)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(6), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(7), 0xA5); KEYBOARD_LEN = 7
+        buffered_input(0, 0)
+        check(CONBUF[0] == 8 && CONBUF[1] == 4 && CONBUF[2] == 65 && CONBUF[3] == 66 && CONBUF[4] == 67 && CONBUF[5] == 88 && CONBUF[6] == 13, 135)
+        check(CONBUF[7] == 0xA5 && CONBUF[8] == 0xA5 && KEYBOARD_POS == 7 && KEYBOARD[7] == 0xA5, 136)
+        check(OUTPUT_LEN == 9 && OUTPUT[0] == 65 && OUTPUT[1] == 66 && OUTPUT[2] == 67 && OUTPUT[3] == 68 && OUTPUT[4] == 8 && OUTPUT[5] == 32 && OUTPUT[6] == 8 && OUTPUT[7] == 88 && OUTPUT[8] == 13 && OUTPUT[9] == 0xA5 && CARPOS == 0, 137)
+
+        KEYBOARD_POS = 0; OUTPUT_LEN = 0; CARPOS = 3; CON_LINE_LEN = 0; CON_LINE_POS = 0
+        copy_i = 0
+        while copy_i < 12 { std.ptr.write(OUTPUT.as_mut_ptr().offset(copy_i as! isize), 0xA5); copy_i = copy_i + 1 }
+        std.ptr.write(CONBUF.as_mut_ptr(), 8); std.ptr.write(CONBUF.as_mut_ptr().offset(1), 4)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(2), 65); std.ptr.write(CONBUF.as_mut_ptr().offset(3), 66); std.ptr.write(CONBUF.as_mut_ptr().offset(4), 67); std.ptr.write(CONBUF.as_mut_ptr().offset(5), 68); std.ptr.write(CONBUF.as_mut_ptr().offset(6), 13)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(7), 0xA5); std.ptr.write(CONBUF.as_mut_ptr().offset(8), 0xA5)
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 86)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 80)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 88)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(5), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(6), 81)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(7), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(8), 85)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(9), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(10), 0xA5); KEYBOARD_LEN = 10
+        buffered_input(0, 0)
+        check(CONBUF[0] == 8 && CONBUF[1] == 4 && CONBUF[2] == 88 && CONBUF[3] == 66 && CONBUF[4] == 67 && CONBUF[5] == 68 && CONBUF[6] == 13, 138)
+        check(CONBUF[7] == 0xA5 && CONBUF[8] == 0xA5 && KEYBOARD_POS == 10 && KEYBOARD[10] == 0xA5, 139)
+        check(OUTPUT_LEN == 5 && OUTPUT[0] == 88 && OUTPUT[1] == 66 && OUTPUT[2] == 67 && OUTPUT[3] == 68 && OUTPUT[4] == 13 && OUTPUT[5] == 0xA5 && CARPOS == 0, 140)
+
+        KEYBOARD_POS = 0; OUTPUT_LEN = 0; CARPOS = 3; CON_LINE_LEN = 0; CON_LINE_POS = 0
+        copy_i = 0
+        while copy_i < 12 { std.ptr.write(OUTPUT.as_mut_ptr().offset(copy_i as! isize), 0xA5); copy_i = copy_i + 1 }
+        std.ptr.write(CONBUF.as_mut_ptr(), 8); std.ptr.write(CONBUF.as_mut_ptr().offset(1), 4)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(2), 65); std.ptr.write(CONBUF.as_mut_ptr().offset(3), 66); std.ptr.write(CONBUF.as_mut_ptr().offset(4), 67); std.ptr.write(CONBUF.as_mut_ptr().offset(5), 68); std.ptr.write(CONBUF.as_mut_ptr().offset(6), 13)
+        std.ptr.write(CONBUF.as_mut_ptr().offset(7), 0xA5); std.ptr.write(CONBUF.as_mut_ptr().offset(8), 0xA5)
+        std.ptr.write(KEYBOARD.as_mut_ptr(), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 85)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 80)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 8); std.ptr.write(KEYBOARD.as_mut_ptr().offset(5), 88)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(6), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(7), 81)
+        std.ptr.write(KEYBOARD.as_mut_ptr().offset(8), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(9), 0xA5); KEYBOARD_LEN = 9
+        buffered_input(0, 0)
+        check(CONBUF[0] == 8 && CONBUF[1] == 4 && CONBUF[2] == 65 && CONBUF[3] == 66 && CONBUF[4] == 67 && CONBUF[5] == 88 && CONBUF[6] == 13, 141)
+        check(CONBUF[7] == 0xA5 && CONBUF[8] == 0xA5 && KEYBOARD_POS == 9 && KEYBOARD[9] == 0xA5, 142)
+        check(OUTPUT_LEN == 9 && OUTPUT[0] == 65 && OUTPUT[1] == 66 && OUTPUT[2] == 67 && OUTPUT[3] == 68 && OUTPUT[4] == 8 && OUTPUT[5] == 32 && OUTPUT[6] == 8 && OUTPUT[7] == 88 && OUTPUT[8] == 13 && OUTPUT[9] == 0xA5 && CARPOS == 0, 143)
     }
 
-    print("PASS: buffered CON boundaries, Escape copy/skip delimiters, cancel/re-edit/template, caret-control tab deletion, embedded Ctrl-Z data, EOF, guards, and BIOS echo")
+    print("PASS: buffered CON boundaries, Escape template copy/skip and insert/overwrite transitions, backspace, cancel/re-edit, caret-control tab deletion, embedded Ctrl-Z data, EOF, guards, and BIOS echo")
 }
 EOF
 

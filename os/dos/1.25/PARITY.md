@@ -834,6 +834,23 @@ while `SKIPSTR` advances by that distance, so the found delimiter remains at
 These are host-extracted production routines with scripted BIOS endpoints,
 not guest execution or runtime stack-fit evidence.
 
+The fixture now covers the active MSVER insert switch as well. `MSDOS.ASM:42-61`
+sets `TOGLINS=FALSE`; the non-IBM `ESCTAB` maps `P` and `Q` to `ENTERINS` and
+`EXITINS` (`221-252,2956-2976`). `ENTERINS` sets AH to -1 and `EXITINS` clears
+it. In `SAVCH`, the reference writes through DI in either mode, but advances
+SI/BH only when AH is zero (`2748-2765`). That preserves a separate template
+cursor while typed bytes occupy the output position. The guest previously
+shifted bytes in `INBUF` on insert-mode input, so after template `ABCD`, ESC/V,
+ESC/P, `X`, ESC/Q and ESC/U it returned `XABC` instead of the reference's
+`XBCD`. The full parent guest source fails this case in
+`tools/test-con-buffered-host.sh`; the guest no longer shifts the template.
+The fixture checks the exact four-byte stored text, CR, 5-byte BIOS echo,
+keyboard consumption and output/caller guards. It also checks repeated ESC/P,
+ESC/Q, insert-mode and overwrite-mode backspace, including the exact output
+sequences. These results are host-extracted source evidence, not a live guest
+run or runtime stack-fit evidence. #80 guest verification still needs to
+connect runtime stack fit, and C01 remains open.
+
 The other `ESCTAB` paths and printer echo have not been compared key by key.
 
 ### COPY

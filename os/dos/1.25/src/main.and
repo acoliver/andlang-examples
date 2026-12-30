@@ -953,13 +953,6 @@ fn buffered_input(seg: u16, off: u16) {
                 con_out(7)
                 continue
             }
-            if ah != 0 && dh < bl {
-                var j: u16 = bl
-                while j > dh {
-                    std.ptr.write(ib.offset(j as! isize), std.ptr.read(ib.offset((j - 1) as! isize)))
-                    j = j - 1
-                }
-            }
             std.ptr.write(ib.offset(dh as! isize), ch)
             dh = dh + 1
             buf_out(ch)
