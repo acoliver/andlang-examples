@@ -639,8 +639,24 @@ FAT, directory or console operations. These outcomes follow `SETUP`'s
 `ADD`/carry and `PARTSEG` whole-record division (`MSDOS.ASM:1471-1570`), then
 `FINBLK`'s completed-count and cursor updates (`1428-1451`); they are host
 observations, not complete INT 21h execution, guest execution, physical-media
-behavior, linking or runtime stack-fit evidence. The same fixture now compares
-explicit `CX=0` at ordinary DMA `6200h` and DMA `FF81h` against the existing
+behavior, linking or runtime stack-fit evidence. The fixture also compares
+AH=27h explicit `CX=0` with `CX=2` at ordinary DMA `6200h` and segment-end
+DMA `FF81h`, with RR 129 and deliberately stale NR/extent. `CX=0` returns
+`AL/CX=0/0` at both offsets, leaves RR at 129 and derives NR/extent 1/1.
+`CX=2` returns `1/0` at `6200h` because NUL reports EOF, and `2/0` at `FF81h`
+because no whole record fits; both retain RR 129 and derive NR/extent 1/1.
+All 130 guarded DMA bytes and FCB metadata sentinels remain unchanged, DEVID
+stays `FDh`, and disk, FAT, directory and console counters stay zero. The
+branch order matters: `SETUP` does record-size setup and segment fitting before
+`LOAD` checks DEVID (`MSDOS.ASM:1471-1590,1865-1879`), so explicit zero skips
+PARTSEG trimming but still reaches READDEV; a positive request at `FF81h`
+returns the trim status before READDEV. `READDEV` for NUL reaches `ENDRDDEV`
+without writing DMA or clearing DEVID (`MSDOS.ASM:1865-1930`), and `FINBLK`
+rederives NR/extent from the unchanged RR (`1428-1463`). The extracted-host
+fixture checks the actual AH=27h workhorse and these return values. It does not
+run the complete interrupt handler, guest kernel, physical media or establish
+linking or runtime stack fit. The same fixture now compares explicit
+`CX=0` at ordinary DMA `6200h` and DMA `FF81h` against the existing
 `CX=2`/`FF81h` request trimmed to zero. The explicit-zero NUL calls return
 `AL/CX=0/0`; the trimmed nonzero call returns `2/0`. For both explicit-zero
 calls the NUL FCB retains `DEVID=FDh`, RR 127, NR 0, extent 0, RECSIZ 128,

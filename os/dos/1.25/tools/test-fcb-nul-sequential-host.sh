@@ -301,6 +301,50 @@ fn main() {
             check_block(FAR_MEMORY[before_dma] == 0xA5 && FAR_MEMORY[after_dma] == 0x5A, 66, BLOCK28_STATUS, BLOCK28_ACTUAL)
             boundary_index = boundary_index + 1
         }
+        // LOAD routes every request through SETUP before READDEV. A zero
+        // request bypasses segment trimming; a positive request at FF81h
+        // trims to zero and retains DSKERR=2. Keep RR nonzero and NR/extent
+        // stale to check FINBLK's cursor derivation in both paths.
+        var read_dma_case: u8 = 0
+        while read_dma_case < 2 {
+            const read_dma: u16 = if read_dma_case == 0 { 0x6200 } else { 0xFF81 }
+            var read_request_case: u8 = 0
+            while read_request_case < 2 {
+                fcb[33] = 129; fcb[34] = 0; fcb[35] = 0; fcb[36] = 0
+                fcb[12] = 0x55; fcb[13] = 0x66; fcb[32] = 0x77
+                fcb[16] = 0x34; fcb[17] = 0x12; fcb[18] = 0x78; fcb[19] = 0x56
+                fcb[20] = 0x78; fcb[21] = 0x56; fcb[22] = 0x34; fcb[23] = 0x12
+                fcb[25] = 0; fcb[26] = 0
+                var read_i: u16 = 0
+                while read_i < 130 {
+                    std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((((read_dma as u32 + read_i as u32) as! u16) as usize) as! isize), 0xCC)
+                    read_i = read_i + 1
+                }
+                std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((((read_dma as u32 - 1) as! u16) as usize) as! isize), 0xA5)
+                std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((((read_dma as u32 + 130) as! u16) as usize) as! isize), 0x5A)
+                far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+                BLOCK27_DS = 0; BLOCK27_DX = 0x6000
+                BLOCK27_CX = if read_request_case == 0 { 0 } else { 2 }
+                DMA_SEG = 0; DMA_OFF = read_dma
+                fcb_read_random_block27()
+                const expected_status: u8 = if read_request_case == 0 { 0 } else if read_dma_case == 0 { 1 } else { 2 }
+                check_block(BLOCK27_STATUS == expected_status && BLOCK27_ACTUAL == 0, 75, BLOCK27_STATUS, BLOCK27_ACTUAL)
+                far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+                check_block(fcb[24] == DEV_NUL && fcb[33] == 129 && fcb[34] == 0 && fcb[35] == 0, 76, BLOCK27_STATUS, BLOCK27_ACTUAL)
+                check_block(fcb[32] == 1 && fcb[12] == 1 && fcb[13] == 0, 77, BLOCK27_STATUS, BLOCK27_ACTUAL)
+                check_block(fcb[16] == 0x34 && fcb[17] == 0x12 && fcb[18] == 0x78 && fcb[19] == 0x56, 78, BLOCK27_STATUS, BLOCK27_ACTUAL)
+                check_block(fcb[20] == 0x78 && fcb[21] == 0x56 && fcb[22] == 0x34 && fcb[23] == 0x12, 79, BLOCK27_STATUS, BLOCK27_ACTUAL)
+                check_block(fcb[25] == 0 && fcb[26] == 0, 80, BLOCK27_STATUS, BLOCK27_ACTUAL)
+                read_i = 0
+                while read_i < 130 {
+                    check_block(FAR_MEMORY[(((read_dma as u32 + read_i as u32) as! u16) as usize)] == 0xCC, 81, BLOCK27_STATUS, BLOCK27_ACTUAL)
+                    read_i = read_i + 1
+                }
+                check_block(FAR_MEMORY[(((read_dma as u32 - 1) as! u16) as usize)] == 0xA5 && FAR_MEMORY[(((read_dma as u32 + 130) as! u16) as usize)] == 0x5A, 82, BLOCK27_STATUS, BLOCK27_ACTUAL)
+                read_request_case = read_request_case + 1
+            }
+            read_dma_case = read_dma_case + 1
+        }
         // Explicit CX=0 is STORE's WRTEOF form, but SETUP routes device
         // FCBs to WRTDEV before STORE's disk-file WRTEOF branch. Compare
         // ordinary DMA and FF81h against the nonzero request trimmed to 0.
