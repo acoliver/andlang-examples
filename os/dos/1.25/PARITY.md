@@ -2752,6 +2752,24 @@ guards using host-extracted source; they do not establish guest execution or
 stack fit. #80 guest verification still needs to connect runtime stack fit,
 and C01 remains open.
 
+The full-buffer template test now checks a rejected typed byte in insert and
+overwrite mode after moving the template cursor off zero. Each run starts with
+capacity 8 and template `ABCDEFG\r`, advances with ESC/V, enters insert mode,
+and types `1234567` to fill the seven text positions while template bytes remain.
+The rejected `X` produces BEL without echo or input loss; Backspace frees one
+slot and ESC/U exposes the retained cursor by copying `B`. The insert case uses
+ESC/V once; the overwrite case starts at template position two, exits insert
+mode before the rejected byte, then Backspace moves the accepted cursor back to
+position one. Both store length 7, `123456B\r`, consume 16 and 20 scripted
+bytes, and emit exactly `31 32 33 34 35 36 37 07 08 20 08 42 0D` from column 4,
+ending at column zero. Caller bytes after CR and output sentinels remain intact.
+Pinned `SAVCH` compares `DH` with `DL` before `STOSB` or advancing `SI/BH`
+(`MSDOS.ASM:2748-2760`); `BUFFUL` emits BEL and returns to `GETCH` without
+changing the template position (`2762-2765`). These production-function tests
+also include a targeted negative that advances the cursor on overflow and fails
+on the expected `B` after recall. They exercise host-extracted routines, not
+guest execution or runtime stack fit. #80 guest verification still needs to
+connect runtime stack fit, and C01 remains open.
 Physical-newline cancellation now checks `STARTPOS` across `PHYCRLF` and the
 `KILNEW` restart. Starting at column 5 with template `OLD`, the fixture enters
 `A`, LF, `B`, ESC/E, then reads Tab at column 5, reaches column 8, backspaces
