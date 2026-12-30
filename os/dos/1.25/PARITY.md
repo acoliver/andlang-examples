@@ -503,19 +503,20 @@ RR bytes unless the effective record size is below 64, when it writes RR3 as
 well. Named devices return a zero RR without a disk lookup. A failed lookup
 returns AL=FFh and does not publish RR.
 
-The guest's extracted `fcb_file_size` helper now forwards extended-FCB
-attributes into production `fcb_open_matching`; normal FCBs still search with
-attribute zero. `tools/test-fcb-file-size-host.sh` exercises that helper,
-`fcb_stage_in`, `fcb_drive`, and the production open wrapper against synthetic
-caller memory and a directory-result adapter. It checks empty and partial
-files, default width, 63/64 boundaries, a 32-bit maximum size, normal and
-extended hidden/system filtering, device names, invalid drives, failed opens,
-RR byte count and preservation of the caller's record width/cursor. Its
-attribute controls fail against the full parent `src/main.and` from
-`0bc69ef9919269a8b996febb40685f19991606b3`. This is extracted host coverage,
-not INT 21h execution. The adapter supplies directory matches, metadata, FAT
-load and caller-segment copies; it does not validate physical disk I/O,
-linking or runtime stack fit.
+The guest's `fcb_file_size` helper forwards extended-FCB attributes into
+production `fcb_open_matching`; normal FCBs search with attribute zero.
+`tools/test-fcb-file-size-host.sh` extracts `device_id`, `fcb_file_size`,
+`fcb_stage_in`, `fcb_drive`, and `fcb_open_matching`, and extracts the AH=23h
+branch line from `dispatch21`. For the NUL/device, wildcard and near-name cases
+it also uses production `find_file_matching` against a synthetic directory
+sector. Normal and extended `NUL.TXT` return zero RR without opening the
+same-name disk entry or reading the directory. `NU?.TXT` and `NUL1.TXT` use
+the directory path and verify the rounded RR result, caller record-size and
+fourth-byte sentinel, status, and one directory read. The remaining width,
+size, hidden/system, invalid-drive and failure controls use a focused adapter
+for open metadata, FAT load, and segmented caller memory. This is extracted
+host coverage, not full INT 21h execution, physical disk I/O, fresh linking,
+or runtime stack-fit evidence.
 
 
 ### INT 24h return values
