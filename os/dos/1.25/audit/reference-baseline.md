@@ -95,7 +95,14 @@ split across records. A leading Ctrl-Z produces one trailing LF and repeated
 EOF produces no further output. The complete c5cda5e parent source fails this
 capture assertion because its CON read path omits both READCON `CALL OUT` sites.
 Pinned source: `TRANBUF`/`READCON` at `MSDOS.ASM:1791-1857`, BUFIN text/CR at
-`2705-2790`, Ctrl-Z echo in BUFOUT at `2992-3014`, and OUT at `3017-3040`.
+`2705-2790`, Ctrl-Z echo in BUFOUT at `2992-3014`, and OUT at `3017-3040`. The focused
+`test-con-buffered-host.sh` also compiles extracted production `buffered_input`
+and `read_con_record` with only BIOS input/output adapters. A four-byte request
+returns `ABC` without another keyboard read, then a one-byte request consumes
+and emits the buffered LF while the keyboard sentinel remains untouched. Leading
+Ctrl-Z produces caret-Z, CR and LF plus a padded record.
+Exact output bytes, keyboard positions, and the next-byte sentinel are
+asserted; this does not establish guest execution.
 
 `MSDOS.ASM` OPENDEV instead starts at offset 13 and writes through offset 24;
 this leaves NR/RR and other later FCB bytes alone. The K07 sentinels make the

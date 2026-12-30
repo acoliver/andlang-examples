@@ -1071,56 +1071,56 @@ MSDOS.ASM	1791	1791	TRANBUF	label	-	-	1660	K05	disk_read_lba:1696,disk_write_lba
 MSDOS.ASM	1792	1794	-	code	-	LODSB,STOSB,CMP	1660	K05	disk_read_lba:1696,disk_write_lba:1717	-
 MSDOS.ASM	1795	1795	-	edge	-	JNZ     NORMCH	1660	K05	disk_read_lba:1696,disk_write_lba:1717	-
 MSDOS.ASM	1796	1796	-	code	-	MOV	1660	K05	disk_read_lba:1696,disk_write_lba:1717	-
-MSDOS.ASM	1797	1797	NORMCH	label	-	-	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1798	1798	-	code	-	CMP	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1799	1799	-	edge	-	LOOPNZ  TRANBUF	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1800	1800	-	edge	-	JNZ     ENDRDCON	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1801	1801	-	edge	-	CALL    OUT	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1802	1803	-	code	-	XOR,OR	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1804	1804	-	edge	-	JNZ     GETBUF	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1805	1805	-	code	-	OR	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1806	1806	ENDRDCON	label	-	-	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1807	1807	-	code	-	MOV	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1808	1808	ENDRDDEV	label	-	-	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1809	1810	-	code	-	MOV,POP	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1811	1811	-	edge	-	JNZ     SETFCBJ	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1812	1813	-	code	-	MOV,AND	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1814	1814	SETFCBJ	label	-	-	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1815	1815	-	edge	-	JMP     SETFCB	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1816	1816	-	blank	-	-	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1817	1817	READDEV	label	-	-	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1818	1820	-	code	-	PUSH,LES,INC	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1821	1821	-	edge	-	JZ      READCON	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1822	1822	-	code	-	INC	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1823	1823	-	edge	-	JNZ     ENDRDDEV	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1824	1824	READAUX	label	-	-	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1825	1825	-	edge	-	CALL    AUXIN	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1826	1827	-	code	-	STOSB,CMP	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1828	1828	-	edge	-	LOOPNZ  READAUX	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1829	1829	-	edge	-	JMP     SHORT ENDRDDEV	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1830	1830	-	blank	-	-	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1831	1831	READCON	label	-	-	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1832	1835	-	code	-	PUSH,POP,MOV,OR	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1836	1836	-	edge	-	JNZ     TRANBUF	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1837	1837	-	code	-	CMP	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1838	1838	-	edge	-	JZ      GETBUF	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1839	1839	-	code	-	MOV	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1840	1840	GETBUF	label	-	-	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1841	1844	-	code	-	PUSH,PUSH,PUSH,MOV	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1845	1845	-	edge	-	CALL    BUFIN	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1846	1850	-	code	-	POP,POP,POP,MOV,CMP	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1851	1851	-	edge	-	JNZ     TRANBUF	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1852	1854	-	code	-	MOV,STOSB,MOV	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1855	1855	-	edge	-	CALL    OUT	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1856	1856	-	code	-	XOR	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1857	1857	-	edge	-	JMP     SHORT ENDRDCON	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1858	1858	-	blank	-	-	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1859	1859	RDERR	label	-	-	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1860	1860	-	code	-	XOR	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1861	1861	-	edge	-	JMP     WRTERR	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1862	1862	-	blank	-	-	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1863	1863	RDLASTJ	edge	-	JMP     RDLAST	1797	K03	read_device:3878,read_con_record:3899	devices
-MSDOS.ASM	1864	1864	-	blank	-	-	1797	K03	read_device:3878,read_con_record:3899	devices
+MSDOS.ASM	1797	1797	NORMCH	label	-	-	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1798	1798	-	code	-	CMP	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1799	1799	-	edge	-	LOOPNZ  TRANBUF	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1800	1800	-	edge	-	JNZ     ENDRDCON	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1801	1801	-	edge	-	CALL    OUT	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1802	1803	-	code	-	XOR,OR	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1804	1804	-	edge	-	JNZ     GETBUF	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1805	1805	-	code	-	OR	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1806	1806	ENDRDCON	label	-	-	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1807	1807	-	code	-	MOV	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1808	1808	ENDRDDEV	label	-	-	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1809	1810	-	code	-	MOV,POP	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1811	1811	-	edge	-	JNZ     SETFCBJ	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1812	1813	-	code	-	MOV,AND	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1814	1814	SETFCBJ	label	-	-	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1815	1815	-	edge	-	JMP     SETFCB	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1816	1816	-	blank	-	-	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1817	1817	READDEV	label	-	-	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1818	1820	-	code	-	PUSH,LES,INC	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1821	1821	-	edge	-	JZ      READCON	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1822	1822	-	code	-	INC	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1823	1823	-	edge	-	JNZ     ENDRDDEV	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1824	1824	READAUX	label	-	-	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1825	1825	-	edge	-	CALL    AUXIN	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1826	1827	-	code	-	STOSB,CMP	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1828	1828	-	edge	-	LOOPNZ  READAUX	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1829	1829	-	edge	-	JMP     SHORT ENDRDDEV	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1830	1830	-	blank	-	-	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1831	1831	READCON	label	-	-	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1832	1835	-	code	-	PUSH,POP,MOV,OR	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1836	1836	-	edge	-	JNZ     TRANBUF	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1837	1837	-	code	-	CMP	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1838	1838	-	edge	-	JZ      GETBUF	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1839	1839	-	code	-	MOV	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1840	1840	GETBUF	label	-	-	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1841	1844	-	code	-	PUSH,PUSH,PUSH,MOV	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1845	1845	-	edge	-	CALL    BUFIN	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1846	1850	-	code	-	POP,POP,POP,MOV,CMP	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1851	1851	-	edge	-	JNZ     TRANBUF	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1852	1854	-	code	-	MOV,STOSB,MOV	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1855	1855	-	edge	-	CALL    OUT	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1856	1856	-	code	-	XOR	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1857	1857	-	edge	-	JMP     SHORT ENDRDCON	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1858	1858	-	blank	-	-	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1859	1859	RDERR	label	-	-	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1860	1860	-	code	-	XOR	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1861	1861	-	edge	-	JMP     WRTERR	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1862	1862	-	blank	-	-	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1863	1863	RDLASTJ	edge	-	JMP     RDLAST	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
+MSDOS.ASM	1864	1864	-	blank	-	-	1797	K03	read_device:3878,read_con_record:3899	devices,con-buffered-host
 MSDOS.ASM	1865	1865	LOAD	label	-	-	1865	K07	fcb_read_seq_piece:3205,fcb_read_random_piece:2773,fcb_read_random_block27:4564	boundary,rndwrt,fcb-random-read-host,fcb-nul-sequential-host,asm-main-host
 MSDOS.ASM	1866	1866	-	blank	-	-	1865	K07	fcb_read_seq_piece:3205,fcb_read_random_piece:2773,fcb_read_random_block27:4564	boundary,rndwrt,fcb-random-read-host,fcb-nul-sequential-host,asm-main-host
 MSDOS.ASM	1867	1875	-	note	-	-	1865	K07	fcb_read_seq_piece:3205,fcb_read_random_piece:2773,fcb_read_random_block27:4564	boundary,rndwrt,fcb-random-read-host,fcb-nul-sequential-host,asm-main-host

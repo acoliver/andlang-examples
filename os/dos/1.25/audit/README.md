@@ -228,7 +228,16 @@ cover CR and LF split across records, one LF per consumed line, and no output
 on repeated EOF. The full c5cda5e parent fails captured-output assertion 203,
 which detects its missing READCON LF. This follows pinned `MSDOS.ASM:1791-1857`,
 BUFIN text/CR handling at `2705-2790`, Ctrl-Z echo in BUFOUT at `2992-3014`,
-and OUT at `3017-3040`.
+and OUT at `3017-3040`. The focused
+[`test-con-buffered-host`](../tools/test-con-buffered-host.sh) extracts
+production `buffered_input` and `read_con_record` before compilation. It
+substitutes only `bios_in` and `bios_out`, retaining production editor echo.
+A four-byte `ABC` result leaves the next keyboard byte unconsumed; the next
+one-byte call consumes the buffered LF without another keyboard read. Assertions
+check exact captured bytes, keyboard position, and input/output sentinels. A leading Ctrl-Z
+returns `1Ah` plus zero padding and captures caret-Z, CR and LF; input position
+and output sentinel checked. This narrow fixture supplements, but does not
+replace, the sequential FCB and NUL/CON checks above.
 Initial directory
 entries are slots 0-5: deleted
 `TEST.ASM`, `TEST.ASM`, `TEST1234.ASM`, `TEST.TXT`, `MIXED.ASM`, and

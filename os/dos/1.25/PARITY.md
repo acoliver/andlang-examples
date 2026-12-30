@@ -731,6 +731,22 @@ with synthetic console, segment and media boundaries, not full INT 21h or guest
 execution. #80 guest
 verification still needs to connect runtime stack fit, and C01 remains open.
 
+`tools/test-con-buffered-host.sh` separately extracts production
+`buffered_input` and `read_con_record` before compilation. Its only substituted
+endpoints are `bios_in` and `bios_out`; it does not implement the line editor's
+echo. With a four-byte request, `ABC` plus CR returns exactly `ABC`, leaves
+LF for the next one-byte request, then returns and emits exactly one LF. It
+checks that the first call consumed four of five scripted input bytes, the
+second consumes the buffered LF while keyboard position stays at four and the
+fifth scripted keyboard byte remains a sentinel; output sentinels remain unchanged. A leading Ctrl-Z plus CR returns `1Ah` plus
+zero padding and produces `^Z` followed by CR and LF, again with guarded output and exact input consumption.
+The pinned flow is `BUFIN`/`BUFOUT` (`MSDOS.ASM:2705-2800,
+2992-3014`), `READCON` and `TRANBUF` (`1791-1857`), and `OUT` (`3017-3040`).
+This focused test is host-extracted evidence, not a complete INT 21h or guest
+run. The broader sequential FCB fixture separately covers NUL and CON; #80
+guest verification still needs to connect runtime stack fit, and C01 remains
+open.
+
 Console line editing has not been compared key by key with `BUFIN` and
 `ESCTAB`. Derive input sequences from those tables and check the edited
 buffer, length and printer echo.
