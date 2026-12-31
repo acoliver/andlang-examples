@@ -9,9 +9,12 @@ if [ "${1:-}" = "--linked" ]; then
     [ -s "$map" ] || { echo "missing or empty linker map: $map" >&2; exit 2; }
     size=$(wc -c < "$artifact" | tr -d ' ')
     printf 'Linked COM file: %s bytes (cap: 28672 bytes)\n' "$size"
+    # A size regression still needs a layout report. Never accept the
+    # artifact on the strength of a passing memory check alone.
+    over_budget=0
     if [ "$size" -gt 28672 ]; then
         printf 'FAIL: linked COM file exceeds the 28672-byte cap by %s bytes\n' "$((size - 28672))" >&2
-        exit 1
+        over_budget=1
     fi
     mtime() {
         case $(uname -s) in
@@ -83,6 +86,7 @@ if [ "${1:-}" = "--linked" ]; then
             print "Dynamic stack use is unverified; no runtime high-water measurement was made."
         }
     ' "$map"
+    if [ "$over_budget" -ne 0 ]; then exit 1; fi
     echo "PASS: linked COM file is within the on-disk cap; map: $map"
     exit 0
 fi
