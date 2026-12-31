@@ -2529,6 +2529,7 @@ fn prompt_loop() {
                 do_file_op(line.offset(5), 0x13)
             } else if matches_word(line, len, DIR_NAME.as_mut_ptr(), 3) {
                 do_dir(LINE.as_mut_ptr().offset(5))
+                print_crlf()
             } else if matches_word(line, len, TYPE_NAME.as_mut_ptr(), 4) {
                 do_type(line.offset(4))
             } else {

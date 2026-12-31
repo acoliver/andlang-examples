@@ -34,7 +34,7 @@ emit_dos_c src/main.and ../build/asm/asm.c
 cp src/startup.asm ../build/asm/startup.asm
 if command -v wcc >/dev/null 2>&1 && command -v wlink >/dev/null 2>&1 && command -v wasm >/dev/null 2>&1; then
     (cd ../build/asm && \
-        wcc -0 -ox -os -ms -s -zl -zq -fo=asm.obj asm.c && \
+        wcc -0 -oe -os -ms -s -zl -zq -fo=asm.obj asm.c && \
         wasm -0 -zcm=masm -zq -fo=startup.obj startup.asm && \
         wlink format dos com name ASM.COM file startup.obj,asm.obj \
             libpath "$OW/lib286/dos" lib clibs \
@@ -43,7 +43,7 @@ else
     docker run --rm --platform linux/amd64 \
         -v "$PWD/../build/asm:/build" -v "$OW:/ow:ro" -w /build ubuntu:22.04 bash -ec '
         export WATCOM=/ow PATH=/ow/binl:$PATH
-        wcc -0 -ox -os -ms -s -zl -zq -fo=asm.obj asm.c
+        wcc -0 -oe -os -ms -s -zl -zq -fo=asm.obj asm.c
         wasm -0 -zcm=masm -zq -fo=startup.obj startup.asm
         wlink format dos com name ASM.COM file startup.obj,asm.obj \
             libpath /ow/lib286/dos lib clibs \
