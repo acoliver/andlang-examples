@@ -232,6 +232,22 @@ Ctrl-Z ordinary when it is the first byte of a later record in the same
 buffered line. This is extracted guest code with scripted input and segmented
 memory, not guest execution.
 
+
+A second AH=27h overlap case first reads `ABCD` from an edited `ABCDEF` CON
+line with `RECSIZ=4`, `RR=127`, `CX=2`, and DMA offset `FFFC`. The call returns
+`AL/CX=2/1` and advances to `RR=128`, `NR=0`, extent 1. A no-fit request at
+`FFFD` returns `2/0`, preserves all four prior `ABCD` DMA bytes and the FCB
+cursor, and does not request input again. Retrying at safe DMA with `CX=1`
+returns `EF CR LF` as one complete record, still with one input fetch; the
+next call returns fresh line `QRST` and records exactly the second fetch.
+Assertions include status, RR/NR/extent, DEVID, the bytes before and after the
+segment boundary, offset-zero guard, safe-DMA guard, and untouched suffix.
+Pinned `BLKRD`/`FINBLK` (`MSDOS.ASM:1420-1451`), `PARTSEG`/`SETUP`
+(`1471-1585`) and `READCON`/`TRANBUF` (`1791-1857`) establish the trim,
+record and buffered-line paths. A targeted scratch control that discards the
+buffered suffix fails the retry data assertion. This is extracted-host
+production evidence, not guest execution or runtime stack-fit proof.
+
 The same fixture now extracts production `aux_in` with only INT 14h replaced by
 an adapter that enforces AH=02h and port zero. After production `fcb_open`
 opens `AUX.TXT`, the first four-byte sequential read receives `8041h` (timeout

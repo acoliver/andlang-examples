@@ -226,8 +226,8 @@ static mut FATDIRTY1: u8 = 0
 static mut FATDIRTY2: u8 = 0
 static mut FATDIRTY3: u8 = 0
 static mut DIRSECT: [u8; 512] = [0; 512]
-fn check(value: bool, code: u16) { if !value { print("NUL sequential failure {code}"); std.process.exit(code as! i32) } }
-fn check_block(value: bool, code: u8, status: u8, cx: u16) { if !value { print("NUL block failure {code} status {status} CX {cx}"); std.process.exit(code as! i32) } }
+fn check(value: bool, code: u16) { if !value { print("NUL sequential failure {code}"); std.process.exit(1) } }
+fn check_block(value: bool, code: u16, status: u8, cx: u16) { if !value { print("NUL block failure {code} status {status} CX {cx}"); std.process.exit(1) } }
 
 EOF
 
@@ -812,6 +812,66 @@ fn main() {
         check_block(fcb[32] == 1 && fcb[12] == 1 && fcb[13] == 0, 220, BLOCK27_STATUS, BLOCK27_ACTUAL)
         check_block(FAR_MEMORY[0x6500] == 67 && FAR_MEMORY[0x6501] == 68 && FAR_MEMORY[0x6502] == 13 && FAR_MEMORY[0x6503] == 10, 221, BLOCK27_STATUS, BLOCK27_ACTUAL)
         check_block(FAR_MEMORY[0x64FF] == 0xA5 && FAR_MEMORY[0x6504] == 0x5A, 223, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        // A no-fit request must preserve earlier DMA bytes and buffered CON input.
+        check(fcb_close(0, fcb.as_mut_ptr()) == 0, 413)
+        fcb[12] = 0; fcb[13] = 0; fcb[32] = 0
+        CON_INPUT_CALLS = 0; CON_LINE_LEN = 0; CON_LINE_POS = 0; CON_CTRLZ = false
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(0), 65); std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(1), 66)
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(2), 67); std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(3), 68)
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(4), 69); std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(5), 70)
+        std.ptr.write(CON_TEST_LENGTHS.as_mut_ptr().offset(0), 6)
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(8), 81)
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(9), 82)
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(10), 83)
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(11), 84)
+        std.ptr.write(CON_TEST_LENGTHS.as_mut_ptr().offset(1), 4)
+        check(fcb_open(0, fcb.as_mut_ptr()) == 0 && fcb[24] == DEV_CON, 414)
+        fcb[14] = 4; fcb[15] = 0; fcb[33] = 127; fcb[34] = 0; fcb[35] = 0; fcb[36] = 0
+        fcb[12] = 0; fcb[13] = 0; fcb[32] = 127
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0xFFFB), 0xA5)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0xFFFC), 0xCC)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0xFFFD), 0xCC)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0xFFFE), 0xCC)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0xFFFF), 0xCC)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6504), 0xCC)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr(), 0x5A)
+        far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        BLOCK27_DS = 0; BLOCK27_DX = 0x6000; BLOCK27_CX = 2; DMA_SEG = 0; DMA_OFF = 0xFFFC
+        fcb_read_random_block27()
+        check_block(BLOCK27_STATUS == 2 && BLOCK27_ACTUAL == 1, 415, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        check(CON_INPUT_CALLS == 1, 416)
+        check_block(fcb[24] == DEV_CON && fcb[33] == 128 && fcb[34] == 0 && fcb[35] == 0 && fcb[36] == 0, 417, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(fcb[32] == 0 && fcb[12] == 1 && fcb[13] == 0, 418, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(FAR_MEMORY[0xFFFB] == 0xA5 && FAR_MEMORY[0xFFFC] == 65 && FAR_MEMORY[0xFFFD] == 66 && FAR_MEMORY[0xFFFE] == 67 && FAR_MEMORY[0xFFFF] == 68 && FAR_MEMORY[0] == 0x5A, 419, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        BLOCK27_CX = 2; DMA_OFF = 0xFFFD
+        fcb_read_random_block27()
+        check_block(BLOCK27_STATUS == 2 && BLOCK27_ACTUAL == 0, 420, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        check(CON_INPUT_CALLS == 1, 421)
+        check_block(fcb[24] == DEV_CON && fcb[33] == 128 && fcb[34] == 0 && fcb[35] == 0 && fcb[36] == 0 && fcb[32] == 0 && fcb[12] == 1 && fcb[13] == 0, 422, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(FAR_MEMORY[0xFFFB] == 0xA5 && FAR_MEMORY[0xFFFC] == 65 && FAR_MEMORY[0xFFFD] == 66 && FAR_MEMORY[0xFFFE] == 67 && FAR_MEMORY[0xFFFF] == 68 && FAR_MEMORY[0] == 0x5A, 423, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        BLOCK27_CX = 1; DMA_OFF = 0x6500
+        fcb_read_random_block27()
+        check_block(BLOCK27_STATUS == 0 && BLOCK27_ACTUAL == 1, 425, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        check_block(fcb[24] == DEV_CON && fcb[33] == 129 && fcb[34] == 0 && fcb[35] == 0 && fcb[36] == 0 && fcb[32] == 1 && fcb[12] == 1 && fcb[13] == 0, 427, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(FAR_MEMORY[0x6500] == 69 && FAR_MEMORY[0x6501] == 70 && FAR_MEMORY[0x6502] == 13 && FAR_MEMORY[0x6503] == 10, 428, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check(CON_INPUT_CALLS == 1, 426)
+        check_block(FAR_MEMORY[0xFFFB] == 0xA5, 429, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(FAR_MEMORY[0x6504] == 0xCC, 439, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(FAR_MEMORY[0] == 0x5A, 440, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        BLOCK27_CX = 1
+        fcb_read_random_block27()
+        check_block(BLOCK27_STATUS == 0 && BLOCK27_ACTUAL == 1, 430, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        check_block(fcb[24] == DEV_CON && fcb[33] == 130 && fcb[34] == 0 && fcb[35] == 0 && fcb[36] == 0 && fcb[32] == 2 && fcb[12] == 1 && fcb[13] == 0, 432, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(FAR_MEMORY[0x6500] == 81 && FAR_MEMORY[0x6501] == 82 && FAR_MEMORY[0x6502] == 83 && FAR_MEMORY[0x6503] == 84, 433, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check(CON_INPUT_CALLS == 2, 431)
+        check_block(FAR_MEMORY[0xFFFB] == 0xA5 && FAR_MEMORY[0] == 0x5A, 434, BLOCK27_STATUS, BLOCK27_ACTUAL)
         // AH=27h continues when a CON line ends exactly at a record boundary.
         // A later partial line ends the block and leaves the following line buffered.
         CON_INPUT_CALLS = 0; CON_LINE_LEN = 0; CON_LINE_POS = 0; CON_CTRLZ = false
