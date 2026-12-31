@@ -283,6 +283,16 @@ bytes and holds 512 symbols. See [guest tool limits](PARITY.md#guest-tools).
 
 ## Run the test suite
 
+For a quick check of the kernel and COMMAND while a guest tool is under
+development, run `bash tools/check-standalone.sh --core`. It rebuilds the
+two base images and runs 11 checks including startup, batch execution,
+COM and EXE loading, and file operations. The reboot test types a note,
+copies a COM program, starts a second QEMU process on the same floppy,
+reads the note and runs the copy. Both boots use a disposable image.
+
+Core mode leaves any previous `build/work.img` untouched. It cannot
+validate the guest development tools. For the full build and suite run:
+
 ```sh
 bash tools/check-standalone.sh
 ```
