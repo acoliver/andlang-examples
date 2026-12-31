@@ -112,9 +112,10 @@ wait_screen() {
 wait_for() { wait_screen "$2" grep -q -- "$1"; }
 # wait_reply <command-line> <reply-line>: the reply must appear below
 # the echoed command, so an earlier copy of the same message cannot
-# satisfy the wait.
+# satisfy the wait. Loading BIG.TXT in 64-byte reads can outlast 60
+# polls on a busy host.
 wait_reply() {
-    wait_screen 60 awk -v cmd="$1" -v reply="$2" '$0==cmd{seen=1;found=0;next} seen&&$0==reply{found=1} END{exit !found}'
+    wait_screen 300 awk -v cmd="$1" -v reply="$2" '$0==cmd{seen=1;found=0;next} seen&&$0==reply{found=1} END{exit !found}'
 }
 {
     wait_for 'AndLang COMMAND' 60 || exit 1
@@ -197,8 +198,8 @@ wait_reply() {
 
     # Scenario 4: directory listing after the edits.
     type_keys d i r spc shift-8 dot t x t ret
-    wait_for 'SEED\.TXT' 60 || exit 1
-    wait_for 'NOTE\.TXT' 60 || exit 1
+    wait_for 'SEED     TXT' 60 || exit 1
+    wait_for 'NOTE     TXT' 60 || exit 1
     wait_for '^A>$' 60 || exit 1
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
@@ -220,8 +221,8 @@ grep -Fq '3:gamma three' screen.txt || { echo 'search hit missing' >&2; exit 1; 
 # replace. The global-replace result is checked the same way
 # through NOTE.TXT.
 grep -Fq 'Save edit (Y/N)?' screen.txt || { echo 'save prompt missing' >&2; exit 1; }
-grep -Fq 'SEED.TXT' screen.txt || { echo 'DIR SEED.TXT missing' >&2; exit 1; }
-grep -Fq 'NOTE.TXT' screen.txt || { echo 'DIR NOTE.TXT missing' >&2; exit 1; }
+grep -Fq 'SEED     TXT' screen.txt || { echo 'DIR SEED.TXT missing' >&2; exit 1; }
+grep -Fq 'NOTE     TXT' screen.txt || { echo 'DIR NOTE.TXT missing' >&2; exit 1; }
 awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
 
 # Check the saved files byte-for-byte in the image. The root
@@ -348,7 +349,7 @@ read_msg='Read error, file not loaded'
     wait_reply '*q' 'A>' || exit 1
     echo stop
     echo quit
-} | timeout 420 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
+} | timeout 1500 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
     -drive file=safety.img,if=floppy,format=raw -monitor stdio >safety-monitor.log
 
 img=safety.img

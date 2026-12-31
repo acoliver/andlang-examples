@@ -240,8 +240,9 @@ memory, not guest execution.
 A second AH=27h overlap case first reads `ABCD` from an edited `ABCDEF` CON
 line with `RECSIZ=4`, `RR=127`, `CX=2`, and DMA offset `FFFC`. The call returns
 `AL/CX=2/1` and advances to `RR=128`, `NR=0`, extent 1. A no-fit request at
-`FFFD` returns `2/0`, preserves all four prior `ABCD` DMA bytes and the FCB
-cursor, and does not request input again. Retrying at safe DMA with `CX=1`
+`FFFD` returns `2/0`, preserves all four prior `ABCD` DMA bytes, resets the FCB
+cursor to zero, and does not request input again. With RR restored to 128, a
+safe-DMA retry with `CX=1`
 returns `EF CR LF` as one complete record, still with one input fetch; the
 next call returns fresh line `QRST` and records exactly the second fetch.
 Assertions include status, RR/NR/extent, DEVID, the bytes before and after the
@@ -1583,11 +1584,9 @@ request two records at FF80h with 128-byte records and at FF81h with 64-byte
 records; each transfers one record, returns AL=2 and CX=1, verifies cursor and
 payload, and preserves offset zero against wrap. AH=21h single-record cases
 start at RR 4/5/6 and DTA offsets FF7Fh/FF80h/FF81h. They return AL=0/2/2,
-copy exact 128-byte payloads for the first two, preserve RR/NR as 4/5/6, and
-leave DTA sentinels unchanged on no-fit. The complete parent kernel at
-`dd85e9e80e4b1bcfb03d47bd174d3aacc090bce7` failed the FF81h cursor assertion;
-the corrected `fcb_read_random_far` leaves RR unchanged and derives NR/EXTENT
-from it, as FINRND does. Caller-memory and physical-sector reads are adapters.
+copy exact 128-byte payloads for the first two with RR/NR kept at 4 and 5, and
+leave DTA sentinels unchanged on no-fit, where RR, NR and EXTENT become zero.
+PARTSEG leaves DX:AX zero and FINRND stores it. Caller-memory and physical-sector reads are adapters.
 This does not execute the complete interrupt handler, real disk I/O, linked
 kernel or stack-fit behavior. The reference traces and limits are in
 [PARITY.md](../PARITY.md#ah-21h-fcb-single-record-random-read) and
@@ -1602,14 +1601,12 @@ and checks first allocation, exact flushed bytes, repeated overwrite without
 size growth, RR 127/128 cursor and file-size transitions, and a full-FAT
 failure that leaves size and cursor unchanged. The new single-record boundary
 controls start at RR 1/2/3 and DTA offsets FF7Fh/FF80h/FF81h. Returned AL is
-0/2/2; RR/NR remains 1/2/3 and EXTENT remains zero. The first two writes
+0/2/2; RR/NR remains 1 and 2, then resets to zero for the no-fit case, and
+EXTENT is zero throughout. The first two writes
 persist exact 128-byte payloads and grow file size to 256/384 bytes. At FF81h,
 no sector write or
 FAT change occurs, the file size remains 384, and the offset-zero sentinel
-survives. Running this assertion against the complete parent kernel from
-`dd85e9e80e4b1bcfb03d47bd174d3aacc090bce7` showed RR/NR reset to zero on the
-no-fit path. Production random read and write bridges now retain the input RR
-and derive NR/EXTENT as `FINRND` does.
+survives.
 
 AH=28h boundary checks transfer one 128-byte record exactly through FFFFh
 from FF80h, return AL=2 and CX=1, and preserve offset zero. A 64-byte record
@@ -1623,12 +1620,11 @@ RNDWRT/GETRRPOS1/STORE/FINRND comparison and limits are in
 
 The AH=27h/28h host fixtures also use RR 130 with deliberately stale NR and
 EXTENT and a nonzero request trimmed to CX=0 by `PARTSEG`. Both return status
-2 and zero completed records, preserve RR, derive NR=2/EXTENT=1, and leave the
-DTA and disk/file state unchanged. The guest wrappers previously set RR to
-zero on this path. The complete parent `src/main.and` has the same behavior;
-pinned `FINBLK` (`MSDOS.ASM:1428-1451`) adds only completed CX, then calls the
-`FINRND` cursor derivation path. The fixtures now check this source-confirmed
-contract, and the read fixture also checks a one-record `PARTSEG` trim from
+2 and zero completed records, reset RR, NR and EXTENT to zero, and leave the
+DTA and disk/file state unchanged. `PARTSEG` leaves DX:AX zero, `FINBLK`
+(`MSDOS.ASM:1428-1451`) skips the increment, and `FINRND` stores the result.
+The original kernel passes the guest boundary fixture's AH=21h check of this
+reset; the AH=27h/28h cases rest on the shared source path. The fixtures check it, and the read fixture also checks a one-record `PARTSEG` trim from
 RR 127 to RR 128 across the 127/128 extent boundary. AH=28h CX=0 remains a
 separate WRTEOF test, not a zero-completion trim. These are host-extracted
 guest routines with synthetic sectors and memory, not complete INT 21h,
@@ -1853,7 +1849,7 @@ The same persisted file checks `RECSIZ=2`, `CX=2` at offsets `FFFBh`,
 one-byte partial second record, and returns status 3/CX=2, which takes
 precedence over the segment trim. At `FFFDh`, `LOAD` completes one record and
 `FINBLK` returns segment status 2/CX=1. At `FFFFh`, the zero-count `SETUP`
-return reaches `FINBLK`, which retains RR=0 and reports status 2/CX=0. The
+return reaches `FINBLK`, which stores RR=0 and reports status 2/CX=0. The
 production dispatcher measures `(AL,CX)` as `(3,2)`, `(3,2)`, `(2,1)` and
 `(2,0)`. Assertions check exact payload/padding, bytes at the segment end,
 no writes to offset zero, RR/NR/extent and unchanged media-write counters.
@@ -1864,7 +1860,7 @@ The persisted `RENAMED.DAT` harness now applies the same distinction to a
 2-byte file at `RR=257`, `RECSIZ=2`, DMA `0000:FFFFh`. With `CX=1`, segment
 fitting trims the request to zero but returns `AL=2/CX=0`; production CLOSE
 keeps size 2 and cluster 2 at EOC, with RR/NR/EXTENT, guards and write counters
-checked. Without reseeding, explicit `CX=0` at that cursor enters WRTEOF,
+checked. With RR restored to 257, explicit `CX=0` enters WRTEOF,
 allocates cluster 3 and closes a 514-byte file with chain `2 -> 3 -> FFFh`.
 Both FAT copies, packed neighbors, directory size, cache-cleared OPEN, the
 `D1 D2` prefix and EOF are checked. No extension-gap contents are assumed.
@@ -1879,9 +1875,10 @@ The `asm-main-host` K07 fixture now continues the persisted `RENAMED.DAT`
 extension at 514 bytes (`2 -> 3 -> FFFh`). At `RR=256`, `RECSIZ=2`, DMA
 `0000:FFFFh`, and `CX=1`, the production AH=28h dispatch trims the transfer
 to zero records (`AL=2/CX=0`); CLOSE preserves size 514 and both clusters.
-The same caller position with explicit `CX=0` enters WRTEOF and CLOSE persists
+With RR restored to 256, explicit `CX=0` enters WRTEOF and CLOSE persists
 512 bytes, retaining cluster 2 as EOC and freeing cluster 3 in both FAT copies.
-The harness checks the returned cursor (`RR=256`, `NR=0`, `EXTENT=2`), DMA
+The harness checks the returned cursor (zero after the trim; `RR=256`, `NR=0`,
+`EXTENT=2` after WRTEOF), DMA
 and offset-zero guards, packed FAT neighbors, cache-cleared OPEN/read,
 `D1 D2`, and exact EOF. It makes no assertion about gap data and does not
 force a flush. The pinned paths are `SETUP`/`PARTSEG`/`NOROOM`

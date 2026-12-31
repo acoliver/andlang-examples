@@ -163,8 +163,8 @@ expect_count_i "$screen" '^A>DIR /W$' 2 'DIR /W echoes'
 expect_count_i "$screen" '^A>DIR /W \*\.COM$' 1 'DIR /W *.COM echo'
 expect_count_i "$screen" '^A>DIR \*\.COM /W /P$' 1 'DIR *.COM /W /P echo'
 expect_count_i "$screen" '^A>DIR$' 1 'bare DIR echo'
-expect_count "$screen" '^5 File(s)$' 3 '5 File(s) counts'
-expect_count "$screen" '^3 File(s)$' 2 '3 File(s) counts (leading and trailing /W)'
+expect_count "$screen" '^        5 File(s)$' 3 '5 File(s) counts'
+expect_count "$screen" '^        3 File(s)$' 2 '3 File(s) counts (leading and trailing /W)'
 expect_count "$screen" 'Strike a key when ready' 0 'trailing /P must not pause under 23 lines'
 
 # Each full /W listing prints all five names on a single row:
@@ -178,18 +178,18 @@ expect_count "$screen" 'Strike a key when ready' 0 'trailing /P must not pause u
 wide_row='^DOS125   COM    COMMAND  COM    CONFIG   SYS    STARTUP  BAT    HELLO    COM$'
 expect_count "$screen" "$wide_row" 2 'full /W rows (tab-separated, raw fields)'
 # /W prints no sizes, dates or times.
-expect_count "$screen" '^DOS125\.COM ' 1 'only the plain DIR prints DOS125.COM with a size'
+expect_count "$screen" '^DOS125   COM  *[1-9][0-9]*$' 1 'only the plain DIR prints DOS125.COM with a size'
 expect_count "$screen" '12-25-89' 0 'no timestamps in /W'
 # The plain DIR still lists the five files with sizes.
-expect_count "$screen" "^DOS125\.COM $kernel_size\$" 1 'DOS125.COM line'
-expect_count "$screen" "^COMMAND\.COM $command_size\$" 1 'COMMAND.COM line'
-expect_count "$screen" "^CONFIG\.SYS $config_size\$" 1 'CONFIG.SYS line'
-expect_count "$screen" "^STARTUP\.BAT $startup_size\$" 1 'STARTUP.BAT line'
-expect_count "$screen" '^HELLO\.COM 8$' 1 'HELLO.COM line'
+expect_count "$screen" "^$(printf 'DOS125   COM%9d' "$kernel_size")\$" 1 'DOS125.COM line'
+expect_count "$screen" "^$(printf 'COMMAND  COM%9d' "$command_size")\$" 1 'COMMAND.COM line'
+expect_count "$screen" "^$(printf 'CONFIG   SYS%9d' "$config_size")\$" 1 'CONFIG.SYS line'
+expect_count "$screen" "^$(printf 'STARTUP  BAT%9d' "$startup_size")\$" 1 'STARTUP.BAT line'
+expect_count "$screen" '^HELLO    COM        8$' 1 'HELLO.COM line'
 # The /W *.COM listing puts the three .COM names on one row,
 # with no sizes: the row is the three raw fields in order.
 expect_count "$screen" '^DOS125   COM    COMMAND  COM    HELLO    COM$' 2 '/W *.COM rows (leading and trailing switches)'
-expect_count "$screen" '^3 File(s)$' 2 '3 File(s) counts'
+expect_count "$screen" '^        3 File(s)$' 2 '3 File(s) counts'
 expect_count "$screen" '^File not found$' 0 'no File not found in wide scenario'
 
 awk 'NF {last=$0} END {exit !(last == "A>")}' "$screen" || { echo 'Final prompt is not A>' >&2; exit 1; }
@@ -207,11 +207,11 @@ expect_count "${screen%.txt}-startup.txt" '^AndLang COMMAND$' 1 'shell banner'
 expect_count_i "$screen" '^A>DIR \*\.COM /P$' 1 'DIR *.COM /P echo'
 expect_count_i "$screen" '^A>DIR$' 1 'bare DIR echo'
 expect_count "$screen" 'Strike a key when ready' 0 '/P must not pause under 23 lines'
-expect_count "$screen" '^3 File(s)$' 1 '3 File(s) count'
-expect_count "$screen" '^5 File(s)$' 1 '5 File(s) count'
-expect_count "$screen" "^DOS125\.COM $kernel_size\$" 2 'DOS125.COM lines'
-expect_count "$screen" "^COMMAND\.COM $command_size\$" 2 'COMMAND.COM lines'
-expect_count "$screen" '^HELLO\.COM 8$' 2 'HELLO.COM lines'
+expect_count "$screen" '^        3 File(s)$' 1 '3 File(s) count'
+expect_count "$screen" '^        5 File(s)$' 1 '5 File(s) count'
+expect_count "$screen" "^$(printf 'DOS125   COM%9d' "$kernel_size")\$" 2 'DOS125.COM lines'
+expect_count "$screen" "^$(printf 'COMMAND  COM%9d' "$command_size")\$" 2 'COMMAND.COM lines'
+expect_count "$screen" '^HELLO    COM        8$' 2 'HELLO.COM lines'
 
 awk 'NF {last=$0} END {exit !(last == "A>")}' "$screen" || { echo 'Final prompt is not A>' >&2; exit 1; }
 echo 'PASS: filtered: DIR *.COM /P prints three files without pausing and bare DIR lists all five'
@@ -230,21 +230,21 @@ expect_count "${screen%.txt}-startup.txt" '^AndLang COMMAND$' 1 'shell banner'
 expect_count_i "$screen" '^A>DIR$' 2 'bare DIR echoes'
 expect_count_i "$screen" '^A>DIR HELLO$' 1 'DIR HELLO echo'
 expect_count_i "$screen" '^A>DIR /W$' 1 'DIR /W echo'
-expect_count "$screen" '^6 File(s)$' 3 '6 File(s) counts'
-expect_count "$screen" '^1 File(s)$' 1 '1 File(s) count'
+expect_count "$screen" '^        6 File(s)$' 3 '6 File(s) counts'
+expect_count "$screen" '^        1 File(s)$' 1 '1 File(s) count'
 # The dated fixture: size, then "  12-25-69  3:07p" in both
 # bare DIRs, exactly once each. The month and hour print with
 # a leading zero suppressed (CATALOG's OUT2 with BH preset):
 # month 12 and hour 3. The year is CATALOG's exact sequence:
 # the years-since-1980 field (89) plus 80, minus 100 when
 # the result reaches 100, so 89 prints as 69, not 89.
-expect_count "$screen" '^DATEFIX\.TXT 5  12-25-69  3:07p$' 2 'DATEFIX.TXT dated lines'
+expect_count "$screen" '^DATEFIX  TXT        5  12-25-69   3:07p$' 2 'DATEFIX.TXT dated lines'
 # Zero-timestamp files stay size-only (no date, no time).
-expect_count "$screen" "^DOS125\.COM $kernel_size\$" 2 'DOS125.COM lines'
-expect_count "$screen" "^COMMAND\.COM $command_size\$" 2 'COMMAND.COM lines'
-expect_count "$screen" "^CONFIG\.SYS $config_size\$" 2 'CONFIG.SYS lines'
-expect_count "$screen" "^STARTUP\.BAT $startup_size\$" 2 'STARTUP.BAT lines'
-expect_count "$screen" '^HELLO\.COM 8$' 3 'HELLO.COM lines'
+expect_count "$screen" "^$(printf 'DOS125   COM%9d' "$kernel_size")\$" 2 'DOS125.COM lines'
+expect_count "$screen" "^$(printf 'COMMAND  COM%9d' "$command_size")\$" 2 'COMMAND.COM lines'
+expect_count "$screen" "^$(printf 'CONFIG   SYS%9d' "$config_size")\$" 2 'CONFIG.SYS lines'
+expect_count "$screen" "^$(printf 'STARTUP  BAT%9d' "$startup_size")\$" 2 'STARTUP.BAT lines'
+expect_count "$screen" '^HELLO    COM        8$' 3 'HELLO.COM lines'
 expect_count "$screen" '12-25-69' 2 'date only on the fixture lines'
 expect_count "$screen" '3:07p' 2 'time only on the fixture lines'
 expect_count "$screen" '^File not found$' 0 'no File not found in dated scenario'

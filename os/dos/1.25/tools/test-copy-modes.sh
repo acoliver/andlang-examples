@@ -22,7 +22,7 @@ cp /tmp/test.img test.img
 
 # Give BIN.TXT a known, valid DOS stamp so an exact binary copy
 # must preserve both packed fields rather than merely set a stamp.
-bin_entry=$((19 * 512 + 384))
+bin_entry=$((19 * 512 + 320))
 printf '\x21\x4a\x65\x5a' | dd of=test.img bs=1 seek=$((bin_entry + 22)) conv=notrunc status=none
 
 {

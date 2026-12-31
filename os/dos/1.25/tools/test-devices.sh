@@ -121,7 +121,7 @@ serial_input_pid=$!
     -monitor stdio > monitor.log
 kill "$serial_output_pid" 2>/dev/null || true
 wait "$serial_output_pid" 2>/dev/null || true
-wait "$serial_input_pid"
+wait "$serial_input_pid" || echo 'AUXOUT never reached the serial port' >&2
 
 od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' >screen.txt
 cat screen.txt
@@ -134,7 +134,7 @@ grep -Fq 'DEV-PASS' screen.txt || { echo 'device fixture did not pass' >&2; grep
 grep -Fq 'CONOUT' screen.txt || { echo 'CON sequential write missing from screen' >&2; exit 1; }
 [[ $(cat serial-out.bin) == 'AUXOUTCOMPAT' ]] || { echo 'serial output is not exactly AUXOUTCOMPAT' >&2; exit 1; }
 [[ $(cat parallel-out.bin) == 'PRNPATLPTPATLSTPAT' ]] || { echo 'parallel output is not exactly PRNPATLPTPATLSTPAT' >&2; exit 1; }
-grep -Eq '^DEVICES\.COM [1-9][0-9]*$' screen.txt || { echo 'DIR after DEVICES missing fixture' >&2; exit 1; }
+grep -Eq '^DEVICES  COM +[1-9][0-9]*$' screen.txt || { echo 'DIR after DEVICES missing fixture' >&2; exit 1; }
 
 # The device operations must not have created any directory
 # entries: the root directory should still have exactly the

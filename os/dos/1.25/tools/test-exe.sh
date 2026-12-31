@@ -112,9 +112,9 @@ grep -Fxq 'A>test' screen.txt || { echo 'TEST.EXE did not launch' >&2; exit 1; }
 grep -Fxq 'EXRA>hello' screen.txt || { echo 'TEST.EXE entry/relocation check failed or did not return' >&2; exit 1; }
 grep -Fxq 'FA>hello' screen.txt && { echo 'TEST.EXE printed fail marker' >&2; exit 1; }
 grep -Fq 'Error in EXE file' screen.txt || { echo 'BAD.EXE did not print EXE error' >&2; exit 1; }
-[[ $(grep -c '^HELLO.COM 8$' screen.txt) -eq 2 ]] || { echo 'HELLO.COM not listed twice' >&2; exit 1; }
-grep -Fxq 'TEST.EXE 544' screen.txt || { echo 'TEST.EXE size line missing' >&2; exit 1; }
-grep -Fxq 'BAD.EXE 64' screen.txt || { echo 'BAD.EXE size line missing' >&2; exit 1; }
+[[ $(grep -c '^HELLO    COM        8$' screen.txt) -eq 2 ]] || { echo 'HELLO.COM not listed twice' >&2; exit 1; }
+grep -Fxq 'TEST     EXE      544' screen.txt || { echo 'TEST.EXE size line missing' >&2; exit 1; }
+grep -Fxq 'BAD      EXE       64' screen.txt || { echo 'BAD.EXE size line missing' >&2; exit 1; }
 grep -q '^A>REM startup %$' screen.txt || { echo 'BAT did not run after EXE' >&2; exit 1; }
 grep -q '^!A>' screen.txt || { echo 'BAT hello did not print' >&2; exit 1; }
 awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }

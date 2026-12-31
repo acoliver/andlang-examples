@@ -67,7 +67,7 @@ wait_line() {
     for key in a b s o l u t e ret; do echo "sendkey $key"; sleep .3; done
     wait_line return 'ABS OKA>'
     for key in d i r ret; do echo "sendkey $key"; sleep .3; done
-    wait_line listing '6 File(s)'
+    wait_line listing '        6 File(s)'
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit
@@ -82,7 +82,7 @@ grep -Fxq 'A>absolute' screen.txt || { echo 'ABSOLUTE did not run' >&2; exit 1; 
 # The fixture prints its success marker on the prompt line, then the
 # shell re-prompts for DIR.
 grep -Fxq 'ABS OKA>dir' screen.txt || { echo 'ABS OK marker missing' >&2; exit 1; }
-grep -Fq 'ABSOLUTE.COM' screen.txt || { echo 'DIR after ABSOLUTE missing fixture' >&2; exit 1; }
+grep -Fq 'ABSOLUTE COM' screen.txt || { echo 'DIR after ABSOLUTE missing fixture' >&2; exit 1; }
 awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
 echo 'SCREEN: INT 25h/26h fixture printed ABS OK and the shell regained control'
 EOF

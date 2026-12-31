@@ -123,10 +123,10 @@ cmp -n 12 frag.bin conventional.bin "$((child + 10))" 136
 cmp -n 12 conventional.bin conventional.bin 136 "$((child + 10))"
 printf "\xb4\x02\xb2\x21\xcd\x21\xcd\x20" | cmp -n 8 - conventional.bin 0 "$((child + 256))"
 # Filtered DIR *.COM: four .COM files, in directory order.
-[[ $(grep -Ec "^DOS125\.COM $KERNEL_SIZE\$" screen.txt) -eq 1 ]] || { echo 'DOS125.COM line missing' >&2; exit 1; }
-[[ $(grep -Ec "^COMMAND\.COM $COMMAND_SIZE\$" screen.txt) -eq 1 ]] || { echo 'COMMAND.COM line missing' >&2; exit 1; }
-[[ $(grep -c '^HELLO\.COM 8$' screen.txt) -eq 1 ]] || { echo 'HELLO.COM line missing' >&2; exit 1; }
-[[ $(grep -c '^4 File(s)$' screen.txt) -eq 1 ]] || { echo 'Expected one 4 File(s) count' >&2; exit 1; }
+[[ $(grep -Ec "^$(printf 'DOS125   COM%9d' "$KERNEL_SIZE")\$" screen.txt) -eq 1 ]] || { echo 'DOS125.COM line missing' >&2; exit 1; }
+[[ $(grep -Ec "^$(printf 'COMMAND  COM%9d' "$COMMAND_SIZE")\$" screen.txt) -eq 1 ]] || { echo 'COMMAND.COM line missing' >&2; exit 1; }
+[[ $(grep -c '^HELLO    COM        8$' screen.txt) -eq 1 ]] || { echo 'HELLO.COM line missing' >&2; exit 1; }
+[[ $(grep -c '^        4 File(s)$' screen.txt) -eq 1 ]] || { echo 'Expected one 4 File(s) count' >&2; exit 1; }
 
 # TYPE CONFIG.SYS prints the file's own lines, exactly once.
 [[ $(grep -ci '^A>TYPE CONFIG\.SYS$' screen.txt) -eq 1 ]] || { echo 'TYPE CONFIG.SYS echo missing' >&2; exit 1; }

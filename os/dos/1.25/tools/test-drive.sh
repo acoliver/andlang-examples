@@ -6,7 +6,7 @@ mkdir -p build/drive-test
 cp build/dos125.img build/drive-test/a.img
 cp build/dos125.img build/drive-test/b.img
 docker run --rm -i --platform linux/amd64 \
-    -v "$PWD/build/drive-test:/disks" -w /results qemutest:x86 bash -eu <<'EOF'
+    -v "$PWD/build/drive-test:/disks" -w /disks qemutest:x86 bash -eu <<'EOF'
 # Two BIOS floppy units are required: INT 11h must report both, and
 # INT 13h requests for unit 1 must reach the second image.
 screen() {

@@ -167,7 +167,7 @@ stack fit, and C01 remains open.
 The new DMA-limit comparison uses the same extracted AH=27h and CON input
 routines. With `RECSIZ=4`, RR=127 and two queued lines, `0000:FFFD` trims two records
 to zero before READDEV, returning `AL/CX=2/0` with zero input fetches and
-preserving `RR/NR/extent=127/127/0`. At `0000:FFFC`, PARTSEG permits one
+resetting `RR/NR/extent` to `0/0/0`. With RR restored to 127, at `0000:FFFC` PARTSEG permits one
 record, returning `2/1`, exact `AB CR LF` and `RR/NR/extent=128/0/1`; a retry
 through the returned FCB at safe DMA returns `0/1`, exact `CD CR LF` and
 `129/1/1`. Input fetch totals are 0, 1 and 2. The

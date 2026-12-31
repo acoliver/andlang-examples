@@ -18,7 +18,7 @@ source /fixtures/qemu-vga.sh
     vga_line s t a r t u p spc h e l l o spc c o n f i g dot s y s
     vga_wait 'A>' batch-eof
     vga_line d i r spc c o n f i g
-    vga_wait 'CONFIG.SYS 53' dir-output
+    vga_wait 'CONFIG   SYS       53' dir-output
     vga_wait 'A>' dir-return 20 present
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
@@ -35,16 +35,16 @@ A>startup hello config.sys
 A>REM startup %
 A>HELLO
 !A>DIR hello
-HELLO.COM 8
-1 File(s)
+HELLO    COM        8
+        1 File(s)
 A>TYPE config.sys
 DEVICE=
 SHELL=A:\COMMAND.COM
 FILES=20
 BUFFERS=20
 A>dir config
-CONFIG.SYS 53
-1 File(s)
+CONFIG   SYS       53
+        1 File(s)
 A>
 OUT
 diff -u expected shell.txt
@@ -78,8 +78,8 @@ A>HELLO
 !A>PAUSE
 Strike a key when ready . . . x
 A>DIR HELLO
-HELLO.COM 8
-1 File(s)
+HELLO    COM        8
+        1 File(s)
 A>
 OUT
 echo 'PASS: AUTOEXEC.BAT ran once, resumed after HELLO and stopped at Ctrl-Z'

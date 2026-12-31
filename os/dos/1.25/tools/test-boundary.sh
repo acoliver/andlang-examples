@@ -99,7 +99,7 @@ for banner in 'DOS 1.25 kernel (bare-metal)' 'AndLang COMMAND'; do
     [[ $found == 1 ]] || { printf 'Missing startup banner: %s\n' "$banner" >&2; exit 1; }
 done
 grep -Fxq 'X' screen.txt && { echo 'BNDRY printed fail marker' >&2; exit 1; }
-grep -Eq '^BND\.DAT 5376([[:space:]]|$)' screen.txt || { echo 'BND.DAT size line missing (expected 5376 after beyond-EOF write)' >&2; exit 1; }
+grep -Eq '^BND      DAT     5376([[:space:]]|$)' screen.txt || { echo 'BND.DAT size line missing (expected 5376 after beyond-EOF write)' >&2; exit 1; }
 
 # The fixture's last step truncates BND.DAT to 2048 bytes and writes
 # two records at RR=40, so the persisted file is 5376 bytes with a

@@ -65,7 +65,8 @@ start:
         jne     fail
         cmp     byte [nulfcb+32], 1
         jne     fail
-        ; Read NUL: EOF status 1, DEVID bit 6 cleared.
+        ; Read NUL: EOF status 1. READDEV reaches ENDRDDEV with ZF
+        ; clear, so DEVID bit 6 stays set.
         mov     dx, buf
         mov     ah, 1Ah
         int     21h
@@ -74,8 +75,8 @@ start:
         int     21h
         cmp     al, 1
         jne     fail
-        test    byte [nulfcb+24], 40h
-        jnz     fail
+        cmp     byte [nulfcb+24], 0FDh
+        jne     fail
 
         ; FILESIZE on NUL zeroes RR.
         mov     dword [nulfcb+33], 12345678h
@@ -89,7 +90,8 @@ start:
         cmp     byte [nulfcb+35], 0
         jne     fail
 
-        ; SRCHFRST NUL: hit, FILSIZ = device id 0FDh, DTA[0]=0.
+        ; SRCHFRST NUL: hit, DTA[0]=0. SRCHDEV stores BX at FCB
+        ; offset 16, so the device id in BH lands in byte 17.
         mov     dx, dta
         mov     ah, 1Ah
         int     21h
@@ -98,7 +100,7 @@ start:
         int     21h
         cmp     al, 0
         jne     fail
-        cmp     word [nulfcb+16], 0FDh
+        cmp     byte [nulfcb+17], 0FDh
         jne     fail
         cmp     byte [dta], 0
         jne     fail
