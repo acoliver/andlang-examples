@@ -1260,6 +1260,71 @@ fn main() {
         check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CONSOLE_WRITES == 0, 254)
         check(fcb_close(0, block_aux_fcb.as_mut_ptr()) == 0 && block_aux_fcb[24] == 0xBE, 255)
 
+        // AH=27h SETUP/PARTSEG must trim by whole records at the DMA
+        // segment boundary before READDEV can consume AUX input. The
+        // returned FCB is then the cursor for the safe-DMA retry.
+        var aux_boundary_fcb: [u8; 37] = [0; 37]
+        aux_boundary_fcb[1] = 65; aux_boundary_fcb[2] = 85; aux_boundary_fcb[3] = 88
+        aux_boundary_fcb[4] = 32; aux_boundary_fcb[5] = 32; aux_boundary_fcb[6] = 32
+        aux_boundary_fcb[7] = 32; aux_boundary_fcb[8] = 32; aux_boundary_fcb[9] = 84
+        aux_boundary_fcb[10] = 88; aux_boundary_fcb[11] = 84
+        check(fcb_open(0, aux_boundary_fcb.as_mut_ptr()) == 0 && aux_boundary_fcb[24] == DEV_AUX, 401)
+        aux_boundary_fcb[14] = 4; aux_boundary_fcb[15] = 0
+        aux_boundary_fcb[33] = 127; aux_boundary_fcb[34] = 0; aux_boundary_fcb[35] = 0; aux_boundary_fcb[36] = 0
+        std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(0), 0x6041)
+        std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(1), 0x6042)
+        std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(2), 0x6043)
+        std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(3), 0x6044)
+        std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(4), 0x60E1)
+        std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(5), 0x60F2)
+        std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(6), 0x6017)
+        std.ptr.write(AUX_RESPONSES.as_mut_ptr().offset(7), 0x6028)
+        AUX_RESPONSE_COUNT = 8; AUX_RESPONSE_POS = 0; AUX_REQUESTS = 0
+        std.ptr.write(FAR_MEMORY.as_mut_ptr(), 0x5A)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0xFFFB), 0xCC)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0xFFFC), 0xCC)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0xFFFD), 0xCC)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0xFFFE), 0xCC)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0xFFFF), 0xCC)
+        far_copy_to_seg(0, 0x6000, aux_boundary_fcb.as_mut_ptr(), 37)
+        BLOCK27_DS = 0; BLOCK27_DX = 0x6000; BLOCK27_CX = 2
+        DMA_SEG = 0x1234; DMA_OFF = 0xFFFD
+        fcb_read_random_block27()
+        check_block(BLOCK27_STATUS == 2 && BLOCK27_ACTUAL == 0, 402, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        far_copy_from_seg(0, 0x6000, aux_boundary_fcb.as_mut_ptr(), 37)
+        check(aux_boundary_fcb[24] == DEV_AUX && aux_boundary_fcb[33] == 127 && aux_boundary_fcb[34] == 0 && aux_boundary_fcb[35] == 0, 403)
+        check(aux_boundary_fcb[32] == 127 && aux_boundary_fcb[12] == 0 && aux_boundary_fcb[13] == 0, 404)
+        check(AUX_REQUESTS == 0 && AUX_RESPONSE_POS == 0, 405)
+        check(FAR_MEMORY[0] == 0x5A && FAR_MEMORY[0xFFFB] == 0xCC && FAR_MEMORY[0xFFFC] == 0xCC && FAR_MEMORY[0xFFFD] == 0xCC && FAR_MEMORY[0xFFFE] == 0xCC && FAR_MEMORY[0xFFFF] == 0xCC, 406)
+
+        // FFFCh fits one 4-byte record. The second call uses the returned
+        // FCB and safe DMA without resetting the AUX response position.
+        far_copy_to_seg(0, 0x6000, aux_boundary_fcb.as_mut_ptr(), 37)
+        BLOCK27_DS = 0; BLOCK27_DX = 0x6000; BLOCK27_CX = 2
+        DMA_SEG = 0x1234; DMA_OFF = 0xFFFC
+        fcb_read_random_block27()
+        check_block(BLOCK27_STATUS == 2 && BLOCK27_ACTUAL == 1, 407, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        far_copy_from_seg(0, 0x6000, aux_boundary_fcb.as_mut_ptr(), 37)
+        check(aux_boundary_fcb[24] == DEV_AUX && aux_boundary_fcb[33] == 128 && aux_boundary_fcb[34] == 0 && aux_boundary_fcb[35] == 0, 408)
+        check(aux_boundary_fcb[32] == 0 && aux_boundary_fcb[12] == 1 && aux_boundary_fcb[13] == 0, 409)
+        check(FAR_MEMORY[0] == 0x5A && FAR_MEMORY[0xFFFB] == 0xCC, 410)
+        check(FAR_MEMORY[0xFFFC] == 0x41 && FAR_MEMORY[0xFFFD] == 0x42 && FAR_MEMORY[0xFFFE] == 0x43 && FAR_MEMORY[0xFFFF] == 0x44, 419)
+        check(AUX_REQUESTS == 4 && AUX_RESPONSE_POS == 4, 411)
+
+        far_copy_to_seg(0, 0x6000, aux_boundary_fcb.as_mut_ptr(), 37)
+        BLOCK27_DS = 0; BLOCK27_DX = 0x6000; BLOCK27_CX = 1
+        DMA_SEG = 0x1234; DMA_OFF = 0x7000
+        i = 0
+        while i < 8 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x7000 + i) as! isize), 0xCC); i = i + 1 }
+        fcb_read_random_block27()
+        check_block(BLOCK27_STATUS == 0 && BLOCK27_ACTUAL == 1, 412, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        far_copy_from_seg(0, 0x6000, aux_boundary_fcb.as_mut_ptr(), 37)
+        check(aux_boundary_fcb[24] == DEV_AUX && aux_boundary_fcb[33] == 129 && aux_boundary_fcb[34] == 0 && aux_boundary_fcb[35] == 0, 413)
+        check(aux_boundary_fcb[32] == 1 && aux_boundary_fcb[12] == 1 && aux_boundary_fcb[13] == 0, 414)
+        check(FAR_MEMORY[0x7000] == 0xE1 && FAR_MEMORY[0x7001] == 0xF2 && FAR_MEMORY[0x7002] == 0x17 && FAR_MEMORY[0x7003] == 0x28, 415)
+        check(FAR_MEMORY[0x7004] == 0xCC && FAR_MEMORY[0x7005] == 0xCC && FAR_MEMORY[0x7006] == 0xCC && FAR_MEMORY[0x7007] == 0xCC, 416)
+        check(AUX_REQUESTS == 8 && AUX_RESPONSE_POS == 8, 417)
+        check(fcb_close(0, aux_boundary_fcb.as_mut_ptr()) == 0, 418)
 
         check(fcb_close(0, fcb.as_mut_ptr()) == 0, 156)
         // AH=21h uses production OPEN and rnd_work staging for AUX. A partial
