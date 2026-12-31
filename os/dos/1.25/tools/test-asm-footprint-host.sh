@@ -38,6 +38,7 @@ run_ok() {
     grep -q 'Dynamic stack use is unverified' "$scratch/$1.out"
 }
 run_bad() {
+    if [ "$2" != stale ]; then touch "$scratch/$2.map"; fi
     if sh "$project/tools/check-asm-footprint.sh" --linked "$scratch/ASM.COM" "$scratch/$2.map" > "$scratch/$1.out" 2>&1; then
         echo "expected failure: $1" >&2
         exit 1
@@ -50,6 +51,18 @@ run_ok cap cap
 make_file overflow 28673
 cp "$scratch/valid.map" "$scratch/overflow.map"
 run_bad overflow overflow
+grep -Fq 'exceeds the 28672-byte cap by 1 ' "$scratch/overflow.out"
+
+# Synthetic geometry from the #85 prototype. The file exceeds the
+# project budget even though the linked data fits below the stack.
+make_file prototype 40624
+sed -e 's/00008000/0000D4A8/' -e 's/00007000/00009EB0/' \
+    -e 's/0700:0000/09EB:0000/' -e 's/0710:0000/09FB:0000/g' \
+    -e 's/00000F00/000034F8/' "$scratch/valid.map" > "$scratch/prototype.map"
+run_bad prototype prototype
+grep -Fq 'exceeds the 28672-byte cap by 11952 bytes' "$scratch/prototype.out"
+grep -Fxq 'Static BSS-to-stack headroom: 11094 bytes' "$scratch/prototype.out"
+grep -Fq 'Dynamic stack use is unverified' "$scratch/prototype.out"
 
 make_file malformed 1000
 sed 's/00008000/not-a-size/' "$scratch/valid.map" > "$scratch/malformed.map"
@@ -59,6 +72,8 @@ sed '/_BSS/d' "$scratch/valid.map" > "$scratch/truncated.map"
 run_bad truncated truncated
 make_file overlap 1000
 sed 's/0710:0000       00000F00/0708:0000       00000F00/' "$scratch/valid.map" > "$scratch/overlap.map"
+run_bad overlap overlap
+grep -Fq 'overlapping segments' "$scratch/overlap.out"
 make_file stale 1000
 cp "$scratch/valid.map" "$scratch/stale.map"
 touch -t 200001010000 "$scratch/stale.map"
@@ -67,8 +82,9 @@ run_bad stale stale
 make_file origin 1000
 sed 's/0000:0000       00007000/0001:0000       00007000/' "$scratch/valid.map" > "$scratch/origin.map"
 run_bad origin origin
-make_file bss-cross 1000
-sed -e 's/00008000/0000FFFE/' -e 's/00000F00/00008FFE/' "$scratch/valid.map" > "$scratch/bss-cross.map"
+make_file bss-cross 28672
+sed -e 's/00008000/0000FFFE/' -e 's/00000F00/00008EFE/' "$scratch/valid.map" > "$scratch/bss-cross.map"
 run_bad bss-cross bss-cross
+grep -Fq 'BSS reaches or crosses startup stack start' "$scratch/bss-cross.out"
 
-printf 'ASM footprint host regression passed: exact cap, overflow, malformed, truncated, overlap, wrong origin, stale map, and BSS/stack collision. Evidence: %s\n' "$scratch"
+printf 'ASM footprint host regression passed: exact cap, oversize layout, overflow, malformed, truncated, overlap, wrong origin, stale map, and BSS/stack collision. Evidence: %s\n' "$scratch"
