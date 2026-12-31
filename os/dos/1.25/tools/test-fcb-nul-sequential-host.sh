@@ -1768,6 +1768,53 @@ fn main() {
         check(prn_fcb[24] == DEV_PRN && prn_fcb[33] == 4 && prn_fcb[32] == 4 && prn_fcb[12] == 0, 329)
         check(CON_OUT_LEN == prn_con_before && AUX_OUT_LEN == prn_aux_before, 330)
         check(FAR_MEMORY[0x73FF] == 0xA5 && FAR_MEMORY[0x7480] == 0x5A, 331)
+
+        // PRN block writes follow SETUP's whole-record DMA trim, then
+        // emit raw bytes through LISTOUT without CON/AUX side effects.
+        prn_fcb[14] = 4; prn_fcb[15] = 0
+        prn_fcb[33] = 127; prn_fcb[34] = 0; prn_fcb[35] = 0; prn_fcb[36] = 0
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0xFFFB), 0xA5)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0xFFFC), 0xA6)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr(), 0x5A)
+        i = 0
+        while i < 3 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0xFFFD + i) as! isize), 0xCC); i = i + 1 }
+        far_copy_to_seg(0, 0x6900, prn_fcb.as_mut_ptr(), 37)
+        BLOCK28_DS = 0; BLOCK28_DX = 0x6900; BLOCK28_CX = 2
+        DMA_SEG = 0; DMA_OFF = 0xFFFD; PRN_OUT_LEN = 0
+        const prn_disk_reads = DISK_READS; const prn_disk_writes = DISK_WRITES
+        const prn_fat_loads = FAT_LOADS; const prn_dir_reads = DIR_READS
+        const prn_aux_requests = AUX_REQUESTS; const prn_con_writes = CONSOLE_WRITES
+        fcb_write_random_block28()
+        check_block(BLOCK28_STATUS == 2 && BLOCK28_ACTUAL == 0 && PRN_OUT_LEN == 0, 384, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        far_copy_from_seg(0, 0x6900, prn_fcb.as_mut_ptr(), 37)
+        check(prn_fcb[24] == DEV_PRN && prn_fcb[33] == 127 && prn_fcb[34] == 0 && prn_fcb[35] == 0 && prn_fcb[36] == 0, 385)
+        check(prn_fcb[32] == 127 && prn_fcb[12] == 0 && prn_fcb[13] == 0 && prn_fcb[14] == 4 && prn_fcb[15] == 0, 386)
+        check(FAR_MEMORY[0xFFFB] == 0xA5 && FAR_MEMORY[0xFFFC] == 0xA6 && FAR_MEMORY[0] == 0x5A && FAR_MEMORY[0xFFFD] == 0xCC && FAR_MEMORY[0xFFFE] == 0xCC && FAR_MEMORY[0xFFFF] == 0xCC, 387)
+        i = 0
+        while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0xFFFC + i) as! isize), [65, 9, 66, 9][i as usize]); i = i + 1 }
+        far_copy_to_seg(0, 0x6900, prn_fcb.as_mut_ptr(), 37)
+        BLOCK28_DS = 0; BLOCK28_DX = 0x6900; BLOCK28_CX = 2; DMA_OFF = 0xFFFC
+        fcb_write_random_block28()
+        check_block(BLOCK28_STATUS == 2 && BLOCK28_ACTUAL == 1 && PRN_OUT_LEN == 4, 388, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        check(PRN_OUTBUF[0] == 65 && PRN_OUTBUF[1] == 9 && PRN_OUTBUF[2] == 66 && PRN_OUTBUF[3] == 9, 389)
+        far_copy_from_seg(0, 0x6900, prn_fcb.as_mut_ptr(), 37)
+        check(prn_fcb[24] == DEV_PRN && prn_fcb[33] == 128 && prn_fcb[34] == 0 && prn_fcb[35] == 0 && prn_fcb[36] == 0, 390)
+        check(prn_fcb[32] == 0 && prn_fcb[12] == 1 && prn_fcb[13] == 0 && prn_fcb[14] == 4 && prn_fcb[15] == 0, 391)
+        check(FAR_MEMORY[0xFFFB] == 0xA5 && FAR_MEMORY[0] == 0x5A, 392)
+        i = 0
+        while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x7000 + i) as! isize), [67, 9, 68, 9][i as usize]); i = i + 1 }
+        far_copy_to_seg(0, 0x6900, prn_fcb.as_mut_ptr(), 37)
+        BLOCK28_DS = 0; BLOCK28_DX = 0x6900; BLOCK28_CX = 1
+        DMA_OFF = 0x7000
+        fcb_write_random_block28()
+        check_block(BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 1 && PRN_OUT_LEN == 8, 393, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        check(PRN_OUTBUF[4] == 67 && PRN_OUTBUF[5] == 9 && PRN_OUTBUF[6] == 68 && PRN_OUTBUF[7] == 9, 394)
+        far_copy_from_seg(0, 0x6900, prn_fcb.as_mut_ptr(), 37)
+        check(prn_fcb[24] == DEV_PRN && prn_fcb[33] == 129 && prn_fcb[34] == 0 && prn_fcb[35] == 0 && prn_fcb[36] == 0, 395)
+        check(prn_fcb[32] == 1 && prn_fcb[12] == 1 && prn_fcb[13] == 0 && prn_fcb[14] == 4 && prn_fcb[15] == 0, 396)
+        check(FAR_MEMORY[0xFFFB] == 0xA5 && FAR_MEMORY[0] == 0x5A, 397)
+        check(CON_OUT_LEN == prn_con_before && AUX_OUT_LEN == prn_aux_before && AUX_REQUESTS == prn_aux_requests && CONSOLE_WRITES == prn_con_writes, 398)
+        check(DISK_READS == prn_disk_reads && DISK_WRITES == prn_disk_writes && FAT_LOADS == prn_fat_loads && DIR_READS == prn_dir_reads, 399)
         check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == 0 && DIR_READS == 0 && CON_OUT_LEN == prn_con_before && AUX_OUT_LEN == prn_aux_before, 332)
 
         // CON AH=28h must trim at the DMA boundary before WRTCON/OUT. A
