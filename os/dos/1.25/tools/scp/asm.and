@@ -1090,7 +1090,7 @@ fn line_size_pass1(st: State, src: [u8], a: usize, b: usize, end: usize, pc: usi
             return 5
         }
         if find_colon(src, x, xe) >= 0 { return 5 }
-        if x < xe && y >= ye && !name_match(src, a, b, "JMP") { return 3 }
+        if x < xe && y >= ye && r < 8 && !name_match(src, a, b, "JMP") && !memory(st, src, x, xe).5 { return 3 }
         if name_match(src, a, b, "JMP") && x < xe && y >= ye && memory(st, src, x, xe).5 == false { return 2 }
         if r >= 8 { return 2 }
         const (rm, _, dw, _, _, is_mem, _) = memory(st, src, x, xe)

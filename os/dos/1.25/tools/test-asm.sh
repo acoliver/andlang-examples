@@ -275,10 +275,25 @@ target: RET
         CALL NEAR target
 EOF
 "$work/asm" asm "$work/farforms.asm" "$work/farforms.com"
-printf '\352\000\000\000\020\232\064\022\000\040\377\057\377\037\377\057\377\037\377\047\377\027\352\041\001\000\000\232\041\001\000\000\303\352\041\001\000\000\232\041\001\000\000\353\364\351\361\377\350\356\377' >"$work/expected-farforms.com"
+printf '\352\000\000\000\020\232\064\022\000\040\377\057\377\037\377\057\377\037\377\047\377\027\352\040\001\000\000\232\040\001\000\000\303\352\040\001\000\000\232\040\001\000\000\353\363\351\360\377\350\355\377' >"$work/expected-farforms.com"
 cmp "$work/expected-farforms.com" "$work/farforms.com"
-printf 'bits 16\norg 100h\njmp 1000h:0\ncall 2000h:1234h\njmp dword [bx]\ncall dword [bx]\njmp far [bx]\ncall far [bx]\njmp word [bx]\ncall word [bx]\njmp far target\ncall far target\ntarget: ret\njmp dword target\ncall dword target\njmp short target\njmp near target\ncall near target\n' >"$work/nasm_src.asm"
+# NASM's flat binary format has no segment for a FAR label, and its DWORD
+# means a 32-bit near operand, so the oracle spells these as 0:target and FAR.
+printf 'bits 16\norg 100h\njmp 1000h:0\ncall 2000h:1234h\njmp far [bx]\ncall far [bx]\njmp far [bx]\ncall far [bx]\njmp word [bx]\ncall word [bx]\njmp 0:target\ncall 0:target\ntarget: ret\njmp 0:target\ncall 0:target\njmp short target\njmp near target\ncall near target\n' >"$work/nasm_src.asm"
 nasm_check farforms "$work/farforms.com" "$work/nasm_src.asm"
+
+# CALL through a register or memory is two bytes plus its displacement.
+# The DW after each form holds the address pass one gave the label.
+check_call_label() {
+    printf '        ORG 100H\n        %s\ntarget: DW target\n' "$1" >"$work/calllabel.asm"
+    "$work/asm" asm "$work/calllabel.asm" "$work/calllabel.com"
+    printf "$2" >"$work/expected-calllabel.com"
+    cmp "$work/expected-calllabel.com" "$work/calllabel.com"
+}
+check_call_label 'CALL BX' '\377\323\002\001'
+check_call_label 'CALL [BX]' '\377\027\002\001'
+check_call_label 'CALL [BX+1234H]' '\377\227\064\022\004\001'
+check_call_label 'CALL [1234H]' '\377\026\064\022\004\001'
 
 # Forward references in memory displacements, $ and 0x literals,
 # local labels scoped by their global, RETF, EVEN/ALIGN padding.
