@@ -762,6 +762,56 @@ fn main() {
         check(fcb[24] == DEV_CON && fcb[32] == 3 && CON_INPUT_CALLS == 4, 170)
         check(FAR_MEMORY[0x64FF] == 0xA5 && FAR_MEMORY[0x6504] == 0x5A, 177)
         check(DISK_READS == 0 && DISK_WRITES == 0 && FAT_LOADS == fat_before + 1 && DIR_READS == before + 1, 178)
+        // Segment trimming must not fetch a CON line that cannot fit, and
+        // a partial block must resume from its returned RR with safe DMA.
+        CON_INPUT_CALLS = 0; CON_LINE_LEN = 0; CON_LINE_POS = 0; CON_CTRLZ = false
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(0), 65); std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(1), 66)
+        std.ptr.write(CON_TEST_LENGTHS.as_mut_ptr().offset(0), 2)
+        std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(8), 67); std.ptr.write(CON_TEST_DATA.as_mut_ptr().offset(9), 68)
+        std.ptr.write(CON_TEST_LENGTHS.as_mut_ptr().offset(1), 2)
+        fcb[14] = 4; fcb[15] = 0; fcb[33] = 127; fcb[34] = 0; fcb[35] = 0; fcb[36] = 0
+        fcb[12] = 0; fcb[13] = 0; fcb[32] = 127
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x64FF), 0xA5)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6500), 0xCC)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0x6504), 0x5A)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0xFFFB), 0xA5)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0xFFFC), 0xCC)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0xFFFD), 0xCC)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0xFFFE), 0xCC)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr().offset(0xFFFF), 0xCC)
+        std.ptr.write(FAR_MEMORY.as_mut_ptr(), 0x5A)
+        far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        BLOCK27_DS = 0; BLOCK27_DX = 0x6000; BLOCK27_CX = 2; DMA_SEG = 0; DMA_OFF = 0xFFFD
+        fcb_read_random_block27()
+        check_block(BLOCK27_STATUS == 2 && BLOCK27_ACTUAL == 0, 210, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        check(CON_INPUT_CALLS == 0, 402)
+        check_block(fcb[24] == DEV_CON && fcb[33] == 127 && fcb[34] == 0 && fcb[35] == 0 && fcb[36] == 0, 211, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(fcb[32] == 127 && fcb[12] == 0 && fcb[13] == 0, 212, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(FAR_MEMORY[0xFFFB] == 0xA5 && FAR_MEMORY[0xFFFC] == 0xCC && FAR_MEMORY[0xFFFD] == 0xCC && FAR_MEMORY[0xFFFE] == 0xCC && FAR_MEMORY[0] == 0x5A, 213, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(FAR_MEMORY[0x64FF] == 0xA5 && FAR_MEMORY[0x6500] == 0xCC && FAR_MEMORY[0x6504] == 0x5A, 224, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        // Exactly one four-byte record fits at FFFCh. The first line is
+        // consumed; retry with the returned FCB and safe DMA consumes the
+        // second line without resetting the input adapter or CON cursor.
+        BLOCK27_CX = 2; DMA_OFF = 0xFFFC
+        fcb_read_random_block27()
+        check_block(BLOCK27_STATUS == 2 && BLOCK27_ACTUAL == 1, 214, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        check(CON_INPUT_CALLS == 1, 407)
+        check_block(FAR_MEMORY[0x64FF] == 0xA5 && FAR_MEMORY[0x6500] == 0xCC && FAR_MEMORY[0x6504] == 0x5A, 225, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(fcb[24] == DEV_CON && fcb[33] == 128 && fcb[34] == 0 && fcb[35] == 0 && fcb[36] == 0, 215, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(fcb[32] == 0 && fcb[12] == 1 && fcb[13] == 0, 216, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(FAR_MEMORY[0xFFFB] == 0xA5 && FAR_MEMORY[0xFFFC] == 65 && FAR_MEMORY[0xFFFD] == 66 && FAR_MEMORY[0xFFFE] == 13 && FAR_MEMORY[0xFFFF] == 10 && FAR_MEMORY[0] == 0x5A, 217, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        BLOCK27_DS = 0; BLOCK27_DX = 0x6000; BLOCK27_CX = 1; DMA_OFF = 0x6500
+        fcb_read_random_block27()
+        check_block(BLOCK27_STATUS == 0 && BLOCK27_ACTUAL == 1, 218, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
+        check(CON_INPUT_CALLS == 2, 412)
+        check_block(fcb[24] == DEV_CON && fcb[33] == 129 && fcb[34] == 0 && fcb[35] == 0 && fcb[36] == 0, 219, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(fcb[32] == 1 && fcb[12] == 1 && fcb[13] == 0, 220, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(FAR_MEMORY[0x6500] == 67 && FAR_MEMORY[0x6501] == 68 && FAR_MEMORY[0x6502] == 13 && FAR_MEMORY[0x6503] == 10, 221, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(FAR_MEMORY[0x64FF] == 0xA5 && FAR_MEMORY[0x6504] == 0x5A, 223, BLOCK27_STATUS, BLOCK27_ACTUAL)
         // AH=27h continues when a CON line ends exactly at a record boundary.
         // A later partial line ends the block and leaves the following line buffered.
         CON_INPUT_CALLS = 0; CON_LINE_LEN = 0; CON_LINE_POS = 0; CON_CTRLZ = false

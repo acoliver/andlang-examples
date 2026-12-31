@@ -163,6 +163,20 @@ returns. The extracted guest matches, so this adds comparison coverage without
 a production edit. The evidence remains host-extracted, not guest execution or
 runtime stack-fit proof; #80 guest verification still needs to connect runtime
 stack fit, and C01 remains open.
+
+The new DMA-limit comparison uses the same extracted AH=27h and CON input
+routines. With `RECSIZ=4`, RR=127 and two queued lines, `0000:FFFD` trims two records
+to zero before READDEV, returning `AL/CX=2/0` with zero input fetches and
+preserving `RR/NR/extent=127/127/0`. At `0000:FFFC`, PARTSEG permits one
+record, returning `2/1`, exact `AB CR LF` and `RR/NR/extent=128/0/1`; a retry
+through the returned FCB at safe DMA returns `0/1`, exact `CD CR LF` and
+`129/1/1`. Input fetch totals are 0, 1 and 2. The
+fixture checks the byte before and after the wrapped DTA, offset zero, FCB
+DEVID/RR/NR/extent, DTA contents and unused suffix. This matches
+`SETUP`/`PARTSEG`'s whole-record division (`MSDOS.ASM:1471-1585`),
+`BLKRD`/`FINBLK` (`1420-1451`) and `READCON`/`TRANBUF` (`1791-1857`). The
+production source matches the pinned path; this is extracted-host evidence,
+not a guest run or runtime stack-fit result.
 The focused fixture also invokes extracted `buffered_input` with explicit
 capacities 0, 1 and 3. In pinned BUFIN, `AL=0` returns before reading input
 (`MSDOS.ASM:2705-2712`); positive `AL` sets `DL=AL-1`, reserving the final
