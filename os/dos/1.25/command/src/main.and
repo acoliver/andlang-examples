@@ -216,19 +216,10 @@ fn print_msg(p: *mut u8) {
     print_crlf()
 }
 
-// Print exactly two decimal digits of v (0..99), leading zero kept,
-// as the original's OUT2/AAM renders clock fields. A value above 99
-// would print only its low two digits; every caller passes a clock
-// field (0..59) or 0. Staged in a static so the two divisions do
-// not re-read the caller's register frame.
-static mut DT_DIGIT: u8 = 0
-
-@unchecked
+// The argument is already a local snapshot of the clock field.
 fn print_2digit(v: u8) {
-    DT_DIGIT = v / 10
-    con_out(0x30 + DT_DIGIT)
-    DT_DIGIT = v % 10
-    con_out(0x30 + DT_DIGIT)
+    con_out(0x30 + v / 10)
+    con_out(0x30 + v % 10)
 }
 
 // Print a decimal number, most significant digit first.
@@ -634,7 +625,7 @@ fn tsr_handler(r: Intpack) -> u16 {
         // W1019 relocations in the image; removing them from the
         // emitter would be a compiler change, so each handler
         // restores DS=CS here before touching any static.
-        asm "mov ax, cs; mov ds, ax;"
+        std.x86.restore_ds_from_cs()
         TSR_KEEP = if r.dx == 0 { 0 } else { ((r.dx as! u32 + 15) >> 4) as! u16 }
         TSR_BASE = r.cs
         // INT 22h holds the shell's terminate address (resume_shell,
@@ -646,7 +637,7 @@ fn tsr_handler(r: Intpack) -> u16 {
         // vector through ES=0 and retf's to it, so no staged
         // pointer and no relocation is involved. The interrupt
         // frame is discarded with the child's stack, as before.
-        asm "cli; xor ax, ax; push ax; pop es; mov bx, 0x88; push es:[bx+2]; push es:[bx]; retf;"
+        std.x86.resume_int22()
         loop {}
     }
 }
@@ -665,11 +656,11 @@ fn tsr_handler(r: Intpack) -> u16 {
 fn ctrlc_handler(r: Intpack) -> u16 {
     unsafe {
         // Same DS=0 prologue defect as tsr_handler (see above).
-        asm "mov ax, cs; mov ds, ax;"
+        std.x86.restore_ds_from_cs()
         CTRL_C_PENDING = 1
         // Same direct-IVT jump as tsr_handler: no staged far
         // pointer, no W1019 segment relocation.
-        asm "cli; xor ax, ax; push ax; pop es; mov bx, 0x88; push es:[bx+2]; push es:[bx]; retf;"
+        std.x86.resume_int22()
         loop {}
     }
 }
@@ -754,21 +745,21 @@ static mut END_BATCH_MSG: [u8; 33] = [84,101,114,109,105,110,97,116,101,32,98,97
 // via ctrlc_restore when a Ctrl-C fired or via the first-entry
 // block when the shell re-enters. See the coordination note in
 // tools/build-command.sh.
-static mut CRIT24_LEAD: [u8; 10] = [67,114,105,116,105,99,97,108,32,36] // "Critical $"
-static mut CRIT24_DRIVE_TAIL: [u8; 4] = [58,32,36,0] // ": $"
-static mut CRIT24_PROMPT: [u8; 24] = [65,98,111,114,116,44,32,82,101,116,114,121,44,32,73,103,110,111,114,101,63,32,36,0] // "Abort, Retry, Ignore? $"
-static mut CRIT24_R0: [u8; 18] = [66,111,111,116,32,115,101,99,116,111,114,32,114,101,97,100,36,0] // "Boot sector read$"
-static mut CRIT24_R0W: [u8; 20] = [66,111,111,116,32,115,101,99,116,111,114,32,119,114,105,116,101,36,0,0] // "Boot sector write$"
-static mut CRIT24_R1: [u8; 12] = [70,65,84,32,114,101,97,100,36,0,0,0] // "FAT read$"
-static mut CRIT24_R1W: [u8; 13] = [70,65,84,32,119,114,105,116,101,36,0,0,0] // "FAT write$"
-static mut CRIT24_R2: [u8; 17] = [68,105,114,101,99,116,111,114,121,32,114,101,97,100,36,0,0] // "Directory read$"
-static mut CRIT24_R2W: [u8; 18] = [68,105,114,101,99,116,111,114,121,32,119,114,105,116,101,36,0,0] // "Directory write$"
-static mut CRIT24_R3: [u8; 17] = [68,97,116,97,32,97,114,101,97,32,114,101,97,100,36,0,0] // "Data area read$"
-static mut CRIT24_R3W: [u8; 18] = [68,97,116,97,32,97,114,101,97,32,119,114,105,116,101,36,0,0] // "Data area write$"
-static mut CRIT24_BADFAT: [u8; 20] = [66,97,100,32,70,65,84,32,114,101,97,100,32,101,114,114,111,114,36,0] // "Bad FAT read error$"
-static mut CRIT24_BADFAT_W: [u8; 21] = [66,97,100,32,70,65,84,32,119,114,105,116,101,32,101,114,114,111,114,36,0] // "Bad FAT write error$"
-static mut CRIT24_UNKNOWN: [u8; 20] = [85,110,107,110,111,119,110,32,100,105,115,107,32,101,114,114,111,114,36,0] // "Unknown disk error$"
-static mut CRIT24_NL: [u8; 3] = [13, 10, 36] // CR LF $
+static CRIT24_LEAD: [u8; 10] = [67,114,105,116,105,99,97,108,32,36] // "Critical $"
+static CRIT24_DRIVE_TAIL: [u8; 4] = [58,32,36,0] // ": $"
+static CRIT24_PROMPT: [u8; 24] = [65,98,111,114,116,44,32,82,101,116,114,121,44,32,73,103,110,111,114,101,63,32,36,0] // "Abort, Retry, Ignore? $"
+static CRIT24_R0: [u8; 18] = [66,111,111,116,32,115,101,99,116,111,114,32,114,101,97,100,36,0] // "Boot sector read$"
+static CRIT24_R0W: [u8; 20] = [66,111,111,116,32,115,101,99,116,111,114,32,119,114,105,116,101,36,0,0] // "Boot sector write$"
+static CRIT24_R1: [u8; 12] = [70,65,84,32,114,101,97,100,36,0,0,0] // "FAT read$"
+static CRIT24_R1W: [u8; 13] = [70,65,84,32,119,114,105,116,101,36,0,0,0] // "FAT write$"
+static CRIT24_R2: [u8; 17] = [68,105,114,101,99,116,111,114,121,32,114,101,97,100,36,0,0] // "Directory read$"
+static CRIT24_R2W: [u8; 18] = [68,105,114,101,99,116,111,114,121,32,119,114,105,116,101,36,0,0] // "Directory write$"
+static CRIT24_R3: [u8; 17] = [68,97,116,97,32,97,114,101,97,32,114,101,97,100,36,0,0] // "Data area read$"
+static CRIT24_R3W: [u8; 18] = [68,97,116,97,32,97,114,101,97,32,119,114,105,116,101,36,0,0] // "Data area write$"
+static CRIT24_BADFAT: [u8; 20] = [66,97,100,32,70,65,84,32,114,101,97,100,32,101,114,114,111,114,36,0] // "Bad FAT read error$"
+static CRIT24_BADFAT_W: [u8; 21] = [66,97,100,32,70,65,84,32,119,114,105,116,101,32,101,114,114,111,114,36,0] // "Bad FAT write error$"
+static CRIT24_UNKNOWN: [u8; 20] = [85,110,107,110,111,119,110,32,100,105,115,107,32,101,114,114,111,114,36,0] // "Unknown disk error$"
+static CRIT24_NL: [u8; 3] = [13, 10, 36] // CR LF $
 static mut CRIT_AX: u16 = 0
 static mut CRIT_SS: u16 = 0
 static mut CRIT_SP: u16 = 0
@@ -801,14 +792,10 @@ fn bios_in() -> u8 {
 // Print a '$'-terminated string through the BIOS teletype.
 // print_str uses INT 21h AH=09h, which is re-entrant through the
 // kernel dispatch; this handler must not use it.
-@unchecked
-fn bios_print(p: *mut u8) {
-    unsafe {
-        var q = p
-        while std.ptr.read(q) != 0x24 {
-            bios_out(std.ptr.read(q))
-            q = q.offset(1)
-        }
+fn bios_print(bytes: [u8]) {
+    for c in bytes {
+        if c == 0x24 { break }
+        bios_out(c)
     }
 }
 
@@ -820,47 +807,38 @@ fn bios_print(p: *mut u8) {
 // directory is 2, data area is 3.
 // Unknown classes fall back to the generic text. The caller
 // prints the drive letter and the "Abort, Retry, Ignore?" prompt.
-@unchecked
-fn crit24_text(class: u8) -> *mut u8 {
-    if class == 0x80 {
-        return CRIT24_BADFAT.as_mut_ptr()
+fn crit24_text(class: u8) {
+    match class {
+        0 => bios_print(CRIT24_R0[..]),
+        1 => bios_print(CRIT24_R0W[..]),
+        2 => bios_print(CRIT24_R1[..]),
+        3 => bios_print(CRIT24_R1W[..]),
+        4 => bios_print(CRIT24_R2[..]),
+        5 => bios_print(CRIT24_R2W[..]),
+        6 => bios_print(CRIT24_R3[..]),
+        7 => bios_print(CRIT24_R3W[..]),
+        0x80 => bios_print(CRIT24_BADFAT[..]),
+        0x81 => bios_print(CRIT24_BADFAT_W[..]),
+        _ => bios_print(CRIT24_UNKNOWN[..]),
     }
-    if class == 0x81 {
-        return CRIT24_BADFAT_W.as_mut_ptr()
-    }
-    const region = class >> 1
-    const write = class & 1
-    if region == 0 {
-        return if write != 0 { CRIT24_R0W.as_mut_ptr() } else { CRIT24_R0.as_mut_ptr() }
-    }
-    if region == 1 {
-        return if write != 0 { CRIT24_R1W.as_mut_ptr() } else { CRIT24_R1.as_mut_ptr() }
-    }
-    if region == 2 {
-        return if write != 0 { CRIT24_R2W.as_mut_ptr() } else { CRIT24_R2.as_mut_ptr() }
-    }
-    if region == 3 {
-        return if write != 0 { CRIT24_R3W.as_mut_ptr() } else { CRIT24_R3.as_mut_ptr() }
-    }
-    CRIT24_UNKNOWN.as_mut_ptr()
 }
 
 @unchecked
 fn critical_prompt() -> u16 {
     unsafe {
         const class = (CRIT_AX >> 8) as! u8
-        bios_print(CRIT24_NL.as_mut_ptr())
-        bios_print(CRIT24_LEAD.as_mut_ptr())
+        bios_print(CRIT24_NL[..])
+        bios_print(CRIT24_LEAD[..])
         bios_out(65 + (CRIT_AX as! u8))
-        bios_print(CRIT24_DRIVE_TAIL.as_mut_ptr())
-        bios_print(crit24_text(class))
+        bios_print(CRIT24_DRIVE_TAIL[..])
+        crit24_text(class)
         loop {
-            bios_print(CRIT24_NL.as_mut_ptr())
-            bios_print(CRIT24_PROMPT.as_mut_ptr())
+            bios_print(CRIT24_NL[..])
+            bios_print(CRIT24_PROMPT[..])
             const a = bios_in() & 0x5F
             bios_out(a)
             if a == 65 || a == 82 || a == 73 {
-                bios_print(CRIT24_NL.as_mut_ptr())
+                bios_print(CRIT24_NL[..])
                 if a == 65 { return 2 }
                 if a == 82 { return 1 }
                 return 0
@@ -873,7 +851,7 @@ fn critical_prompt() -> u16 {
 @unchecked
 fn crit24_handler(r: Intpack) -> u16 {
     unsafe {
-        asm "mov ax, cs; mov ds, ax;"
+        std.x86.restore_ds_from_cs()
         // Avoid BP-relative locals across the switch. Leave COMMAND's
         // active stack at 9000h intact for Retry and Ignore.
         CRIT_AX = r.ax
@@ -2551,6 +2529,7 @@ fn prompt_loop() {
                 do_file_op(line.offset(5), 0x13)
             } else if matches_word(line, len, DIR_NAME.as_mut_ptr(), 3) {
                 do_dir(LINE.as_mut_ptr().offset(5))
+                print_crlf()
             } else if matches_word(line, len, TYPE_NAME.as_mut_ptr(), 4) {
                 do_type(line.offset(4))
             } else {
@@ -2698,14 +2677,14 @@ fn dt_call(ah: u16, cx: u16, dx: u16) {
 @unchecked
 fn set_date(year: u16, month: u8, day: u8) -> bool {
     dt_call(0x2B, year, ((month as! u16) << 8) | (day as! u16))
-    (DT_AX & 0xFF) == 0
+    (unsafe { DT_AX } & 0xFF) == 0
 }
 
 // INT 21h AH=2Dh SETTIME (CX = hours<<8 | minutes, DX = secs<<8 | hund).
 @unchecked
 fn set_time(h: u8, m: u8, s: u8, hund: u8) -> bool {
     dt_call(0x2D, ((h as! u16) << 8) | (m as! u16), ((s as! u16) << 8) | (hund as! u16))
-    (DT_AX & 0xFF) == 0
+    (unsafe { DT_AX } & 0xFF) == 0
 }
 
 // Print the current date as the original does: the three-letter

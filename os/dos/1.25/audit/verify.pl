@@ -154,15 +154,34 @@ for my $i (0..$#io) {
 }
 # Read source-level token comparisons, never an executable. A lookup hit says nothing about emission.
 my %lookup;
-my $in_mnemonic = 0;
+my ($table_line,$table_size,@packed)=(0,0);
 for my $n (1..$#{$input{$port{ASM}}}) {
     my $s=$input{$port{ASM}}[$n];
-    $in_mnemonic = 1 if $s =~ /^fn mnemonic_id\(/;
-    if ($in_mnemonic && $s =~ /tok_eq\d\(([\d, ]+)\).*return (\d+)/) {
-        $lookup{ASM}{pack('C*',split /, /,$1)}="mnemonic_id:$n=$2";
-    }
-    last if $in_mnemonic && $s eq '}';
+    if ($s =~ /^static mut MNEMONIC_TABLE: \[u8; (\d+)\] = \[/) { ($table_line,$table_size)=($n,$1); next }
+    next unless $table_line;
+    last if $s =~ /^\]/;
+    push @packed,$s =~ /(\d+)/g;
 }
+die 'mnemonic table size' unless $table_line && @packed==$table_size;
+my ($pos,$word,$records)=(0,'',0);
+while ($pos<@packed) {
+    my $header=$packed[$pos]|($packed[$pos+1]<<8);
+    $pos+=2;
+    my ($id,$len,$prefix)=($header&511,($header>>9)&15,$header>>13);
+    die "mnemonic record $records" if $prefix>$len || $prefix>length $word;
+    $word=substr($word,0,$prefix);
+    for my $k (0..$len-$prefix-1) {
+        my ($byte,$shift)=($pos+int($k*5/8),($k*5)%8);
+        my $bits=$packed[$byte]|(($packed[$byte+1]//0)<<8);
+        my $code=($bits>>$shift)&31;
+        $word.=substr('ABCDEFGHIJKLMNOPQRSTUVWXYZ120',$code,1);
+    }
+    $pos+=int((($len-$prefix)*5+7)/8);
+    die "duplicate mnemonic $word" if $lookup{ASM}{$word};
+    $lookup{ASM}{$word}="mnemonic_id:$table_line=$id";
+    $records++;
+}
+die 'mnemonic count' unless $records==313;
 my $end_if_start=0;
 for my $n (344..409,503..508) {
     my $s=$input{$port{TRANS}}[$n];
