@@ -54,6 +54,24 @@ import std.env
 import std.fs
 import std.process
 
+// std.fs.write_file takes a str, which cannot carry arbitrary bytes, so
+// binary output calls the runtime function beneath it. Building a std.io
+// Error from its code is private to std, so the message is formatted here.
+extern "C" {
+    fn and_rt_fs_write(path: *u8, length: usize, data: *u8, data_length: usize) -> i32
+    fn and_rt_os_error_message(code: i32, out: *mut String)
+}
+
+fn write_bytes(path: str, data: [u8]) -> Result[(), String] {
+    const code = unsafe { and_rt_fs_write(path.as_ptr(), path.len(), data.as_ptr(), data.len()) }
+    if code != 0 {
+        var message = String.new()
+        unsafe { and_rt_os_error_message(code, std.ptr.addr_of_mut(mut message)) }
+        return Err("{message} (os error {code})")
+    }
+    Ok(())
+}
+
 fn fail(message: str) -> Never {
     eprintln("HEX2BIN: {message}")
     process.exit(1)
@@ -81,10 +99,10 @@ fn hexchk_value(byte: u8) -> i32 {
     -1
 }
 
-fn hex_byte(text: str, at: usize) -> u8 {
+fn hex_byte(text: [u8], at: usize) -> u8 {
     if at + 1 >= text.len() { fail("truncated hexadecimal byte") }
-    const hi = digit(text.byte_at(at))
-    const lo = digit(text.byte_at(at + 1))
+    const hi = digit(text[at])
+    const lo = digit(text[at + 1])
     if hi < 0 || lo < 0 { fail("invalid hexadecimal digit") }
     ((hi << 4) | lo) as! u8
 }
@@ -150,18 +168,9 @@ fn has_extension(path: str) -> bool {
 }
 
 fn append_extension(path: str, ext: str) -> String {
-    var out = String.new()
-    var i = 0
-    while i < path.len() {
-        fs.push_byte(std.ptr.addr_of_mut(mut out), path.byte_at(i))
-        i += 1
-    }
-    fs.push_byte(std.ptr.addr_of_mut(mut out), 46)
-    i = 0
-    while i < ext.len() {
-        fs.push_byte(std.ptr.addr_of_mut(mut out), ext.byte_at(i))
-        i += 1
-    }
+    var out = String.from(path)
+    out.push_str(".")
+    out.push_str(ext)
     out
 }
 
@@ -174,9 +183,9 @@ fn append_extension(path: str, ext: str) -> String {
 // Non-hex digits inside a record are errors (HEXCHK sets the
 // carry and HEXDIG jumps to ERROR). The destination must stay
 // within the 64 KiB segment for every store.
-fn hist_hexdig(data: str, at: usize) -> i32 {
+fn hist_hexdig(data: [u8], at: usize) -> i32 {
     if at >= data.len() { fail("Error in HEX file--conversion aborted") }
-    const b = data.byte_at(at)
+    const b = data[at]
     if b == 26 { fail("Error in HEX file--conversion aborted") }
     hexchk_value(b)
 }
@@ -184,7 +193,7 @@ fn hist_hexdig(data: str, at: usize) -> i32 {
 // A pair of hex digits forms one byte. HEXCHK is called
 // twice; a failed digit leaves the carry set and HEXDIG
 // jumps to ERROR.
-fn hist_get_byte(data: str, at: usize) -> (u8, usize) {
+fn hist_get_byte(data: [u8], at: usize) -> (u8, usize) {
     const hi = hist_hexdig(data, at)
     if hi < 0 { fail("Error in HEX file--conversion aborted") }
     const lo = hist_hexdig(data, at + 1)
@@ -192,18 +201,18 @@ fn hist_get_byte(data: str, at: usize) -> (u8, usize) {
     (((hi << 4) | lo) as! u8, at + 2)
 }
 
-fn historical_convert(source: String, adjustment: i32, output_path: str) {
-    var output = String.new()
+fn historical_convert(source: [u8], adjustment: i32, output_path: str) {
+    var output: List[u8] = List.new()
     var max_written = 0
     var pos = 0
 
     while pos < source.len() {
         // Search for ':' to start a line, skipping all other
         // bytes. Ctrl-Z ends the whole scan.
-        while pos < source.len() && source.byte_at(pos) != 58 && source.byte_at(pos) != 26 {
+        while pos < source.len() && source[pos] != 58 && source[pos] != 26 {
             pos += 1
         }
-        if pos >= source.len() || source.byte_at(pos) == 26 {
+        if pos >= source.len() || source[pos] == 26 {
             break
         }
         // At a ':'.
@@ -235,23 +244,23 @@ fn historical_convert(source: String, adjustment: i32, output_path: str) {
             at = next5
             const index = dest as! usize
             while output.len() <= index {
-                fs.push_byte(std.ptr.addr_of_mut(mut output), 0)
+                output.push(0)
             }
-            unsafe { std.ptr.write((output.as_ptr().offset(index as! isize)) as *mut u8, data_b) }
+            output[index] = data_b
             if index + 1 > max_written { max_written = index + 1 }
             dest += 1
             k += 1
         }
         pos = at
     }
-    match fs.write_file(output_path, output.as_str()) {
+    match write_bytes(output_path, output[..]) {
         Ok(_) => println("HEX2BIN: wrote {max_written} bytes to {output_path}"),
         Err(e) => fail("cannot write output: {e}"),
     }
 }
 
-fn strict_convert(source: String, adjustment: i32, output_path: str) {
-    var output = String.new()
+fn strict_convert(source: [u8], adjustment: i32, output_path: str) {
+    var output: List[u8] = List.new()
     var line_start = 0
     var max_written = 0
     var have_data = false
@@ -259,12 +268,12 @@ fn strict_convert(source: String, adjustment: i32, output_path: str) {
     var pos = 0
 
     while pos <= source.len() {
-        if pos == source.len() || source.byte_at(pos) == 10 {
+        if pos == source.len() || source[pos] == 10 {
             var end = pos
-            if end > line_start && source.byte_at(end - 1) == 13 { end -= 1 }
+            if end > line_start && source[end - 1] == 13 { end -= 1 }
             if end > line_start {
                 if eof { fail("data found after end-of-file record") }
-                if source.byte_at(line_start) != 58 { fail("record does not start with colon") }
+                if source[line_start] != 58 { fail("record does not start with colon") }
                 const line_len = end - line_start
                 if line_len < 11 { fail("truncated record") }
                 const count = hex_byte(source, line_start + 1) as! usize
@@ -287,8 +296,8 @@ fn strict_convert(source: String, adjustment: i32, output_path: str) {
                         const destination = (address as! i32) + adjustment + (n as! i32)
                         if destination < 0 || destination > 65535 { fail("address out of range") }
                         const index = destination as! usize
-                        while output.len() <= index { fs.push_byte(std.ptr.addr_of_mut(mut output), 0) }
-                        unsafe { std.ptr.write((output.as_ptr().offset(index as! isize)) as *mut u8, hex_byte(source, line_start + 9 + n * 2)) }
+                        while output.len() <= index { output.push(0) }
+                        output[index] = hex_byte(source, line_start + 9 + n * 2)
                         if !have_data || index + 1 > max_written { max_written = index + 1 }
                         have_data = true
                         n += 1
@@ -306,7 +315,7 @@ fn strict_convert(source: String, adjustment: i32, output_path: str) {
     }
     if !eof { fail("missing end-of-file record") }
     if !have_data { fail("input contains no data") }
-    match fs.write_file(output_path, output.as_str()) {
+    match write_bytes(output_path, output[..]) {
         Ok(_) => println("HEX2BIN: wrote {max_written} bytes to {output_path}"),
         Err(e) => fail("cannot write output: {e}"),
     }
@@ -329,41 +338,31 @@ fn main() {
     if n != 2 && n != 3 {
         fail("usage: hex2bin [--strict] <input.hex> <output.bin> [signed-hex-adjustment]")
     }
-    var in_name = String.new()
-    var out_name = String.new()
-    var k = 0
-    while k < rest[0].len() { fs.push_byte(std.ptr.addr_of_mut(mut in_name), rest[0].byte_at(k)); k += 1 }
-    k = 0
-    while k < rest[1].len() { fs.push_byte(std.ptr.addr_of_mut(mut out_name), rest[1].byte_at(k)); k += 1 }
+    var in_name = String.from(rest[0])
+    var out_name = String.from(rest[1])
     if strict {
         const adjustment = if n == 3 { parse_adjustment(rest[2]) } else { -256 }
-        const source = match fs.read_bytes(in_name.as_str()) {
+        const source = match fs.read(in_name.as_str()) {
             Ok(data) => data,
             Err(e) => fail("cannot read input: {e}"),
         }
-        strict_convert(source, adjustment, out_name.as_str())
+        strict_convert(source[..], adjustment, out_name.as_str())
     } else {
         // Historical defaulting: a bare input gains .HEX, a bare
         // output becomes .COM. The adjustment, when present, is
         // scanned from the second FCB's text; a trailing invalid
         // digit ends the scan instead of rejecting the argument.
         if !has_extension(in_name.as_str()) {
-            fs.push_byte(std.ptr.addr_of_mut(mut in_name), 46)
-            fs.push_byte(std.ptr.addr_of_mut(mut in_name), 72)
-            fs.push_byte(std.ptr.addr_of_mut(mut in_name), 69)
-            fs.push_byte(std.ptr.addr_of_mut(mut in_name), 88)
+            in_name.push_str(".HEX")
         }
         if !has_extension(out_name.as_str()) {
-            fs.push_byte(std.ptr.addr_of_mut(mut out_name), 46)
-            fs.push_byte(std.ptr.addr_of_mut(mut out_name), 67)
-            fs.push_byte(std.ptr.addr_of_mut(mut out_name), 79)
-            fs.push_byte(std.ptr.addr_of_mut(mut out_name), 77)
+            out_name.push_str(".COM")
         }
         const adjustment = if n == 3 { historical_adjustment(rest[2]) } else { -256 }
-        const source = match fs.read_bytes(in_name.as_str()) {
+        const source = match fs.read(in_name.as_str()) {
             Ok(data) => data,
             Err(e) => fail("File not found"),
         }
-        historical_convert(source, adjustment, out_name.as_str())
+        historical_convert(source[..], adjustment, out_name.as_str())
     }
 }

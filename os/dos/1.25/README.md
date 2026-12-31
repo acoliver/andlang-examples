@@ -94,8 +94,10 @@ copies, runs the new source-level regressions and decodes synthetic floppy
 images. It cannot establish a 16-bit link, stack fit, interrupt ABI or boot.
 Historical host harnesses that refer to the old target/debug compiler or
 use mutable statics in ordinary hosted mode still need their original
-experimental compiler. The recorded guest sizes and standalone results
-below predate this change. Re-run the target checks on fresh media.
+experimental compiler. The asm, trans and hex2bin host tools in
+tools/scp build with the pinned compiler. The recorded guest sizes and
+standalone results below predate this change. Re-run the target checks on
+fresh media.
 
 Watcom can run natively or in Docker. For native use, put `wcc`, `wasm`
 and `wlink` on `PATH` and set `WATCOM` and `OW` to the same tree. Otherwise
