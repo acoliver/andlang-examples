@@ -1,5 +1,6 @@
 #!/bin/sh
-# ./build.sh [export-directory]. Produces:
+# ./build.sh [export-directory] or ./build.sh --core (no work image or export).
+# Produces:
 #   build/dos125.exe     hosted EXE (default wcc/wlink, CRT startup)
 #   build/dos125.com     bare-metal kernel: a DOS EXE (MZ) linked with
 #                        src/kernel_startup.asm, wcc -s -zl, entry=start.
@@ -13,6 +14,12 @@
 set -eu
 cd "$(dirname "$0")"
 root=$(cd ../../../.. && pwd)
+core=0
+if [ "${1:-}" = --core ]; then
+    [ "$#" -eq 1 ] || { echo "usage: $0 --core" >&2; exit 2; }
+    core=1
+    shift
+fi
 OUT=${1:-build}
 mkdir -p build "$OUT"
 dos_project=$PWD
@@ -66,6 +73,10 @@ fi
 # cannot overwrite build/command/COMMAND.COM with a stale copy.
 bash tools/build-command.sh
 "$ANDLANG" run tools/mkboot.and build/dos125.com build/boot.bin build/dos125.img build/command/COMMAND.COM
+if [ "$core" -eq 1 ]; then
+    echo "Core images built. No work image was built or updated."
+    exit 0
+fi
 bash tools/build-work.sh
 if [ "$(cd "$OUT" && pwd)" != "$PWD/build" ]; then
     cp build/dos125.c build/dos125_hosted.obj build/dos125.exe build/dos125.com build/boot.bin \
