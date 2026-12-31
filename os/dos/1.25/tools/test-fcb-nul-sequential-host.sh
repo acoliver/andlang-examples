@@ -429,8 +429,10 @@ fn main() {
             const read_status: u8 = if dma == 0xFF81 { 2 } else { 1 }
             check_block(BLOCK27_STATUS == read_status && BLOCK27_ACTUAL == 0, 57, BLOCK27_STATUS, BLOCK27_ACTUAL)
             far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
-            check_block(fcb[24] == DEV_NUL && fcb[33] == 127 && fcb[34] == 0 && fcb[35] == 0, 58, BLOCK27_STATUS, BLOCK27_ACTUAL)
-            check_block(fcb[32] == 127 && fcb[12] == 0 && fcb[13] == 0, 59, BLOCK27_STATUS, BLOCK27_ACTUAL)
+            // NOROOM returns record zero when nothing fits.
+            const read_rr: u8 = if dma == 0xFF81 { 0 } else { 127 }
+            check_block(fcb[24] == DEV_NUL && fcb[33] == read_rr && fcb[34] == 0 && fcb[35] == 0, 58, BLOCK27_STATUS, BLOCK27_ACTUAL)
+            check_block(fcb[32] == read_rr && fcb[12] == 0 && fcb[13] == 0, 59, BLOCK27_STATUS, BLOCK27_ACTUAL)
             i = 0
             while i < 256 { check_block(FAR_MEMORY[(((dma as u32 + i as u32) as! u16) as usize)] == 0xCC, 60, BLOCK27_STATUS, BLOCK27_ACTUAL); i = i + 1 }
             check_block(FAR_MEMORY[before_dma] == 0xA5 && FAR_MEMORY[after_dma] == 0x5A, 65, BLOCK27_STATUS, BLOCK27_ACTUAL)
@@ -442,7 +444,7 @@ fn main() {
             const write_actual: u16 = if dma == 0xFF81 { 0 } else if dma == 0xFF80 { 1 } else { 2 }
             check_block(BLOCK28_STATUS == write_status && BLOCK28_ACTUAL == write_actual, 61, BLOCK28_STATUS, BLOCK28_ACTUAL)
             far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
-            const next_rr: u16 = 127 + write_actual
+            const next_rr: u16 = if write_actual == 0 { 0 } else { 127 + write_actual }
             check_block(fcb[24] == DEV_NUL && fcb[33] == next_rr as! u8 && fcb[34] == 0 && fcb[35] == 0, 62, BLOCK28_STATUS, BLOCK28_ACTUAL)
             check_block(fcb[32] == (next_rr % 128) as! u8 && fcb[12] == (next_rr / 128) as! u8 && fcb[13] == 0, 63, BLOCK28_STATUS, BLOCK28_ACTUAL)
             i = 0
@@ -479,8 +481,11 @@ fn main() {
                 const expected_status: u8 = if read_request_case == 0 { 0 } else if read_dma_case == 0 { 1 } else { 2 }
                 check_block(BLOCK27_STATUS == expected_status && BLOCK27_ACTUAL == 0, 75, BLOCK27_STATUS, BLOCK27_ACTUAL)
                 far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
-                check_block(fcb[24] == DEV_NUL && fcb[33] == 129 && fcb[34] == 0 && fcb[35] == 0, 76, BLOCK27_STATUS, BLOCK27_ACTUAL)
-                check_block(fcb[32] == 1 && fcb[12] == 1 && fcb[13] == 0, 77, BLOCK27_STATUS, BLOCK27_ACTUAL)
+                const no_room = read_request_case == 1 && read_dma_case == 1
+                const expected_rr: u8 = if no_room { 0 } else { 129 }
+                const expected_cursor: u8 = if no_room { 0 } else { 1 }
+                check_block(fcb[24] == DEV_NUL && fcb[33] == expected_rr && fcb[34] == 0 && fcb[35] == 0, 76, BLOCK27_STATUS, BLOCK27_ACTUAL)
+                check_block(fcb[32] == expected_cursor && fcb[12] == expected_cursor && fcb[13] == 0, 77, BLOCK27_STATUS, BLOCK27_ACTUAL)
                 check_block(fcb[16] == 0x34 && fcb[17] == 0x12 && fcb[18] == 0x78 && fcb[19] == 0x56, 78, BLOCK27_STATUS, BLOCK27_ACTUAL)
                 check_block(fcb[20] == 0x78 && fcb[21] == 0x56 && fcb[22] == 0x34 && fcb[23] == 0x12, 79, BLOCK27_STATUS, BLOCK27_ACTUAL)
                 check_block(fcb[25] == 0 && fcb[26] == 0, 80, BLOCK27_STATUS, BLOCK27_ACTUAL)
@@ -786,8 +791,10 @@ fn main() {
         check_block(BLOCK27_STATUS == 2 && BLOCK27_ACTUAL == 0, 210, BLOCK27_STATUS, BLOCK27_ACTUAL)
         far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
         check(CON_INPUT_CALLS == 0, 402)
-        check_block(fcb[24] == DEV_CON && fcb[33] == 127 && fcb[34] == 0 && fcb[35] == 0 && fcb[36] == 0, 211, BLOCK27_STATUS, BLOCK27_ACTUAL)
-        check_block(fcb[32] == 127 && fcb[12] == 0 && fcb[13] == 0, 212, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(fcb[24] == DEV_CON && fcb[33] == 0 && fcb[34] == 0 && fcb[35] == 0 && fcb[36] == 0, 211, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(fcb[32] == 0 && fcb[12] == 0 && fcb[13] == 0, 212, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        fcb[33] = 127
+        far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
         check_block(FAR_MEMORY[0xFFFB] == 0xA5 && FAR_MEMORY[0xFFFC] == 0xCC && FAR_MEMORY[0xFFFD] == 0xCC && FAR_MEMORY[0xFFFE] == 0xCC && FAR_MEMORY[0] == 0x5A, 213, BLOCK27_STATUS, BLOCK27_ACTUAL)
         check_block(FAR_MEMORY[0x64FF] == 0xA5 && FAR_MEMORY[0x6500] == 0xCC && FAR_MEMORY[0x6504] == 0x5A, 224, BLOCK27_STATUS, BLOCK27_ACTUAL)
         // Exactly one four-byte record fits at FFFCh. The first line is
@@ -850,7 +857,8 @@ fn main() {
         check_block(BLOCK27_STATUS == 2 && BLOCK27_ACTUAL == 0, 420, BLOCK27_STATUS, BLOCK27_ACTUAL)
         far_copy_from_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
         check(CON_INPUT_CALLS == 1, 421)
-        check_block(fcb[24] == DEV_CON && fcb[33] == 128 && fcb[34] == 0 && fcb[35] == 0 && fcb[36] == 0 && fcb[32] == 0 && fcb[12] == 1 && fcb[13] == 0, 422, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        check_block(fcb[24] == DEV_CON && fcb[33] == 0 && fcb[34] == 0 && fcb[35] == 0 && fcb[36] == 0 && fcb[32] == 0 && fcb[12] == 0 && fcb[13] == 0, 422, BLOCK27_STATUS, BLOCK27_ACTUAL)
+        fcb[33] = 128
         check_block(FAR_MEMORY[0xFFFB] == 0xA5 && FAR_MEMORY[0xFFFC] == 65 && FAR_MEMORY[0xFFFD] == 66 && FAR_MEMORY[0xFFFE] == 67 && FAR_MEMORY[0xFFFF] == 68 && FAR_MEMORY[0] == 0x5A, 423, BLOCK27_STATUS, BLOCK27_ACTUAL)
         far_copy_to_seg(0, 0x6000, fcb.as_mut_ptr(), 37)
         BLOCK27_CX = 1; DMA_OFF = 0x6500
@@ -1292,8 +1300,9 @@ fn main() {
         fcb_read_random_block27()
         check_block(BLOCK27_STATUS == 2 && BLOCK27_ACTUAL == 0, 402, BLOCK27_STATUS, BLOCK27_ACTUAL)
         far_copy_from_seg(0, 0x6000, aux_boundary_fcb.as_mut_ptr(), 37)
-        check(aux_boundary_fcb[24] == DEV_AUX && aux_boundary_fcb[33] == 127 && aux_boundary_fcb[34] == 0 && aux_boundary_fcb[35] == 0, 403)
-        check(aux_boundary_fcb[32] == 127 && aux_boundary_fcb[12] == 0 && aux_boundary_fcb[13] == 0, 404)
+        check(aux_boundary_fcb[24] == DEV_AUX && aux_boundary_fcb[33] == 0 && aux_boundary_fcb[34] == 0 && aux_boundary_fcb[35] == 0, 403)
+        check(aux_boundary_fcb[32] == 0 && aux_boundary_fcb[12] == 0 && aux_boundary_fcb[13] == 0, 404)
+        aux_boundary_fcb[33] = 127
         check(AUX_REQUESTS == 0 && AUX_RESPONSE_POS == 0, 405)
         check(FAR_MEMORY[0] == 0x5A && FAR_MEMORY[0xFFFB] == 0xCC && FAR_MEMORY[0xFFFC] == 0xCC && FAR_MEMORY[0xFFFD] == 0xCC && FAR_MEMORY[0xFFFE] == 0xCC && FAR_MEMORY[0xFFFF] == 0xCC, 406)
 
@@ -1511,8 +1520,9 @@ fn main() {
         fcb_write_random_block28()
         check_block(BLOCK28_STATUS == 2 && BLOCK28_ACTUAL == 0 && AUX_OUT_LEN == 0, 421, BLOCK28_STATUS, BLOCK28_ACTUAL)
         far_copy_from_seg(0, 0x6900, eof_aux_fcb.as_mut_ptr(), 37)
-        check_block(eof_aux_fcb[24] == 0xBE && eof_aux_fcb[33] == 127 && eof_aux_fcb[34] == 0 && eof_aux_fcb[35] == 0 && eof_aux_fcb[36] == 0, 422, BLOCK28_STATUS, BLOCK28_ACTUAL)
-        check_block(eof_aux_fcb[32] == 127 && eof_aux_fcb[12] == 0 && eof_aux_fcb[13] == 0, 423, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        check_block(eof_aux_fcb[24] == 0xBE && eof_aux_fcb[33] == 0 && eof_aux_fcb[34] == 0 && eof_aux_fcb[35] == 0 && eof_aux_fcb[36] == 0, 422, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        check_block(eof_aux_fcb[32] == 0 && eof_aux_fcb[12] == 0 && eof_aux_fcb[13] == 0, 423, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        eof_aux_fcb[33] = 127
         check(FAR_MEMORY[0] == 0x5A && FAR_MEMORY[0xFFFC] == 0x41 && FAR_MEMORY[0xFFFD] == 0x42 && FAR_MEMORY[0xFFFE] == 0x43 && FAR_MEMORY[0xFFFF] == 0x44 && FAR_MEMORY[1] == 0x46 && FAR_MEMORY[2] == 0x47 && FAR_MEMORY[3] == 0x48 && AUX_REQUESTS == 2 && AUX_RESPONSE_POS == 2, 424)
         far_copy_to_seg(0, 0x6900, eof_aux_fcb.as_mut_ptr(), 37)
         BLOCK28_DS = 0; BLOCK28_DX = 0x6900; DMA_OFF = 0xFFFC; BLOCK28_CX = 2
@@ -1787,8 +1797,9 @@ fn main() {
         fcb_write_random_block28()
         check_block(BLOCK28_STATUS == 2 && BLOCK28_ACTUAL == 0 && PRN_OUT_LEN == 0, 384, BLOCK28_STATUS, BLOCK28_ACTUAL)
         far_copy_from_seg(0, 0x6900, prn_fcb.as_mut_ptr(), 37)
-        check(prn_fcb[24] == DEV_PRN && prn_fcb[33] == 127 && prn_fcb[34] == 0 && prn_fcb[35] == 0 && prn_fcb[36] == 0, 385)
-        check(prn_fcb[32] == 127 && prn_fcb[12] == 0 && prn_fcb[13] == 0 && prn_fcb[14] == 4 && prn_fcb[15] == 0, 386)
+        check(prn_fcb[24] == DEV_PRN && prn_fcb[33] == 0 && prn_fcb[34] == 0 && prn_fcb[35] == 0 && prn_fcb[36] == 0, 385)
+        check(prn_fcb[32] == 0 && prn_fcb[12] == 0 && prn_fcb[13] == 0 && prn_fcb[14] == 4 && prn_fcb[15] == 0, 386)
+        prn_fcb[33] = 127
         check(FAR_MEMORY[0xFFFB] == 0xA5 && FAR_MEMORY[0xFFFC] == 0xA6 && FAR_MEMORY[0] == 0x5A && FAR_MEMORY[0xFFFD] == 0xCC && FAR_MEMORY[0xFFFE] == 0xCC && FAR_MEMORY[0xFFFF] == 0xCC, 387)
         i = 0
         while i < 4 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0xFFFC + i) as! isize), [65, 9, 66, 9][i as usize]); i = i + 1 }
@@ -1842,8 +1853,9 @@ fn main() {
         fcb_write_random_block28()
         check_block(BLOCK28_STATUS == 2 && BLOCK28_ACTUAL == 0, 366, BLOCK28_STATUS, BLOCK28_ACTUAL)
         far_copy_from_seg(0, 0x6900, con_write_fcb.as_mut_ptr(), 37)
-        check(con_write_fcb[24] == 0xBF && con_write_fcb[33] == 127 && con_write_fcb[34] == 0 && con_write_fcb[35] == 0 && con_write_fcb[36] == 0, 367)
-        check(con_write_fcb[32] == 127 && con_write_fcb[12] == 0 && con_write_fcb[13] == 0 && con_write_fcb[14] == 4 && con_write_fcb[15] == 0, 368)
+        check(con_write_fcb[24] == 0xBF && con_write_fcb[33] == 0 && con_write_fcb[34] == 0 && con_write_fcb[35] == 0 && con_write_fcb[36] == 0, 367)
+        check(con_write_fcb[32] == 0 && con_write_fcb[12] == 0 && con_write_fcb[13] == 0 && con_write_fcb[14] == 4 && con_write_fcb[15] == 0, 368)
+        con_write_fcb[33] = 127
         check(CON_OUT_LEN == 0 && PRN_OUT_LEN == 0 && CONSOLE_WRITES == 0 && CARPOS == 5, 369)
         check(FAR_MEMORY[0xFFFB] == 0xA5 && FAR_MEMORY[0xFFFC] == 0xA6 && FAR_MEMORY[0] == 0x5A && FAR_MEMORY[0xFFFD] == 0xCC && FAR_MEMORY[0xFFFE] == 0xCC && FAR_MEMORY[0xFFFF] == 0xCC, 370)
         i = 0

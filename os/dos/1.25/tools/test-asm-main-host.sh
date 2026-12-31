@@ -53,7 +53,10 @@ awk '
         next
     }
     !skip { if (annotation != "") { print annotation; annotation="" }; print }
-' "$source" | sed 's/const base = (0 as usize) as \*mut u8/const base = PSP.as_mut_ptr()/' >"$work/harness.and"
+' "$source" | sed -e 's/const base = (0 as usize) as \*mut u8/const base = PSP.as_mut_ptr()/' \
+    -e 's/std.x86.get_ds()/(0 as u16)/g' \
+    -e 's/std.x86.far_copy_from_seg(/asm_far_from_seg(/g' \
+    -e 's/std.x86.far_copy_to_seg(/asm_far_to_seg(/g' >"$work/harness.and"
 
 extract_functions() {
     source=$1
@@ -695,6 +698,29 @@ awk '/^static mut PARSE29_DS:/ { copy=1 } copy { print } /^static mut PARSE29_FC
 extract_functions "$kernel_source" parse29 parse29_field is_parse_skip_delim is_parse_delim is_parse_ctrl upper_parse \
     | sed -e 's/^fn parse29(/fn kernel_parse29(/' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
+
+// The assembler keeps its source one segment above DS and reads the
+// memory top from PSP:2.
+static mut SRCBUF: [u8; 28672] = [0; 28672]
+@unchecked
+fn asm_far_from_seg(seg: u16, off: u16, dst: *mut u8, len: u16) {
+    var i: u16 = 0
+    while i < len {
+        unsafe {
+            const byte: u8 = if seg != 0 { SRCBUF[(off + i) as usize] } else if off + i == 3 { 0xA0 } else { 0 }
+            std.ptr.write(dst.offset(i as! isize), byte)
+        }
+        i = i + 1
+    }
+}
+@unchecked
+fn asm_far_to_seg(_seg: u16, off: u16, src: *mut u8, len: u16) {
+    var i: u16 = 0
+    while i < len {
+        unsafe { std.ptr.write(SRCBUF.as_mut_ptr().offset((off + i) as! isize), std.ptr.read(src.offset(i as! isize))) }
+        i = i + 1
+    }
+}
 
 static mut NUMDRV: u8 = 4
 @unchecked
@@ -5619,7 +5645,7 @@ fn run_rename_dispatch_fixture() {
         const trim_status = dispatch21_28(Intpack { ds: 0, dx: 0x5900, di: 0xFFFF, cx: 1, ax: 0x2800, ..record_regs })
         check(trim_status == 2 && BLOCK28_STATUS == 2 && BLOCK28_ACTUAL == 0, 1200)
         check(PSP[0xFFFF] == 0x5A && MEMORY[0] == 0xC7 && MEMORY[1] == 0xD8 && MEMORY[2] == 0xE9 && MEMORY[3] == 0xFA, 1201)
-        check(MEMORY[0x5921] == 1 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0 && MEMORY[0x5920] == 1, 1202)
+        check(MEMORY[0x5921] == 0 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0 && MEMORY[0x5920] == 0, 1202)
         check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && WRITE_COUNT == trim_writes && FAT_WRITE_COUNT == trim_fat_writes, 1203)
         check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x1000, ..record_regs }) == 0, 1204)
         check(std.ptr.read(directories.offset(28)) == 4 && std.ptr.read(directories.offset(29)) == 0 && std.ptr.read(directories.offset(26)) == 2, 1205)
@@ -5738,8 +5764,8 @@ fn run_rename_dispatch_fixture() {
         const nofit_status = dispatch21_28(Intpack { ds: 0, dx: 0x5900, di: 0xFFFF, cx: 1, ax: 0x2800, ..record_regs })
         check(nofit_status == 2 && BLOCK28_STATUS == 2 && BLOCK28_ACTUAL == 0, 1303)
         check(PSP[0xFFFF] == 0x5A && MEMORY[0] == 0xC7 && MEMORY[1] == 0xD8 && MEMORY[2] == 0xE9 && MEMORY[3] == 0xFA, 1304)
-        check(MEMORY[0x5921] == 1 && MEMORY[0x5922] == 1 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1305)
-        check(MEMORY[0x5920] == 1 && MEMORY[0x590C] == 2 && MEMORY[0x590D] == 0, 1306)
+        check(MEMORY[0x5921] == 0 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1305)
+        check(MEMORY[0x5920] == 0 && MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0, 1306)
         check(WRITE_COUNT == nofit_writes && FAT_WRITE_COUNT == nofit_fat_writes, 1307)
         check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x1000, ..record_regs }) == 0, 1308)
         check(std.ptr.read(directories.offset(28)) == 2 && std.ptr.read(directories.offset(29)) == 0 && std.ptr.read(directories.offset(26)) == 2, 1309)
@@ -5823,7 +5849,7 @@ fn run_rename_dispatch_fixture() {
         std.ptr.write(MEMORY.as_mut_ptr().offset(1), 0xD8)
         const trim_514_status = dispatch21_28(Intpack { ds: 0, dx: 0x5900, di: 0xFFFF, cx: 1, ax: 0x2800, ..record_regs })
         check(trim_514_status == 2 && BLOCK28_STATUS == 2 && BLOCK28_ACTUAL == 0, 1345)
-        check(MEMORY[0x5920] == 0 && MEMORY[0x5921] == 0 && MEMORY[0x5922] == 1 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1346)
+        check(MEMORY[0x5920] == 0 && MEMORY[0x5921] == 0 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1346)
         check(PSP[0xFFFF] == 0x5A && MEMORY[0] == 0xC7 && MEMORY[1] == 0xD8, 1347)
         check(std.ptr.read(directories.offset(28)) == 2 && std.ptr.read(directories.offset(29)) == 2, 1348)
         check(fat_get(fat_media, 2) == 3 && fat_get(fat_media, 3) == 0xFFF && fat_get(fat_media.offset(512), 2) == 3 && fat_get(fat_media.offset(512), 3) == 0xFFF, 1349)

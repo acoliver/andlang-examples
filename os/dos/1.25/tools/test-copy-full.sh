@@ -8,7 +8,9 @@
 #           overwritten one is deleted, as in COMMAND.ASM); an
 #           append keeps the original file and its directory entry.
 #   none    no free cluster, including COPY CON.
-#   create  full root and a read-only file: "File creation error".
+#   create  full root and a hidden file: "File creation error". CREATE
+#           checks only the hidden and system bits, so a read-only
+#           file is overwritten.
 # The images are then checked on the host (matching FATs, no lost or
 # cross-linked clusters, exact bytes) and booted again from cold.
 set -eu
@@ -31,6 +33,7 @@ text 2000 k >keep.txt
 printf 'short' >bz.txt
 printf 'old contents' >old.txt
 : >zero.txt
+{ cat big.txt big.txt; printf '\032'; } >ro-appended.txt
 
 nospace='Insufficient disk space'
 nocreate='File creation error'
@@ -95,8 +98,8 @@ create_cases() {
     run 'copy big.txt+keep.txt new3.txt' "$nocreate" "$none"
     run 'copy b*.txt all.txt' "$nocreate" "$none"
     run 'copy b*.txt x*.txt' 'BASE     TXT' "$nocreate" "$none"
-    run 'copy big.txt ro.txt' "$nocreate" "$none"
-    run 'copy ro.txt+big.txt' "$nocreate" "$none"
+    run 'copy big.txt ro.txt' '1 File(s) copied'
+    run 'copy ro.txt+big.txt' '1 File(s) copied'
     run 'copy bz.txt hid.txt' "$nocreate" "$none"
     run 'copy bz.txt old.txt' '1 File(s) copied'
 }
@@ -128,7 +131,7 @@ verify() {
     same_file none.img OLD.TXT bz.txt
     [[ $(fat none.img free) -eq 0 ]] || die 'none: free count changed'
     for name in NEW1 NEW2 NEW3 ALL XASE; do absent create.img "$name.TXT"; done
-    same_file create.img RO.TXT old.txt
+    same_file create.img RO.TXT ro-appended.txt
     same_file create.img HID.TXT old.txt
     same_file create.img OLD.TXT bz.txt
 }

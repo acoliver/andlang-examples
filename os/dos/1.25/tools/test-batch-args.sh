@@ -47,7 +47,7 @@ cat screen.txt
 grep -Fxq 'A>args one,two=three four' screen.txt || { echo 'batch launch echo missing' >&2; exit 1; }
 grep -Fxq 'A>REM [args][one][two][three][four][%][][]' screen.txt || { echo 'batch substitution line wrong' >&2; exit 1; }
 grep -Fxq 'A>DIR HELLO' screen.txt || { echo 'DIR HELLO batch echo missing' >&2; exit 1; }
-grep -Fxq 'HELLO.COM 8' screen.txt || { echo 'DIR HELLO after substitution missing' >&2; exit 1; }
+grep -Fxq 'HELLO    COM        8' screen.txt || { echo 'DIR HELLO after substitution missing' >&2; exit 1; }
 [[ $(tail -1 screen.txt) == 'A>' ]] || { echo 'final prompt is not A>' >&2; exit 1; }
 echo 'PASS: %0 is the command word, %1..%4 split on comma/equals/space, %% literal, unknown and missing parameters dropped'
 EOF

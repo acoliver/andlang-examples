@@ -184,7 +184,7 @@ fn main() {
         check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0xFF80) == 2, 18)
         check(fcb[33] == 1 && fcb[34] == 0 && fcb[35] == 0, 19)
         // Random reads use one-record SETUP fitting. Exact and near-exact
-        // boundaries preserve the requested RR; no-fit must not reset it.
+        // boundaries preserve the requested RR; NOROOM returns record zero.
         fcb_init(fcb.as_mut_ptr(), 4, 1300, 128)
         std.ptr.write(MEMORY.as_mut_ptr(), 0xCC)
         check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0xFF7F) == 0, 65)
@@ -199,7 +199,7 @@ fn main() {
         fcb_init(fcb.as_mut_ptr(), 6, 1300, 128)
         std.ptr.write(MEMORY.as_mut_ptr().offset(0xFF81), 0xCC)
         check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0xFF81) == 2, 71)
-        check(fcb[33] == 6 && fcb[32] == 6 && fcb[12] == 0, 72)
+        check(fcb[33] == 0 && fcb[34] == 0 && fcb[35] == 0 && fcb[32] == 0 && fcb[12] == 0 && fcb[13] == 0, 72)
         check(MEMORY[0xFF81] == 0xCC && MEMORY[0] == 0xCC, 73)
         // Actual rnd_work, stage bridges, extended FCB offset and AH=21 selector.
         var ext: [u8; 44] = [0; 44]
@@ -301,9 +301,8 @@ fn main() {
         check(MEMORY[0x4000 + 33] == 5 && MEMORY[0x4000 + 32] == 5, 63)
         i = 0
         while i < 64 { check(MEMORY[(0xFF81 + i) as usize] == byte_at(256 + i as u32), 64); i = i + 1 }
-        // A nonzero RR beyond 127 must survive a nonzero request that
-        // cannot fit one record in the DTA. FINBLK writes CX=0 but adds
-        // no records, then FINRND derives NR/extent from the original RR.
+        // PARTSEG's MUL leaves DX:AX zero when no record fits the DTA, so
+        // FINBLK reports CX=0 and FINRND stores RR, NR and extent zero.
         const reads_before_no_fit = READS
         fcb_init(MEMORY.as_mut_ptr().offset(0x4000), 130, 1300, 128)
         std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 12), 0x55)
@@ -315,8 +314,8 @@ fn main() {
         fcb_read_random_block27()
         check(BLOCK27_STATUS == 2 && BLOCK27_ACTUAL == 0, 74)
         check(READS == reads_before_no_fit, 75)
-        check(MEMORY[0x4000 + 33] == 130 && MEMORY[0x4000 + 34] == 0 && MEMORY[0x4000 + 35] == 0, 76)
-        check(MEMORY[0x4000 + 32] == 2 && MEMORY[0x4000 + 12] == 1 && MEMORY[0x4000 + 13] == 0, 77)
+        check(MEMORY[0x4000 + 33] == 0 && MEMORY[0x4000 + 34] == 0 && MEMORY[0x4000 + 35] == 0, 76)
+        check(MEMORY[0x4000 + 32] == 0 && MEMORY[0x4000 + 12] == 0 && MEMORY[0x4000 + 13] == 0, 77)
         check(MEMORY[0xFF81] == 0xCC && MEMORY[0] == 0xCC, 78)
         // SETUP's one-record trim at RR 127 completes RR 127, then FINBLK
         // advances to RR 128 and derives extent 1 / next-record 0.

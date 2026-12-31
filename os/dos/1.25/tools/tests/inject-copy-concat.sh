@@ -107,17 +107,16 @@ make_entry() {
 }
 
 # Root directory is sector 19. Slots 0..4 hold the shipped
-# files (DOS125, COMMAND, CONFIG, STARTUP, HELLO); slots 5
-# and 6 hold the wildcard fixtures ALPHA/BETA only when the
-# wildcard injector ran. This injector appends at slots 7..14
-# (offsets 224..448), which are free in the shipped image.
-make_entry ONE TXT 3 84   | dd of="$dst" bs=1 seek=$((19 * 512 + 224)) conv=notrunc status=none
-make_entry TWO TXT 3 86   | dd of="$dst" bs=1 seek=$((19 * 512 + 256)) conv=notrunc status=none
-make_entry THREE TXT 5 88 | dd of="$dst" bs=1 seek=$((19 * 512 + 288)) conv=notrunc status=none
-make_entry ZED TXT 5 90   | dd of="$dst" bs=1 seek=$((19 * 512 + 320)) conv=notrunc status=none
-make_entry PRE TXT 2 92   | dd of="$dst" bs=1 seek=$((19 * 512 + 352)) conv=notrunc status=none
-make_entry BIN TXT 5 94   | dd of="$dst" bs=1 seek=$((19 * 512 + 384)) conv=notrunc status=none
-make_entry ZED2 TXT 4 96  | dd of="$dst" bs=1 seek=$((19 * 512 + 416)) conv=notrunc status=none
-make_entry EMPTY TXT 0 98 | dd of="$dst" bs=1 seek=$((19 * 512 + 448)) conv=notrunc status=none
+# files (DOS125, COMMAND, CONFIG, STARTUP, HELLO). The fixtures
+# use slots 5..12 (offsets 160..384) with no gap, because a zero
+# first byte ends the directory search in MSDOS.ASM (SRCH/FREE).
+make_entry ONE TXT 3 84   | dd of="$dst" bs=1 seek=$((19 * 512 + 160)) conv=notrunc status=none
+make_entry TWO TXT 3 86   | dd of="$dst" bs=1 seek=$((19 * 512 + 192)) conv=notrunc status=none
+make_entry THREE TXT 5 88 | dd of="$dst" bs=1 seek=$((19 * 512 + 224)) conv=notrunc status=none
+make_entry ZED TXT 5 90   | dd of="$dst" bs=1 seek=$((19 * 512 + 256)) conv=notrunc status=none
+make_entry PRE TXT 2 92   | dd of="$dst" bs=1 seek=$((19 * 512 + 288)) conv=notrunc status=none
+make_entry BIN TXT 5 94   | dd of="$dst" bs=1 seek=$((19 * 512 + 320)) conv=notrunc status=none
+make_entry ZED2 TXT 4 96  | dd of="$dst" bs=1 seek=$((19 * 512 + 352)) conv=notrunc status=none
+make_entry EMPTY TXT 0 98 | dd of="$dst" bs=1 seek=$((19 * 512 + 384)) conv=notrunc status=none
 
 echo "injected ONE/TWO/THREE/ZED/PRE/BIN/ZED2/EMPTY fixtures into $dst"

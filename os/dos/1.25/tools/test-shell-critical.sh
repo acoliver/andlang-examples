@@ -50,7 +50,7 @@ rm -f poll-*.bin screen.bin screen.txt monitor.log
     echo 'sendkey a'
     wait_screen survived 'Ignore\? A$'
     for key in d i r ret; do echo "sendkey $key"; sleep .3; done
-    wait_screen listing '^HELLO\.COM '
+    wait_screen listing '^HELLO    COM        8$'
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit
@@ -66,7 +66,7 @@ grep -iqFx 'A>copy hello.com test.com' screen.txt || { echo 'COPY did not run' >
 grep -Fxq 'Abort, Retry, Ignore? R' screen.txt
 [[ $(grep -Fxc 'Critical A: Directory write' screen.txt) == 2 ]] || { echo 'Retry did not repeat the directory write' >&2; exit 1; }
 grep -Fxq 'Abort, Retry, Ignore? A' screen.txt
-grep -Eq '^HELLO\.COM 8$' screen.txt || { echo 'DIR after the critical error did not list HELLO.COM' >&2; exit 1; }
+grep -Eq '^HELLO    COM        8$' screen.txt || { echo 'DIR after the critical error did not list HELLO.COM' >&2; exit 1; }
 awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
 
 echo "PASS: readonly copy hello.com test.com reached the shell's INT 24h handler; 'A' (ABORT, AL=2) returned to a working prompt and DIR listed HELLO.COM"

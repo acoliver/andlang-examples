@@ -2976,9 +2976,8 @@ fn fcb_fit_trims(dta_off: u16, recsize: u16, requested: u16) -> bool {
     unsafe { dta_off as u32 + requested as u32 * recsize as u32 > 0xFFFF }
 }
 
-// A zero-record SETUP result leaves the caller's record position intact.
-// Sequential callers start at zero; random callers retain RR and derive the
-// NR/extent cursor from that position when FINRND writes it back.
+// PARTSEG's MUL leaves DX:AX zero when no record fits, and NOROOM returns
+// it past LOAD/STORE, so FINSEQ/FINRND/FINBLK all store record zero.
 @unchecked
 fn fcb_reset_cursor(fcb: *mut u8) {
     unsafe {
@@ -3118,13 +3117,9 @@ fn fcb_read_random_far(drv: u8, fcb: *mut u8, dta_seg: u16, dta_off: u16) -> u8 
             std.ptr.write(fcb.offset(15), 0)
         }
         // A record that does not fit whole in the segment is not
-        // transferred; FINRND still derives NR and EXTENT from the input RR.
+        // transferred; FINRND stores the zero position NOROOM returns.
         if fcb_fit_count(dta_off, size, 1) == 0 {
-            const rr = (std.ptr.read(fcb.offset(33)) as! u32)
-                | ((std.ptr.read(fcb.offset(34)) as! u32) << 8)
-                | ((std.ptr.read(fcb.offset(35)) as! u32) << 16)
-                | (if size < 64 { (std.ptr.read(fcb.offset(36)) as! u32) << 24 } else { 0 })
-            fcb_store_rr(fcb, rr, size as! u32)
+            fcb_store_rr(fcb, 0, size as! u32)
             return 2
         }
         // Publish each piece as it completes. A piece that hits EOF
@@ -3187,13 +3182,9 @@ fn fcb_write_random_far(drv: u8, fcb: *mut u8, dta_seg: u16, dta_off: u16) -> u8
             std.ptr.write(fcb.offset(15), 0)
         }
         // A record that does not fit whole in the segment is not
-        // transferred; FINRND still derives NR and EXTENT from the input RR.
+        // transferred; FINRND stores the zero position NOROOM returns.
         if fcb_fit_count(dta_off, size, 1) == 0 {
-            const rr = (std.ptr.read(fcb.offset(33)) as! u32)
-                | ((std.ptr.read(fcb.offset(34)) as! u32) << 8)
-                | ((std.ptr.read(fcb.offset(35)) as! u32) << 16)
-                | (if size < 64 { (std.ptr.read(fcb.offset(36)) as! u32) << 24 } else { 0 })
-            fcb_store_rr(fcb, rr, size as! u32)
+            fcb_store_rr(fcb, 0, size as! u32)
             return 2
         }
         // Write one piece at a time, fetching each piece from the
@@ -4645,10 +4636,9 @@ fn fcb_read_random_block27() {
         // rederived by FINBLK, DSKERR clear), not a segment trim, so
         // a segment-fit zero is kept distinct below by CX != 0.
         var remaining: u16 = if BLOCK27_CX == 0 { 0 } else { fcb_trim_count(DMA_OFF, recsize, BLOCK27_CX) }
-        if BLOCK27_CX != 0 && remaining == 0 {
-            const rr = (std.ptr.read(fcb.offset(33)) as! u32) | ((std.ptr.read(fcb.offset(34)) as! u32) << 8) | ((std.ptr.read(fcb.offset(35)) as! u32) << 16) | (if recsize < 64 { (std.ptr.read(fcb.offset(36)) as! u32) << 24 } else { 0 })
-            fcb_store_rr(fcb, rr, recsize as! u32)
-        }
+        // A request trimmed to zero still reaches FINRND with record
+        // zero.
+        if BLOCK27_CX != 0 && remaining == 0 { fcb_store_rr(fcb, 0, recsize as! u32) }
         // Records dropped by the segment trim are untransferred
         // from the start; `remaining` below only tracks records
         // the loop itself still owes, so the final accounting
@@ -4774,10 +4764,9 @@ fn fcb_write_random_block28() {
         // distinct WRTEOF form, not a segment trim, so a segment-fit
         // zero is kept distinct below by CX != 0.
         var remaining: u16 = if BLOCK28_CX == 0 { 0 } else { fcb_trim_count(DMA_OFF, recsize, BLOCK28_CX) }
-        if BLOCK28_CX != 0 && remaining == 0 {
-            const rr = (std.ptr.read(fcb.offset(33)) as! u32) | ((std.ptr.read(fcb.offset(34)) as! u32) << 8) | ((std.ptr.read(fcb.offset(35)) as! u32) << 16) | (if recsize < 64 { (std.ptr.read(fcb.offset(36)) as! u32) << 24 } else { 0 })
-            fcb_store_rr(fcb, rr, recsize as! u32)
-        }
+        // A request trimmed to zero still reaches FINRND with record
+        // zero.
+        if BLOCK28_CX != 0 && remaining == 0 { fcb_store_rr(fcb, 0, recsize as! u32) }
         // Records dropped by the segment trim are untransferred
         // from the start; `remaining` below only tracks records
         // the loop itself still owes, so the final accounting

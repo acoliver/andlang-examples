@@ -63,7 +63,7 @@ grep -Fxq 'A>diskpt' screen.txt || { echo 'DISKPT did not run' >&2; exit 1; }
 # The fixture prints its step markers on the prompt line, then 'P'
 # and the shell re-prompts for DIR.
 grep -Fxq 'FAT+DPB OKA>dir' screen.txt || { echo 'Allocation/DPB markers missing' >&2; exit 1; }
-grep -Fq 'DISKPT.COM' screen.txt || { echo 'DIR after DISKPT missing fixture' >&2; exit 1; }
+grep -Fq 'DISKPT   COM' screen.txt || { echo 'DIR after DISKPT missing fixture' >&2; exit 1; }
 awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
 echo 'PASS: AH=1Bh and AH=1Ch return the allocation summary (sectors/cluster, FAT pointer, bytes/sector, total) and reject invalid drives without touching registers'
 echo 'PASS: AH=1Fh returns the packed 20-byte DPBLOCK with BPB geometry and a live FAT pointer'

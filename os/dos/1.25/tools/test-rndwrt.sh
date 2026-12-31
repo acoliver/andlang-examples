@@ -85,7 +85,7 @@ rm -f poll-*.bin startup-*.bin screen.bin screen.txt monitor.log
     for key in r n d t e s t ret; do echo "sendkey $key"; sleep .35; done
     wait_line return 'OWRBEDA>'
     for key in d i r ret; do echo "sendkey $key"; sleep .35; done
-    wait_line listing '7 File(s)'
+    wait_line listing '        7 File(s)'
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit
@@ -99,7 +99,7 @@ grep -q '^AndLang COMMAND$' screen.txt || { echo 'Missing shell banner' >&2; exi
 grep -Fxq 'A>rndtest' screen.txt || { echo 'RNDTEST did not launch' >&2; exit 1; }
 grep -Fxq 'OWRBEDA>dir' screen.txt || { echo 'RNDTEST marker sequence wrong (expected OWRBE then D, then prompt)' >&2; exit 1; }
 grep -Fq 'X' screen.txt && { echo 'RNDTEST printed fail marker' >&2; exit 1; }
-grep -Eq '^RND\.DAT 1088  (1[0-2]|[1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]|[1-9]):[0-5][0-9][ap]$' screen.txt || { echo 'RND.DAT size+timestamp line missing (expected 1088 with nonzero date/time)' >&2; exit 1; }
+grep -Eq '^RND      DAT     1088  (1[0-2]| [1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]| [1-9]):[0-5][0-9][ap]$' screen.txt || { echo 'RND.DAT size+timestamp line missing (expected 1088 with nonzero date/time)' >&2; exit 1; }
 
 # The random write at RR=32 with recsize 16 lands at byte offset 512;
 # the block write of 4 records at RR=64 lands at offsets 1024..1087.

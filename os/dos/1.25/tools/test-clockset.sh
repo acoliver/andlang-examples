@@ -118,8 +118,8 @@ type_keys() {
     wait_for 'K123456789ABPA>' 120 || exit 1
     type_keys d i r ret
     wait_for 'A>dir' 60 || exit 1
-    wait_for 'CLOCKSET.COM' 60 || exit 1
-    wait_for '6 File(s)' 60 || exit 1
+    wait_for 'CLOCKSET COM' 60 || exit 1
+    wait_for '        6 File(s)' 60 || exit 1
     wait_for '^A>$' 60 || exit 1
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
@@ -137,7 +137,7 @@ grep -Fxq 'A>clockset' screen.txt || { echo 'CLOCKSET did not run' >&2; exit 1; 
 # the shell re-prompts for DIR.
 grep -Fxq 'K123456789ABPA>dir' screen.txt || { echo 'Console or clock markers missing' >&2; exit 1; }
 echo 'PASS: raw output, non-consuming keyboard status, read/flush, ZF and preserved CF'
-grep -Fq 'CLOCKSET.COM' screen.txt || { echo 'DIR after CLOCKSET missing fixture' >&2; exit 1; }
+grep -Fq 'CLOCKSET COM' screen.txt || { echo 'DIR after CLOCKSET missing fixture' >&2; exit 1; }
 awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
 echo 'PASS: SETDATE (leap day, weekday, invalid dates rejected and preserved), SETTIME (fractional set honoured, invalid hours/seconds/hundredths rejected and preserved, clock advances and rolls over)'
 echo 'PASS: calendar rollover across midnight (2024-02-28 -> 2024-02-29, 2024-02-29 -> 2024-03-01, 2024-12-31 -> 2025-01-01, weekdays and GETDATE synced with GETTIME)'

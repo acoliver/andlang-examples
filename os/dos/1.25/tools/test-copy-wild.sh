@@ -74,7 +74,7 @@ cp /tmp/test.img ./test.img
     echo 'sendkey ret'
     wait_for_screen 'A>' prompt
     for key in d i r spc shift-8 dot t x t ret; do echo "sendkey $key"; sleep .3; done
-    wait_for_screen '2 File(s)' poll-first
+    wait_for_screen '        2 File(s)' poll-first
     sleep 2
     for key in c o p y spc shift-8 dot t x t spc c shift-8 dot t x t ret; do echo "sendkey $key"; sleep .3; done
     wait_for_screen '2 File(s) copied' poll-copy
@@ -86,7 +86,7 @@ cp /tmp/test.img ./test.img
     wait_for_screen '1 File(s) copied' poll-joined
     sleep 2
     for key in d i r ret; do echo "sendkey $key"; sleep .3; done
-    wait_for_screen '11 File(s)' poll-listed
+    wait_for_screen '       11 File(s)' poll-listed
     sleep 2
     for key in c o p y spc shift-8 dot t x t spc shift-8 dot t x t ret; do echo "sendkey $key"; sleep .3; done
     wait_for_screen '0 File(s) copied' poll-self
@@ -113,13 +113,13 @@ cat screen.txt
 [[ $(grep -c '^1 File(s) copied$' screen.txt) -eq 2 ]] || { echo 'Expected one count each for literal copy and concatenated destination' >&2; exit 1; }
 [[ $(grep -c '^0 File(s) copied$' screen.txt) -eq 3 ]] || { echo 'Expected zero counts for self-copy, empty wildcard, and missing literal source' >&2; exit 1; }
 [[ $(grep -c '^File not found$' screen.txt) -eq 0 ]] || { echo 'A missing literal COPY source must match the reference zero-count output' >&2; exit 1; }
-[[ $(grep -Ec '^ALPHA\.TXT 5  (1[0-2]|[1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]|[1-9]):[0-5][0-9][ap]$' screen.txt) -eq 0 ]] || { echo 'ALPHA.TXT must stay size-only (zero timestamp)' >&2; exit 1; }
-[[ $(grep -Ec '^BETA\.TXT 4  (1[0-2]|[1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]|[1-9]):[0-5][0-9][ap]$' screen.txt) -eq 0 ]] || { echo 'BETA.TXT must stay size-only (zero timestamp)' >&2; exit 1; }
-[[ $(grep -c '^ALPHA\.TXT 5$' screen.txt) -eq 1 ]] || { echo 'ALPHA.TXT 5 missing from bare DIR' >&2; exit 1; }
-[[ $(grep -c '^BETA\.TXT 4$' screen.txt) -eq 1 ]] || { echo 'BETA.TXT 4 missing from bare DIR' >&2; exit 1; }
-[[ $(grep -Ec '^CLPHA\.TXT 5  (1[0-2]|[1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]|[1-9]):[0-5][0-9][ap]$' screen.txt) -eq 1 ]] || { echo 'CLPHA.TXT 5 with timestamp missing from bare DIR' >&2; exit 1; }
-[[ $(grep -Ec '^CETA\.TXT 4  (1[0-2]|[1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]|[1-9]):[0-5][0-9][ap]$' screen.txt) -eq 1 ]] || { echo 'CETA.TXT 4 with timestamp missing from bare DIR' >&2; exit 1; }
-[[ $(grep -c '^11 File(s)$' screen.txt) -eq 1 ]] || { echo 'Expected exactly one "11 File(s)" count for bare DIR' >&2; exit 1; }
+[[ $(grep -Ec '^ALPHA    TXT        5  (1[0-2]| [1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]| [1-9]):[0-5][0-9][ap]$' screen.txt) -eq 0 ]] || { echo 'ALPHA.TXT must stay size-only (zero timestamp)' >&2; exit 1; }
+[[ $(grep -Ec '^BETA     TXT        4  (1[0-2]| [1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]| [1-9]):[0-5][0-9][ap]$' screen.txt) -eq 0 ]] || { echo 'BETA.TXT must stay size-only (zero timestamp)' >&2; exit 1; }
+[[ $(grep -c '^ALPHA    TXT        5$' screen.txt) -eq 1 ]] || { echo 'ALPHA.TXT 5 missing from bare DIR' >&2; exit 1; }
+[[ $(grep -c '^BETA     TXT        4$' screen.txt) -eq 1 ]] || { echo 'BETA.TXT 4 missing from bare DIR' >&2; exit 1; }
+[[ $(grep -Ec '^CLPHA    TXT        5  (1[0-2]| [1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]| [1-9]):[0-5][0-9][ap]$' screen.txt) -eq 1 ]] || { echo 'CLPHA.TXT 5 with timestamp missing from bare DIR' >&2; exit 1; }
+[[ $(grep -Ec '^CETA     TXT        4  (1[0-2]| [1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]| [1-9]):[0-5][0-9][ap]$' screen.txt) -eq 1 ]] || { echo 'CETA.TXT 4 with timestamp missing from bare DIR' >&2; exit 1; }
+[[ $(grep -c '^       11 File(s)$' screen.txt) -eq 1 ]] || { echo 'Expected exactly one "11 File(s)" count for bare DIR' >&2; exit 1; }
 
 # The wildcard self-copy stops at its first match. An empty wildcard
 # reports a zero copy count without a literal-source not-found message.

@@ -7,19 +7,19 @@ Pinned `MSDOS.ASM:1410-1418` routes AH=21h/RNDRD and AH=22h/RNDWRT through `GETR
 
 Pinned `MSDOS.ASM:1425-1444` routes AH=28h through `GETRRPOS`, `STORE` and `FINBLK`; `STORE` calls `SETUP` before device dispatch, and `SETUP`'s `PARTSEG` computes only whole records from the remaining segment bytes (`1471-1590`, especially `1566-1578`). `WRTDEV` sends AUX bytes through `WRTAUX`; AUX sends Ctrl-Z itself and stops the remaining request, while `ENDWRDEV` restores the full requested record count before `FINBLK` derives the returned RR, NR and extent (`2011-2045`).
 
-`tools/test-fcb-nul-sequential-host.sh` extracts production `fcb_write_random_block28`, `fcb_write_random_block`, `fcb_write_random_piece`, `write_device`, `fcb_fit_count` and `fcb_trim_count`, along with the production OPEN/device paths. With one AUX FCB already carrying the EOF-latched `BEh` DEVID, `RECSIZ=4`, `RR=127`, and `CX=2`, DMA `FFFDh` fits no whole record: status `AL=2`, actual `CX=0`, RR/NR/extent remain `127/127/0`, AUX output stays empty, the DTA bytes and offset-zero sentinel stay unchanged, and the queued AUX input remains untouched. At DMA `FFFCh`, one record fits: status `AL=2`, actual `CX=1`, the returned cursor is `RR=128`, `NR=0`, extent `1`, and capture is exactly `41 42 43 44`. The test stages that returned FCB unchanged for a one-record retry at safe DMA `6E00h`; status is `AL=0`, actual `CX=1`, RR/NR/extent become `129/1/1`, and uninterrupted capture is exactly `41 42 43 44 45 46 47 48`. It checks DEVID, RR high bytes, extent, segment and offset-zero guards, and unchanged disk, FAT, directory, console and AUX-read counts. No production discrepancy was confirmed, so production source did not change. A targeted scratch negative forces one record to fit only for the `FFFDh`/four-byte AH=28h case; the new no-room assertion fails because the fixture observes one transferred record. This is host-extracted production code with scripted endpoints, not guest INT 21h execution, a live UART, or runtime stack-fit evidence. #80 guest verification must still link runtime stack fit; C01 remains open.
+`tools/test-fcb-nul-sequential-host.sh` extracts production `fcb_write_random_block28`, `fcb_write_random_block`, `fcb_write_random_piece`, `write_device`, `fcb_fit_count` and `fcb_trim_count`, along with the production OPEN/device paths. With one AUX FCB already carrying the EOF-latched `BEh` DEVID, `RECSIZ=4`, `RR=127`, and `CX=2`, DMA `FFFDh` fits no whole record: status `AL=2`, actual `CX=0`, RR/NR/extent reset to `0/0/0`, AUX output stays empty, the DTA bytes and offset-zero sentinel stay unchanged, and the queued AUX input remains untouched. With RR restored to 127, one record fits at DMA `FFFCh`: status `AL=2`, actual `CX=1`, the returned cursor is `RR=128`, `NR=0`, extent `1`, and capture is exactly `41 42 43 44`. The test stages that returned FCB unchanged for a one-record retry at safe DMA `6E00h`; status is `AL=0`, actual `CX=1`, RR/NR/extent become `129/1/1`, and uninterrupted capture is exactly `41 42 43 44 45 46 47 48`. It checks DEVID, RR high bytes, extent, segment and offset-zero guards, and unchanged disk, FAT, directory, console and AUX-read counts. No production discrepancy was confirmed, so production source did not change. A targeted scratch negative forces one record to fit only for the `FFFDh`/four-byte AH=28h case; the new no-room assertion fails because the fixture observes one transferred record. This is host-extracted production code with scripted endpoints, not guest INT 21h execution, a live UART, or runtime stack-fit evidence. #80 guest verification must still link runtime stack fit; C01 remains open.
 
 ### INT 21h AH=28h CON block-write DMA boundary host fixture
 
 Pinned `MSDOS.ASM:1425-1444` routes AH=28h through `BLKWRT`, `STORE` and `FINBLK`; `SETUP`/`PARTSEG` trims to whole records and sets DSKERR=2 when the DMA request crosses the segment end (`1471-1590`). Device writes route to `WRTCON`, which stops before Ctrl-Z and calls `OUT`; `OUT` sends ordinary bytes to BIOSOUT and, when PFLAG is set, BIOSPRINT, while `TAB` expands to the next eight-column stop (`2011-2045,3017-3110`). `ENDWRDEV` restores RECCNT for FINBLK, so the returned count includes requested records even when device output stops on Ctrl-Z.
 
-`tools/test-fcb-nul-sequential-host.sh` extracts production OPEN, `fcb_write_random_block28`, device write and `con_out`; only BIOS and segmented-memory endpoints are adapters. An already opened, EOF-latched CON FCB uses `RECSIZ=4`, `RR=127`, PFLAG enabled, and column 5. `CX=2` at DMA `FFFDh` returns `AL=2`, `CX=0`, leaves `RR/NR/extent=127/127/0`, and leaves display, printer, column, and the guarded DMA bytes untouched. At `FFFCh`, one `ABCD` record fits and writes exactly `41 42 43 44` to both display and printer, ending at column 9; status/count are `2/1` and the cursor is `128/0/1`. The returned FCB is retried unchanged with `CX=1` at `7000h`; the record begins with TAB and then `ZCD`, producing exactly `41 42 43 44` + seven `20h` bytes + `5A 43 44` on both endpoints, ending at column 19 with status/count `0/1` and cursor `129/1/1`. Guards include offset zero and both sides of each DMA region; disk, FAT, directory and AUX request counters do not change. Source comparison found no production discrepancy. A scratch-only negative that suppresses TAB expansion only when the retry begins at column 9 fails the new exact-output assertion (380). This is host-extracted evidence with BIOS and segmented-memory adapters, not guest INT 21h execution or runtime stack-fit evidence. #80 guest verification still needs to link runtime stack fit; C01 remains open.
+`tools/test-fcb-nul-sequential-host.sh` extracts production OPEN, `fcb_write_random_block28`, device write and `con_out`; only BIOS and segmented-memory endpoints are adapters. An already opened, EOF-latched CON FCB uses `RECSIZ=4`, `RR=127`, PFLAG enabled, and column 5. `CX=2` at DMA `FFFDh` returns `AL=2`, `CX=0`, resets `RR/NR/extent` to `0/0/0`, and leaves display, printer, column, and the guarded DMA bytes untouched. With RR restored to 127, one `ABCD` record fits at `FFFCh` and writes exactly `41 42 43 44` to both display and printer, ending at column 9; status/count are `2/1` and the cursor is `128/0/1`. The returned FCB is retried unchanged with `CX=1` at `7000h`; the record begins with TAB and then `ZCD`, producing exactly `41 42 43 44` + seven `20h` bytes + `5A 43 44` on both endpoints, ending at column 19 with status/count `0/1` and cursor `129/1/1`. Guards include offset zero and both sides of each DMA region; disk, FAT, directory and AUX request counters do not change. Source comparison found no production discrepancy. A scratch-only negative that suppresses TAB expansion only when the retry begins at column 9 fails the new exact-output assertion (380). This is host-extracted evidence with BIOS and segmented-memory adapters, not guest INT 21h execution or runtime stack-fit evidence. #80 guest verification still needs to link runtime stack fit; C01 remains open.
 
 ### INT 21h AH=28h PRN block-write DMA boundary host fixture
 
 Pinned `MSDOS.ASM:1425-1444` routes AH=28h through `BLKWRT`, `STORE` and `FINBLK`. `SETUP`/`PARTSEG` at `1471-1590` limits transfers to complete records before `WRTDEV`; PRN/LST bytes take `WRTLST`/`LISTOUT` (`2011-2045,3163-3170`), which sends each byte to BIOSPRINT without CON tab expansion or AUX I/O.
 
-`tools/test-fcb-nul-sequential-host.sh` extracts production OPEN, AH=28h block-write workhorse and device output code before compiling; BIOS and segmented-memory endpoints are adapters. With the opened PRN FCB at `RECSIZ=4`, `RR=127`, and `CX=2`, DMA `FFFDh` fits zero records and returns `AL/CX=2/0`, leaves RR/NR/extent `127/127/0`, emits no printer bytes, and preserves DMA guards including offset zero. At `FFFCh`, one record fits and returns `2/1`, advancing RR/NR/extent to `128/0/1`; printer capture is exactly `41 09 42 09`, retaining both raw TAB bytes. The returned FCB is retried unchanged at safe DMA `7000h` for `CX=1`; it returns `0/1`, reaches `129/1/1`, and capture continues exactly once with `43 09 44 09`. CON/AUX output and request counters, disk/FAT/directory counts and guards remain unchanged. Source comparison found no production discrepancy. A scratch-only negative forces the FFFDh request to fit one record and fails the no-room check. This is extracted-host evidence, not guest INT 21h execution, physical printer behavior or runtime stack-fit evidence. #80 guest verification still needs to link runtime stack fit; C01 remains open.
+`tools/test-fcb-nul-sequential-host.sh` extracts production OPEN, AH=28h block-write workhorse and device output code before compiling; BIOS and segmented-memory endpoints are adapters. With the opened PRN FCB at `RECSIZ=4`, `RR=127`, and `CX=2`, DMA `FFFDh` fits zero records and returns `AL/CX=2/0`, resets RR/NR/extent to `0/0/0`, emits no printer bytes, and preserves DMA guards including offset zero. With RR restored to 127, one record fits at `FFFCh` and returns `2/1`, advancing RR/NR/extent to `128/0/1`; printer capture is exactly `41 09 42 09`, retaining both raw TAB bytes. The returned FCB is retried unchanged at safe DMA `7000h` for `CX=1`; it returns `0/1`, reaches `129/1/1`, and capture continues exactly once with `43 09 44 09`. CON/AUX output and request counters, disk/FAT/directory counts and guards remain unchanged. Source comparison found no production discrepancy. A scratch-only negative forces the FFFDh request to fit one record and fails the no-room check. This is extracted-host evidence, not guest INT 21h execution, physical printer behavior or runtime stack-fit evidence. #80 guest verification still needs to link runtime stack fit; C01 remains open.
 
 
 The same fixture opens CON, reads a leading Ctrl-Z as a partial 128-byte record (`1Ah` plus zero fill, status 3), observes DEVID `FFh` to `BFh`, then exercises AH=22h at RR 127 and 128 on the still-open FCB. Both writes return success, preserve RR, derive NR/extent as 127/0 and 0/1, route `41 09 42 1A 59` through CON as exact console bytes `41` + seven spaces + `42`, and exclude Ctrl-Z and the following `59`. The latch and RR remain; a following AH=21h returns EOF without another input request or DTA change. CLOSE/OPEN restores `FFh`. DTA boundary guards and zero disk, FAT and directory effects are checked. Pinned behavior matches production's existing `id | 40h` normalization at the `write_device` call sites; no production source change was needed. The fixture runs extracted host code with synthetic memory and endpoints; it is not live INT 21h, guest execution or runtime stack-fit evidence. The exact parent source passes this complete fixture. A targeted scratch negative that blocks the CON branch while the EOF latch is set fails the exact CON output assertion. #80 guest verification still needs to link runtime stack fit; C01 remains open.
@@ -396,7 +396,7 @@ The disk transfer area (DTA) receives only whole records, as in `SETUP` and
 
 | Case | Result |
 | --- | --- |
-| No whole record fits | Nothing moves, status 2. Sequential calls reset the cursor to record 0. Random calls preserve RR and derive NR/EXTENT from that RR. |
+| No whole record fits | Nothing moves, status 2. Sequential calls reset the cursor to record 0. Random and block calls store RR, NR and EXTENT as zero, because `PARTSEG` leaves DX:AX zero and `NOROOM` returns it to `FINRND`. The original kernel, built with `tools/ref125/build.sh`, passes step 19 of `tools/tests/boundary.asm`, which checks this for AH=21h. |
 | A record ends exactly at the segment end | It moves, status 2. |
 | 512 records of 128 bytes at offset 0 | 511 move, status 2. |
 
@@ -786,7 +786,7 @@ outranks the segment-trim status at `FF80h`. At `FF81h`, no whole record fits,
 so AH=27h returns `2/0` without calling the device. AH=28h returns `0/2` at
 `FEFFh`, `2/2` at the exact-end `FF00h`, `2/1` at `FF80h`, and `2/0` at
 `FF81h`. The caller FCB retains `DEVID=FDh`; RR, NR and extent become
-`129/1/1`, `129/1/1`, `128/0/1` and `127/127/0`, respectively. Offset-zero
+`129/1/1`, `129/1/1`, `128/0/1` and `0/0/0`, respectively. Offset-zero
 and end-of-segment guards plus the DMA bytes are unchanged, with zero disk,
 FAT, directory or console operations. These outcomes follow `SETUP`'s
 `ADD`/carry and `PARTSEG` whole-record division (`MSDOS.ASM:1471-1570`), then
@@ -797,7 +797,8 @@ AH=27h explicit `CX=0` with `CX=2` at ordinary DMA `6200h` and segment-end
 DMA `FF81h`, with RR 129 and deliberately stale NR/extent. `CX=0` returns
 `AL/CX=0/0` at both offsets, leaves RR at 129 and derives NR/extent 1/1.
 `CX=2` returns `1/0` at `6200h` because NUL reports EOF, and `2/0` at `FF81h`
-because no whole record fits; both retain RR 129 and derive NR/extent 1/1.
+because no whole record fits. The first retains RR 129 and derives NR/extent
+1/1; the second resets RR, NR and extent to zero.
 All 130 guarded DMA bytes and FCB metadata sentinels remain unchanged, DEVID
 stays `FDh`, and disk, FAT, directory and console counters stay zero. The
 branch order matters: `SETUP` does record-size setup and segment fitting before
@@ -938,9 +939,9 @@ still needs the runtime stack-fit link; C01 remains open.
 The DMA-limit case uses production OPEN and the extracted AH=27h workhorse on
 one CON FCB with `RECSIZ=4`, two buffered lines `AB` and `CD`, and guarded
 segment memory. At `DMA=0000:FFFD`, two requested records trim to zero: the
-workhorse returns `AL/CX=2/0`, performs zero input fetches, preserves `DEVID=FFh`
-and `RR/NR/extent=127/127/0`, and leaves bytes at `FFFBh..FFFFh` plus offset
-zero unchanged. Retrying the same FCB at `FFFC` fits one whole record and
+workhorse returns `AL/CX=2/0`, performs zero input fetches, preserves `DEVID=FFh`,
+resets `RR/NR/extent` to `0/0/0`, and leaves bytes at `FFFBh..FFFFh` plus offset
+zero unchanged. With RR restored to 127, a retry at `FFFC` fits one whole record and
 returns `AL/CX=2/1`, `RR/NR/extent=128/0/1`, and exact `AB CR LF` at
 `FFFC..FFFF`, with the `FFFBh` and offset-zero sentinels intact. A safe-DMA
 retry through the returned FCB with `CX=1` consumes the still-buffered `CD`
@@ -959,8 +960,8 @@ A separate overlapping-DMA case first runs AH=27h with `RECSIZ=4`, `RR=127`,
 `CX=2` and `DMA=FFFC`. It returns `AL/CX=2/1`, writes `ABCD` at
 `FFFC..FFFF`, and advances the caller FCB to `RR=128`, `NR=0`, extent 1. The
 next request uses `DMA=FFFD`; it returns `AL/CX=2/0`, leaves all four prior
-`ABCD` bytes unchanged, preserves the cursor and DEVID, and makes no new CON
-input fetch. Retrying through the returned FCB at safe DMA with `CX=1` writes
+`ABCD` bytes unchanged, resets the cursor to zero, preserves DEVID, and makes no
+new CON input fetch. With RR restored to 128, a safe-DMA retry with `CX=1` writes
 `EF CR LF` as the next complete four-byte record without fetching another
 line. A following record read proves the next fresh line `QRST` is fetched
 once and returned intact. The fixture checks DTA guards on both sides of the
@@ -2157,11 +2158,9 @@ offsets `FF7Fh`, `FF80h` and `FF81h`, with initial RR values 4, 5 and 6.
 `FF7Fh` transfers 128 exact bytes through `FFFEh`, returns 0 and leaves RR/NR
 at 4. `FF80h` transfers 128 bytes through `FFFFh`, returns trim status 2,
 and leaves RR/NR at 5. `FF81h` has only 127 bytes available, returns 2,
-leaves the destination and offset-zero sentinel untouched, and preserves
-RR/NR=6 and EXTENT=0. The full parent guest source from
-`dd85e9e80e4b1bcfb03d47bd174d3aacc090bce7` failed the no-fit cursor assertion:
-it reset RR/NR to zero instead of letting `FINRND` derive them from the
-input RR. The guest now keeps RR and recalculates NR/EXTENT on that path.
+leaves the destination and offset-zero sentinel untouched, and resets RR, NR
+and EXTENT to zero. `PARTSEG` leaves DX:AX zero when no record fits, and
+`FINRND` stores that value.
 These are host-extracted AndLang routines with synthetic memory and sector
 adapters; they do not execute a full INT 21h handler, real media, a linked
 kernel or measure runtime stack fit.
@@ -2216,13 +2215,10 @@ payload, RR-derived cursor and offset-zero sentinel. These exercise the
 reference `SETUP`/`PARTSEG` whole-record trim, including exact-fit and
 one-byte-over boundaries. A further nonzero request starts at RR 130 with
 intentionally stale NR/EXTENT and DTA offset FF81h. It returns AL=2 and CX=0,
-performs no sector read, leaves the DTA unchanged, preserves RR=130 and
-rederives NR=2/EXTENT=1. This exposed and fixed the block wrapper's prior
-reset-to-zero behavior. The parent kernel source from the branch base was
-compared as a complete `src/main.and`; its AH=27h wrapper also reset RR on
-this host case, while pinned `FINBLK` (`MSDOS.ASM:1428-1451`) skips the RR
-addition when completed CX is zero and `FINRND` derives NR/EXTENT from the
-unchanged RR. A separate one-record trim starts at RR 127, copies only that
+performs no sector read, leaves the DTA unchanged, and resets RR, NR and EXTENT
+to zero. Pinned `FINBLK` (`MSDOS.ASM:1428-1451`) skips the RR addition when
+completed CX is zero, and `FINRND` stores the zero DX:AX left by `PARTSEG`.
+A separate one-record trim starts at RR 127, copies only that
 record through FF80h, reports AL=2/CX=1, and advances to RR 128 with
 NR=0/EXTENT=1. This verifies completed-record cursor advance across the extent
 boundary. This is extracted host evidence, not full interrupt-handler,
@@ -2326,10 +2322,8 @@ extent cursor and file size remain zero, the DTA sentinels remain unchanged,
 and neither FAT nor sector data changes. A separate nonzero AH=28h request
 uses RR 130, stale NR/EXTENT, a 128-byte record and DTA offset FF81h. It
 returns AL=2 and CX=0 without a sector write or file-size/FAT/DTA change;
-RR remains 130 and NR/EXTENT are derived as 2/1. This caught and fixed a
-reset-to-zero in the block wrapper. The complete parent `src/main.and` from
-the branch base has that same reset; pinned `FINBLK` (`MSDOS.ASM:1428-1451`)
-adds only completed CX to RR, then `FINRND` derives the sequential cursor.
+RR, NR and EXTENT become zero: `PARTSEG` leaves DX:AX zero, `FINBLK`
+(`MSDOS.ASM:1428-1451`) skips the increment, and `FINRND` stores the result.
 AH=28h CX=0 remains separately tested as WRTEOF, truncating the zero-RR file
 to zero and releasing its chain, with AL=0 and CX=0. The host regression now
 also seeds the production AH=28h workhorse with the fragmented chain
@@ -2343,15 +2337,13 @@ synthetic memory. They do not exercise production `CLOSE`, persisted FAT
 mirrors, cache-cleared reopen or physical media. The AH=22h single-record
 controls
 now use initial RR 1, 2 and 3 at DTA offsets FF7Fh, FF80h and FF81h. They
-return AL=0, 2 and 2; RR/NR remain 1, 2 and 3 and EXTENT remains zero. The
+return AL=0, 2 and 2. RR/NR remain 1 and 2 for the first two and reset to zero
+for the third; EXTENT is zero throughout. The
 first two persist exact 128-byte payloads and extend file size to 256 and 384
 bytes. At FF81h, the
 127-byte available space is rejected without a sector write, dirty buffer,
 FAT change or file-size change, and the offset-zero DTA sentinel remains
-unchanged. This final cursor case failed against the full parent kernel source
-from `dd85e9e80e4b1bcfb03d47bd174d3aacc090bce7`, which reset RR/NR to zero.
-The guest now preserves the input RR while deriving NR and EXTENT as
-`FINRND` does. These cases match `SETUP`/`PARTSEG` whole-record fitting and
+unchanged. These cases match `SETUP`/`PARTSEG` whole-record fitting and
 verify no segment wrap. The test does not execute the full interrupt handler
 or physical media, and does not establish fresh linking or runtime stack fit.
 
@@ -2891,7 +2883,7 @@ file bytes: at the first two offsets it transfers the full first record and
 a one-byte partial second record, returning status 3 with `CX=2`; at `FFFDh`
 it transfers only the first two-byte record and `FINBLK` returns the earlier
 segment-trim status 2 with `CX=1`; at `FFFFh`, `SETUP` returns `CX=0`, and
-`FINBLK` preserves `RR=0`, returns status 2 and reports zero records. The
+`FINBLK` stores `RR=0`, returns status 2 and reports zero records. The
 measured `(AL,CX)` pairs are `(3,2)`, `(3,2)`, `(2,1)` and `(2,0)`. The test
 checks the exact payload and zero padding for transferred bytes, sentinels at
 the segment end and offset zero, RR/NR/extent, and unchanged media-write
@@ -2957,9 +2949,9 @@ does not establish a fresh link or runtime stack fit.
 The same harness now applies the distinction to a two-byte `RENAMED.DAT`.
 With `RECSIZ=2`, `RR=257`, DMA `0000:FFFFh` and `CX=1`, the segment-trimmed
 call returns `AL=2/CX=0`, retains size two and cluster 2, leaves media-write
-counters unchanged, and keeps RR/NR/EXTENT and DMA-wrap guards intact. A
-production CLOSE preserves that size and EOC chain. Without reseeding, the
-same FCB and DMA offset then receive explicit `CX=0`; WRTEOF extends the file
+counters and DMA-wrap guards unchanged, and resets RR/NR/EXTENT to zero. A
+production CLOSE preserves that size and EOC chain. With RR restored to 257,
+the same FCB and DMA offset then receive explicit `CX=0`; WRTEOF extends the file
 to 514 bytes and allocates cluster 3 (`2 -> 3 -> FFFh`). Production CLOSE
 persists the 32-bit directory size and both FAT mirrors. The test snapshots
 packed neighboring entries, checks guards and cursor fields, clears FCB/FAT/
@@ -2978,9 +2970,9 @@ A second comparison now starts from that same persisted 514-byte
 `RENAMED.DAT`, with `RECSIZ=2`, `RR=256`, and DMA `0000:FFFFh`. `CX=1`
 trims to zero whole records and returns `AL=2/CX=0`; production CLOSE retains
 the 514-byte size and chain `2 -> 3 -> FFFh` in both FAT mirrors. The caller
-RR remains 256, while `NR=0` and `EXTENT=2`; the segment-end and offset-zero
-guards remain unchanged. After CLOSE, a separate explicit `CX=0` at the same
-record position enters WRTEOF and truncates to exactly 512 bytes. CLOSE then
+RR, NR and EXTENT reset to zero; the segment-end and offset-zero
+guards remain unchanged. After CLOSE, RR is restored to 256 and an explicit
+`CX=0` enters WRTEOF and truncates to exactly 512 bytes. CLOSE then
 persists cluster 2 as EOC and releases cluster 3 in both A: FAT copies. The
 test captures packed neighbors, clears FAT/FCB/sector caches, reopens through
 production OPEN, reads four full 128-byte records, checks the `D1 D2` prefix,
@@ -3235,6 +3227,6 @@ The pinned `MSDOS.ASM:2011-2045` `WRTDEV` path loads the DMA once for a block re
 
 ### AH=27h AUX block read at the segment boundary
 
-The focused NUL/AUX fixture opens AUX through production `fcb_open` and calls the extracted AH=27h workhorse. With `RECSIZ=4`, `RR=127`, `CX=2` and DMA offset `FFFDh`, pinned `SETUP`/`PARTSEG` (`MSDOS.ASM:1471-1585`) trims the transfer to zero whole records. The result is status 2/count 0, with RR, NR, extent, DEVID and every DTA guard unchanged; AUX request and response positions remain zero. At `FFFCh`, the same two-record request fits one record and consumes exactly four scripted AUX bytes (`41 42 43 44`), returning status 2/count 1 and advancing the same FCB to RR=128, NR=0, extent=1. Without resetting the AUX script, the returned FCB retries the remaining record at safe DMA offset `7000h` with `CX=1`, receives `E1 F2 17 28`, and returns status 0/count 1 at RR=129, NR=1, extent=1. The script supplies raw AX words `6041h,6042h,6043h,6044h,60E1h,60F2h,6017h,6028h`; each call uses selector AH=02h and DX=0. Request totals are 0, 4 and 8. An initial test attempt requested two records on the final safe-DMA retry, causing the adapter to reject request 9 (exit 249) with selector AH=02h, port 0, responses used/available 8/8, and no ninth response word; changing only that retry to `CX=1` matches the one outstanding record. This is extracted production host evidence with scripted BIOS and segmented-memory adapters, not guest execution, UART behavior or runtime stack-fit evidence. #80 guest verification still needs to connect runtime stack fit; C01 remains open.
+The focused NUL/AUX fixture opens AUX through production `fcb_open` and calls the extracted AH=27h workhorse. With `RECSIZ=4`, `RR=127`, `CX=2` and DMA offset `FFFDh`, pinned `SETUP`/`PARTSEG` (`MSDOS.ASM:1471-1585`) trims the transfer to zero whole records. The result is status 2/count 0, with RR, NR and extent reset to zero and DEVID and every DTA guard unchanged; AUX request and response positions remain zero. With RR restored to 127, the same two-record request at `FFFCh` fits one record and consumes exactly four scripted AUX bytes (`41 42 43 44`), returning status 2/count 1 and advancing the same FCB to RR=128, NR=0, extent=1. Without resetting the AUX script, the returned FCB retries the remaining record at safe DMA offset `7000h` with `CX=1`, receives `E1 F2 17 28`, and returns status 0/count 1 at RR=129, NR=1, extent=1. The script supplies raw AX words `6041h,6042h,6043h,6044h,60E1h,60F2h,6017h,6028h`; each call uses selector AH=02h and DX=0. Request totals are 0, 4 and 8. An initial test attempt requested two records on the final safe-DMA retry, causing the adapter to reject request 9 (exit 249) with selector AH=02h, port 0, responses used/available 8/8, and no ninth response word; changing only that retry to `CX=1` matches the one outstanding record. This is extracted production host evidence with scripted BIOS and segmented-memory adapters, not guest execution, UART behavior or runtime stack-fit evidence. #80 guest verification still needs to connect runtime stack fit; C01 remains open.
 
 The same fixture checks PRN input separately from AUX and NUL. Pinned `OPENDEV` (`MSDOS.ASM:909-930`) stores PRN's device ID, while `READDEV` (`1817-1829`) routes PRN to `ENDRDDEV` without calling `AUXIN`; `ENDRDDEV` (`1808-1815`) leaves the device ID active on the ordinary EOF path. Three sequential reads return status 1, preserve the poisoned 128-byte DTA and guard bytes, retain PRN DEVID and the seeded extent/NR cursor, and issue no disk, FAT, directory, console, AUX or printer output. An AH=27h request for two records returns status 1 and actual count 0, leaves the DTA untouched, and derives NR/extent from the supplied RR as FINBLK does. The same opened PRN FCB is then reset and used by the existing sequential and block write cases, which check raw TAB, Ctrl-Z exclusion, exact printer bytes and cursor/count results. NUL's same-name disk control and AUX's scripted input checks remain separate. This is extracted host evidence with BIOS and segmented-memory adapters, not physical printer or guest execution. #80 guest verification still needs to connect runtime stack fit, and C01 remains open.

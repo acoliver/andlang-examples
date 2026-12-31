@@ -204,8 +204,8 @@ fn main() {
         check(DISK[0] == 0xD0 && DISK[1] == 0xD1 && DISK[2] == 0xD2 && DISK[3] == 0xD3, 18)
         check(DISK[127] == 0x7F && DISK[128] == 0x80, 19)
         // Single-record random writes at DTA boundaries retain their input
-        // RR. FF80h transfers one whole record with trim status; FF81h does
-        // not alter the file, FAT, sector, or DTA.
+        // RR. FF80h transfers one whole record with trim status; FF81h fits
+        // none, resets RR to zero, and leaves the file, FAT, sector and DTA.
         std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 14), 128)
         std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 15), 0)
         put32(MEMORY.as_mut_ptr().offset(0x4000), 33, 1)
@@ -238,12 +238,12 @@ fn main() {
         DMA_OFF = 0xFF81
         rnd_work()
         check(RND_STATUS == 2 && get32(MEMORY.as_mut_ptr().offset(0x4000), 16) == 384, 77)
-        check(get32(MEMORY.as_mut_ptr().offset(0x4000), 33) == 3 && MEMORY[0x4000 + 12] == 0 && MEMORY[0x4000 + 13] == 0 && MEMORY[0x4000 + 32] == 3 && MEMORY[0] == 0xCC, 78)
+        check(get32(MEMORY.as_mut_ptr().offset(0x4000), 33) == 0 && MEMORY[0x4000 + 12] == 0 && MEMORY[0x4000 + 13] == 0 && MEMORY[0x4000 + 32] == 0 && MEMORY[0] == 0xCC, 78)
         check(FLUSHES == writes_before_no_fit && BUFDIRTY == 0, 79)
         check(fat_get(FATIMG.as_mut_ptr(), 2) == 0x0FFF && DISK[384] == 0xEE, 80)
         check(MEMORY[0xFF81] == 0xCC, 81)
         // A nonzero AH=28h request with no complete record fitting the DTA
-        // reports CX=0, preserves RR, and does not touch disk or DTA.
+        // reports CX=0, resets RR to zero, and does not touch disk or DTA.
         init_fcb(MEMORY.as_mut_ptr().offset(0x4000), 130, 1024, 2)
         std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 14), 128)
         std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 15), 0)
@@ -263,8 +263,8 @@ fn main() {
         check(BLOCK28_STATUS == 2 && BLOCK28_ACTUAL == 0, 33)
         check(get32(MEMORY.as_mut_ptr().offset(0x4000), 16) == 1024, 34)
         check(MEMORY[0x4000 + 25] == 2 && MEMORY[0x4000 + 26] == 0, 35)
-        check(get32(MEMORY.as_mut_ptr().offset(0x4000), 33) == 130, 36)
-        check(MEMORY[0x4000 + 12] == 1 && MEMORY[0x4000 + 13] == 0 && MEMORY[0x4000 + 32] == 2, 37)
+        check(get32(MEMORY.as_mut_ptr().offset(0x4000), 33) == 0, 36)
+        check(MEMORY[0x4000 + 12] == 0 && MEMORY[0x4000 + 13] == 0 && MEMORY[0x4000 + 32] == 0, 37)
         check(fat_get(FATIMG.as_mut_ptr(), 2) == 0x0FFF && BUFDIRTY == dirty_before_no_fit, 38)
         check(FLUSHES == flushes_before_no_fit && DISK[0] == sector_byte_before_no_fit && MEMORY[0xFF81] == 0xCC && MEMORY[0] == 0xCC, 82)
         // AH=28h CX=0 is WRTEOF, not an empty block transfer. It truncates

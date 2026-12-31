@@ -26,7 +26,7 @@ cat screen.txt
 grep -Fx 'File cannot be copied onto itself' screen.txt
 ! grep -Fxq 'File not found' screen.txt
 grep -Fx '!A>COPY AUTOEXEC.BAT JOB.TXT' screen.txt
-grep -Eq "^JOB\.TXT $size  (1[0-2]|[1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]|[1-9]):[0-5][0-9][ap]$" screen.txt
+grep -Eq "^$(printf 'JOB      TXT%9d' "$size")  (1[0-2]| [1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]| [1-9]):[0-5][0-9][ap]$" screen.txt
 [[ $(grep -Fxc '1 File(s) copied' screen.txt) == 2 ]]
 [[ $(tail -1 screen.txt) == 'A>' ]]
 read -r run < <(od -An -tu2 -j$((entry+90)) -N2 work.img)
