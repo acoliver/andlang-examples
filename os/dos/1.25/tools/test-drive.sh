@@ -1,12 +1,12 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")/.."
-[[ -f build/dos125.img ]] || { echo 'error: build/dos125.img missing; run sh build.sh first' >&2; exit 1; }
+image=${DOS_IMAGE:-build/dos125.img}
+[[ -f $image ]] || { echo "error: $image missing; run sh build.sh first" >&2; exit 1; }
 mkdir -p build/drive-test
-cp build/dos125.img build/drive-test/a.img
-cp build/dos125.img build/drive-test/b.img
+for disk in a b swap-a one two; do cp "$image" "build/drive-test/$disk.img"; done
 docker run --rm -i --platform linux/amd64 \
-    -v "$PWD/build/drive-test:/disks" -w /disks qemutest:x86 bash -eu <<'EOF'
+    -v "$PWD/build/drive-test:/disks" -v "$PWD/tools:/tools:ro" -w /disks qemutest:x86 bash -eu <<'EOF'
 # Two BIOS floppy units are required: INT 11h must report both, and
 # INT 13h requests for unit 1 must reach the second image.
 screen() {
@@ -81,4 +81,49 @@ grep -q '^DEVICE=$' screen.txt || { echo 'Copied file was not readable from B:' 
 grep -q '^A>$' screen.txt || { echo 'Could not switch back to A:' >&2; exit 1; }
 grep -aFq 'DRIVEB  TXT' /disks/b.img || { echo 'Copied file is absent from the B: image directory' >&2; exit 1; }
 echo 'PASS: QEMU dual-floppy A:/B: selection, invalid-selection preservation, and COPY to B:'
+
+# Two disks with the same format and descriptor byte. DISKSWAP.COM has a dirty
+# sector and FAT for disk one when disk two replaces it. Flushing them would
+# overwrite disk two's FAT and lose the clusters of KEEP.TXT.
+fat() { perl /tools/tests/fat12.pl "$@"; }
+printf 'FIRST DISK\r\n' >one.txt
+printf 'OTHER DISK\r\n' >two.txt
+head -c 5000 /dev/zero | tr '\0' K >keep.txt
+fat one.img put SWAP.TXT one.txt
+fat two.img put SWAP.TXT two.txt
+fat two.img put KEEP.TXT keep.txt
+nasm -f bin -o diskswap.com /tools/tests/diskswap.asm
+fat swap-a.img put DISKSWAP.COM diskswap.com
+rm -f poll.bin swap.bin
+{
+    wait_for 'Enter new date' || exit 1
+    echo 'sendkey ret'
+    wait_for 'Enter new time' || exit 1
+    echo 'sendkey ret'
+    wait_for '^A>$' || exit 1
+    send_keys d i s k s w a p ret
+    wait_for '^READY TO SWAP$' || exit 1
+    echo 'change floppy1 /disks/two.img raw'
+    sleep 1
+    echo 'sendkey spc'
+    wait_for '^(OTHER DISK|SWAP TEST FAILED)$' || exit 1
+    wait_for '^A>$' || exit 1
+    send_keys c o p y spc a shift-semicolon c o n f i g dot s y s spc b shift-semicolon n e w dot t x t ret
+    wait_for '1 File' || exit 1
+    echo stop
+    echo 'pmemsave 0xb8000 4000 swap.bin'
+    echo quit
+} | timeout 120 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
+    -drive file=/disks/swap-a.img,if=floppy,index=0,format=raw \
+    -drive file=/disks/one.img,if=floppy,index=1,format=raw \
+    -monitor stdio >swap.log
+screen swap.bin >swap.txt
+cat swap.txt
+grep -q '^OTHER DISK$' swap.txt || { echo 'Replacement disk was not read' >&2; exit 1; }
+fat two.img check || { echo 'Old FAT was written to the replacement disk' >&2; exit 1; }
+fat two.img cat KEEP.TXT | cmp - keep.txt
+fat two.img cat SWAP.TXT | cmp - two.txt
+fat swap-a.img cat CONFIG.SYS >config.txt
+fat two.img cat NEW.TXT | cmp - config.txt
+echo 'PASS: same-format disk swap in B: discards the unwritten sector and FAT'
 EOF

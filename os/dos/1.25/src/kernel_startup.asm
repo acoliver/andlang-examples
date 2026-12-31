@@ -36,6 +36,8 @@ start:
         mov word ptr es:[25h*4+2], cs
         mov word ptr es:[26h*4], offset int26_entry
         mov word ptr es:[26h*4+2], cs
+        mov word ptr es:[2bh*4], offset int2b_entry
+        mov word ptr es:[2bh*4+2], cs
         push ds
         pop es
         sti
@@ -74,6 +76,48 @@ absolute_io:
         stc
 absolute_done:
         retf
+; Private: return AX=1 when floppy drive DL signals a media change. The line
+; is only visible while the drive is selected with its motor on. Restore the
+; motor and selection state that the BIOS keeps at 40:3F.
+int2b_entry:
+        push bx
+        push cx
+        push dx
+        push ds
+        mov ax, 40h
+        mov ds, ax
+        mov bl, ds:[3fh]
+        mov bh, bl
+        mov cl, 4
+        shl bh, cl
+        shr bl, cl
+        and bl, 3
+        or bl, bh
+        or bl, 0ch
+        mov cl, dl
+        and cl, 3
+        mov al, 10h
+        shl al, cl
+        or al, cl
+        or al, bh
+        or al, 0ch
+        mov dx, 3f2h
+        out dx, al
+        mov dx, 3f7h
+        in al, dx
+        in al, dx
+        mov ah, al
+        mov al, bl
+        mov dx, 3f2h
+        out dx, al
+        mov al, ah
+        rol al, 1
+        and ax, 1
+        pop ds
+        pop dx
+        pop cx
+        pop bx
+        iret
 _TEXT   ends
 _DATA   segment word public 'DATA'
         public __acrtused

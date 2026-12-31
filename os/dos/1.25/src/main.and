@@ -206,6 +206,11 @@ static mut FATMEDIA0: u8 = 0
 static mut FATMEDIA1: u8 = 0
 static mut FATMEDIA2: u8 = 0
 static mut FATMEDIA3: u8 = 0
+// Bit per drive. DSKCHG: the medium was replaced and get_dpb has not yet
+// dropped the state cached from the old one. NOCHGLINE: the change signal
+// stays active with a readable disk, so the drive has no usable line.
+static mut DSKCHG: u8 = 0
+static mut NOCHGLINE: u8 = 0
 // Cached INT 11h drive count (NUMDRV); 0 = not yet queried.
 static mut NUMDRV: u8 = 0
 
@@ -1523,6 +1528,8 @@ fn int13_transfer(function: u8, drive: u8, head: u8, cyl: u16, sec: u8, count: u
             const _ = std.x86.interrupt(0x13, std.ptr.addr_of_mut(mut r))
             const status = ((r.ax >> 8) & 0xFF) as! u8
             attempt = attempt + 1
+            // Some BIOSes consume the change signal and report it once as 06h.
+            if status == 6 { DSKCHG = DSKCHG | ((1 << drive) as! u8) }
             if status == 0 || attempt == 3 { return status }
             var reset: Regs = Regs { ax: 0, bx: 0, cx: 0, dx: drive as! u16, si: 0, di: 0, bp: 0, sp: 0 }
             const _ = std.x86.interrupt(0x13, std.ptr.addr_of_mut(mut reset))
@@ -1531,9 +1538,37 @@ fn int13_transfer(function: u8, drive: u8, head: u8, cyl: u16, sec: u8, count: u
     }
 }
 
+// The drive's change line, read by the private INT 2Bh in kernel_startup.asm.
+// INT 13h AH=16h is not usable: SeaBIOS reports a change on every call.
+@unchecked
+fn change_line(drv: u8) -> bool {
+    unsafe {
+        var r: Regs = Regs { ax: 0, bx: 0, cx: 0, dx: drv as! u16, si: 0, di: 0, bp: 0, sp: 0 }
+        const _ = std.x86.interrupt(0x2B, std.ptr.addr_of_mut(mut r))
+        (r.ax & 1) != 0
+    }
+}
+
+// Record a media change before a transfer can clear the signal. Only a head
+// step resets the line, so read cylinder 1. Overwrites BOOTBUF.
+@unchecked
+fn note_disk_change(drv: u8) {
+    unsafe {
+        const bit = (1 << drv) as! u8
+        if (NOCHGLINE & bit) != 0 || !change_line(drv) { return }
+        const st = int13_transfer(0x02, drv, 0, 1, 1, 1, BOOTBUF.as_mut_ptr())
+        if st == 0 && change_line(drv) {
+            NOCHGLINE = NOCHGLINE | bit
+        } else {
+            DSKCHG = DSKCHG | bit
+        }
+    }
+}
+
 @unchecked
 fn disk_read(drive: u8, head: u8, cyl: u16, sec: u8, count: u8, buf: *mut u8) -> u8 {
     unsafe {
+        note_disk_change(drive)
         if crosses_dma(buf, count) { return split_dma(drive, head, cyl, sec, count, buf, false) }
         int13_transfer(0x02, drive, head, cyl, sec, count, buf)
     }
@@ -1543,6 +1578,7 @@ fn disk_read(drive: u8, head: u8, cyl: u16, sec: u8, count: u8, buf: *mut u8) ->
 @unchecked
 fn disk_write(drive: u8, head: u8, cyl: u16, sec: u8, count: u8, buf: *mut u8) -> u8 {
     unsafe {
+        note_disk_change(drive)
         if crosses_dma(buf, count) { return split_dma(drive, head, cyl, sec, count, buf, true) }
         int13_transfer(0x03, drive, head, cyl, sec, count, buf)
     }
@@ -1967,12 +2003,31 @@ fn init_drive_nobpb(dpb: *mut Dpb, drv: u8, bios_sectors: u16) -> u8 {
     }
 }
 
+// FATREAD's NEWDSK: a replaced medium invalidates the DPB, FAT and sector
+// buffer. Unwritten data belongs to the old disk and is dropped, as in the
+// original, instead of being written over the new one.
+@unchecked
+fn drop_changed_disk(drv: u8) {
+    unsafe {
+        const bit = (1 << drv) as! u8
+        note_disk_change(drv)
+        if (DSKCHG & bit) == 0 { return }
+        DSKCHG = DSKCHG & (bit ^ 0xFF)
+        const dpb = dpb_slot(drv)
+        (*dpb).secsize = 0
+        if BUFSECDRV == drv { BUFDIRTY = 0 }
+        if FATDRV == drv { FATDRV = 0xFF }
+        if drv == 0 { FATDIRTY0 = 0 } else if drv == 1 { FATDIRTY1 = 0 } else if drv == 2 { FATDIRTY2 = 0 } else { FATDIRTY3 = 0 }
+    }
+}
+
 // Get the DPB for a drive, initializing it on first use. Returns the drive's
 // DPB pointer, or null if the drive is out of range or fails to initialize.
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb {
     unsafe {
         if drv >= 4 { return std.ptr.null[Dpb]() }
+        drop_changed_disk(drv)
         const p = dpb_slot(drv)
         if (*p).secsize == 0 && init_drive(p, drv) != 0 {
             // init_drive fills fields as it goes; keep a failed probe invalid.
@@ -1997,6 +2052,7 @@ fn get_dpb(drv: u8) -> *mut Dpb {
 @unchecked
 fn flush_dirty() -> u8 {
     unsafe {
+        if BUFDIRTY != 0 { drop_changed_disk(BUFSECDRV) }
         if BUFDIRTY != 0 {
             const st = disk_write_lba(BUFSECDRV, BUFSECNUM, 1, SECTBUF.as_mut_ptr())
             if st != 0 {
@@ -2100,6 +2156,7 @@ fn load_fat(drv: u8) -> u8 {
 @unchecked
 fn write_fat(drv: u8) -> u8 {
     unsafe {
+        drop_changed_disk(drv)
         if (if drv == 0 { FATDIRTY0 } else if drv == 1 { FATDIRTY1 } else if drv == 2 { FATDIRTY2 } else if drv == 3 { FATDIRTY3 } else { 0 }) == 0 { return 0 }
         if FATDRV != drv { return 0xFF }
         const dpb = get_dpb(drv)
