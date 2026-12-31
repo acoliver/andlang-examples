@@ -5,18 +5,18 @@
 # readonly=on, injects tools/tests/critmedia.asm, and drives the
 # shell with sendkey. Unlike test-critical.sh, which synthesises
 # INT 24h calls with synthetic AH/AL values, this fixture drives a
-# real BIOS write that really fails: INT 26h -> abs_disk_work ->
-# disk_write_lba -> disk_write (int 13h AH=03h) -> critical_error
-# -> INT 24h. The fixture proves, in one run:
+# real BIOS write that really fails: FCB create -> disk_write_lba ->
+# disk_write (int 13h AH=03h) -> critical_error -> INT 24h. The fixture proves, in one run:
 #   - the installed INT 24h handler is reached through the live
-#     disk layer and sees AH=0x07 (data-area write: region 3 << 1
-#     | write) and AL=0 (drive 0) for LBA 2000;
-#   - returning 1 twice then 0 makes INT 26h return with CF clear, with
-#     three calls and BIOS write-protection code 3 in DI;
+#     disk layer and sees AH=0x05 (directory write: region 2 << 1
+#     | write) and AL=0 (drive 0) for a root directory sector;
+#   - returning 1 twice then 0 lets the create finish, with three calls
+#     and write-protect code 0 in DI;
+#   - INT 26h fails with CF set and AX=0300h, without INT 24h;
 #   - returning AL=2 (ABORT) on the next write takes
 #     disk_write_lba's abort path and the program terminates, so
 #     the shell re-prompts; the fixture never prints after the
-#     second INT 26h.
+#     second create.
 # A '!' marker fails the test. The source image is opened
 # read-only and the disposable copy is mounted readonly=on, so
 # neither is modified.
@@ -79,7 +79,7 @@ grep -Fq '!' screen.txt && { echo 'CRITMEDI printed a fail marker' >&2; exit 1; 
 grep -Fxq "CRITMEDI.COM $critmedia_size" screen.txt || { echo "DIR missing CRITMEDI.COM $critmedia_size" >&2; exit 1; }
 awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
 
-echo "PASS: live write-protected write reached INT 24h with AH=0x07/AL=0; DI=3, two retries and an ignore cleared CF, AL=2 (ABORT) terminated the program"
+echo "PASS: live write-protected write reached INT 24h with AH=0x05/AL=0; DI=0, two retries and an ignore finished the create, INT 26h returned AX=0300h, AL=2 (ABORT) terminated the program"
 EOF
 
 [[ $(md5 -q build/dos125_qemu.img) == "$source_md5_before" ]] || { echo 'error: build/dos125_qemu.img was modified' >&2; exit 1; }

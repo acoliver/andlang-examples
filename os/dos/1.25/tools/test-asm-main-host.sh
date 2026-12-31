@@ -231,6 +231,7 @@ static mut FATMEDIA2: u8 = 0
 static mut FATMEDIA3: u8 = 0
 const ERR_RETRY: u8 = 1
 
+fn bad_cluster(_drv: u8, _clus: u16) -> u8 { 0xFF }
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb {
     unsafe {

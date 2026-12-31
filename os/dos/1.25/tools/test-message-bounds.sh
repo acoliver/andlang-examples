@@ -17,14 +17,33 @@ fn main() {
     print_2digit(0)
     print_2digit(9)
     print_2digit(59)
-    for i in 0..8 { crit24_text(i as! u8) }
-    crit24_text(128)
-    crit24_text(129)
-    crit24_text(255)
+    for i in 0..8 { crit24_text(((i as! u16) & 1) << 8, (i as! u16) * 2) }
+    crit24_text(0x8001, 0xFFF)
 }
 EOF
 "$ANDLANG" run "$tmp/messages.and" > "$tmp/out"
-test "$(cat "$tmp/out")" = "ABC000959Boot sector readBoot sector writeFAT readFAT writeDirectory readDirectory writeData area readData area writeBad FAT read errorBad FAT write errorUnknown disk error"
+tr -d '\r' <"$tmp/out" >"$tmp/text"
+cat >"$tmp/expected" <<'TXT'
+ABC000959
+Write protect error reading drive A
+
+Not ready error writing drive A
+
+Data error reading drive A
+
+Seek error writing drive A
+
+Sector not found error reading drive A
+
+Write fault error writing drive A
+
+Disk error reading drive A
+
+Disk error writing drive A
+
+File allocation table bad, drive B
+TXT
+diff "$tmp/expected" "$tmp/text"
 # DOS AH=09h still expects a sentinel within each EDLIN literal.
 python3 - <<'PY'
 import pathlib, re

@@ -45,10 +45,10 @@ rm -f poll-*.bin screen.bin screen.txt monitor.log
     for key in c o p y spc h e l l o dot c o m spc t e s t dot c o m ret; do echo "sendkey $key"; sleep .25; done
     wait_screen prompt 'Abort, Retry, Ignore\?'
     echo 'sendkey r'
-    wait_screen retry 'Ignore\? R$'
+    wait_screen retry 'Ignore\? r$'
     # 'A' = ABORT (AL=2). The shell must survive the decision.
     echo 'sendkey a'
-    wait_screen survived 'Ignore\? A$'
+    wait_screen survived 'Ignore\? a$'
     for key in d i r ret; do echo "sendkey $key"; sleep .3; done
     wait_screen listing '^HELLO    COM        8$'
     echo stop
@@ -63,9 +63,9 @@ cat screen.txt
 grep -Fq 'DOS 1.25 kernel (bare-metal)' screen.txt || { echo 'Missing kernel banner' >&2; exit 1; }
 grep -q '^AndLang COMMAND$' screen.txt || { echo 'Missing shell banner' >&2; exit 1; }
 grep -iqFx 'A>copy hello.com test.com' screen.txt || { echo 'COPY did not run' >&2; exit 1; }
-grep -Fxq 'Abort, Retry, Ignore? R' screen.txt
-[[ $(grep -Fxc 'Critical A: Directory write' screen.txt) == 2 ]] || { echo 'Retry did not repeat the directory write' >&2; exit 1; }
-grep -Fxq 'Abort, Retry, Ignore? A' screen.txt
+grep -Fxq 'Abort, Retry, Ignore? r' screen.txt
+[[ $(grep -Fxc 'Write protect error writing drive A' screen.txt) == 2 ]] || { echo 'Retry did not repeat the directory write' >&2; exit 1; }
+grep -Fxq 'Abort, Retry, Ignore? a' screen.txt
 grep -Eq '^HELLO    COM        8$' screen.txt || { echo 'DIR after the critical error did not list HELLO.COM' >&2; exit 1; }
 awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
 

@@ -1708,10 +1708,13 @@ fn try_read_lba(drv: u8, lba: u16, count: u8, buf: *mut u8) -> (u8, u16) {
     unsafe {
         const dpb = dpb_slot(drv)
         var done: u8 = 0
+        var single = false
         while done < count {
             const current = lba + done as! u16
-            const (head, cyl, sec, run) = track_run(dpb, current, count - done)
+            const (head, cyl, sec, run) = track_run(dpb, current, if single { 1 } else { count - done })
             const st = disk_read(drv, head, cyl, sec, run, buf.offset(((done as! u16) << 9) as! isize))
+            // Repeat a failed run by sectors to find the one in error.
+            if st != 0 && run > 1 { single = true; continue }
             if st != 0 { return (st, current) }
             done = done + run
         }
@@ -1740,24 +1743,30 @@ fn disk_abort(drv: u8) {
     }
 }
 
-// HARDERR passes the hardware code in DI. Avoid get_dpb here because
-// a failed boot sector read during DPB initialization would recurse.
+// The original BIOS's error codes (IO.ASM ERRTAB), from an INT 13h status:
+// 0 write protect, 2 not ready, 4 data, 6 seek, 8 sector not found,
+// 10 write fault, 12 any other disk error.
+fn dos_error(status: u8) -> u8 {
+    match status {
+        0x03 => 0,
+        0x31 => 2,
+        0x80 => 2,
+        0xAA => 2,
+        0x10 => 4,
+        0x11 => 4,
+        0x40 => 6,
+        0x02 => 8,
+        0x04 => 8,
+        0xCC => 10,
+        _ => 12,
+    }
+}
+
+// FATAL: raise INT 24h with AH = class, AL = drive, DX = sector, DI = code.
 @unchecked
-fn critical_error(drv: u8, lba: u16, writing: bool, status: u8) -> u8 {
+fn fatal_error(drv: u8, class: u8, lba: u16, code: u16) -> u8 {
     unsafe {
         if COM_PSP == 0 { return 0xFF }
-        const dpb = dpb_slot(drv)
-        var class: u8 = 0
-        if (*dpb).firrec != 0 {
-            if lba >= (*dpb).firfat {
-                class = 1
-                if lba >= (*dpb).firdir {
-                    class = 2
-                    if lba >= (*dpb).firrec { class = 3 }
-                }
-            }
-        }
-        if writing { class = (class << 1) | 1 } else { class = class << 1 }
         CRIT24_DRIVE = drv
         CRIT24_CLASS = class
         var r: Regs = Regs {
@@ -1766,7 +1775,7 @@ fn critical_error(drv: u8, lba: u16, writing: bool, status: u8) -> u8 {
             cx: 0,
             dx: lba,
             si: 0,
-            di: status as! u16,
+            di: code,
             bp: 0,
             sp: 0,
         }
@@ -1779,10 +1788,46 @@ fn critical_error(drv: u8, lba: u16, writing: bool, status: u8) -> u8 {
     }
 }
 
+// HARDERR: classify the failed sector. Avoid get_dpb here because a failed
+// boot sector read during DPB initialization would recurse.
+@unchecked
+fn critical_error(drv: u8, lba: u16, writing: bool, status: u8) -> u8 {
+    unsafe {
+        const dpb = dpb_slot(drv)
+        var class: u8 = 0
+        if (*dpb).firrec != 0 {
+            if lba >= (*dpb).firfat {
+                class = 1
+                if lba >= (*dpb).firdir {
+                    class = 2
+                    if lba >= (*dpb).firrec { class = 3 }
+                }
+            }
+        }
+        if writing { class = (class << 1) | 1 } else { class = class << 1 }
+        fatal_error(drv, class, lba, dos_error(status) as! u16)
+    }
+}
+
+// HURTFAT: report a chain link past the end of the disk as a bad FAT. End
+// marks and free entries fail without INT 24h. The caller may have freed part
+// of the chain in memory, so a clean image is reread before its next use.
+@unchecked
+fn bad_cluster(drv: u8, clus: u16) -> u8 {
+    unsafe {
+        if clus > (*dpb_slot(drv)).maxclus && clus < 0xFF8 {
+            const dirty = if drv == 0 { FATDIRTY0 } else if drv == 1 { FATDIRTY1 } else if drv == 2 { FATDIRTY2 } else { FATDIRTY3 }
+            if FATDRV == drv && dirty == 0 { FATDRV = 0xFF }
+            const _ = fatal_error(drv, 0x80, 0, 0xFFF)
+        }
+        0xFF
+    }
+}
+
 // Read `count` sectors starting at logical sector `lba` on the given drive
 // into `buf`, using the layout recorded in its DPB. A failed int 13h read
-// dispatches through INT 24h (critical_error): RETRY re-attempts the failed
-// track run, IGNORE skips it, and ABORT ends the program.
+// dispatches through INT 24h (critical_error): RETRY resumes at the
+// failed sector, IGNORE skips that sector, and ABORT ends the program.
 @unchecked
 fn disk_read_lba(drv: u8, lba: u16, count: u8, buf: *mut u8) -> u8 {
     unsafe {
@@ -1794,8 +1839,7 @@ fn disk_read_lba(drv: u8, lba: u16, count: u8, buf: *mut u8) -> u8 {
             done = (failed - lba) as! u8
             const decision = critical_error(drv, failed, false, st)
             if decision == ERR_IGNORE {
-                const (_, _, _, run) = track_run(dpb_slot(drv), failed, count - done)
-                done = done + run
+                done = done + 1
             } else if decision != ERR_RETRY { return st }
         }
         0
@@ -1818,13 +1862,15 @@ fn disk_write_lba(drv: u8, lba: u16, count: u8, buf: *mut u8) -> u8 {
         var current = lba
         var remaining = count
         var offset: usize = 0
+        var single = false
         while remaining > 0 {
-            const (head, cyl, sec, chunk) = track_run(dpb, current, remaining)
+            const (head, cyl, sec, chunk) = track_run(dpb, current, if single { 1 } else { remaining })
             var st = disk_write(drv, head, cyl, sec, chunk, buf.offset(offset as! isize))
             if st == 0 && VERFLG != 0 && !verify_lba(drv, current, chunk, buf.offset(offset as! isize)) {
                 st = 0x10
             }
             if st != 0 {
+                if chunk > 1 { single = true; continue }
                 const decision = critical_error(drv, current, true, st)
                 if decision == ERR_RETRY { continue }
                 if decision != ERR_IGNORE { return st }
@@ -2432,9 +2478,9 @@ fn fcb_delete(drv: u8, fcb: *mut u8, search_attr: u8) -> u8 {
             var cluster = (std.ptr.read(entry.offset(26)) as! u16) | ((std.ptr.read(entry.offset(27)) as! u16) << 8)
             var walked: u16 = 0
             while cluster != 0 {
-                if cluster < 2 || cluster > (*dpb).maxclus || walked >= (*dpb).maxclus { return 0xFF }
+                if cluster < 2 || cluster > (*dpb).maxclus || walked >= (*dpb).maxclus { return bad_cluster(drv, cluster) }
                 const next = fat_get(fat, cluster)
-                if next < 2 || (next < 0xFF8 && next > (*dpb).maxclus) || next == cluster { return 0xFF }
+                if next < 2 || (next < 0xFF8 && next > (*dpb).maxclus) || next == cluster { return bad_cluster(drv, next) }
                 fat_set(fat, cluster, 0)
                 walked = walked + 1
                 if next >= 0xFF8 { cluster = 0 } else { cluster = next }
@@ -2655,9 +2701,9 @@ fn fcb_create(drv: u8, fcb: *mut u8, create_attr: u8) -> u8 {
             if cluster != 0 {
                 var walked: u16 = 0
                 while true {
-                    if cluster < 2 || cluster > (*dpb).maxclus || walked >= (*dpb).maxclus { return 0xFF }
+                    if cluster < 2 || cluster > (*dpb).maxclus || walked >= (*dpb).maxclus { return bad_cluster(drv, cluster) }
                     const next = fat_get(fat, cluster)
-                    if next != 0 && (next < 2 || (next < 0xFF8 && next > (*dpb).maxclus) || next == cluster) { return 0xFF }
+                    if next != 0 && (next < 2 || (next < 0xFF8 && next > (*dpb).maxclus) || next == cluster) { return bad_cluster(drv, next) }
                     fat_set(fat, cluster, 0)
                     walked = walked + 1
                     if next >= 0xFF8 { break }
@@ -3340,10 +3386,10 @@ fn fcb_read_seq_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recsi
         var cluster_index = if count == 0 { 0u32 } else { (bytepos + piece_off as u32) / cluster_bytes }
         var cursor_cluster_index = cluster_index as! u16
         var cluster = first
-        if first > (*dpb).maxclus || cluster_index > (*dpb).maxclus as u32 { return 0xFF }
+        if first > (*dpb).maxclus || cluster_index > (*dpb).maxclus as u32 { return bad_cluster(drv, first) }
         while cluster_index > 0 {
             const next = fat_get(fat, cluster)
-            if next < 2 || next > (*dpb).maxclus { return 0xFF }
+            if next < 2 || next > (*dpb).maxclus { return bad_cluster(drv, next) }
             cluster = next
             cluster_index = cluster_index - 1
         }
@@ -3373,7 +3419,7 @@ fn fcb_read_seq_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recsi
             offset = offset + chunk
             if copied < count && (offset as u32) >= cluster_bytes {
                 const next = fat_get(fat, cluster)
-                if next < 2 || next >= 0xFF8 { return 0xFF }
+                if next < 2 || next > (*dpb).maxclus { return bad_cluster(drv, next) }
                 cluster = next
                 cursor_cluster_index = cursor_cluster_index + 1
                 offset = 0
@@ -3525,7 +3571,7 @@ fn fcb_write_seq_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recs
         const fat = FATIMG.as_mut_ptr()
         if first == 0 {
             if size != 0 { return 0xFF }
-        } else if first < 2 || first > (*dpb).maxclus { return 0xFF }
+        } else if first < 2 || first > (*dpb).maxclus { return bad_cluster(drv, first) }
         const cluster_bytes = (*dpb).secsize as u32 * ((1 << (*dpb).clushft) as u32)
         const endpos = bytepos + recsize as u32
         // A byte position past the disk capacity is unrepresentable:
@@ -3543,7 +3589,7 @@ fn fcb_write_seq_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recs
                 existing_clusters = existing_clusters + 1
                 const scan_next = fat_get(fat, scan_cluster)
                 if scan_next >= 0xFF8 { scan_cluster = 0 }
-                else if scan_next < 2 || scan_next > (*dpb).maxclus { return 0xFF }
+                else if scan_next < 2 || scan_next > (*dpb).maxclus { return bad_cluster(drv, scan_next) }
                 else { scan_cluster = scan_next }
             }
         }
@@ -3576,7 +3622,7 @@ fn fcb_write_seq_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recs
                 fat_set(fat, cluster, next)
                 (if drv == 0 { FATDIRTY0 = 1 } else if drv == 1 { FATDIRTY1 = 1 } else if drv == 2 { FATDIRTY2 = 1 } else if drv == 3 { FATDIRTY3 = 1 } else {})
             }
-            if next < 2 || next > (*dpb).maxclus { return 0xFF }
+            if next < 2 || next > (*dpb).maxclus { return bad_cluster(drv, next) }
             cluster = next
             walked = walked + 1
         }
@@ -3590,7 +3636,7 @@ fn fcb_write_seq_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recs
             var gap_index = (size / cluster_bytes) as! u16
             while gap_index > 0 {
                 gap_start = fat_get(fat, gap_start)
-                if gap_start < 2 || gap_start > (*dpb).maxclus { return 0xFF }
+                if gap_start < 2 || gap_start > (*dpb).maxclus { return bad_cluster(drv, gap_start) }
                 gap_index = gap_index - 1
             }
             gap_offset = (size % cluster_bytes) as! u16
@@ -3620,7 +3666,7 @@ fn fcb_write_seq_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recs
             gap_offset = gap_offset + chunk
             if gap_bytes > 0 && (gap_offset as u32) >= cluster_bytes {
                 gap_start = fat_get(fat, gap_start)
-                if gap_start < 2 || gap_start > (*dpb).maxclus { return 0xFF }
+                if gap_start < 2 || gap_start > (*dpb).maxclus { return bad_cluster(drv, gap_start) }
                 gap_offset = 0
             }
         }
@@ -3655,7 +3701,7 @@ fn fcb_write_seq_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recs
                     if nxt == 0 { return 0xFF }
                     fat_set(fat, cluster, nxt)
                     (if drv == 0 { FATDIRTY0 = 1 } else if drv == 1 { FATDIRTY1 = 1 } else if drv == 2 { FATDIRTY2 = 1 } else if drv == 3 { FATDIRTY3 = 1 } else {})
-                } else if nxt < 2 || nxt > (*dpb).maxclus { return 0xFF }
+                } else if nxt < 2 || nxt > (*dpb).maxclus { return bad_cluster(drv, nxt) }
                 cluster = nxt
                 offset = 0
             }
@@ -3716,11 +3762,11 @@ fn fcb_write_block_eof(drv: u8, fcb: *mut u8, bytepos: u32) -> u8 {
         var chain_len: u16 = 0
         var current = first
         while current != 0 {
-            if current < 2 || current > (*dpb).maxclus || chain_len >= (*dpb).maxclus { return 0xFF }
+            if current < 2 || current > (*dpb).maxclus || chain_len >= (*dpb).maxclus { return bad_cluster(drv, current) }
             chain_len = chain_len + 1
             current = fat_get(fat, current)
             if current >= 0xFF8 { break }
-            if current < 2 || current > (*dpb).maxclus { return 0xFF }
+            if current < 2 || current > (*dpb).maxclus { return bad_cluster(drv, current) }
         }
         if bytepos == 0 {
             current = first
@@ -5393,40 +5439,42 @@ fn divide_overflow() -> u16 {
 
 // ---- INT 25h/26h absolute disk I/O ---------------------------------------
 // The PSP supplies DS:BX, CX sectors and DX first logical sector. Keep
-// the transfer inside the caller segment, even at a track boundary.
+// the transfer inside the caller segment, even at a track boundary. The
+// original points these vectors at the BIOS, so errors do not raise INT 24h:
+// AL returns the DOS code and AH the BIOS status, which is never zero.
+fn abs_error(status: u8) -> u16 {
+    ((status as! u16) << 8) | dos_error(status) as! u16
+}
+
 @unchecked
 fn abs_disk_work(r: Intpack, writing: bool) -> u16 {
     unsafe {
         const drv = r.ax as! u8
-        if drv >= 4 || r.cx == 0 || (r.bx as! u32) + (r.cx as! u32) * 512 > 65536 { return 0xFF }
+        if drv >= 4 { return abs_error(0x80) }
+        if r.cx == 0 || (r.bx as! u32) + (r.cx as! u32) * 512 > 65536 { return abs_error(0x04) }
         const dpb = dpb_slot(drv)
         // The medium may have been changed, so identify it on every call.
-        // Sector 0 is at CHS 0/0/1 in every layout. IGNORE keeps the known
-        // layout, leaving the rest of a disk with a bad boot sector readable.
-        const boot = BOOTBUF.as_mut_ptr()
-        var boot_status = read_boot(drv, boot)
-        while boot_status != 0 {
-            const decision = critical_error(drv, 0, writing, boot_status)
-            if decision == ERR_IGNORE { break }
-            if decision != ERR_RETRY { return boot_status as! u16 }
-            boot_status = read_boot(drv, boot)
-        }
+        // Sector 0 is at CHS 0/0/1 in every layout. A bad boot sector keeps
+        // the known layout, leaving the rest of the disk readable.
+        const boot_status = read_boot(drv, BOOTBUF.as_mut_ptr())
         if boot_status == 0 || (*dpb).spt == 0 {
-            if bios_layout(dpb, drv) != 0 { return 0xFF }
+            const st = bios_layout(dpb, drv)
+            if st != 0 { return abs_error(st) }
             if boot_status == 0 { apply_bpb_layout(dpb) }
         }
-        if r.dx >= (*dpb).sectors || r.cx > (*dpb).sectors - r.dx { return 0xFF }
+        if r.dx >= (*dpb).sectors || r.cx > (*dpb).sectors - r.dx { return abs_error(0x04) }
         var sector: [u8; 512] = [0; 512]
         var i: u16 = 0
         while i < r.cx {
             const offset = r.bx + (i << 9)
             if writing {
                 std.x86.far_copy_from_seg(r.ds, offset, sector.as_mut_ptr(), 512)
-                const st = disk_write_lba(drv, r.dx + i, 1, sector.as_mut_ptr())
-                if st != 0 { return st as! u16 }
+                const (head, cyl, sec, _) = track_run(dpb, r.dx + i, 1)
+                const st = disk_write(drv, head, cyl, sec, 1, sector.as_mut_ptr())
+                if st != 0 { return abs_error(st) }
             } else {
-                const st = disk_read_lba(drv, r.dx + i, 1, sector.as_mut_ptr())
-                if st != 0 { return st as! u16 }
+                const (st, _) = try_read_lba(drv, r.dx + i, 1, sector.as_mut_ptr())
+                if st != 0 { return abs_error(st) }
                 std.x86.far_copy_to_seg(r.ds, offset, sector.as_ptr(), 512)
             }
             i = i + 1

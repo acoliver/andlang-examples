@@ -745,22 +745,21 @@ static mut END_BATCH_MSG: [u8; 33] = [84,101,114,109,105,110,97,116,101,32,98,97
 // via ctrlc_restore when a Ctrl-C fired or via the first-entry
 // block when the shell re-enters. See the coordination note in
 // tools/build-command.sh.
-static CRIT24_LEAD: [u8; 10] = [67,114,105,116,105,99,97,108,32,36] // "Critical $"
-static CRIT24_DRIVE_TAIL: [u8; 4] = [58,32,36,0] // ": $"
-static CRIT24_PROMPT: [u8; 24] = [65,98,111,114,116,44,32,82,101,116,114,121,44,32,73,103,110,111,114,101,63,32,36,0] // "Abort, Retry, Ignore? $"
-static CRIT24_R0: [u8; 18] = [66,111,111,116,32,115,101,99,116,111,114,32,114,101,97,100,36,0] // "Boot sector read$"
-static CRIT24_R0W: [u8; 20] = [66,111,111,116,32,115,101,99,116,111,114,32,119,114,105,116,101,36,0,0] // "Boot sector write$"
-static CRIT24_R1: [u8; 12] = [70,65,84,32,114,101,97,100,36,0,0,0] // "FAT read$"
-static CRIT24_R1W: [u8; 13] = [70,65,84,32,119,114,105,116,101,36,0,0,0] // "FAT write$"
-static CRIT24_R2: [u8; 17] = [68,105,114,101,99,116,111,114,121,32,114,101,97,100,36,0,0] // "Directory read$"
-static CRIT24_R2W: [u8; 18] = [68,105,114,101,99,116,111,114,121,32,119,114,105,116,101,36,0,0] // "Directory write$"
-static CRIT24_R3: [u8; 17] = [68,97,116,97,32,97,114,101,97,32,114,101,97,100,36,0,0] // "Data area read$"
-static CRIT24_R3W: [u8; 18] = [68,97,116,97,32,97,114,101,97,32,119,114,105,116,101,36,0,0] // "Data area write$"
-static CRIT24_BADFAT: [u8; 20] = [66,97,100,32,70,65,84,32,114,101,97,100,32,101,114,114,111,114,36,0] // "Bad FAT read error$"
-static CRIT24_BADFAT_W: [u8; 21] = [66,97,100,32,70,65,84,32,119,114,105,116,101,32,101,114,114,111,114,36,0] // "Bad FAT write error$"
-static CRIT24_UNKNOWN: [u8; 20] = [85,110,107,110,111,119,110,32,100,105,115,107,32,101,114,114,111,114,36,0] // "Unknown disk error$"
+static CRIT24_E0: [u8; 14] = [87,114,105,116,101,32,112,114,111,116,101,99,116,36] // "Write protect$"
+static CRIT24_E2: [u8; 10] = [78,111,116,32,114,101,97,100,121,36] // "Not ready$"
+static CRIT24_E4: [u8; 5] = [68,97,116,97,36] // "Data$"
+static CRIT24_E6: [u8; 5] = [83,101,101,107,36] // "Seek$"
+static CRIT24_E8: [u8; 17] = [83,101,99,116,111,114,32,110,111,116,32,102,111,117,110,100,36] // "Sector not found$"
+static CRIT24_E10: [u8; 12] = [87,114,105,116,101,32,102,97,117,108,116,36] // "Write fault$"
+static CRIT24_E12: [u8; 5] = [68,105,115,107,36] // "Disk$"
+static CRIT24_READ: [u8; 15] = [32,101,114,114,111,114,32,114,101,97,100,105,110,103,36] // " error reading$"
+static CRIT24_WRITE: [u8; 15] = [32,101,114,114,111,114,32,119,114,105,116,105,110,103,36] // " error writing$"
+static CRIT24_BADFAT: [u8; 27] = [70,105,108,101,32,97,108,108,111,99,97,116,105,111,110,32,116,97,98,108,101,32,98,97,100,44,36] // "File allocation table bad,$"
+static CRIT24_DRIVE: [u8; 8] = [32,100,114,105,118,101,32,36] // " drive $"
+static CRIT24_PROMPT: [u8; 23] = [65,98,111,114,116,44,32,82,101,116,114,121,44,32,73,103,110,111,114,101,63,32,36] // "Abort, Retry, Ignore? $"
 static CRIT24_NL: [u8; 3] = [13, 10, 36] // CR LF $
 static mut CRIT_AX: u16 = 0
+static mut CRIT_DI: u16 = 0
 static mut CRIT_SS: u16 = 0
 static mut CRIT_SP: u16 = 0
 // BIOS console output, INT 10h AH=0Eh teletype. The kernel's
@@ -799,50 +798,43 @@ fn bios_print(bytes: [u8]) {
     }
 }
 
-// The INT 24h error text for a class byte: AH = region << 1 |
-// write bit, 0x80 = bad FAT. Regions 0/1/2/3 are boot/FAT,
-// FAT, directory and data area; the write bit selects the
-// write text. The kernel's critical_error computes the
-// region from the DPB: boot (LBA < firfat) is 0, FAT is 1,
-// directory is 2, data area is 3.
-// Unknown classes fall back to the generic text. The caller
-// prints the drive letter and the "Abort, Retry, Ignore?" prompt.
-fn crit24_text(class: u8) {
-    match class {
-        0 => bios_print(CRIT24_R0[..]),
-        1 => bios_print(CRIT24_R0W[..]),
-        2 => bios_print(CRIT24_R1[..]),
-        3 => bios_print(CRIT24_R1W[..]),
-        4 => bios_print(CRIT24_R2[..]),
-        5 => bios_print(CRIT24_R2W[..]),
-        6 => bios_print(CRIT24_R3[..]),
-        7 => bios_print(CRIT24_R3W[..]),
-        0x80 => bios_print(CRIT24_BADFAT[..]),
-        0x81 => bios_print(CRIT24_BADFAT_W[..]),
-        _ => bios_print(CRIT24_UNKNOWN[..]),
+// COMMAND.ASM DSKERR's message. AH bit 7 is a bad FAT and bit 0 a write, AL
+// the drive, and DI the even error code; anything above 12 is "Disk".
+fn crit24_text(ax: u16, di: u16) {
+    bios_print(CRIT24_NL[..])
+    if (ax & 0x8000) != 0 {
+        bios_print(CRIT24_BADFAT[..])
+    } else {
+        match di & 0xFF {
+            0 => bios_print(CRIT24_E0[..]),
+            2 => bios_print(CRIT24_E2[..]),
+            4 => bios_print(CRIT24_E4[..]),
+            6 => bios_print(CRIT24_E6[..]),
+            8 => bios_print(CRIT24_E8[..]),
+            10 => bios_print(CRIT24_E10[..]),
+            _ => bios_print(CRIT24_E12[..]),
+        }
+        if (ax & 0x0100) != 0 { bios_print(CRIT24_WRITE[..]) } else { bios_print(CRIT24_READ[..]) }
     }
+    bios_print(CRIT24_DRIVE[..])
+    bios_out(65 + (ax as! u8))
+    bios_print(CRIT24_NL[..])
 }
 
 @unchecked
 fn critical_prompt() -> u16 {
     unsafe {
-        const class = (CRIT_AX >> 8) as! u8
-        bios_print(CRIT24_NL[..])
-        bios_print(CRIT24_LEAD[..])
-        bios_out(65 + (CRIT_AX as! u8))
-        bios_print(CRIT24_DRIVE_TAIL[..])
-        crit24_text(class)
+        crit24_text(CRIT_AX, CRIT_DI)
+        if (CRIT_AX & 0x8000) != 0 { return 2 }
         loop {
-            bios_print(CRIT24_NL[..])
             bios_print(CRIT24_PROMPT[..])
-            const a = bios_in() & 0x5F
-            bios_out(a)
-            if a == 65 || a == 82 || a == 73 {
-                bios_print(CRIT24_NL[..])
-                if a == 65 { return 2 }
-                if a == 82 { return 1 }
-                return 0
-            }
+            const typed = bios_in()
+            bios_out(typed)
+            bios_print(CRIT24_NL[..])
+            const a = typed & 0x5F
+            if a == 65 { return 2 }
+            if a == 82 { return 1 }
+            if a == 73 { return 0 }
         }
     }
 }
@@ -855,6 +847,7 @@ fn crit24_handler(r: Intpack) -> u16 {
         // Avoid BP-relative locals across the switch. Leave COMMAND's
         // active stack at 9000h intact for Retry and Ignore.
         CRIT_AX = r.ax
+        CRIT_DI = r.di
         CRIT_SS = std.x86.get_ss()
         CRIT_SP = std.x86.get_sp()
         std.x86.set_ss_sp(std.x86.get_ds(), 0x7400)
