@@ -81,6 +81,7 @@ extract_functions() {
 
 cat >>"$work/harness.and" <<'EOF'
 
+const DEV_AUX: u8 = 0xFE
 const DEV_CON: u8 = 0xFF
 static mut PSP: [u8; 65536] = [0; 65536]
 static mut HEX_OUT: [u8; 4096] = [0; 4096]
@@ -114,6 +115,8 @@ static mut USER_SS: u16 = 0
 static mut USER_BP: u16 = 0
 static mut BLOCK28_STATUS: u8 = 0
 static mut BLOCK28_ACTUAL: u16 = 0
+static mut DEVICE_BLOCK_WRITE: bool = false
+static mut DEVICE_BLOCK_STOPPED: bool = false
 static mut SECTBUF: [u8; 512] = [0; 512]
 static mut DIRMEDIA: [u8; 512] = [0; 512]
 static mut READ_SECTORS: [u16; 256] = [0; 256]

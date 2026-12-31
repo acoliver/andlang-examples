@@ -1,3 +1,91 @@
+### INT 21h AH=21h/22h random FCB device host fixture
+
+Pinned `MSDOS.ASM:1410-1418` routes AH=21h/RNDRD and AH=22h/RNDWRT through `GETRRPOS1`, LOAD/STORE and `FINRND`; device reads enter `READDEV` (`1817-1828`), and device writes enter `WRTDEV` (`2011-2045`). `READCON` emits the leading Ctrl-Z as the final byte and `ENDRDDEV` clears DEVID bit 40h (`1808-1859`); `WRTDEV` restores that bit before dispatch, so an EOF-latched CON FCB still writes through `WRTCON`/`OUT` (`2020-2044`). `FINRND` preserves the caller's RR while deriving NR and extent from it (`1434-1443`).
+
+`tools/test-fcb-nul-sequential-host.sh` extracts production OPEN, `rnd_work`, the AH=21h/22h single-record bridge, random read/write routines and device endpoints before compilation; only BIOS and segmented-memory adapters are supplied. One opened PRN FCB is used without CLOSE/OPEN or an intervening cursor reset. AH=21h at RR 127 and 128 returns EOF, leaves each poisoned 128-byte DTA untouched, preserves DEVID and RR, and derives NR/extent as 127/0 and 0/1. On that same FCB, AH=22h at RR 127 and 128 returns success, emits exactly `41 09 42` from `41 09 42 1A 59` (raw TAB, Ctrl-Z excluded, no later byte), and preserves RR while deriving the same NR/extent pairs.
+### INT 21h AH=28h AUX block-write DMA boundary host fixture
+
+Pinned `MSDOS.ASM:1425-1444` routes AH=28h through `GETRRPOS`, `STORE` and `FINBLK`; `STORE` calls `SETUP` before device dispatch, and `SETUP`'s `PARTSEG` computes only whole records from the remaining segment bytes (`1471-1590`, especially `1566-1578`). `WRTDEV` sends AUX bytes through `WRTAUX`; AUX sends Ctrl-Z itself and stops the remaining request, while `ENDWRDEV` restores the full requested record count before `FINBLK` derives the returned RR, NR and extent (`2011-2045`).
+
+`tools/test-fcb-nul-sequential-host.sh` extracts production `fcb_write_random_block28`, `fcb_write_random_block`, `fcb_write_random_piece`, `write_device`, `fcb_fit_count` and `fcb_trim_count`, along with the production OPEN/device paths. With one AUX FCB already carrying the EOF-latched `BEh` DEVID, `RECSIZ=4`, `RR=127`, and `CX=2`, DMA `FFFDh` fits no whole record: status `AL=2`, actual `CX=0`, RR/NR/extent remain `127/127/0`, AUX output stays empty, the DTA bytes and offset-zero sentinel stay unchanged, and the queued AUX input remains untouched. At DMA `FFFCh`, one record fits: status `AL=2`, actual `CX=1`, the returned cursor is `RR=128`, `NR=0`, extent `1`, and capture is exactly `41 42 43 44`. The test stages that returned FCB unchanged for a one-record retry at safe DMA `6E00h`; status is `AL=0`, actual `CX=1`, RR/NR/extent become `129/1/1`, and uninterrupted capture is exactly `41 42 43 44 45 46 47 48`. It checks DEVID, RR high bytes, extent, segment and offset-zero guards, and unchanged disk, FAT, directory, console and AUX-read counts. No production discrepancy was confirmed, so production source did not change. A targeted scratch negative forces one record to fit only for the `FFFDh`/four-byte AH=28h case; the new no-room assertion fails because the fixture observes one transferred record. This is host-extracted production code with scripted endpoints, not guest INT 21h execution, a live UART, or runtime stack-fit evidence. #80 guest verification must still link runtime stack fit; C01 remains open.
+
+### INT 21h AH=28h CON block-write DMA boundary host fixture
+
+Pinned `MSDOS.ASM:1425-1444` routes AH=28h through `BLKWRT`, `STORE` and `FINBLK`; `SETUP`/`PARTSEG` trims to whole records and sets DSKERR=2 when the DMA request crosses the segment end (`1471-1590`). Device writes route to `WRTCON`, which stops before Ctrl-Z and calls `OUT`; `OUT` sends ordinary bytes to BIOSOUT and, when PFLAG is set, BIOSPRINT, while `TAB` expands to the next eight-column stop (`2011-2045,3017-3110`). `ENDWRDEV` restores RECCNT for FINBLK, so the returned count includes requested records even when device output stops on Ctrl-Z.
+
+`tools/test-fcb-nul-sequential-host.sh` extracts production OPEN, `fcb_write_random_block28`, device write and `con_out`; only BIOS and segmented-memory endpoints are adapters. An already opened, EOF-latched CON FCB uses `RECSIZ=4`, `RR=127`, PFLAG enabled, and column 5. `CX=2` at DMA `FFFDh` returns `AL=2`, `CX=0`, leaves `RR/NR/extent=127/127/0`, and leaves display, printer, column, and the guarded DMA bytes untouched. At `FFFCh`, one `ABCD` record fits and writes exactly `41 42 43 44` to both display and printer, ending at column 9; status/count are `2/1` and the cursor is `128/0/1`. The returned FCB is retried unchanged with `CX=1` at `7000h`; the record begins with TAB and then `ZCD`, producing exactly `41 42 43 44` + seven `20h` bytes + `5A 43 44` on both endpoints, ending at column 19 with status/count `0/1` and cursor `129/1/1`. Guards include offset zero and both sides of each DMA region; disk, FAT, directory and AUX request counters do not change. Source comparison found no production discrepancy. A scratch-only negative that suppresses TAB expansion only when the retry begins at column 9 fails the new exact-output assertion (380). This is host-extracted evidence with BIOS and segmented-memory adapters, not guest INT 21h execution or runtime stack-fit evidence. #80 guest verification still needs to link runtime stack fit; C01 remains open.
+
+### INT 21h AH=28h PRN block-write DMA boundary host fixture
+
+Pinned `MSDOS.ASM:1425-1444` routes AH=28h through `BLKWRT`, `STORE` and `FINBLK`. `SETUP`/`PARTSEG` at `1471-1590` limits transfers to complete records before `WRTDEV`; PRN/LST bytes take `WRTLST`/`LISTOUT` (`2011-2045,3163-3170`), which sends each byte to BIOSPRINT without CON tab expansion or AUX I/O.
+
+`tools/test-fcb-nul-sequential-host.sh` extracts production OPEN, AH=28h block-write workhorse and device output code before compiling; BIOS and segmented-memory endpoints are adapters. With the opened PRN FCB at `RECSIZ=4`, `RR=127`, and `CX=2`, DMA `FFFDh` fits zero records and returns `AL/CX=2/0`, leaves RR/NR/extent `127/127/0`, emits no printer bytes, and preserves DMA guards including offset zero. At `FFFCh`, one record fits and returns `2/1`, advancing RR/NR/extent to `128/0/1`; printer capture is exactly `41 09 42 09`, retaining both raw TAB bytes. The returned FCB is retried unchanged at safe DMA `7000h` for `CX=1`; it returns `0/1`, reaches `129/1/1`, and capture continues exactly once with `43 09 44 09`. CON/AUX output and request counters, disk/FAT/directory counts and guards remain unchanged. Source comparison found no production discrepancy. A scratch-only negative forces the FFFDh request to fit one record and fails the no-room check. This is extracted-host evidence, not guest INT 21h execution, physical printer behavior or runtime stack-fit evidence. #80 guest verification still needs to link runtime stack fit; C01 remains open.
+
+
+The same fixture opens CON, reads a leading Ctrl-Z as a partial 128-byte record (`1Ah` plus zero fill, status 3), observes DEVID `FFh` to `BFh`, then exercises AH=22h at RR 127 and 128 on the still-open FCB. Both writes return success, preserve RR, derive NR/extent as 127/0 and 0/1, route `41 09 42 1A 59` through CON as exact console bytes `41` + seven spaces + `42`, and exclude Ctrl-Z and the following `59`. The latch and RR remain; a following AH=21h returns EOF without another input request or DTA change. CLOSE/OPEN restores `FFh`. DTA boundary guards and zero disk, FAT and directory effects are checked. Pinned behavior matches production's existing `id | 40h` normalization at the `write_device` call sites; no production source change was needed. The fixture runs extracted host code with synthetic memory and endpoints; it is not live INT 21h, guest execution or runtime stack-fit evidence. The exact parent source passes this complete fixture. A targeted scratch negative that blocks the CON branch while the EOF latch is set fails the exact CON output assertion. #80 guest verification still needs to link runtime stack fit; C01 remains open.
+
+### INT 21h AH=03h READER consecutive AUX input host fixture
+
+Pinned `MSDOS.ASM:432-437` routes READER through `STATCHK` and then `BIOSAUXIN`; `STATCHK` at `3033-3075` consumes Ctrl-S and its resume key before the read. The reference establishes the DOS call ordering and byte returned by the BIOS endpoint. It does not establish UART port configuration or BIOS timeout status behavior. INT 14h AH=02h receive reports error/timeout in AH bit 7; the production `aux_in` retries while that bit is set, restores AH=02h before every retry, and uses port DX=0. AH values such as 7Eh and 7Ch are not timeout indications, and AH bit 0 is not the success test.
+
+`tools/test-con-buffered-host.sh` extracts production `dispatch21`, `aux_in`, `statchk` and the AH=03h branch. The AUX adapter rejects any BIOS selector other than AH=02h receive or AH=01h transmit with exit 97, checks every receive uses port 0, and exits 98 when the scripted receive queue is exhausted. Consecutive receive responses are raw AX values `8041h` and `E000h` (errors), then `60E1h` (success although AH bit 0 is clear); the first call returns AX `03E1h` after exactly three AH=02h requests. Without resetting the input script, the next AH=03h returns `5Ah` from `605Ah` as AX `035Ah` on the fourth request. Independent tests include `6000h` as a successful NUL. Status/peek/AUX-read traces are exactly `1,4,6,6,6` then `1,4,6`; BIOS status polls total 2 and keyboard reads total 0. Pending `B`,`C`, display/printer sentinels, cursor column 6 and PFLAG remain unchanged. Existing AH=03h printable, NUL, high-bit, retry, Ctrl-S/P/N and response-exhaustion controls remain. This is host-extracted production code with scripted BIOS responses, not guest INT 21h execution or a claim about physical UART behavior. #80 guest verification still needs to connect runtime stack fit; C01 remains open.
+
+### INT 21h AH=04h PUNCH auxiliary output host fixture
+
+Pinned `MSDOS.ASM:438-445` moves DL to AL, calls `STATCHK`, restores AX, and calls `BIOSAUXOUT` directly. `STATCHK` at `3033-3075` polls BIOSSTAT; Ctrl-S consumes the resume key and Ctrl-P/N updates PFLAG before PUNCH restores the character and writes it. `LEAVE` at `324-343` returns the handler's AL in the saved caller frame while retaining the caller's AH. The BIOS AUX endpoint is declared at `MSDOS.ASM:183`; the source call establishes the byte passed to AUX, not firmware-specific status bits.
+
+`tools/test-con-buffered-host.sh` extracts the production AH=04h branch, `aux_out`, and `statchk`. Its only AUX endpoint adapter records the BIOS register byte; status, peek and keyboard reads use the existing scripted BIOS adapters. With PFLAG clear and set, DL=41h, 09h and E1h each produces exactly one matching AUX byte, returns AX=0441h, 0409h or 04E1h, polls once, leaves a queued ordinary `A` untouched, and does not change display output, printer output or cursor column. Ctrl-S followed by Ctrl-P or Ctrl-N consumes exactly those two keys and then writes E2h once; the observed order is status, peek, read, read, AUX write, with two BIOS reads at the write. PFLAG ends set for Ctrl-P and clear for Ctrl-N; display, printer and cursor remain unchanged. A full run against parent `35a70f1fd39d7b2bbe35b02915940c21b15db8f5` fails the first exact AX check because the parent omits STATCHK and returns zero instead of DL. This is host-extracted source evidence, not guest INT 21h execution or runtime stack-fit evidence. #80 guest verification still needs to connect runtime stack fit; C01 remains open.
+
+### INT 21h AH=05h LIST printer output host fixture
+
+Pinned `MSDOS.ASM:3163-3170` implements LIST as `AL=DL`, calls `STATCHK`, restores AX, then calls `BIOSPRINT` directly. It does not route through `OUT`, and `PFLAG` does not gate this service. `STATCHK` at `3033-3075` polls BIOSSTAT and may process Ctrl-S/P/N; `BIOSPRINT` is the printer entry declared at `181`. By contrast, AH=02h routes DL through `OUT` (`3017-3030`): printable bytes update the cursor and go to BIOSOUT, and BIOSPRINT is called only when PFLAG is set; TAB expands through spaces via `OUT` (`3100-3110`). `LEAVE` at `324-343` restores the caller register frame and substitutes the returned AL, so this fixture asserts only that caller AH remains 05h; the pinned BIOSPRINT call does not establish an AL contract.
+
+`tools/test-con-buffered-host.sh` extracts the production AH=05h dispatch branch and production `statchk`, with BIOS status, console and printer adapters only. DL=41h and DL=09h each produce one exact printer byte under PFLAG both clear and set; TAB is a raw 09h printer byte, not expanded spaces. For each, the fixture checks the console-output sentinel, cursor column 6, queued `A`/`B`, zero BIOS reads and one status poll. A Ctrl-S fixture queues Ctrl-P then sentinel `B`, prints raw DL=E1h exactly once, records `BIOS_READ_COUNT=2` at the printer write, preserves caller AH=05h, and leaves display, column 6 and `B` unchanged. A parallel Ctrl-N case prints raw DL=E2h once and clears PFLAG. A following AH=02h `Z` is printer-echoed only after Ctrl-P; after Ctrl-N it reaches the console without printer output. For comparison, AH=02h at column 6 expands TAB to two console spaces and advances to column 8; PFLAG controls whether those spaces reach the printer. The production branch already calls STATCHK before BIOSPRINT, matching pinned `MSDOS.ASM:3163-3170`; no production change was needed. A scratch-only source ordering control moved BIOSPRINT before STATCHK and failed check 252 because the write observed zero BIOS reads rather than two. This is host-extracted evidence, not guest INT 21h execution or runtime stack-fit evidence. #80 guest verification still needs to connect runtime stack fit; C01 remains open.
+
+### INT 21h AH=0Bh CONSTAT host fixture
+
+`tools/test-con-buffered-host.sh` now extracts the production AH=0Bh dispatch branch and its `bios_stat` adapter alongside the existing console checks. With one scripted pending `A`, two polls each return `AX=0BFFh` and leave the key queued; `BIOS_POLL_COUNT=2`, `BIOS_READ_COUNT=0`, output remains empty, and the starting cursor column remains 6. A direct AH=08h read returns `AX=0841h` and consumes the key once. The final poll returns `AX=0B00h`; totals are three polls and one read, with no echo, no cursor change, and output guards intact. Pinned `MSDOS.ASM:3122-3126` calls `STATCHK`, sets AL to zero, then sets AL to FFh when ready. `LEAVE` at 324-343 restores the caller's AX and replaces saved AL. These checks run production-extracted host code with scripted BIOS input/status and in-memory output, not the guest interrupt path or runtime stack fit. #80 guest verification still needs to link runtime stack fit; C01 remains open.
+
+### INT 21h AH=06h output and AH=0Ch console redispatch host fixture
+
+`tools/test-con-buffered-host.sh` extracts the production AH=0Ch flush branch,
+the production AH=06h dispatch branch, `raw_console`, and console
+input/editing routines. Pinned `MSDOS.ASM:412-427` saves AX across BIOSFLUSH,
+then redispatches AL values 01h, 06h, 07h, 08h and 0Ah. `MSDOS.ASM:3143-3160`
+sets AL from DL; DL other than FFh takes RAWOUT directly to BIOSOUT, while
+DL=FFh uses BIOSSTAT and BIOSIN. `LEAVE` at `MSDOS.ASM:324-343` restores the
+caller's AX and replaces only saved AL. The host fixture checks exact `0641h`
+and `0609h` results for direct printable-A and tab output, plus `0C5Ah` and
+`0C09h` through AH=0Ch/AL=06h. A and tab each produce one exact BIOS byte,
+leave a starting cursor column of five unchanged, and preserve the output
+sentinel. Direct calls leave queued keys untouched; AH=0Ch drains stale keys,
+then output does not consume another key. A scratch negative source that
+routes raw output through `con_out` fails at the cursor assertion. The fixture
+also retains DL=FFh ready/empty tests, stale-key redispatch to AH=01h/07h/08h,
+exact AX and echo
+checks, and AH=0Ah caller-buffer, guard and invalid-selector controls. It uses
+host-extracted production code with BIOS and segmented-memory adapters, not
+guest execution or runtime stack-fit evidence. Guest verification remains open
+under #80, including stack fit; C01 remains open.
+
+For AH=02h, pinned `MSDOS.ASM:3015-3030` loads DL into AL and calls `OUT`;
+`TAB` at 3100-3110 expands spaces through `OUT`. `LEAVE` at 324-343 restores
+AX and replaces only saved AL. The host fixture now extracts the production
+AH=02h dispatch branch and `con_out`: printable `G` writes one byte, returns
+`0247h` with AH preserved and advances column 4 to 5; TAB from column 5 writes
+three spaces, returns `0220h` and advances to column 8; CR writes CR and
+resets the column; LF writes LF without changing the column; BS writes BS and
+decrements a nonzero column. With printer echo enabled, the TAB case also
+checks all three spaces reach BIOSPRINT and the printer-output guard remains
+intact. Each case checks exact console output, the trailing output guard and
+that queued keyboard bytes were not polled. The complete parent
+source fails the printable AX assertion; updated source passes. The prior
+AH=06h and AH=0Ch checks remain intact. This is host-extracted code, not guest
+execution or runtime stack-fit evidence. Guest verification remains open under
+#80, including stack fit; C01 remains open.
+
+For AH=09h, pinned `MSDOS.ASM:3172-3182` loads from DS:DX until the first `$`, calling `OUT` for each preceding byte. Embedded NUL is therefore output data; TAB expands to the next 8-column stop through `OUT`, and bytes after the first dollar are not consumed. `LEAVE` at `MSDOS.ASM:324-343` restores the caller's AX and substitutes the final AL, `$` (`24h`). The fixture extracts production `dispatch21`'s AH=09h behavior, `str_out` and `con_out`, using only BIOS and segmented-memory adapters. With caller DS `1234h`, DX `0080h`, guarded bytes `41 00 09 0D 0A 42 24 43`, and starting column 5, output is exactly `41 00 20 20 0D 0A 42`; the NUL does not stop output, TAB expands from column 6, CR resets the column and LF leaves it at zero. It checks AX `0924h`, the final cursor column 1, untouched caller bytes and sentinels, console guards, and matching printer echo when enabled versus no printer output when disabled. An empty `$` returns `0924h`, writes no output and leaves column 6 unchanged. This is extracted host evidence, not guest INT 21h execution or runtime stack-fit evidence. #80 guest verification still needs to connect runtime stack fit; C01 remains open.
+
 ### ASM production main host harness
 
 For replacement attributes, pinned `MSDOS.ASM:619-628` rejects a match only
@@ -599,6 +687,51 @@ routing and the production sequential bridge/piece routines run in the host
 harness. It does not run the complete INT 21h handler or establish guest
 execution, fresh linking or runtime stack fit.
 
+The same fixture now extracts production `aux_in` and replaces only its INT 14h
+endpoint with a bounded response queue. It opens `AUX.TXT` through production
+`fcb_open`/`open_device`, then reads two four-byte records through
+`fcb_read_seq_far`, `fcb_read_seq_piece` and `read_device`, without reseeding
+between records. The first response has timeout status `8041h`; its `41h`
+payload is discarded. The retry request is again AH=02h on port zero and
+returns NUL, `E1h`, `F2h`, and `80h` as a full successful record. The next read
+uses the same queue for `B7h D1h C3h 44h`. Both reads return status zero; DTA
+bytes, guards, DEVID, cursor and exact request/response counts are checked, as
+are zero disk, FAT, directory and console operations. Pinned `MSDOS.ASM:433-437`
+shows AUXIN calling STATCHK then BIOSAUXIN, and `1817-1828` shows READDEV
+storing each AUXIN byte through Ctrl-Z or the record count. DOS source does not
+specify INT 14h bit-7 timeout interpretation; that retry policy is specific to
+the port's BIOS adapter. A second queue tests Ctrl-Z at byte 0, byte 1, and the
+last byte of a four-byte record. The first two reads return status 3 with the
+marker retained and the remaining DTA bytes zeroed; the final-slot marker
+returns status 0. In every case, READDEV clears AUX DEVID bit 40h at the marker.
+A following sequential read returns EOF without another BIOS receive, does not
+change the DTA, and leaves NR/extent unchanged. CLOSE then OPEN restores
+DEVID `FEh`; a new scripted read proves that the reopened FCB can consume input.
+OPEN itself consumes no input. The pre-latch source fails assertion 228 against
+the complete parent kernel from `2f04226202dccd6130b7d8f4793e01773e3aa9ee`.
+Pinned `MSDOS.ASM:1817-1828` has READDEV's `LOOPNZ` exit on Ctrl-Z and
+ENDRDDEV clear bit 40h; `SETFCB` at `1955-1980` classifies partial records and
+zero-fills their DTA tail. `DEVNAME`/`OPENDEV` at `516-543` and `909-929` set
+AUX DEVID, while `SEQRD`/`FINSEQ` at `1396-1451` own cursor advancement. The
+port now preserves the marker, pads short records, and latches EOF on the FCB.
+These checks use extracted host code, not physical UART or guest INT 21h
+execution. #80 guest verification still needs to connect runtime stack fit;
+C01 remains open.
+
+The independent AH=27h case starts with RR=127, RECSIZ=4 and CX=2. A marker in
+the last byte of record 128 completes that record, then the latched EOF ends the
+request: AL/CX is 1/1, RR/NR/extent is 128/0/1, and only four BIOS receives
+occur. All four DTA bytes are checked, along with the untouched tail and guards.
+The fixture then closes/reopens the FCB, scripts `A,Ctrl-Z`, and requests one
+record: AL/CX is 3/1, RR/NR/extent is 128/0/1, and the DTA contains `A,1Ah,0,0`.
+A repeated block read returns AL/CX 1/0 without another receive or DTA change.
+The caller FCB retains `BEh` through EOF and changes back to `FEh` only on
+reopen. These results follow BLKRD/FINBLK (`MSDOS.ASM:1420-1451`), READDEV
+(`1817-1828`) and SETFCB (`1955-1980`). The fixture uses scripted BIOS and
+segmented-memory adapters, not guest execution or runtime stack-fit evidence.
+#80 guest verification still needs to connect runtime stack fit; C01 remains
+open.
+
 The fixture also extracts `rnd_work`, the production AH=21h/AH=22h single-
 record bridge, plus `fcb_read_random_far`, `fcb_write_random_far`, RR staging
 and DTA staging. It invokes the same opened NUL FCB at RR 127 and 128, performs
@@ -613,6 +746,26 @@ NR/extent (`1434-1463`). `LOAD` routes device reads (`1865-1878`), and `WRTDEV`
 returns immediately for NUL (`2008-2022`). This adds host-extracted workhorse
 evidence only, not complete handler or guest execution, fresh linking or
 runtime stack-fit evidence.
+
+The same fixture exercises AH=21h through production `fcb_open` and `rnd_work`
+with an AUX FCB, `RECSIZ=4`, a scripted BIOS queue and guarded segmented DTA.
+At RR=127, `A,Ctrl-Z` returns status 3 with `A,1Ah,0,0`, preserves RR=127,
+sets NR/extent to 127/0, and changes DEVID from `FEh` to `BEh`. Repeating the
+random read returns EOF without another BIOS request and leaves the poisoned
+DTA unchanged. CLOSE/OPEN resets DEVID to `FEh`; the next AH=21h at RR=128
+consumes the queued bytes, returns a complete four-byte record, preserves
+RR=128 and derives NR/extent 0/1. Both DTA guards remain unchanged. This
+exposed that the device branch delegated to the sequential piece reader without
+positioning its cursor from RR or applying FINRND's final RR/NR/extent update.
+The fix brackets that device read with `fcb_store_rr`. Pinned `RNDRD` and
+`FINRND` at `MSDOS.ASM:1410-1463` establish the single-record call and cursor
+rules; `READDEV`, `ENDRDDEV` and `SETFCB` at `1817-1828` and `1955-1980`
+establish Ctrl-Z, EOF latch, partial status and zero padding. The complete
+parent source from `dff3c972a6b98786a3d86f1cbd4faee94e88dc8e` fails the new
+random cursor check; the current source passes. This is extracted host evidence
+with scripted BIOS and segmented-memory adapters, not guest execution, physical
+UART behavior or runtime stack-fit evidence. #80 guest verification still
+needs to connect runtime stack fit; C01 remains open.
 
 The same NUL fixture now extracts the production AH=27h and AH=28h block
 workhorses and their FCB/DTA staging. Starting from the same opened NUL FCB at
@@ -695,11 +848,10 @@ discarded the data. The focused fixture confirms two writes advance NR twice,
 then a further NUL read returns EOF without advancing it or changing the DTA.
 A scratch-only negative control that bypasses the write cursor update fails the
 NR assertion, so the fixture detects that regression. The clear at
-`MSDOS.ASM:1840` is reached from the console-input path, not
-generic device EOF. The previous port cleared DEVID bit 40h for every status-1
-device read, so the first NUL EOF changed `FDh` to `BDh`; the fixture reproduced
-that failure against the complete parent implementation, and the port now
-limits that bit clear to CON.
+`MSDOS.ASM:1840` is reached from the console-input path, not generic device
+EOF. NUL remains `FDh` because its immediate EOF does not clear DEVID. CON
+clears bit 40h on leading Ctrl-Z, and AUX clears it when READDEV sees Ctrl-Z;
+this makes repeated reads return EOF without another input operation.
 
 The expanded host fixture now executes the production `read_con_record`,
 `read_device`, sequential FCB read and OPEN paths with only `buffered_input`,
@@ -731,41 +883,432 @@ with synthetic console, segment and media boundaries, not full INT 21h or guest
 execution. #80 guest
 verification still needs to connect runtime stack fit, and C01 remains open.
 
+The AH=27h CON case also requests two four-byte records across RR 127. Input
+`AB` is returned as `41 42 0D 0A`; the next buffered line begins `1A` and has
+trailing `XY`, which READCON must ignore after testing the first byte. The
+block returns `AL/CX=3/2`, with the second record `1A 00 00 00`, RR=129,
+NR=1, extent=1, and DEVID `BFh`. Both DTA guards and the untouched tail are
+checked. A repeated block read returns `AL/CX=1/0` with no further keyboard
+input or DTA writes. CLOSE/OPEN restores `FFh`, and the pending `P` line is
+then returned as `50 0D 0A`. The parent source at
+`c3da4d78e602e85622d7c55b3a8ecc97121a58a1` fails the new block assertion
+because it only recognizes a Ctrl-Z line when its length is exactly one;
+pinned `READCON` tests the first buffered byte (`MSDOS.ASM:1831-1857`).
+`BLKRD` calls `LOAD` then `FINBLK` (`1420-1432`); `LOAD` reaches `READDEV`,
+`ENDRDDEV` and `SETFCB` (`1808-1815`, `1817-1857`, `1955-1980`), and
+`FINBLK` credits completed records while deriving NR/extent from RR
+(`1428-1443`). This is host-extracted production code with scripted keyboard
+and segmented-memory endpoints, not guest execution or runtime stack-fit evidence. #80 still needs
+the runtime stack-fit link; C01 remains open.
+
+The focused fixture also separates AH=27h request counts 1 and 2 at RR=127.
+With RECSIZ=4, a fresh opened CON FCB reads the buffered line `A` as
+`41 0D 0A`, then takes Ctrl-Z from the first byte of the next line, whose
+trailing `XY` is ignored. The marker is byte four of the record, so the
+returned DTA is `41 0D 0A 1A` with no padding; DEVID becomes `BFh` and RR
+advances to 128 (NR=0, extent=1). With requested CX=1 the result is AL/CX=0/1;
+with CX=2 it is 1/1. The status difference follows `SETFCB`: when the full
+record count equals requested RECCNT, DSKERR stays clear; for the two-record
+request, one full record is transferred, DSKERR becomes 1, and a zero remainder
+branches to FULLREC (`MSDOS.ASM:1955-1982`). In both cases the next read is
+AL/CX=1/0 without keyboard input or DTA writes. CLOSE/OPEN clears the latch;
+the queued `P` line is then read as a three-byte complete record with
+RECSIZ=3. Guards cover the byte before the DTA, the byte after the requested
+record, and the unchanged suffix. This uses extracted production OPEN,
+`fcb_read_random_block27`, `read_device` and `read_con_record`, with synthetic
+keyboard and segmented-memory adapters. It does not establish guest execution
+or runtime stack fit; #80 guest verification and C01 remain open.
+
+A second focused case uses one buffered edited line `ABCD,1Ah,X` followed by
+CR/LF at `RECSIZ=4`, starting at RR=127. Its two records are exactly
+`41 42 43 44` and `1A 58 0D 0A`; Ctrl-Z at the first byte of record two is data
+because it is not the first byte of a new input line. A single AH=27h
+`CX=2` call returns `AL/CX=0/2`, RR/NR/extent `129/1/1`, DEVID `FFh`, and one
+input fetch. Two successive `CX=1` calls without resetting line state return
+`0/1` each, advance through RR 128 then 129, and keep input fetches at one.
+Both forms then read the next fresh `Q` line as `51 0D 0A` with RECSIZ=3,
+RR=130 and exactly one additional input fetch. The fixture checks the DTA
+sentinels and untouched suffix. Pinned `READCON` tests the first byte only
+when fetching a line and `TRANBUF` carries the buffered bytes through CR/LF
+(`MSDOS.ASM:1791-1857`); `BLKRD` and `FINBLK` account complete records and
+cursor fields (`1420-1451`). This uses extracted production FCB/device code
+with scripted input and segmented-memory adapters, not guest execution. #80
+still needs the runtime stack-fit link; C01 remains open.
+
+The DMA-limit case uses production OPEN and the extracted AH=27h workhorse on
+one CON FCB with `RECSIZ=4`, two buffered lines `AB` and `CD`, and guarded
+segment memory. At `DMA=0000:FFFD`, two requested records trim to zero: the
+workhorse returns `AL/CX=2/0`, performs zero input fetches, preserves `DEVID=FFh`
+and `RR/NR/extent=127/127/0`, and leaves bytes at `FFFBh..FFFFh` plus offset
+zero unchanged. Retrying the same FCB at `FFFC` fits one whole record and
+returns `AL/CX=2/1`, `RR/NR/extent=128/0/1`, and exact `AB CR LF` at
+`FFFC..FFFF`, with the `FFFBh` and offset-zero sentinels intact. A safe-DMA
+retry through the returned FCB with `CX=1` consumes the still-buffered `CD`
+line, returns `AL/CX=0/1`, and reaches `RR/NR/extent=129/1/1`; both DTA guards and suffix bytes
+remain unchanged. Input fetch counts are exactly 0, 1, then 2, with no input
+reset between the successful reads. Pinned `SETUP`/`PARTSEG` computes whole
+record room by `NEG DMAADD`, division by `RECSIZ`, and sets `DSKERR=2`
+(`MSDOS.ASM:1471-1585`); `BLKRD`/`FINBLK` return completed CX and cursor
+(`1420-1451`). `READCON`/`TRANBUF` fetch the buffered line and preserve its
+CR/LF stream (`1791-1857`). This is host-extracted code with scripted input and
+segmented-memory adapters, not guest execution or runtime stack-fit evidence.
+#80 guest verification still needs the runtime stack-fit link; C01 remains
+open.
+
+A separate overlapping-DMA case first runs AH=27h with `RECSIZ=4`, `RR=127`,
+`CX=2` and `DMA=FFFC`. It returns `AL/CX=2/1`, writes `ABCD` at
+`FFFC..FFFF`, and advances the caller FCB to `RR=128`, `NR=0`, extent 1. The
+next request uses `DMA=FFFD`; it returns `AL/CX=2/0`, leaves all four prior
+`ABCD` bytes unchanged, preserves the cursor and DEVID, and makes no new CON
+input fetch. Retrying through the returned FCB at safe DMA with `CX=1` writes
+`EF CR LF` as the next complete four-byte record without fetching another
+line. A following record read proves the next fresh line `QRST` is fetched
+once and returned intact. The fixture checks DTA guards on both sides of the
+segment boundary and at safe DMA offset zero, plus status, RR/NR/extent and
+`FFh` DEVID throughout. Pinned `BLKRD`/`FINBLK` (`MSDOS.ASM:1420-1451`),
+`PARTSEG`/`SETUP` (`1471-1585`) and `READCON`/`TRANBUF` (`1791-1857`) support
+the no-fit trim, whole-record transfer, cursor and buffered-line expectations.
+A targeted scratch negative that discards the pending CON suffix fails the
+`EF CR LF` retry assertion. This is extracted production code with scripted
+input and segmented-memory adapters, not guest execution or runtime stack-fit
+evidence; #80 stack-fit verification and C01 remain open.
+
+Pinned `MSDOS.ASM:2011-2045` routes the IBM `PRN ` device to `LISTOUT`, which sends each byte through `BIOSPRINT`; `LISTOUT` (`3163-3170`) calls `STATCHK` and prints the byte directly, so TAB remains `09h`. The IBM `IONAME` table at `3638-3643` identifies `PRN ` as the printer name and `LPT1` as its alias. `WRTDEV` checks Ctrl-Z before output for PRN/LST, unlike AUX, which transmits Ctrl-Z before stopping. `ENDWRDEV` returns the request's original record count to `ADDREC`.
+
+The same extracted fixture now opens `PRN.TXT` through production `device_id` and `fcb_open`, and routes sequential and AH=28h writes through production `write_device`/`fcb_write_random_block28`. Sequential writes check the raw tab byte and exclude the first Ctrl-Z and following bytes. The AH=28h case puts Ctrl-Z at the start of the second record after one complete record; output stops at that record boundary while AL/CX and RR/NR still report the complete three-record request. A marker-free subsequent request writes its entire record, confirming stop state is request-local. Assertions compare exact printer bytes, record cursor/counts, output guards, and zero console/AUX/disk/FAT/directory effects. A targeted scratch misroute from printer to console fails at the first printer-byte assertion (314). This is host-extracted production code with BIOS and segmented-memory endpoints, not guest execution or physical printer evidence; #80 guest verification still needs to connect runtime stack fit, and C01 remains open.
+
 `tools/test-con-buffered-host.sh` separately extracts production
 `buffered_input` and `read_con_record` before compilation. Its only substituted
 endpoints are `bios_in` and `bios_out`; it does not implement the line editor's
-echo. With a four-byte request, `ABC` plus CR returns exactly `ABC`, leaves
+echo. The appended Ctrl-F cases follow pinned `GETCH` (`MSDOS.ASM:2732-2735`):
+physical Ctrl-F is consumed before ESC, backspace, line-end or capacity logic.
+Ctrl-F before and after ESC/P preserves insert mode and template position; X
+plus ESC/U stores `XABC` from template `ABC`, with exact echo, consumed keys,
+cursor and guards. At maximum text length, Ctrl-F on either side of the last
+accepted character is consumed without echo or BEL, and the final bytes and
+guards remain exact. Separately, the ESC/T test supplies Ctrl-F to `FINDOLD`
+(`MSDOS.ASM:2917-2940`), whose direct `IN` call bypasses GETCH filtering. It
+matches the literal template delimiter, copies the two bytes preceding it,
+leaves Ctrl-F at the template cursor, and checks exact storage, echo, keyboard
+consumption and cursor. No production discrepancy was found; this is extracted
+host evidence, not guest execution or stack-fit verification.
+
+The buffered-CON fixture extracts the production AH=0Ch FLUSHKB branch and
+its actual AH=0Ah redispatch branch from `dispatch21`, together with
+`buffered_input` and its editor helpers. It supplies a distinct caller segment
+and nonzero `DX=0080h` over segmented-memory adapters. A valid `ABC\r` template
+is recalled through ESC/U and stored unchanged; typed `XY\r` replaces it with
+exact length 2 and a CR, leaving the old suffix and adjacent sentinels
+untouched. The fixture first drains stale queued bytes, then supplies a fresh
+ESC/U/CR sequence, checking exact echo, consumed keys, caller bytes and guards.
+The internal AH=0Ah selector is not returned: pinned `FLUSHKB` saves AX before
+`BIOSFLUSH`, restores it, changes AH only for redispatch, and the INT 21h
+`LEAVE` writes the service result to saved AL. Therefore caller AX is `0C24h`
+for this port's AL=`24h` result, not `0A24h`; invalid selectors return `0C00h`
+with AL cleared. The fixture checks both values and confirms an invalid selector
+drains pending keys without entering an unrelated service. Capacity zero returns
+without reading a queued key or changing the caller bytes, cursor or echo. A
+scratch wrong-offset control changes caller `DX` by one and fails the expected
+stored template/content assertion. This is extracted host evidence with
+segmented-memory and BIOS adapters, not live INT 21h execution, guest execution
+or runtime stack-fit proof; #80 guest verification still needs to connect
+runtime stack fit, and C01 remains open.
+
+The same fixture now checks template state across consecutive production
+`read_con_record` calls. Typing `ABC` plus CR returns `ABC\r`; the following
+one-byte call returns and echoes LF without consuming another keyboard byte.
+The next line uses ESC/U without resetting `CONBUF`, appends `D`, and stores
+`ABCD\r`; after its split LF continuation, a further ESC/U recalls `ABCD\r`.
+Each call checks exact DTA bytes and guards, return status, editor template at
+the first key, output bytes, and keyboard position. The source path is
+`READCON` saving/restoring `CONTPOS` around `TRANBUF` and entering `BUFIN`
+only when the pending CR/LF is consumed (`MSDOS.ASM:1791-1807,1831-1852`);
+`BUFIN` derives the prior template from `CONBUF` and ESC/U copies it
+(`2705-2790`). The host fixture passes against extracted production routines;
+there is no confirmed production discrepancy. It does not establish guest
+execution or runtime stack fit. #80 guest verification must connect runtime
+stack fit, and C01 remains open.
+
+With a four-byte request, `ABC` plus CR returns exactly `ABC`, leaves
 LF for the next one-byte request, then returns and emits exactly one LF. It
 checks that the first call consumed four of five scripted input bytes, the
 second consumes the buffered LF while keyboard position stays at four and the
 fifth scripted keyboard byte remains a sentinel; output sentinels remain unchanged. A leading Ctrl-Z plus CR returns `1Ah` plus
 zero padding and produces `^Z` followed by CR and LF, again with guarded output and exact input consumption.
-Three additional cases drive the production editor: backspace at the start
+Three earlier cases drive the production editor: backspace at the start
 leaves the next character intact and emits no erase; `AB`, backspace, `C`, CR
 stores `AC` plus CR and echoes `41 42 08 20 08 43 0D 0A`; and Ctrl-Z,
 backspace, `X`, CR stores `X` plus CR and echoes
-`5E 5A 08 20 08 08 20 08 58 0D 0A`. Each
-checks consumed input, line length, stored text, record guards and output
-sentinels. Pinned `MSDOS.ASM:2813-2874` has `BACKSP` call `BACKUP` when `DH`
-is nonzero; `BACKUP` decrements `DH` and `DI` and falls through to `BACKMES`,
-which emits `08 20 08`. For non-tab control bytes, `BACKSP` calls `BACKMES`
-a second time. `BAKTAB` computes repeat count from `STARTPOS` and scans the
-preceding input, then loops through `BACKMES`. Tab cases now start at columns
-0, 3 and 7, follow a prior tab, or follow caret-echoed Ctrl-Z. The checks
-cover eight, five and one erase cells at the three columns, eight cells after
-a prior tab, eight cells for the caret-control prefix plus tab, exact echo and
-stored bytes, final column, input consumption and guards. The column-zero
-case's eight erases are BACKUP's first `BACKMES` plus seven TABBAK calls. The
-port calculates that visible span from `STARTPOS` and the input prefix. The
-pinned flow also includes `BUFIN`/`BUFOUT` (`2705-2800,2992-3014`),
-`READCON`/`TRANBUF` (`1791-1857`), and `OUT` (`3017-3040`). The focused test
-is host-extracted evidence, not a complete INT 21h or guest run. The broader
+`5E 5A 08 20 08 08 20 08 58 0D 0A`. Each checks consumed input, line length,
+stored text, record guards and output sentinels. Pinned
+`MSDOS.ASM:2813-2874` has `BACKSP` call `BACKUP` when `DH` is nonzero;
+`BACKUP` decrements `DH` and `DI` and falls through to `BACKMES`, which emits
+`08 20 08`. For non-tab control bytes, `BACKSP` calls `BACKMES` a second time.
+`BAKTAB` derives its repeat count from `STARTPOS`, `DH` and the preceding
+buffer, then loops through `BACKMES`. Tab cases start at columns 0, 3 and 7,
+follow a prior tab, and follow a caret-echoed control. The column-zero case
+uses Ctrl-A, not leading Ctrl-Z: the control's caret echo occupies two cells,
+the tab emits six spaces, and deletion is six exact `08 20 08` triplets (the
+initial `BACKUP` erase plus five `TABBAK` calls). With printable `A` before
+embedded Ctrl-Z, the tab emits five spaces and deletion is five triplets.
+Assertions check exact output, stored control bytes, input position, line
+length, final column, guards and the deferred LF where the record fills before
+LF. `BUFIN` stores the Ctrl-Z byte in these cases; that is distinct from a
+line beginning with Ctrl-Z, which `READCON` returns as `1Ah` and latches as EOF.
+Escape checks start at column 5 and distinguish the actual keys. The active
+MSVER configuration is `NOT IBM`: `ESCCH=1Bh`, `CANCEL='X'-'@'` (Ctrl-X), and
+`TOGLINS=FALSE` (`MSDOS.ASM:42-61`). The non-IBM `ESCTAB` maps `E` to
+`KILNEW`, `J` to `REEDIT`, and `R` to `TWOESC`; plain ESC is not a command
+without a following key (`221-252,2767-2776,2874-2876,2939-2971`). With
+`OLD`, ESC/`E`, ESC/`J`, `NEW`, CR, production stores length 3 and
+`4E 45 57 0D`, consumes eleven keys, and emits exactly 23 bytes:
+`4F 4C 44 5C 0D 0A`, five `20` bytes, `40 0D 0A`, five `20` bytes, and
+`4E 45 57 0D`. Guards remain intact. This corrects the prior fixture's missing
+`5C`, six-space padding, and confusion between byte count and the emitted
+sequence. `KILNEW` emits backslash, carries the original five-cell
+`STARTPOS` through CR/LF padding, then restarts at `NEWLIN`; `NEWLIN` saves
+`CARPOS` as the next `STARTPOS` (`2803-2811,2724-2733`). `REEDIT` stores the
+current line as the new template, emits `@`, and restarts through `PUTNEW`,
+which uses the original `STARTPOS` (`2942-2954`). Further cases verify that
+ESC/`U` reuses the `OLD` template after ESC/`J`, ESC/`E` clears the edit
+without changing that template, and Ctrl-X on an empty line emits the same
+backslash/CRLF/five-space sequence before accepting `X`. ESC/`R` is tested as
+the alternate literal-ESC path and echoes `5E 5B 0D`. The BIOS adapter records
+column 5 at the next keyboard read, and each case checks exact bytes, length,
+stored data, input sentinel, and final column.
+
+The regression changes the tab erase start to the visual column after
+scanning the prefix, so caret-echoed controls before the tab do not get erased
+again. `BUFIN`/`BUFOUT` are at `2705-2800,2992-3014`, `READCON`/`TRANBUF` at
+`1791-1857`, and `OUT` at `3017-3040`. The full parent source at
+`d9d2771cd2a1d642cd12d5a5fd68873cbb99e89b` fails the new column-zero
+assertion 43; current source passes. This is host-extracted evidence, not a
+complete INT 21h or guest run. The broader
 sequential FCB fixture separately covers NUL and CON; #80 guest verification
 still needs to connect runtime stack fit, and C01 remains open.
 
-Console line editing has not been compared key by key with `BUFIN` and
-`ESCTAB`. Derive input sequences from those tables and check the edited
-buffer, length and printer echo.
+
+The same fixture now calls extracted production `buffered_input` with explicit
+CON buffer capacities 0, 1 and 3. Pinned BUFIN reads the maximum at
+`MSDOS.ASM:2705-2723`: zero returns without input, while a positive capacity
+reserves its last byte for CR (`DL = AL - 1`). `SAVCH` rejects when `DH >= DL`
+and `BUFFUL` emits BEL through `OUT`, then returns to `GETCH`
+(`2748-2765`). CR is stored separately by `ENDLIN` even when no text slot
+remains (`2778-2783`). For capacity 3, scripted `A B C BS D CR` stores exactly
+`A D CR`; `C` is rejected with BEL, backspace frees the slot, and `D` is
+accepted. The captured echo is `41 42 07 08 20 08 44 0D`, the six input bytes
+are consumed, and the post-CR column is zero. Capacity 1 consumes `A CR`,
+stores length zero and CR, and echoes BEL then CR. Capacity 0 leaves `A`
+unconsumed and emits nothing. Each case checks buffer and output guards. These
+small-capacity calls exercise the line editor directly because `read_con_record`
+uses its fixed 128-byte CON buffer. The checks establish host-extracted editor
+behavior only, not guest execution or runtime stack fit.
+
+The same production editor now checks a physical LF (10) inside a pending line from starting column 5. The scripted sequence advances the template cursor twice, enters insert mode, types `X`, receives LF, types `Y`, copies the remaining template with ESC/U, then ends with CR. The retained record is length 4, `X Y C D CR`; BIOS output is exactly `X CR LF Y C D CR`. LF is read at column 6 and the next key at column 0; all 12 keys are consumed, insert mode and template position survive the LF, the final CR resets the column, and caller/output guards are unchanged. This matches pinned `GETCH` dispatching AL=10 to `PHYCRLF`, which calls `CRLF` (OUT 0Dh then 0Ah) and jumps back to `GETCH` without changing the edit registers (`MSDOS.ASM:2732-2747,2793-2801`). The pinned source is configured with `MSVER` in `STDDOS.ASM`; active ESC entries include ENTERINS, EXITINS and COPYLIN at `MSDOS.ASM:2970-2983`. This remains host-extracted editor evidence, not guest execution or stack-fit verification; #80 guest verification must connect runtime stack fit, and C01 remains open.
+The same fixture exercises active MSVER `ESC/T` (copy to character) and
+`ESC/W` (skip to character) with production `buffered_input`, the prior
+caller-buffer template, and scripted BIOS input/output. For template
+`A B A C`, the isolated ESC/T case reads four keys (ESC, `T`, `A`, CR),
+returns length 2 and stores `A B CR`; exact echo is `A B CR`. It checks caller
+and output guards, keyboard sentinel, consumed input count and BIOS cursor.
+This distinguishes the expected prefix from a search that incorrectly tests
+the current character. The separate ESC/T then ESC/U case reads six keys,
+returns length 4 and stores `A B A C CR`; the later repeated `A` is matched
+because `FINDOLD` starts beyond the current cursor. ESC/U copies from that
+cursor, proving the match was retained, and exact echo is `A B A C CR`. For
+template `A B C B D`, ESC/W with
+`B` leaves the first matching `B` at the template cursor; ESC/U then copies
+`B C B D`, proving the skipped delimiter is retained and a repeated later
+`B` is not selected. It reads six keys, stores length 4 plus CR, and echoes
+exactly `B C B D CR`. A missing `X` delimiter against `A B C` reads all four
+keys, copies no template text, stores length zero and CR, and echoes CR only;
+the original caller bytes after the written CR and both output guards remain
+unchanged. Pinned `FINDOLD` reads the delimiter, scans from `SI+1` through
+`BL-1`, rejects no match, and returns the distance to the first match
+(`MSDOS.ASM:2939-2971`). `COPYSTR`/`COPYONE` copy only the preceding bytes,
+while `SKIPSTR` advances by that distance, so the found delimiter remains at
+`SI` (`2874-2937`). `ESCTAB` dispatches `T` and `W` at `221-252,2767-2776`.
+These are host-extracted production routines with scripted BIOS endpoints,
+not guest execution or runtime stack-fit evidence.
+
+
+The zero- and one-byte remainder cases now check delimiter consumption when no
+search candidate can follow the current template cursor. In the one-byte case,
+`AB` are skipped from template `ABC`, ESC/T reads `C` as its suffix, and ESC/U
+then copies the still-current `C`; the stored line and echo are `C CR`, with 10
+keyboard bytes consumed. In the exhausted case, three ESC/V commands move past
+`ABC`, ESC/W consumes distinctive suffix `X`, typed `Y` is retained, and a
+following ESC/U copies nothing; the result and echo are `Y CR`, with 13 bytes
+consumed. Both cases assert caller-buffer and output sentinels, template-copy
+results and BIOS cursor columns.
+
+The pinned path is `BUFIN`'s `ESC` (`MSDOS.ASM:2767-2776`), which reads the
+suffix before `ESCTAB` selects ESC/T or ESC/W (`221-252`). ESC/T dispatches to
+`COPYSTR` and ESC/W to `SKIPSTR` (`2970-2983`); both call `FINDOLD`
+(`2874-2876`). `FINDOLD` calls `IN` for the delimiter before calculating
+`BL-BH`, and returns not-found when that remainder is zero or one
+(`2939-2971`). For longer remainders it searches from `SI+1`, so the current
+template byte is excluded. The extracted guest follows that order: the
+`in_()` delimiter argument is evaluated before `find_old` checks its range.
+The measured cases match the reference. No production change was indicated.
+This is host-extracted guest code with BIOS endpoints, not guest execution or
+runtime stack-fit evidence. #80 guest verification still needs to connect
+runtime stack fit, and C01 remains open.
+
+The production-extracted fixture checks the insert-mode transitions in the
+pinned `ESCTAB` (`MSDOS.ASM:221-252`): `S`/`COPYONE`, `V`/`SKIPONE`,
+`T`/`COPYSTR` and `W`/`SKIPSTR`. `COPYEACH` clears AH before its checks
+(`2878-2897`), so ESC/S, successful ESC/T and ESC/U leave insert mode.
+`SKIPONE`, `SKIPSTR` and failed `FINDOLD` do not write AH (`2904-2971`), so
+ESC/V, ESC/W and ESC/T with no delimiter preserve it. `ENTERINS` sets AH to
+-1, while `SAVCH` advances SI/BH only when AH is zero (`2748-2765`). Typed
+input therefore advances the template after copy-reset commands, but not
+after skips or a failed delimiter.
+
+Starting in insert mode with template `ABAC\\r`, the fixture types `X` after
+each command and recalls the remainder with ESC/U. ESC/S and successful ESC/T
+store and echo `AXAC\\r`; ESC/V and ESC/W produce `XBAC\\r`; missing ESC/T for
+`Z` produces `XABAC\\r`. It checks bytes and length, BIOS output, cursor
+columns, consumed keys and caller/output/keyboard guards. The guest now clears
+AH in `esc_copy` only for S/U and a found T delimiter. The complete parent
+source at `643cfd0b34dfaaadd7cb4ba95de18ba7d3a99c12` fails assertion 181 in
+the same fixture: after ESC/U, Backspace plus ESC/S copies `D` instead of `C`
+because insert mode was retained. This is host-extracted source evidence, not
+guest execution or runtime stack-fit evidence. #80 still needs guest
+verification that connects runtime stack fit, and C01 remains open.
+
+
+The fixture now covers the active MSVER insert switch as well. `MSDOS.ASM:42-61`
+sets `TOGLINS=FALSE`; the non-IBM `ESCTAB` maps `P` and `Q` to `ENTERINS` and
+`EXITINS` (`221-252,2956-2976`). `ENTERINS` sets AH to -1 and `EXITINS` clears
+it. In `SAVCH`, the reference writes through DI in either mode, but advances
+SI/BH only when AH is zero (`2748-2765`). That preserves a separate template
+cursor while typed bytes occupy the output position. The guest previously
+shifted bytes in `INBUF` on insert-mode input, so after template `ABCD`, ESC/V,
+ESC/P, `X`, ESC/Q and ESC/U it returned `XABC` instead of the reference's
+`XBCD`. The full parent guest source fails this case in
+`tools/test-con-buffered-host.sh`; the guest no longer shifts the template.
+The fixture checks the exact four-byte stored text, CR, 5-byte BIOS echo,
+keyboard consumption and output/caller guards. It also checks repeated ESC/P,
+ESC/Q, insert-mode and overwrite-mode backspace, including the exact output
+sequences. These results are host-extracted source evidence, not a live guest
+run or runtime stack-fit evidence. #80 guest verification still needs to
+connect runtime stack fit, and C01 remains open.
+
+
+A tight-capacity follow-up exercises those template paths after inserted text.
+With capacity 5, the valid `ABCD\r` template and ESC/P, `X`, ESC/U, ESC/S,
+Backspace, ESC/S, CR, the first ESC/U copies only `ABC` into the remaining
+space. ESC/S at full text capacity emits no BEL; Backspace erases `C`, then
+ESC/S copies the remaining template `C`. ESC/U reset insert mode, so Backspace
+moves the template cursor before ESC/S. The result is exactly `XABC\r`.
+With capacity 4, `X`, `Y`, ESC/S copies one template byte `A` into the final
+text slot and produces `XYA\r` without BEL. Guards, CR reservation, output,
+column and consumed keyboard bytes are asserted. Pinned BUFIN keeps SI on the
+caller's template while DI writes `INBUF` (`MSDOS.ASM:2711-2747`); COPYEACH
+stops when `DH=DL` and advances SI/BH only for copied bytes
+(`2874-2897`), while only typed SAVCH overflow reaches BUFFUL's BEL
+(`2748-2765`). The old host implementation read template bytes from the edited
+INBUF itself, so inserted text could overwrite the template before ESC/U or
+ESC/S copied it. Production copy now reads from the caller's template offset
+and preserves its source. The exact branch parent passes the case-131 scenario;
+a targeted scratch regression that reads the template from edited INBUF fails
+at case 131. This is host-extracted evidence, not a guest run or runtime
+stack-fit proof.
+
+Zero-byte copies now have separate mode-transition checks. In a capacity-7
+`ABCDE\r` case, ESC/V establishes a nonzero template position, ESC/P enables
+insert mode, and `XABCDE` fills the text area. ESC/S transfers zero bytes at
+full capacity; Backspace and ESC/U then store `XABCDA\r`, showing that ESC/S
+cleared insert mode before COPYEACH stopped. Another case skips to the end of
+the template first, fills the line in insert mode, then exercises zero-byte
+ESC/U, Backspace and ESC/U; it stores `XABCDE\r`, showing the same reset when
+the template is exhausted. The no-copy ESC/V control leaves insert mode set;
+Backspace and ESC/U copy `C`, yielding `XABCDC\r`. The fixture checks exact
+BIOS echo, no BEL, length and caller bytes, 16/24/16 consumed keys, cursor
+observations and guards. Pinned COPYONE/COPYLIN enter COPYEACH, whose `MOV AH,0`
+precedes the capacity and template-end checks; SKIPONE changes BH/SI without
+changing AH (`MSDOS.ASM:2874-2906`). A targeted scratch mutation that suppresses
+the zero-byte reset fails assertion 242. No production change was indicated.
+These remain host-extracted results, not guest or stack-fit evidence; #80 guest
+verification still needs to connect runtime stack fit, and C01 remains open.
+
+The template-byte coverage now copies a tab and Ctrl-F from a valid prior
+`A<TAB><Ctrl-F>B\\r` template. Starting at column 3, ESC/V positions the
+source cursor at the tab; ESC/S copies the tab and Backspace erases it through
+BAKTAB, then ESC/S recopies the tab and copies Ctrl-F. A second Backspace
+erases the caret-echoed Ctrl-F, and ESC/U recalls Ctrl-F plus `B`. The final
+caller buffer contains raw bytes `09 06 42 0D` with length 3, not the five
+display spaces emitted for the tab. Captured output is five `20` bytes, five
+`08 20 08` triplets, five `20` bytes, `5E 46`, two `08 20 08` triplets, then
+`5E 46 42 0D`. `READ_COL` checks columns 3, 8, 3, 8, 10, 8 and 11 at the
+corresponding keyboard reads. The fixture checks all thirteen consumed keys,
+the untouched keyboard sentinel, caller and output guards, and CR reset to
+column zero. Pinned `COPYONE`/`COPYEACH` reads and stores source bytes before
+`BUFOUT` expands them, `BAKTAB` computes the tab erase span from STARTPOS, and
+`BACKSP`/`BACKUP`/`BACKMES` handles control-byte erase
+(`MSDOS.ASM:2813-2874,2874-2906,2992-3014`). This confirms host-extracted
+behavior without a production change; it is not guest or runtime stack-fit
+evidence. #80 guest verification still needs to connect runtime stack fit, and
+C01 remains open.
+The same extraction now checks REEDIT against the caller-buffer template.
+Starting at column 5, `OLD`, ESC/P, `X`, ESC/U, ESC/J, `Z`, ESC/E, ESC/U, CR
+stores four bytes `XOLD\r`: ESC/J saves the inserted text plus the copied old
+suffix as the new template, ESC/E discards `Z`, and ESC/U recalls the latest
+saved text. It consumes all 13 scripted keys and checks the BIOS echo byte for
+byte, including `@`, backslash and both five-space restart pads. A second case
+starts with `ABCDE`, copies it, deletes `E`, saves the shorter `ABCD` with
+ESC/J, then cancels `Z` and recalls only `ABCD`; the stored length is 4, the
+stale `E` suffix is not emitted, and the exact 26-byte echo, guards, input
+position and column-3 restarts are checked. Pinned `BUFIN` retains caller
+`SI` as the template source while `DI` writes `INBUF` (`MSDOS.ASM:2711-2765`);
+`ENDLIN` and `COPYNEW` publish the current line and length (`2778-2800`).
+`REEDIT` emits `@`, calls `COPYNEW`, sets `BL=DH` and enters `PUTNEW`; `PUTNEW`
+uses the saved `STARTPOS` before `NEWLIN` captures the restarted column
+(`MSDOS.ASM:2724-2733,2942-2954`). `KILNEW` emits backslash and also restarts
+through `PUTNEW` (`2803-2811`). This is host-extracted production code, not a
+guest run or runtime stack-fit proof. #80 guest verification still needs to
+connect runtime stack fit, and C01 remains open.
+The fixture now checks the unmatched `ESCTAB` route directly. With caller template `ABC\r`, `ESC/?`, lowercase `ESC/s`, then recognized `ESC/S`, the unknown suffixes produce no echo and leave the template cursor unchanged; `ESC/S` therefore copies `A`. The stored line is length 1, `A\r`, captured output is exactly `41 0D`, seven keyboard bytes are consumed, and caller/output guards remain unchanged. A separate `ESC/ESC`, then `ESC/S` case confirms the second ESC is consumed as the unmatched suffix, while the later command still copies `A`. Pinned `ESCTAB` has the active `S,V,T,W,U,E,J,D,P,Q,R,R` table (`MSDOS.ASM:220-252`). `ESC` searches it with `REPNE SCASB` and scales the remaining count into `ESCFUNC` (`2767-2776`); the first `R` dispatches to `TWOESC` (`2970-2983,2874-2876`), which sends ESC through `SAVCH`. `SAVCH` always writes and echoes literal ESC when below capacity, but advances `SI`/`BH` only in overwrite mode (`AH=0`); in insert mode (`AH=-1`) the template cursor stays put (`2732-2765`). With template `ABC` followed by CR, `ESC/R` then `ESC/S` therefore stores `1B 42 0D` and echoes `5E 5B 42 0D`, not `1B 41 0D`: the literal ESC consumes template position A and ESC/S copies B. The old expectation was invalid. `ESC/R`, `ESC/U` confirms the same rule: overwrite mode stores `1B 42 43 0D`, while insert mode stores `1B 41 42 43 0D`. At capacity `SAVCH` takes `BUFFUL` without writing or moving the cursor; the fixture fills the final text slot with literal ESC, backspaces it, and verifies ESC/U copies the correct template byte with exact BEL/backspace/caret echo, consumed input, and guards. The guest had omitted SAVCH's overwrite cursor advance and full-capacity BEL; both are corrected. These are host-extracted production routines with scripted BIOS input/output, not guest execution. The other `ESCTAB` paths and printer echo have not been compared key by key; #80 guest verification still needs to connect runtime stack fit, and C01 remains open.
+
+The pinned `MSVER` flow resets insert mode at each `NEWLIN`: `BUFIN` initializes
+`CH` to zero at `MSDOS.ASM:2709`, then `NEWLIN` executes `MOV AH,CH`, `MOV BH,CH`
+and `MOV DH,CH` at 2724-2731. `KILNEW` reaches `PUTNEW` (`2803-2811`), and
+`REEDIT` publishes the edited line then reaches `PUTNEW` (`2942-2954`); both
+therefore restart with insert mode off. The guest now clears `AH` for ESC/E,
+Ctrl-X and ESC/J restarts. The host fixture starts at column 2, enters insert
+mode and types `X` before ESC/E or Ctrl-X, then types `X` before ESC/U. Both
+save exactly `XBCD\r` (length 4), emit `58 5C 0D 0A 20 20 58 42 43 44 0D`,
+and consume 9 and 8 keys. The ESC/J case edits the original template to `NEW`,
+then types `X` and ESC/U after restart; it stores `XEW\r` (length 3), emits
+`4E 45 57 40 0D 0A 20 20 58 45 57 0D`, and consumes 11 keys. All restart
+reads occur at column 2, and caller, output and keyboard guards are checked.
+The complete parent source fails these exact saved-line assertions because it
+retains insert mode across all three restarts. This is host-extracted evidence,
+not guest execution or runtime stack-fit verification. #80 guest verification
+still needs to connect runtime stack fit, and C01 remains open.
+
+A nonzero-column comparison starts with caller template `OLD`, types `A`,
+backspaces to an empty edit, and sends ESC/J. Before the following ESC/U,
+the BIOS adapter observes caller length zero, CR at the first template byte,
+and the old `L`,`D` bytes still beyond that zero-length template. ESC/U emits
+none of those stale bytes; typing `NEW` then stores exactly length 3 and
+`NEW\\r`. This case consumes 10 keys and emits 15 bytes:
+`41 08 20 08 40 0D 0A`, four spaces, `4E 45 57 0D`. The paired ESC/E case
+performs the same typed-and-erased edit, then ESC/U echoes and stores the
+unchanged `OLD\\r` template. It consumes 7 keys and emits 15 bytes:
+`41 08 20 08 5C 0D 0A`, four spaces, `4F 4C 44 0D`. Both cases check exact
+input consumption, the restart-column read, caller/output/keyboard guards and
+final stored bytes. Pinned `ENDLIN`/`COPYNEW` (`MSDOS.ASM:2778-2792`)
+sets the zero length and copies only the CR for an empty ESC/J edit;
+`REEDIT` enters `PUTNEW` (`2942-2954`), while ESC/E uses `KILNEW` and leaves
+the caller template unchanged (`2803-2811`). This is host-extracted evidence,
+not guest execution or runtime stack-fit proof; #80 guest verification still
+must connect runtime stack fit, and C01 remains open.
+
+A separate capacity-5 case begins at column 3 with a valid `ABCD\r` template. ESC/V establishes a template cursor, ESC/P enters insert mode, and `WXYZ` fills all four text slots. ESC/E then emits exactly `5C 0D 0A 20 20 20`, with no BEL, restores the restart column to 3, and leaves the original template available. Typing `X` after restart followed by ESC/U stores `XBCD\r` (length 4): the `B` suffix proves ESC/E reset insert mode and the original `ABCD` template was still the source. The full echo is `57 58 59 5A 5C 0D 0A 20 20 20 58 42 43 44 0D`; all 14 input bytes are consumed, the cancel key is read at column 7, the replacement starts at column 3, and caller/output/keyboard guards remain intact. Pinned `SAVCH`/`BUFFUL` rejects at `DH >= DL` with BEL (`MSDOS.ASM:2748-2765`); `KILNEW`/`PUTNEW` emits backslash, CR/LF, tabs to `STARTPOS`, then enters `NEWLIN` (`2803-2811,2724-2731`), which resets `AH/BH/DH`. The extracted production path matches, so no production change was indicated. This remains host-extracted evidence, not guest execution or runtime stack-fit proof; #80 guest verification must connect runtime stack fit, and C01 remains open.
+
+The direct `DEL` byte (`7Fh`) and BS (`08h`) both reach `BACKSP` from `GETCH` without consuming an Escape suffix. ESC/`D` follows a distinct route: `ESC` reads the next byte, `REPNE SCASB` finds `D` at active `ESCTAB` index 7, and the scaled index dispatches through `ESCFUNC` to `BACKSP` (`MSDOS.ASM:220-252,2732-2741,2767-2776,2813-2826,2970-2983`). The fixture seeds template `ABCD`, advances to `B` with ESC/`V`, types `X`, then tests raw DEL, BS, or ESC/`D` before ESC/`U`. Each path stores `BCD`, emits exactly `58 08 20 08 42 43 44 0D`, consumes 7, 7, or 8 keyboard bytes, preserves guards, and reads the later ESC/`U` at column 3. The extra byte in the ESC/`D` case is the D command suffix. No production behavior difference was found, so this is a host-extracted regression comparison rather than a production fix. #80 guest verification still needs to connect runtime stack fit, and C01 remains open.
 
 ### COPY
 
@@ -1589,16 +2132,19 @@ remaining record-position bits (`1434-1451`). `SETUP` defaults a zero RECSIZ
 to 128 (`1471-1495`); its record-position and partial-transfer logic feeds
 `LOAD` and its EOF/padding result back through `DSKERR`.
 
-The guest AH=21h dispatch at `src/main.and:4397-4404` routes through
-`rnd_work` (`4790-4832`) to `fcb_read_random_far` (`3084-3150`),
-`fcb_read_random_piece` (`2764-2825`) and the sequential piece reader. The
+The guest AH=21h dispatch at `src/main.and:4445-4450` routes through
+`rnd_work` (`4850-4884`) to `fcb_read_random_far` (`3122-3182`),
+`fcb_read_random_piece` (`2801-2858`) and the sequential piece reader. The
 single-record bridge preserves the requested RR, maps the 127/128 boundary
 through NR/EXTENT, publishes a partial final record with zero padding, and
 leaves DTA and RR unchanged when the next request is at EOF. Unlike the block
-path, a successful single read does not advance RR. `tools/test-fcb-random-read-host.sh`
-extracts and executes production `rnd_work`, `fcb_read_random_far`,
-`fcb_read_random_piece`, `fcb_read_seq_piece`, `fat_get`, `fat_set`,
-`cluster_sector`, and the FCB/DTA staging helpers before compiling them.
+path, a successful single read does not advance RR. For devices it stages
+NR/EXTENT from RR before invoking the sequential device reader and restores
+the RR-derived cursor afterward, so AUX's sequential cursor does not replace
+the random position. `tools/test-fcb-random-read-host.sh` extracts and executes
+production `rnd_work`, `fcb_read_random_far`, `fcb_read_random_piece`,
+`fcb_read_seq_piece`, `fat_get`, `fat_set`, `cluster_sector`, and the FCB/DTA
+staging helpers before compiling them.
 In-memory caller memory and physical-sector read adapters are the only I/O
 substitutions. The FAT12 fixture uses the fragmented chain
 `2 -> 5 -> 7 -> 9 ... -> 67 -> FFFh`; decoy sectors distinguish the selected
@@ -1619,6 +2165,23 @@ input RR. The guest now keeps RR and recalculates NR/EXTENT on that path.
 These are host-extracted AndLang routines with synthetic memory and sector
 adapters; they do not execute a full INT 21h handler, real media, a linked
 kernel or measure runtime stack fit.
+
+The same `tools/test-fcb-nul-sequential-host.sh` fixture now exercises AUX
+through production `fcb_open` and `rnd_work` for AH=21h. At RR=127, a scripted
+four-byte read ends at Ctrl-Z after `A`, returns status 3, and publishes
+`A 1A 00 00`. It changes DEVID from FEh to BEh and leaves
+RR=127/NR=127/EXTENT=0. A
+repeated random read returns EOF without another BIOS request and leaves the
+poisoned DTA and guards untouched. CLOSE/OPEN restores FEh; with the same
+pending scripted response queue, RR=128 consumes the next record and returns
+status 0 with RR=128/NR=0/EXTENT=1. Pinned `MSDOS.ASM:1410-1412` and
+`1434-1451` require RNDRD to preserve RR and derive NR/EXTENT in FINRND;
+`ENDRDDEV` (`1805-1815`), `READDEV` (`1817-1828`) and `SETFCB`
+(`1955-1980`) establish AUX Ctrl-Z, EOF latching and partial-record padding.
+The complete parent source at `dff3c972a6b98786a3d86f1cbd4faee94e88dc8e`
+failed this fixture's check 260, which asserts the RR=127 cursor after the
+first random read. This evidence uses scripted BIOS and segmented-memory
+adapters, not UART or guest execution; runtime stack fit remains open.
 
 
 ### AH=27h FCB random block read
@@ -1706,6 +2269,24 @@ updates the file size (`2067-2155` and its continuation); `FINRND` writes the
 position back without the block-write increment and derives NR and EXTENT
 (`1434-1451`). Thus a successful AH=22h write leaves RR unchanged, while a
 write at RR 127 or 128 maps NR/EXTENT to 127/0 or 0/1.
+
+The same-open-FCB AUX case first calls AH=21h at RR 127 with scripted `A`,
+Ctrl-Z and a pending `B`. It returns status 3, stores `A`, Ctrl-Z and two zero
+bytes in guarded DMA, leaves RR/NR/extent at 127/127/0, and latches DEVID
+`BEh`. AH=22h then sends `P`, `Q`, Ctrl-Z from `P Q Ctrl-Z R` exactly, returns
+status 0, and preserves DEVID `BEh` and the random cursor. The pinned `STORE`
+path ORs BL with `40h` before `WRTDEV` (`MSDOS.ASM:2067-2090`), but branches to
+`WRTDEV` before storing BL back into the FCB; `WRTAUX` sends the Ctrl-Z byte
+before stopping (`2011-2045`). The guest now passes `devid | 40h` to the
+production device writer, matching that local STORE normalization. A following
+AH=21h returns EOF without changing guarded DMA or consuming the pending `B`.
+CLOSE/OPEN restores `FEh`; a subsequent read consumes `B` and Ctrl-Z and
+latches `BEh` again. The whole parent source
+at `e8c453e76464dd02e5da8370b1b8f76cb667af02` fails check 292 because its
+writer treats the latched `BEh` as printer output rather than AUX. The fixture
+uses production OPEN, `rnd_work`, random read/write and device helpers with
+scripted BIOS AUX and segmented-memory adapters; it does not run guest INT 21h
+or physical serial I/O.
 
 The guest INT 21h dispatch at `src/main.and:4397-4404` routes AH=22h through
 `rnd_work` (`4790-4830`), `fcb_write_random_far` (`3142-3175`),
@@ -1886,6 +2467,50 @@ No extension-gap bytes are asserted. This follows pinned `GETRRPOS` and
 handling (`2067-2090`), `WRTEOF` (`2189-2225`), and `CLOSE` (`1013-1098`).
 The check is extracted host production code with synthetic sector and segment
 adapters, not live guest I/O or runtime stack-fit evidence.
+
+The same `tools/test-fcb-nul-sequential-host.sh` now opens `AUX.TXT` through
+production OPEN and sends two records through extracted AH=22h `rnd_work`,
+random-write bridge and device routines. At RR 127, `00 80 1A 99` transmits
+exactly `00 80 1A`: NUL and the high-bit byte pass through, Ctrl-Z is sent
+before WRTDEV stops, and the trailing `99` is not sent. At RR 128, `FF 00 81
+7F` transmits all four bytes. Both calls return success, preserve caller RR,
+derive NR/EXTENT as 127/0 and 0/1, retain RECSIZ and FCB guard bytes, and
+leave DTA guards and payload unchanged. Disk, FAT, directory and console
+counters do not change. `STORE` routes an FCB with the device bit set to
+`WRTDEV` before disk allocation (`MSDOS.ASM:2067-2084`); `WRTDEV` reaches
+`WRTAUX` only for AUX's `FEh` DEVID, calls `AUXOUT` before testing AL for
+`1Ah`, and returns `RECCNT` through `ENDWRDEV` (`2011-2045`). `PUNCH` is a
+separate AH=04h path through `BIOSAUXOUT` (`438-445`), not the FCB write
+route. This host fixture uses scripted output capture and segmented-memory
+adapters, not physical serial I/O, complete interrupt-handler execution or
+guest execution. A follow-up on that same open FCB first reads `A 1A` to
+latch DEVID as BEh, then writes `a b 1A c` through production AH=15h. AUX
+receives exactly `a b 1A`, DEVID remains BEh, and the sequential cursor moves
+to NR=0/EXTENT=1. Production AH=28h then writes two 4-byte records from RR 127. The first
+contains `P Q S 1A`; AUX receives exactly `P Q S 1A`, including the marker, and
+none of the second record is sent. The call still returns AL/CX=0/2 with
+RR=129, NR=1/EXTENT=1, and leaves DEVID BEh. A separate following AH=28h
+request with marker-free `X Y Z W` sends all four bytes, proving the stop state
+is request-local. The next AH=21h returns EOF without consuming the queued AUX
+response or changing guarded DTA bytes. No printer, console, disk, FAT or
+directory output occurs. Pinned source proves this is request-wide, not per-record: `BLKWRT` calls
+`STORE` once (`MSDOS.ASM:1425-1429`); `SETUP` computes bytes as record-count
+× RECSIZ and returns that full trimmed byte count in CX (`1471-1585`); and
+`WRTDEV` loads SI from DMA once (`2011-2014`). `WRTAUX` transmits each byte,
+then `LOOPNZ` exits on the first Ctrl-Z (`2029-2035`). `ENDWRDEV` restores
+`CX=[RECCNT]` before `ADDREC` (`2042-2046,1990-2002`), so all trimmed records
+remain credited and RR/NR/extent advances by the full completed count. CON and
+LST compare Ctrl-Z before output; AUX sends it before testing. The guest's
+block loop had called the one-record write engine repeatedly, so an explicit
+latch now carries the marker stop across the whole AH=28h request while each
+accepted record still updates its cursor. The complete parent source fails the first block-output assertion
+because it sends bytes from the second record. The updated routine passes.
+The fixture also runs the same two-record marker case through CON: it outputs
+only `A` before Ctrl-Z, retains the full credited count and cursor, and a
+separate marker-free request outputs all bytes. This uses scripted device and
+memory adapters, not physical serial I/O or guest execution.
+#80 guest verification still needs to connect runtime stack fit, and C01
+remains open.
 
 
 ### AH=28h WRTEOF record-to-byte targets beyond 64 KiB
@@ -2512,3 +3137,104 @@ leaves the device result intact and fails the wildcard row assertion. Running
 the complete host suite with both sources checked out from parent
 `740847045a9ef60f2165465d94f6b15fae98ca4f` produces the same passing results,
 so no production change is indicated by this collision case.
+
+
+BUFIN template validation now runs through extracted production `buffered_input`
+with BIOS adapters. For capacity 8, a length-7 template ending in CR is reused
+by ESC/U and stores `ABCDEFG\r`; the fixture checks exact echo, three consumed
+keys, zero final cursor and caller/output guards. Length 3 with no CR at the
+length offset, CR misplaced one byte later, length equal to capacity (8),
+length above capacity (FFh), and zero length with CR are each exercised through
+ESC/U. Invalid templates are not copied; zero length is accepted as an empty
+template. Capacity zero remains a no-input return. This matches pinned BUFIN:
+`AL=0` returns at `MSDOS.ASM:2711-2712`; template reuse is enabled only when
+`AL > BL` and `[BX+SI]` is CR (`2713-2718`), then `DL=AL-1` reserves CR
+(`2720-2723`). These tests check storage, echo, input consumption, cursor and
+guards using host-extracted source; they do not establish guest execution or
+stack fit. #80 guest verification still needs to connect runtime stack fit,
+and C01 remains open.
+
+The full-buffer template test now checks a rejected typed byte in insert and
+overwrite mode after moving the template cursor off zero. Each run starts with
+capacity 8 and template `ABCDEFG\r`, advances with ESC/V, enters insert mode,
+and types `1234567` to fill the seven text positions while template bytes remain.
+The rejected `X` produces BEL without echo or input loss; Backspace frees one
+slot and ESC/U exposes the retained cursor by copying `B`. The insert case uses
+ESC/V once; the overwrite case starts at template position two, exits insert
+mode before the rejected byte, then Backspace moves the accepted cursor back to
+position one. Both store length 7, `123456B\r`, consume 16 and 20 scripted
+bytes, and emit exactly `31 32 33 34 35 36 37 07 08 20 08 42 0D` from column 4,
+ending at column zero. Caller bytes after CR and output sentinels remain intact.
+Pinned `SAVCH` compares `DH` with `DL` before `STOSB` or advancing `SI/BH`
+(`MSDOS.ASM:2748-2760`); `BUFFUL` emits BEL and returns to `GETCH` without
+changing the template position (`2762-2765`). These production-function tests
+also include a targeted negative that advances the cursor on overflow and fails
+on the expected `B` after recall. They exercise host-extracted routines, not
+guest execution or runtime stack fit. #80 guest verification still needs to
+connect runtime stack fit, and C01 remains open.
+Physical-newline cancellation now checks `STARTPOS` across `PHYCRLF` and the
+`KILNEW` restart. Starting at column 5 with template `OLD`, the fixture enters
+`A`, LF, `B`, ESC/E, then reads Tab at column 5, reaches column 8, backspaces
+the tab, enters `X`, and uses ESC/U. The final buffer is length 3, `XLD\r`,
+showing that cancellation reset the template cursor without changing the
+original template. The captured 28 bytes are `41 0D 0A 42 5C 0D 0A`, eight
+spaces, three `08 20 08` erase sequences, and `58 4C 44 0D`. It consumes all
+11 input bytes, reads LF-following `B` at column 0, reads the first key after
+ESC/E at column 5, and checks the Tab/backspace columns 8/5 plus input, output
+and caller-buffer sentinels. Pinned `NEWLIN` saves `STARTPOS` (`MSDOS.ASM:2724-2731`);
+`PHYCRLF` emits CR/LF and returns to `GETCH` without resetting it (`2799-2801`);
+`KILNEW` calls CRLF, pads with `STARTPOS` through TAB, then enters NEWLIN
+(`2803-2811,3100-3108`). This is extracted host production code, not guest
+execution or runtime stack-fit evidence. #80 guest verification still needs
+to connect runtime stack fit, and C01 remains open.
+
+The AH=0Bh and AH=02h controls follow pinned `STATCHK`, `OUT` and `CONSTAT`
+(`MSDOS.ASM:3017-3042,3122-3126`). Both status and output call `STATCHK`.
+With Ctrl-S, it consumes Ctrl-S and one resume byte; AH=0Bh then reports
+`AX=0BFFh`, while AH=02h emits its pending character afterward. The active configuration selects `TOGLPRN` false (`MSDOS.ASM:58`; the IBM
+branch selects true at line 51). `INCHK` (`3039-3075`) sets PFLAG on Ctrl-P
+and clears it on Ctrl-N. A Ctrl-P resume enables printer echo; a Ctrl-N resume
+disables it, so pending `Z` is not sent to the printer. The fixture leaves its following `B` sentinel
+queued after each resume. An ordinary `B` at the queue head remains untouched
+by status and output. It checks the exact AX results, BIOS poll/peek/read/output
+order, output bytes, cursor, printer bytes and guards. With no resume key
+queued, pinned `INCHK` calls blocking `BIOSIN` again; the host adapter exits on
+an unexpected empty read rather than modeling a keyboard wait.
+
+The same fixture now extracts the production AH=01h, AH=07h and AH=08h
+branches with the input/output helpers. For AH=01h, Ctrl-P then `A` returns
+`0141h`, consumes two keys, echoes `A`, and prints `A`; two Ctrl-P bytes leave
+PFLAG on, and the following `A` is also printer-echoed while `B` remains
+queued. Ctrl-N then `A` returns `0141h`, clears PFLAG, echoes `A` without
+printer output, and leaves `B` queued. For AH=08h, Ctrl-P then `A` returns
+`0841h` and sets PFLAG without display or printer output; Ctrl-N then `A`
+returns `0841h`, clears PFLAG, and leaves `B` queued. Raw AH=07h returns Ctrl-P
+as `0710h` or Ctrl-N as `070Eh`, changes no PFLAG, emits no bytes, and leaves
+the following `A` queued. Pinned `CONIN` (`MSDOS.ASM:3129-3133`) calls `IN`
+then `OUT`; `IN` (`3138-3141`) loops through `INCHK`, while `RAWINP`
+(`3156-3158`) calls BIOSIN directly. `LEAVE` (`324-343`) restores the caller's
+AH and returns the service result in AL. Each case checks the remaining queue,
+output sentinels and exact AX. A targeted external-scratch variant that
+incorrectly toggles PFLAG on Ctrl-P fails assertion 215 on the second Ctrl-P. The complete parent source
+at `8209383` matches the pinned active configuration for these cases. These
+are host-extracted routines and dispatch branches with BIOS and machine-memory
+boundaries only, not guest execution or runtime stack-fit evidence. #80 guest verification still needs to connect runtime
+stack fit, and C01 remains open.
+
+
+INT 21h AH=03h follows pinned `READER` (`MSDOS.ASM:432-436`): `STATCHK` runs before `BIOSAUXIN`. With one ordinary keyboard byte pending, the observed host-adapter trace is `[BIOSSTAT, BIOSPEEK, BIOSAUXIN]` (`[1,4,6]`); BIOSSTAT reports ready, BIOSPEEK sees the ordinary byte, and STATCHK leaves it queued. Ctrl-S resume traces `[1,4,2,2,6]`: status, peek Ctrl-S, consume Ctrl-S, consume Ctrl-P or Ctrl-N, then read AUX. Printable `41h`, NUL `00h`, and high-bit `E1h` results return `AX=03xxh`, preserve pending ordinary keys and leave PFLAG, cursor, console output and printer output unchanged. Two retry controls return BIOS words `8041h` then `6000h`, and `E000h` then `60E1h`; AH bit 7 marks each first response as an error, and its payload is ignored. `6000h` proves that a successful NUL is accepted even with AH bit 0 clear. Each case observes `[1,4,6,6]`: one STATCHK poll, one keyboard peek, and two INT 14h AUX reads. AH=03h returns the second word's AL, preserves AH, consumes no keyboard input and changes no output state. The AUX adapter bounds scripted reads and exits with status 98 on exhaustion. The pinned DOS source specifies the `STATCHK` then `BIOSAUXIN` order, but not firmware timeout/status behavior. The AndLang adapter retries BIOS INT 14h AH=02h while AH bit 7 is set and restores that function number before each call because returned AH replaces it. The parent-source negative control with bit-7 error responses fails because it accepts the first raw AL instead of retrying. This is source-extracted host evidence, not guest INT 21h or runtime stack-fit evidence. #80 guest verification still needs to connect runtime stack fit; C01 remains open.
+
+
+### AH=28h FCB CON/PRN block-write output host fixture
+
+The pinned `MSDOS.ASM:2011-2045` `WRTDEV` path loads the DMA once for a block request. `WRTCON` compares each byte with Ctrl-Z before calling `OUT`; `WRTLST` similarly checks before `LISTOUT`, while AUX calls `AUXOUT` before its Ctrl-Z test. `ENDWRDEV` restores the saved `RECCNT` into CX (`2042-2046`), so stopping device output does not reduce the number of records credited to the FCB. `OUT` and its control-character path (`3017-3030,3100-3110`) update the column, expand TAB to the next eight-column stop, poll `STATCHK`, and echo each resulting byte to BIOSPRINT only when PFLAG is set.
+
+`tools/test-fcb-nul-sequential-host.sh` extracts production OPEN, AH=28h block write, `write_device`, `con_out` and `statchk`. Only BIOS output/status and segmented-memory endpoints are adapters. For CON, an eight-byte/two-record request starts at column 5 with `A`, TAB, `B`, Ctrl-Z, then marker-following data. Both PFLAG-off and PFLAG-on requests emit display bytes `41 20 20 42`, expand TAB from column 6 to column 8, and finish at column 9. Printer output is empty with PFLAG off and exactly `41 20 20 42` with PFLAG on. Ctrl-Z and later bytes do not appear; each call still returns AL/CX `00h/2`, RR=2, NR=2, extent=0. A marker-free follow-up outputs its complete four-byte request. The fixture checks DMA sentinels, input bytes, BIOS polls/reads, and zero disk/FAT/directory I/O. For PRN, production sequential and block writes check raw TAB, first-Ctrl-Z exclusion across records, and a following marker-free request; output bytes are compared directly with the captured payload.
+
+
+
+### AH=27h AUX block read at the segment boundary
+
+The focused NUL/AUX fixture opens AUX through production `fcb_open` and calls the extracted AH=27h workhorse. With `RECSIZ=4`, `RR=127`, `CX=2` and DMA offset `FFFDh`, pinned `SETUP`/`PARTSEG` (`MSDOS.ASM:1471-1585`) trims the transfer to zero whole records. The result is status 2/count 0, with RR, NR, extent, DEVID and every DTA guard unchanged; AUX request and response positions remain zero. At `FFFCh`, the same two-record request fits one record and consumes exactly four scripted AUX bytes (`41 42 43 44`), returning status 2/count 1 and advancing the same FCB to RR=128, NR=0, extent=1. Without resetting the AUX script, the returned FCB retries the remaining record at safe DMA offset `7000h` with `CX=1`, receives `E1 F2 17 28`, and returns status 0/count 1 at RR=129, NR=1, extent=1. The script supplies raw AX words `6041h,6042h,6043h,6044h,60E1h,60F2h,6017h,6028h`; each call uses selector AH=02h and DX=0. Request totals are 0, 4 and 8. An initial test attempt requested two records on the final safe-DMA retry, causing the adapter to reject request 9 (exit 249) with selector AH=02h, port 0, responses used/available 8/8, and no ninth response word; changing only that retry to `CX=1` matches the one outstanding record. This is extracted production host evidence with scripted BIOS and segmented-memory adapters, not guest execution, UART behavior or runtime stack-fit evidence. #80 guest verification still needs to connect runtime stack fit; C01 remains open.
+
+The same fixture checks PRN input separately from AUX and NUL. Pinned `OPENDEV` (`MSDOS.ASM:909-930`) stores PRN's device ID, while `READDEV` (`1817-1829`) routes PRN to `ENDRDDEV` without calling `AUXIN`; `ENDRDDEV` (`1808-1815`) leaves the device ID active on the ordinary EOF path. Three sequential reads return status 1, preserve the poisoned 128-byte DTA and guard bytes, retain PRN DEVID and the seeded extent/NR cursor, and issue no disk, FAT, directory, console, AUX or printer output. An AH=27h request for two records returns status 1 and actual count 0, leaves the DTA untouched, and derives NR/extent from the supplied RR as FINBLK does. The same opened PRN FCB is then reset and used by the existing sequential and block write cases, which check raw TAB, Ctrl-Z exclusion, exact printer bytes and cursor/count results. NUL's same-name disk control and AUX's scripted input checks remain separate. This is extracted host evidence with BIOS and segmented-memory adapters, not physical printer or guest execution. #80 guest verification still needs to connect runtime stack fit, and C01 remains open.

@@ -88,6 +88,15 @@ The complete parent source fails the DEVID transition assertion. This is
 synthetic-host evidence, not guest execution; #80 runtime-stack verification
 and C01 remain open.
 
+The same extracted fixture checks AUX Ctrl-Z against pinned `READDEV` and
+`ENDRDDEV` (`MSDOS.ASM:1817-1828`). Leading, embedded and final-slot markers
+retain the marker byte; short records are zero-padded. The AUX FCB changes from
+`FEh` to `BEh`, repeated EOF does not request another byte, and CLOSE/OPEN
+restores `FEh` so a newly scripted byte can be consumed. The AH=27h cases check
+AL/CX, cursor, DTA and guards for full and partial records. The complete parent
+source leaves `FEh` set and fails assertion 228. These are scripted host
+observations, not guest execution or physical UART evidence.
+
 The CON/NUL host fixture now captures output separately from the DTA. It models
 BUFIN echo as entered text (control-Z rendered `^Z`) and CR, then checks the
 production READCON output: LF follows LF consumption, not CR when the pair is
@@ -108,15 +117,88 @@ emits `41 42 08 20 08 43 0D 0A`; Ctrl-Z correction stores `X\r` and emits
 `5E 5A 08 20 08 08 20 08 58 0D 0A`. Tab deletion checks starting columns 0,
 3 and 7, a prior tab, and caret-echoed Ctrl-Z. It checks exact tab spaces,
 every `08 20 08` erase triplet, stored text, final column, consumed keys and
-guards. At column 0 the tab echo is eight spaces and deletion emits eight
-erase triplets, counting BACKUP's first triplet plus seven TABBAK iterations;
-columns 3 and 7 erase five and one cells. The prior-tab record retains the
-first tab and `X`; Ctrl-Z remains stored while its two caret cells are erased
-with the deleted tab. Pinned `BACKSP`/`BACKUP`/`BAKTAB`/`BACKMES`
-(`MSDOS.ASM:2813-2874`) has `BACKUP` decrement `DH` and `DI` then fall through
-to `BACKMES`; `BAKTAB` computes the repeat count from `STARTPOS` and preceding
-input. The port now computes the visible erase span from that start column and
-buffer prefix. These checks do not establish guest execution.
+guards. Column 0, 3 and 7 cases erase eight, five and one cells; a prior-tab
+case retains the first tab and `X`. The caret-control tab cases distinguish
+control width from input-byte count: Ctrl-A at column zero echoes two cells,
+then a tab emits six spaces and deletion emits six erase triplets (initial
+BACKUP plus five TABBAK iterations).
+
+
+Ctrl-Z places the tab at column three, so it emits and erases five cells.
+Assertions check exact spaces and erase bytes, stored BUFIN control bytes,
+input position, record data, deferred LF and guards. Embedded Ctrl-Z remains
+stored data; only leading Ctrl-Z takes READCON's `1Ah` EOF path. Pinned
+`BACKSP`/`BACKUP`/`BAKTAB`/`BACKMES` (`MSDOS.ASM:2813-2874`) has `BACKUP`
+decrement `DH` and `DI` then fall through to `BACKMES`; `BAKTAB` derives the
+repeat count from `STARTPOS` and the preceding buffer, with the initial erase
+already performed. The production fix computes the visible tab start after
+scanning the prefix. The full parent at `d9d2771cd2a1d642cd12d5a5fd68873cbb99e89b`
+fails the Ctrl-A tab assertion 43; updated source passes. These checks do not
+establish guest execution.
+
+
+
+The delimiter boundary cases exercise extracted `buffered_input` with one
+prior-template byte remaining and with the cursor already exhausted. In the
+first, ESC/T consumes the current final template byte as its suffix even
+though `FINDOLD` has no later search candidate; following ESC/U copies that
+same byte. In the exhausted case, ESC/W consumes `X`, typed `Y` remains input,
+and subsequent ESC/U copies nothing. Exact saved lengths and bytes, BIOS echo,
+keyboard consumption, cursor columns and caller/output sentinels are checked.
+
+The focused CON AH=27h fixture also traces one edited input line `ABCD,1Ah,X`
+plus CR/LF through two four-byte records at RR=127. A single `CX=2` read
+returns `41 42 43 44 1A 58 0D 0A`, `AL/CX=0/2`, and RR/NR/extent `129/1/1`.
+Two separate `CX=1` reads with no line-state reset return `0/1` twice and
+reach the same cursor with one input fetch; the Ctrl-Z at record two's first
+byte remains data. Both paths then read the fresh `Q` line as `51 0D 0A` at
+RECSIZ=3, with exactly two input fetches. DEVID stays `FFh`; DTA guards and
+unused bytes remain unchanged. This exercises the extracted production
+READCON/TRANBUF and BLKRD/FINBLK paths against scripted input, not the source-
+built reference guest.
+The reference order is `ESC` reading the suffix before table dispatch
+(`MSDOS.ASM:2767-2776`), followed by `COPYSTR`/`SKIPSTR` and `FINDOLD`
+(`2874-2876,2939-2971`); `FINDOLD` calls `IN` before its zero/one remainder
+returns. The extracted guest matches, so this adds comparison coverage without
+a production edit. The evidence remains host-extracted, not guest execution or
+runtime stack-fit proof; #80 guest verification still needs to connect runtime
+stack fit, and C01 remains open.
+
+The new DMA-limit comparison uses the same extracted AH=27h and CON input
+routines. With `RECSIZ=4`, RR=127 and two queued lines, `0000:FFFD` trims two records
+to zero before READDEV, returning `AL/CX=2/0` with zero input fetches and
+preserving `RR/NR/extent=127/127/0`. At `0000:FFFC`, PARTSEG permits one
+record, returning `2/1`, exact `AB CR LF` and `RR/NR/extent=128/0/1`; a retry
+through the returned FCB at safe DMA returns `0/1`, exact `CD CR LF` and
+`129/1/1`. Input fetch totals are 0, 1 and 2. The
+fixture checks the byte before and after the wrapped DTA, offset zero, FCB
+DEVID/RR/NR/extent, DTA contents and unused suffix. This matches
+`SETUP`/`PARTSEG`'s whole-record division (`MSDOS.ASM:1471-1585`),
+`BLKRD`/`FINBLK` (`1420-1451`) and `READCON`/`TRANBUF` (`1791-1857`). The
+production source matches the pinned path; this is extracted-host evidence,
+not a guest run or runtime stack-fit result.
+The focused fixture also invokes extracted `buffered_input` with explicit
+capacities 0, 1 and 3. In pinned BUFIN, `AL=0` returns before reading input
+(`MSDOS.ASM:2705-2712`); positive `AL` sets `DL=AL-1`, reserving the final
+buffer byte for CR (`2713-2723`). `SAVCH` compares `DH` with `DL`; at or above
+the limit, `BUFFUL` sends BEL to `OUT` and loops to `GETCH` (`2748-2765`).
+`ENDLIN` stores CR and echoes it after the character loop (`2778-2783`). For
+capacity 3, `A B C BS D CR` yields stored `A D CR`; the rejected `C` emits
+BEL, backspace emits `08 20 08`, and `D` uses the recovered slot. Six scripted
+keys are consumed, output is `41 42 07 08 20 08 44 0D`, and column returns to
+zero. Capacity 1 stores zero text bytes plus CR after rejecting `A`; capacity
+0 leaves `A` pending and emits nothing. Guard bytes are checked around the
+CON buffer and captured output. No production edit was needed: the implementation
+matches the pinned capacity and full-buffer paths. This is host-extracted
+coverage, not guest execution or stack-fit evidence. Physical Ctrl-F now has
+scripted controls through production `buffered_input`: ordinary GETCH input is
+ignored without echo, BEL, template movement, insert-mode change or cursor
+movement, including at full capacity. ESC/T's literal Ctrl-F delimiter is read
+by FINDOLD's direct IN call and remains distinct from GETCH filtering. Exact
+stored and echoed bytes, keyboard consumption, cursor and guards are asserted
+against pinned `MSDOS.ASM:2732-2735,2917-2940`.
+
+Full-buffer ESC/E cancellation is covered separately with capacity 5, a valid `ABCD\r` template and start column 3. Insert mode fills the four text slots with `WXYZ`; ESC/E at the full boundary emits backslash, CR/LF and three spaces without BEL. Typing X after restart then ESC/U stores `XBCD\r`, showing the original template remains and insert mode was reset. The fixture checks the 15 echo bytes, 14 consumed input bytes, cancel/restart columns and guards against pinned `BUFFUL`, `KILNEW`, `PUTNEW` and `NEWLIN` (`MSDOS.ASM:2748-2765,2803-2811,2724-2731`). No source discrepancy was found. This is host-extracted evidence, not guest execution or stack-fit evidence; #80 guest verification and C01 remain open.
 
 `MSDOS.ASM` OPENDEV instead starts at offset 13 and writes through offset 24;
 this leaves NR/RR and other later FCB bytes alone. The K07 sentinels make the
@@ -124,6 +206,8 @@ previous implementation fail on NR/RR and the unchanged post-DEVID fields.
 The fix narrows clearing to offsets 13 through 24, matching OPENDEV's field
 range, and the generated code then explicitly supplies the same record size,
 file size, date/time, and device id.
+
+A nonzero-column comparison starts with `OLD`, types and erases `A`, and then uses ESC/J versus ESC/E. Before ESC/U in the J case, caller length is 0, byte 2 is CR, and stale `L`,`D` remain beyond the logical template. ESC/U emits no stale bytes; `NEW` is stored with length 3. ESC/E preserves `OLD`, which ESC/U echoes and returns. The J/E cases consume 10/7 keys and emit 15/15 bytes, with exact stored bytes, cursor restoration and guards. Pinned `ENDLIN`/`COPYNEW`, `KILNEW` and `REEDIT` are `MSDOS.ASM:2778-2792,2803-2811,2942-2954`. Host-extracted only; #80 guest verification must connect runtime stack fit, and C01 remains open.
 
 Observed final comparison: the source-built reference printed
 `KABCDEFGHIJKL MNOPQRSTUVWXYZ0123`; the AndLang port printed the same marker.
@@ -297,3 +381,44 @@ retries reopening rather than reading stale FCB data. The comparison confirms
 both prompt lines on each shell. `tools/test-batch-reopen.sh` independently
 checks replacement and `%1` expansion in the standalone suite without using
 the reference build.
+
+
+BUFIN prior-template validation is exercised through extracted production
+`buffered_input` with BIOS adapters. A maximum capacity-8 template with seven
+text bytes and CR is reused by ESC/U; missing CR, a CR one byte after the
+required position, length equal to capacity, length FFh and zero length are
+checked for their reuse behavior. The harness asserts exact caller bytes,
+echo, keyboard consumption, final cursor and guards. Pinned `MSDOS.ASM:2711-23`
+shows zero capacity returns immediately, while a prior template requires
+`AL > BL` and CR at `[BX+SI]`; `DL=AL-1` reserves the CR position. Host source
+coverage only, not guest execution or stack-fit evidence.
+
+The capacity fixture also enters insert mode before copying a prior template.
+A capacity-5 `ABCD\r` template with `X` inserted leaves room for only `ABC`;
+ESC/S at the full line has no echo or BEL. ESC/U resets insert mode through
+COPYEACH; Backspace then moves the template cursor and ESC/S copies `C`, yielding
+exact `XABC\r`. At capacity 4, `XY` plus ESC/S copies exactly `A` into the last
+text slot, then CR is stored in the reserved
+slot. Exact echo, stored bytes, keyboard consumption, column and guards are
+checked. In pinned BUFIN, SI remains the caller template while DI points to
+INBUF (`MSDOS.ASM:2711-2747`); COPYEACH stops at DL and advances SI/BH per byte
+copied (`2874-2897`). The complete parent source fails case 131 because its
+copy source is overwritten in INBUF during insert-mode input. Production now
+reads copy and delimiter-search bytes from the original caller buffer. Host
+extracted only; this does not establish guest behavior or runtime stack fit.
+
+Zero-copy mode behavior is also covered. For a full seven-byte buffer, ESC/V sets a nonzero template position, ESC/P enables insert mode, and `XABCDE` fills the text area. Zero-byte ESC/S emits no BEL; Backspace followed by ESC/U recalls `A`, producing `XABCDA\r` and proving COPYEACH cleared insert mode before stopping at capacity. With the template cursor exhausted first, zero-byte ESC/U followed by Backspace and ESC/U recalls `E`, producing `XABCDE\r`. A full-buffer ESC/V control preserves insert mode; after Backspace and ESC/U it recalls `C`, producing `XABCDC\r`. The production-extracted fixture checks exact echo, record length and bytes, 16/24/16 consumed keys, column observations and guards. Pinned `COPYONE` and `COPYLIN` enter `COPYEACH`, whose AH reset precedes capacity and template-end tests; `SKIPONE` leaves AH unchanged (`MSDOS.ASM:2874-2906`). A targeted negative mutation that omits the reset on a zero-byte copy fails case 242. Host evidence only; #80 guest verification still must connect runtime stack fit, and C01 remains open.
+
+Template-copy bytes are checked separately from display echo. With caller
+template `A<TAB><Ctrl-F>B\\r` and starting column 3, ESC/V positions at the tab;
+ESC/S copies tab and Backspace erases it through BAKTAB. ESC/S recopies the tab
+and copies Ctrl-F, Backspace removes Ctrl-F, and ESC/U recalls Ctrl-F and `B`.
+The stored result is raw `09 06 42 0D` with length 3. BIOS output contains five
+spaces, five `08 20 08` tab-erase triplets, five spaces, caret echo `5E 46`,
+two `08 20 08` control-erase triplets, then `5E 46 42 0D`. Thirteen keyboard
+bytes are consumed; sampled columns are 3/8/3/8/10/8/11, and caller/output/
+keyboard guards are preserved. Pinned COPYEACH's LODSB/STOSB precedes BUFOUT,
+BAKTAB computes erasure from STARTPOS, and BACKSP calls BACKMES again for a
+control byte (`MSDOS.ASM:2813-2906,2992-3014`). This is host-extracted evidence
+only. #80 guest verification still needs to connect runtime stack fit, and C01
+remains open.

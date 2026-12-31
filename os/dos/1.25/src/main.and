@@ -395,6 +395,8 @@ static mut BLOCK28_CX: u16 = 0
 static mut BLOCK28_SP: u16 = 0
 static mut BLOCK28_STATUS: u8 = 0
 static mut BLOCK28_ACTUAL: u16 = 0
+static mut DEVICE_BLOCK_WRITE: bool = false
+static mut DEVICE_BLOCK_STOPPED: bool = false
 
 // INT 21h AH=0Fh (FCB open) bridging statics. Same rationale as
 // BLOCK27_*: DS:DX and the interrupted program's SP are staged here
@@ -617,6 +619,20 @@ fn bios_stat() -> u8 {
     }
 }
 
+// Peek the BIOS ring-buffer head without removing it. Output only needs to
+// distinguish a queued Ctrl-S; AH=0Bh continues to report any queued key.
+@unchecked
+fn bios_peek() -> u8 {
+    unsafe {
+        var queue: [u16; 2] = [0; 2]
+        var key: [u8; 2] = [0; 2]
+        std.x86.far_copy_from_seg(0x40, 0x1A, queue.as_mut_ptr() as *mut u8, 4)
+        if queue[0] == queue[1] { return 0 }
+        std.x86.far_copy_from_seg(0x40, queue[0], key.as_mut_ptr(), 2)
+        key[0]
+    }
+}
+
 @unchecked
 fn raw_console(dl: u8) -> u16 {
     unsafe {
@@ -657,18 +673,17 @@ fn aux_out(c: u8) {
 }
 
 // Auxiliary input: BIOS int 14h, ah=2 (read), returns AL.
-// SeaBIOS returns at once with the data-available bit clear when
-// the UART FIFO is empty, whereas the IBM BIOS waits. Poll the
-// status byte (AH bit 0) so a caller that reads right after a
-// write does not consume a phantom zero.
+// INT 14h reports receive errors and timeouts in AH bit 7. Each
+// read returns status in AH, so restore the receive selector before retrying.
 @unchecked
 fn aux_in() -> u8 {
     unsafe {
         var r: Regs = Regs { ax: 0x0200, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
         const rp = std.ptr.addr_of_mut(mut r)
         loop {
+            r.ax = 0x0200
             const _ = std.x86.interrupt(0x14, rp)
-            if ((r.ax >> 8) & 1) != 0 { break }
+            if ((r.ax & 0x8000) == 0) { break }
         }
         (r.ax & 0xFF) as! u8
     }
@@ -683,6 +698,20 @@ fn aux_in() -> u8 {
 // it; backspace decrements it; TAB expands to spaces. When PFLAG is set the
 // character is also echoed to the printer (Ctrl-P toggles).
 @unchecked
+fn statchk() -> u8 {
+    unsafe {
+        if bios_stat() == 0 { return 0 }
+        if bios_peek() != 19 { return 0xFF }
+        const _ = bios_in()
+        const c = bios_in()
+        if c == 16 { PFLAG = 1 }
+        else if c == 14 { PFLAG = 0 }
+        else if c == 3 { ctrlc() }
+        0xFF
+    }
+}
+
+@unchecked
 fn con_out(c: u8) {
     unsafe {
         if c == 13 {
@@ -694,7 +723,9 @@ fn con_out(c: u8) {
             var spaces = (8 - (col & 7)) as! u8
             var i: u8 = 0
             while i < spaces {
+                const _ = statchk()
                 bios_out(0x20)
+                if PFLAG != 0 { bios_print(0x20) }
                 CARPOS = CARPOS + 1
                 i = i + 1
             }
@@ -702,6 +733,7 @@ fn con_out(c: u8) {
         } else if c >= 0x20 && c != 0x7F {
             CARPOS = CARPOS + 1
         }
+        const _ = statchk()
         bios_out(c)
         if PFLAG != 0 { bios_print(c) }
     }
@@ -783,7 +815,7 @@ fn backstep(ib: *mut u8, ah: u8, dh: u16, bh: u16, startpos: u8) -> u16 {
                 const c2 = std.ptr.read(ib.offset(scan as! isize))
                 if c2 == 9 { col = (col + 8) & 0xFFF8; erase_from = col }
                 else if c2 < 32 { col = col + 2 } else { col = col + 1 }
-                scan = scan + 1
+                erase_from = col; scan = scan + 1
             }
             var cells = (CARPOS as! u16 + 1) - erase_from; if cells > 0 { cells = cells - 1 }
             while cells > 0 { back_mes(); cells = cells - 1 }
@@ -794,20 +826,20 @@ fn backstep(ib: *mut u8, ah: u8, dh: u16, bh: u16, startpos: u8) -> u16 {
 }
 
 @unchecked
-fn copy_each(ib: *mut u8, dh: u16, bh: u16, bl: u16, count: u16, dl: u16) -> u16 {
+fn copy_each(ib: *mut u8, seg: u16, template_off: u16, dh: u16, bh: u16, bl: u16, count: u16, dl: u16) -> u16 {
     unsafe {
-        var d = dh
-        var b = bh
-        var remaining = count
-        while remaining > 0 && d < dl && b < bl {
-            const c = std.ptr.read(ib.offset(b as! isize))
-            std.ptr.write(ib.offset(d as! isize), c)
+        var amount = count
+        if amount > dl - dh { amount = dl - dh }
+        if amount > bl - bh { amount = bl - bh }
+        var i: u16 = 0
+        var c: u8 = 0
+        while i < amount {
+            std.x86.far_copy_from_seg(seg, template_off + bh + i, std.ptr.addr_of_mut(mut c), 1)
+            std.ptr.write(ib.offset((dh + i) as! isize), c)
             buf_out(c)
-            b = b + 1
-            d = d + 1
-            remaining = remaining - 1
+            i = i + 1
         }
-        (d << 8) | (b & 0xFF)
+        ((dh + amount) << 8) | ((bh + amount) & 0xFF)
     }
 }
 
@@ -833,14 +865,14 @@ fn store_line(seg: u16, off: u16, ib: *mut u8, dh: u16) {
 }
 
 @unchecked
-fn find_old(ib: *mut u8, bh: u16, bl: u16, needle: u8) -> u16 {
+fn find_old(seg: u16, template_off: u16, bh: u16, bl: u16, needle: u8) -> u16 {
     unsafe {
         if bl - bh <= 1 { return 0xFFFF }
         var i = bh + 1
+        var c: u8 = 0
         while i < bl {
-            if std.ptr.read(ib.offset(i as! isize)) == needle {
-                return i - bh
-            }
+            std.x86.far_copy_from_seg(seg, template_off + i, std.ptr.addr_of_mut(mut c), 1)
+            if c == needle { return i - bh }
             i = i + 1
         }
         0xFFFF
@@ -848,16 +880,18 @@ fn find_old(ib: *mut u8, bh: u16, bl: u16, needle: u8) -> u16 {
 }
 
 @unchecked
-fn esc_copy(ib: *mut u8, dh: u16, bh: u16, bl: u16, dl: u16, k: u8) -> u16 {
+fn esc_copy(ib: *mut u8, seg: u16, template_off: u16, dh: u16, bh: u16, bl: u16, dl: u16, k: u8, mode: *mut u8) -> u16 {
     unsafe {
         if k == 83 || k == 85 { // S / U
+            std.ptr.write(mode, 0)
             const cnt = if k == 83 { 1 } else { bl - bh }
-            return copy_each(ib, dh, bh, bl, cnt, dl)
+            return copy_each(ib, seg, template_off, dh, bh, bl, cnt, dl)
         }
-        const hit = find_old(ib, bh, bl, in_())
+        const hit = find_old(seg, template_off, bh, bl, in_())
         if hit == 0xFFFF { return 0 }
         if k == 84 { // T
-            return copy_each(ib, dh, bh, bl, hit, dl)
+            std.ptr.write(mode, 0)
+            return copy_each(ib, seg, template_off, dh, bh, bl, hit, dl)
         }
         (bh + hit) | ((dh & 0xFF) << 8)
     }
@@ -887,7 +921,7 @@ fn buffered_input(seg: u16, off: u16) {
             if ch == ESCCHR {
                 const k = in_()
                 if k == 83 || k == 85 || k == 84 || k == 87 {
-                    const packed = esc_copy(ib, dh, bh, bl, dl, k)
+                    const packed = esc_copy(ib, seg, off + 2, dh, bh, bl, dl, k, std.ptr.addr_of_mut(mut ah))
                     if packed != 0 {
                         dh = (packed >> 8) as! u16
                         bh = packed & 255
@@ -895,16 +929,18 @@ fn buffered_input(seg: u16, off: u16) {
                 } else if k == 86 { // V
                     if bh < bl { bh = bh + 1 }
                 } else if k == 69 { // E
+                    con_out(92) // '\\'
                     nl_pad(startpos)
-                    dh = 0
                     ah = 0
+                    dh = 0
+                    bh = 0
                 } else if k == 74 { // J
                     store_line(seg, off, ib, dh)
                     bl = dh
+                    ah = 0
                     bh = 0
                     dh = 0
                     con_out(64) // '@'
-                    startpos = CARPOS
                     nl_pad(startpos)
                     continue
                 } else if k == 68 { // D
@@ -919,8 +955,8 @@ fn buffered_input(seg: u16, off: u16) {
                     if dh < dl {
                         std.ptr.write(ib.offset(dh as! isize), ESCCHR)
                         dh = dh + 1
-                        buf_out(ESCCHR)
-                    }
+                        buf_out(ESCCHR); if ah == 0 && bh < bl { bh = bh + 1 }
+                    } else { con_out(7) }
                 }
                 continue
             }
@@ -943,21 +979,14 @@ fn buffered_input(seg: u16, off: u16) {
             if ch == CANCEL {
                 con_out(92)
                 nl_pad(startpos)
+                ah = 0
                 dh = 0
                 bh = 0
-                ah = 0
                 continue
             }
             if dh >= dl {
                 con_out(7)
                 continue
-            }
-            if ah != 0 && dh < bl {
-                var j: u16 = bl
-                while j > dh {
-                    std.ptr.write(ib.offset(j as! isize), std.ptr.read(ib.offset((j - 1) as! isize)))
-                    j = j - 1
-                }
             }
             std.ptr.write(ib.offset(dh as! isize), ch)
             dh = dh + 1
@@ -2870,7 +2899,7 @@ fn fcb_read_random_block(drv: u8, fcb: *mut u8, dta: *mut u8, dta_capacity: u32,
             var dev_done: u16 = 0
             var dev_result: u8 = 0
             while dev_done < requested {
-                const status = read_device(std.ptr.read(fcb.offset(24)), dta.offset((dev_done as u32 * recsize) as! isize), recsize as! u16)
+                const status = fcb_read_seq_piece(drv, fcb, dta.offset((dev_done as u32 * recsize) as! isize), 0, recsize as! u16, recsize as! u16)
                 if status == 0xFF { dev_result = status; break }
                 if status == 1 { dev_result = 1; break }
                 dev_done = dev_done + 1
@@ -3108,6 +3137,8 @@ fn fcb_read_random_far(drv: u8, fcb: *mut u8, dta_seg: u16, dta_off: u16) -> u8 
             | ((std.ptr.read(fcb.offset(34)) as! u32) << 8)
             | ((std.ptr.read(fcb.offset(35)) as! u32) << 16)
             | (if size < 64 { (std.ptr.read(fcb.offset(36)) as! u32) << 24 } else { 0 })
+        const device_read = (std.ptr.read(fcb.offset(24)) & 0x80) != 0
+        if device_read { fcb_store_rr(fcb, rr, size as! u32) }
         var status: u8 = 0
         var done: u16 = 0
         while done < size {
@@ -3138,6 +3169,7 @@ fn fcb_read_random_far(drv: u8, fcb: *mut u8, dta_seg: u16, dta_off: u16) -> u8 
                 done = done + piece_len
             }
         }
+        if device_read { fcb_store_rr(fcb, rr, size as! u32) }
         if status == 0 && fcb_fit_trims(dta_off, size, 1) { 2 } else { status }
     }
 }
@@ -3196,6 +3228,9 @@ fn fcb_read_seq_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recsi
         if dta.is_null() { return 0xFF }
         const devid = std.ptr.read(fcb.offset(24))
         if (devid & 0x80) != 0 {
+            if devid == DEV_AUX && (devid & 0x40) == 0 {
+                return 1
+            }
             var rsize = (std.ptr.read(fcb.offset(14)) as! u16) | ((std.ptr.read(fcb.offset(15)) as! u16) << 8)
             if rsize == 0 {
                 rsize = 128
@@ -3203,6 +3238,13 @@ fn fcb_read_seq_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recsi
                 std.ptr.write(fcb.offset(15), 0)
             }
             const status = read_device(devid, dta, piece_len)
+            if devid == DEV_AUX {
+                var i: u16 = 0
+                while i < piece_len {
+                    if std.ptr.read(dta.offset(i as! isize)) == 0x1A { std.ptr.write(fcb.offset(24), devid & 0xBF); break }
+                    i = i + 1
+                }
+            }
             if devid == DEV_CON && CON_CTRLZ {
                 std.ptr.write(fcb.offset(24), devid & 0xBF)
             }
@@ -3374,7 +3416,9 @@ fn fcb_write_seq_piece(drv: u8, fcb: *mut u8, dta: *mut u8, piece_off: u16, recs
                 std.ptr.write(fcb.offset(14), 128)
                 std.ptr.write(fcb.offset(15), 0)
             }
-            const status = write_device(devid, dta, piece_len)
+            // STORE sets bit 40h before WRTDEV, including when a prior
+            // read latched the device FCB's EOF bit.
+            const status = write_device(devid | 0x40, dta, piece_len)
             if status != 0 { return status }
             if piece_off + piece_len < recsize { return 0 }
             {
@@ -3737,7 +3781,7 @@ fn fcb_write_random_block(drv: u8, fcb: *mut u8, dta: *mut u8, dta_capacity: u32
             var dev_done: u16 = 0
             var dev_result: u8 = 0
             while dev_done < requested {
-                const status = write_device(std.ptr.read(fcb.offset(24)), dta.offset((dev_done as u32 * recsize) as! isize), recsize as! u16)
+                const status = write_device(std.ptr.read(fcb.offset(24)) | 0x40, dta.offset((dev_done as u32 * recsize) as! isize), recsize as! u16)
                 if status != 0 { dev_result = status; break }
                 dev_done = dev_done + 1
             }
@@ -3872,7 +3916,14 @@ fn read_device(id: u8, buf: *mut u8, count: u16) -> u8 {
                 const c = aux_in()
                 std.ptr.write(buf.offset(i as! isize), c)
                 i = i + 1
-                if c == 0x1A { return if i < count { 3 } else { 0 } }
+                if c == 0x1A {
+                    const status = if i < count { 3 } else { 0 }
+                    while i < count {
+                        std.ptr.write(buf.offset(i as! isize), 0)
+                        i = i + 1
+                    }
+                    return status
+                }
             }
             return 0
         }
@@ -3899,10 +3950,10 @@ fn read_con_record(buf: *mut u8, count: u16) -> u8 {
                 buffered_input(seg, off)
                 CON_LINE_LEN = std.ptr.read(CONBUF.as_mut_ptr().offset(1)) as! u16
                 CON_LINE_POS = 0
-                if CON_LINE_LEN == 1 && std.ptr.read(CONBUF.as_mut_ptr().offset(2)) == 0x1A {
-                    // A lone Ctrl-Z line marks EOF: return it as one
-                    // byte plus padding, like the first-character
-                    // path in READCON.
+                if CON_LINE_LEN > 0 && std.ptr.read(CONBUF.as_mut_ptr().offset(2)) == 0x1A {
+                    // A leading Ctrl-Z marks EOF: return it as one
+                    // byte plus padding, matching READCON's first-byte test.
+                    // The remainder of the entered line is discarded.
                     CON_CTRLZ = true
                     CON_LINE_POS = CON_LINE_LEN + 2
                     std.ptr.write(buf.offset(filled as! isize), 0x1A)
@@ -3945,27 +3996,37 @@ fn read_con_record(buf: *mut u8, count: u16) -> u8 {
 }
 
 // Write `count` bytes from `buf` to a device, following WRTDEV.
-// CON and PRN/LST stop at Ctrl-Z; AUX stops after Ctrl-Z; NUL
-// discards everything. Returns 0 (all bytes accepted) in all cases:
-// WRTDEV's ENDWRDEV reports CX = RECCNT unconditionally.
+// CON and PRN/LST stop before Ctrl-Z; AUX sends it then stops. During
+// AH=28h, the stop applies to the rest of the full request. NUL discards
+// everything. Returns 0 because ENDWRDEV restores the full RECCNT.
 @unchecked
 fn write_device(id: u8, buf: *mut u8, count: u16) -> u8 {
     unsafe {
         if id == DEV_NUL {
             return 0
         }
+        if DEVICE_BLOCK_WRITE && DEVICE_BLOCK_STOPPED { return 0 }
         var i: u16 = 0
         while i < count {
             const c = std.ptr.read(buf.offset(i as! isize))
             if id == DEV_CON {
-                if c == 0x1A { return 0 }
+                if c == 0x1A {
+                    if DEVICE_BLOCK_WRITE { DEVICE_BLOCK_STOPPED = true }
+                    return 0
+                }
                 con_out(c)
             } else if id == DEV_AUX {
                 aux_out(c)
-                if c == 0x1A { return 0 }
+                if c == 0x1A {
+                    if DEVICE_BLOCK_WRITE { DEVICE_BLOCK_STOPPED = true }
+                    return 0
+                }
             } else {
                 // PRN and LST both go to the printer.
-                if c == 0x1A { return 0 }
+                if c == 0x1A {
+                    if DEVICE_BLOCK_WRITE { DEVICE_BLOCK_STOPPED = true }
+                    return 0
+                }
                 bios_print(c)
             }
             i = i + 1
@@ -4322,7 +4383,7 @@ fn dispatch21() -> u16 {
         if fn_num == 0x0C {
             while bios_stat() != 0 { const _ = bios_in() }
             fn_num = r.ax as! u8
-            if fn_num != 1 && fn_num != 6 && fn_num != 7 && fn_num != 8 && fn_num != 10 { return 0 }
+            if fn_num != 1 && fn_num != 6 && fn_num != 7 && fn_num != 8 && fn_num != 10 { return r.ax & 0xFF00 }
         }
         if fn_num == 0 {
             abort_to_shell()
@@ -4330,17 +4391,22 @@ fn dispatch21() -> u16 {
         } else if fn_num == 2 {
             USER_CHAR = (r.dx & 0xFF) as! u8
             con_out(USER_CHAR)
-            return 0
+            // OUT leaves AL as the emitted byte; TAB leaves the final space.
+            if USER_CHAR == 9 { return 0x20 }
+            return USER_CHAR as! u16
         } else if fn_num == 3 {
-            // READER (MSDOS.ASM:432): STATCHK then BIOSAUXIN. aux_in is
-            // BIOS int 14h ah=2, port 0; AL is the character read.
+            // READER (MSDOS.ASM:432): STATCHK then BIOSAUXIN.
+            const _ = statchk()
             return aux_in() as! u16
         } else if fn_num == 4 {
-            // PUNCH (MSDOS.ASM:438): AL=DL, STATCHK then BIOSAUXOUT.
-            aux_out((r.dx & 0xFF) as! u8)
-            return 0
+            // PUNCH (MSDOS.ASM:438-445): AL=DL, STATCHK, then BIOSAUXOUT.
+            USER_CHAR = (r.dx & 0xFF) as! u8
+            const _ = statchk()
+            aux_out(USER_CHAR)
+            return USER_CHAR as! u16
         } else if fn_num == 5 {
             // LIST (MSDOS.ASM:3163): AL=DL, STATCHK then BIOSPRINT.
+            const _ = statchk()
             bios_print((r.dx & 0xFF) as! u8)
             return 0
         } else if fn_num == 0x2E {
@@ -4357,7 +4423,7 @@ fn dispatch21() -> u16 {
             } else {
                 buffered_input(BLOCK27_DS, BLOCK27_DX)
             }
-            return 0x24
+            return (r.ax & 0xFF00) | 0x24
         } else if fn_num == 0x0F {
             OPEN15_DS = r.ds
             OPEN15_DX = r.dx
@@ -4417,7 +4483,7 @@ fn dispatch21() -> u16 {
             return raw_console(r.dx as! u8)
         } else if fn_num == 0x0B {
             // CONSTAT: CALL STATCHK; AL=0 if no key, else -1.
-            if bios_stat() != 0 { return 0xFF } else { return 0 }
+            return statchk() as! u16
         } else if fn_num == 7 || fn_num == 8 {
             // DIRECT CONSOLE I/O: CALL INCHK then read. INCHK
             // already handled Ctrl-P/N/C/S; a non-control key
@@ -4719,6 +4785,8 @@ fn fcb_write_random_block28() {
         const dropped: u16 = BLOCK28_CX - remaining
         var read: u32 = 0
         var status: u8 = 0
+        DEVICE_BLOCK_WRITE = (std.ptr.read(fcb.offset(24)) & 0x80) != 0 && BLOCK28_CX != 0
+        DEVICE_BLOCK_STOPPED = false
         if BLOCK28_CX == 0 {
             // CX=0 is the WRTEOF form: fcb_write_random_block(0)
             // routes through fcb_write_block_eof at RR * recsize.
@@ -4769,6 +4837,8 @@ fn fcb_write_random_block28() {
         // does not run WRTEOF.
         BLOCK28_STATUS = if status == 0 && fcb_fit_trims(DMA_OFF, recsize, BLOCK28_CX) { 2 } else { status }
         BLOCK28_ACTUAL = BLOCK28_CX - dropped - remaining
+        DEVICE_BLOCK_WRITE = false
+        DEVICE_BLOCK_STOPPED = false
         fcb_stage_out(regs)
     }
 }
