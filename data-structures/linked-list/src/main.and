@@ -1,0 +1,102 @@
+// Inspired by Goose's 13_linked_list sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/13_linked_list.goose. Independently written Andlang; no Goose code copied.
+copy struct Node { value: i64, prev: usize, next: usize, used: bool }
+const END: usize = 8
+struct Chain { nodes: [Node; 8], head: usize, tail: usize }
+impl Chain {
+    fn new() -> Chain {
+        Chain { nodes: [Node { value: 0, prev: END, next: END, used: false }; 8], head: END, tail: END }
+    }
+    // All insertions splice into a gap. END denotes a missing neighbour.
+    fn splice(mut self, prev: usize, next: usize, value: i64) -> usize {
+        for i in 0..END {
+            if self.nodes[i].used { continue }
+            self.nodes[i] = Node { value, prev, next, used: true }
+            if prev == END { self.head = i } else { self.nodes[prev].next = i }
+            if next == END { self.tail = i } else { self.nodes[next].prev = i }
+            return i
+        }
+        panic("list full")
+    }
+    fn push_front(mut self, value: i64) -> usize {
+        const first = self.head
+        self.splice(END, first, value)
+    }
+
+    fn remove(mut self, i: usize) -> i64
+        requires i < 8
+        requires self.nodes[i].used
+    {
+        const n = self.nodes[i]
+        if n.prev == END { self.head = n.next } else { self.nodes[n.prev].next = n.next }
+        if n.next != END { self.nodes[n.next].prev = n.prev } else { self.tail = n.prev }
+        self.nodes[i].used = false
+        n.value
+    }
+    fn insert_after(mut self, at: usize, value: i64) -> usize
+        requires at < END && self.nodes[at].used
+    {
+        const next = self.nodes[at].next
+        self.splice(at, next, value)
+    }
+
+    fn push_back(mut self, value: i64) -> usize {
+        const last = self.tail
+        self.splice(last, END, value)
+    }
+
+    fn pop_front(mut self) -> i64? {
+        const old = self.head
+        if old == END { return None }
+        Some(self.remove(old))
+    }
+
+    fn backwards(self) -> List[i64] {
+        var out = List[i64].new()
+        var at = self.tail
+        while at != END {
+            out.push(self.nodes[at].value)
+            at = self.nodes[at].prev
+        }
+        out
+    }
+
+    fn show(self) {
+        var at = self.head
+        while at != END {
+            if at != self.head { print(" ") }
+            print("{self.nodes[at].value}")
+            at = self.nodes[at].next
+        }
+        println("")
+    }
+}
+fn main() {
+    var chain = Chain.new()
+    const a = chain.push_front(10)
+    chain.push_front(20)
+    chain.push_front(30)
+    chain.show()
+    println("removed={chain.remove(a)}")
+    const b = chain.push_front(40)
+    println("reused={a == b}")
+    chain.show()
+    chain.push_back(5)
+    chain.insert_after(b, 35)
+    println("backwards={chain.backwards():?}")
+    while chain.pop_front() is Some(v) { println("pop {v}") }
+}
+
+@test
+fn unlink_middle_and_ends() {
+    var c = Chain.new()
+    const a = c.push_back(1)
+    const b = c.push_back(3)
+    const mid = c.insert_after(a, 2)
+    const value = c.remove(mid)
+    assert(value == 2 && c.nodes[b].prev == a && c.nodes[a].next == b)
+    c.remove(a)
+    c.remove(b)
+    assert(c.head == END && c.tail == END)
+    const empty = c.pop_front()
+    assert(empty.is_none())
+}

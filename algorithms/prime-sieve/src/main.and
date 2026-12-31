@@ -1,0 +1,86 @@
+// Inspired by Goose's 07_sieve example (Wouter van Oortmerssen and contributors): https://github.com/aardappel/goose/blob/master/samples/07_sieve.goose. Independent implementation from acoliver/andlang tests/maturity/primes_sieve/main.and, blob cd7d121c72f49f1d31326e4899373f6f7366383c; no Goose code copied.
+// spec: types.array, types.slice, expr.loop
+// since: v0.06
+// stdout-file: expected.out
+// Maturity program `primes_sieve` (bench): the sieve of Eratosthenes over a
+// fixed array, run repeatedly through a mutable slice view. The time is
+// dominated by checked indexing.
+const N: usize = 2000000
+const ROUNDS: usize = 20
+
+fn sieve(mut s: [bool]) -> usize {
+    s.fill(true)
+    if s.len() < 2 { s.fill(false); return 0 }
+    s[0] = false
+    s[1] = false
+    var i: usize = 2
+    while i <= (s.len() - 1) / i {
+        if s[i] {
+            var j = i * i
+            while j < s.len() {
+                s[j] = false
+                j += i
+            }
+        }
+        i += 1
+    }
+    var count: usize = 0
+    for p in s {
+        if p {
+            count += 1
+        }
+    }
+    count
+}
+
+fn main() {
+    var flags = [false; N]
+    var total: usize = 0
+    for _ in 0..ROUNDS {
+        total += sieve(mut flags[..])
+    }
+    println("primes below {N}: {total / ROUNDS}")
+    print("largest:")
+    var k = N - 1
+    var shown = 0
+    while shown < 5 {
+        if flags[k] {
+            print(" {k}")
+            shown += 1
+        }
+        k -= 1
+    }
+    println("")
+    const small = flags[..30]
+    print("first:")
+    for (i, p) in small.enumerate() {
+        if p {
+            print(" {i}")
+        }
+    }
+    println("")
+
+    var last: usize = 0
+    var twins: usize = 0
+    var buckets: [usize; 10] = [0; 10]
+    var hash: u32 = 0
+    for (n, prime) in flags.enumerate() {
+        if !prime { continue }
+        if last > 0 && n - last == 2 { twins += 1 }
+        last = n
+        buckets[n % 10] += 1
+        hash = hash.wrapping_mul(31).wrapping_add(n as! u32)
+    }
+    println("twins={twins} endings={buckets:?} checksum={hash}")
+}
+
+@test
+fn exclusive_upper_bound() {
+    var flags = [false; 101]
+    assert(sieve(mut flags[..0]) == 0)
+    assert(sieve(mut flags[..1]) == 0)
+    assert(sieve(mut flags[..2]) == 0)
+    assert(sieve(mut flags[..3]) == 1)
+    assert(sieve(mut flags[..]) == 25)
+    assert(flags[97] && !flags[49] && !flags[100])
+}

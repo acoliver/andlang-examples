@@ -1,0 +1,7 @@
+[package]
+name = "rd_pong"
+version = "0.1.0"
+edition = "2027"
+
+[dependencies]
+desktop = { path = "target/desktop" }

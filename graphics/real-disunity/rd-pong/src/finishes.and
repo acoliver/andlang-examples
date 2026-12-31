@@ -1,0 +1,125 @@
+import desktop.{material, texture}
+
+const MARBLE_SIZE: i32 = 128
+const MARBLE_BASE_RGB: i32 = 0x073B2D
+const TAU: f64 = 6.283185307179586
+
+pkg const MAT_TABLE_PLINTH: i32 = 0
+pkg const MAT_TABLE_LACQUER: i32 = 1
+pkg const MAT_TABLE_WOOD: i32 = 2
+pkg const MAT_MARBLE_COURT: i32 = 3
+pkg const MAT_BRASS_RAIL: i32 = 4
+pkg const MAT_BOUNDARY_INLAY: i32 = 5
+pkg const MAT_COURT_DOT: i32 = 6
+pkg const MAT_BRASS_PIN: i32 = 7
+pkg const MAT_EMERALD_SCORE: i32 = 8
+pkg const MAT_HOUSE_SCORE: i32 = 9
+pkg const MAT_PADDLE_SHELL: i32 = 10
+pkg const MAT_EMERALD_INLAY: i32 = 11
+pkg const MAT_HOUSE_INLAY: i32 = 12
+pkg const MAT_WAKE_ONE: i32 = 13
+pkg const MAT_WAKE_TWO: i32 = 14
+pkg const MAT_WAKE_THREE: i32 = 15
+pkg const MAT_WAKE_FOUR: i32 = 16
+pkg const MAT_WAKE_FIVE: i32 = 17
+pkg const MAT_WAKE_BALL: i32 = 18
+
+fn byte(value: f64) -> u8 {
+    (value.round().max(0.0).min(255.0)) as! u8
+}
+
+fn channel(rgb: i32, shift: i32) -> i32 {
+    (rgb >> shift) & 255
+}
+
+// Periodic parabolic sine with a correction near the quarter cycle.
+fn wave(turns: f64) -> f64 {
+    const half = turns - (turns + 0.5).floor()
+    const y = 8.0 * half * (1.0 - 2.0 * half.abs())
+    y + 0.225 * (y.abs() * y - y)
+}
+
+fn vein(u: f64, v: f64) -> f64 {
+    const warp = wave(u * 2.0 + v * 3.0) * 0.16 +
+        wave(u * 3.0 - v * 2.0) * 0.06
+    const strata = u * 2.0 + v * 4.0 + warp
+    const falloff = 1.0 + wave(strata).abs()
+    const fourth = falloff * falloff * falloff * falloff
+    1.0 / (fourth * fourth * fourth * fourth)
+}
+
+fn cloud(u: f64, v: f64) -> f64 {
+    0.5 + wave(u + v * 2.0) * 0.2
+}
+
+fn marble_channel(base: i32, vein_amount: f64, shade: f64) -> u8 {
+    const base_color = base as f64
+    const pale_vein = base_color + (255.0 - base_color) * 0.22
+    byte(base_color * shade + (pale_vein - base_color) * vein_amount * shade)
+}
+
+fn marble_albedo() -> List[u8] {
+    var bytes: List[u8] = List.new()
+    for y in 0..MARBLE_SIZE {
+        for x in 0..MARBLE_SIZE {
+            const u = x as f64 / MARBLE_SIZE as f64
+            const v = y as f64 / MARBLE_SIZE as f64
+            const vein_amount = vein(u, v)
+            const cloud_amount = cloud(u, v)
+            const grain = (wave((u * 83.0 + v * 47.0) / TAU) + wave(0.25 + (u * 31.0 - v * 67.0) / TAU)) * 0.004
+            const shade = 0.88 + cloud_amount * 0.22 + grain
+            bytes.push(marble_channel(channel(MARBLE_BASE_RGB, 16), vein_amount, shade))
+            bytes.push(marble_channel(channel(MARBLE_BASE_RGB, 8), vein_amount, shade))
+            bytes.push(marble_channel(channel(MARBLE_BASE_RGB, 0), vein_amount, shade))
+            bytes.push(255)
+        }
+    }
+    bytes
+}
+
+fn marble_surface() -> List[u8] {
+    var bytes: List[u8] = List.new()
+    for y in 0..MARBLE_SIZE {
+        for x in 0..MARBLE_SIZE {
+            const u = x as f64 / MARBLE_SIZE as f64
+            const v = y as f64 / MARBLE_SIZE as f64
+            const vein_amount = vein(u, v)
+            const roughness = byte((0.88 + cloud(u, v) * 0.16 + vein_amount * 0.12) * 255.0)
+            bytes.push(255)
+            bytes.push(roughness)
+            bytes.push(0)
+            bytes.push(255)
+        }
+    }
+    bytes
+}
+
+fn register_materials() {
+    material(MAT_TABLE_PLINTH, 0x080B0D, 360000, 0, 0)
+    material(MAT_TABLE_LACQUER, 0x101316, 320000, 720000, 0)
+    material(MAT_TABLE_WOOD, 0x251B11, 320000, 720000, 0)
+    material(MAT_MARBLE_COURT, 0x073B2D, 300000, 0, 0)
+    material(MAT_BRASS_RAIL, 0xC69A55, 320000, 720000, 0)
+    material(MAT_BOUNDARY_INLAY, 0xE2C27C, 320000, 720000, 0)
+    material(MAT_COURT_DOT, 0xCDAC66, 360000, 0, 0)
+    material(MAT_BRASS_PIN, 0xE3C17B, 320000, 720000, 0)
+    material(MAT_EMERALD_SCORE, 0x55E4C0, 380000, 0, 1450000)
+    material(MAT_HOUSE_SCORE, 0xF06450, 380000, 0, 1450000)
+    material(MAT_PADDLE_SHELL, 0xC59A58, 320000, 720000, 0)
+    material(MAT_EMERALD_INLAY, 0x55E4C0, 380000, 0, 1450000)
+    material(MAT_HOUSE_INLAY, 0xF06450, 380000, 0, 1450000)
+    material(MAT_WAKE_ONE, 0xD5B77D, 380000, 0, 1450000)
+    material(MAT_WAKE_TWO, 0xE4C994, 380000, 0, 1450000)
+    material(MAT_WAKE_THREE, 0xF0DFB8, 380000, 0, 1450000)
+    material(MAT_WAKE_FOUR, 0xFFF1D1, 380000, 0, 1450000)
+    material(MAT_WAKE_FIVE, 0xFFF8E6, 380000, 0, 1450000)
+    material(MAT_WAKE_BALL, 0xFFF4D6, 380000, 0, 1450000)
+    const albedo = marble_albedo()
+    const surface = marble_surface()
+    texture(MAT_MARBLE_COURT, false, MARBLE_SIZE, MARBLE_SIZE, albedo[..])
+    texture(MAT_MARBLE_COURT, true, MARBLE_SIZE, MARBLE_SIZE, surface[..])
+}
+
+pkg fn load() {
+    register_materials()
+}

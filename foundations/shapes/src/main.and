@@ -1,0 +1,73 @@
+// Inspired by Goose's 05_shapes sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/05_shapes.goose. Independently written Andlang; no Goose code copied.
+copy enum Shape {
+    Triangle(f64, f64),
+    Dot,
+    Circle(radius: f64),
+    Rectangle(width: f64, height: f64),
+}
+fn area(s: Shape) -> f64 {
+    match s {
+        .Triangle(base, h) => base * h / 2.0,
+        .Dot => 0.0,
+        .Circle(r) => 3.141592653589793 * r * r,
+        .Rectangle(w, h) => w * h,
+    }
+}
+struct LabeledShape { label: String, shape: Shape }
+
+fn find_area(shapes: [LabeledShape], label: str) -> f64? {
+    for entry in shapes {
+        if entry.label == label { return Some(area(entry.shape)) }
+    }
+    None
+}
+
+fn scaled(s: Shape, k: f64) -> Shape
+    requires k >= 0.0
+{
+    match s {
+        .Circle(r) => .Circle(k*r),
+        .Triangle(b, h) => .Triangle(k*b, k*h),
+        .Rectangle(w, h) => .Rectangle(k*w, k*h),
+        .Dot => .Dot,
+    }
+}
+fn sides(s: Shape) -> usize {
+    match s { .Circle(_) | .Dot => 0, .Rectangle(..) => 4, .Triangle(..) => 3 }
+}
+
+// The enum has a fixed stride. Keep variable-sized labels separately
+// in a text buffer and index their byte ranges for direct access.
+struct Mark { start: usize, end: usize, shape: Shape }
+
+fn main() {
+    var shapes: List[LabeledShape] = List.new()
+    shapes.push(LabeledShape { label: String.from("wheel"), shape: .Circle(2.0) })
+    shapes.push(LabeledShape { label: String.from("door"), shape: .Rectangle(3.0, 4.0) })
+    for name in ["wheel", "door"] {
+        const value = find_area(shapes[..], name).unwrap()
+        println("{value:.2}")
+    }
+    assert(find_area(shapes[..], "roof").is_none())
+
+    shapes.push(LabeledShape { label: "roof".to_string(), shape: .Triangle(3.0, 4.0) })
+    shapes.push(LabeledShape { label: "origin".to_string(), shape: .Dot })
+    var text = String.new()
+    var marks = List[Mark].new()
+    for e in shapes {
+        const start = text.len()
+        text.push_str(e.label.as_str())
+        marks.push(Mark { start, end: text.len(), shape: scaled(e.shape, 2.0) })
+    }
+    for i in [2usize, 0, 3, 1] {
+        ref mark = marks[i]
+        println("{text[mark.start..mark.end]} sides={sides(mark.shape)} area={area(mark.shape):.2}")
+    }
+}
+
+@test
+fn scaling() {
+    const tri = Shape.Triangle(4.0, 3.0)
+    assert(area(scaled(tri, 3.0)) == 9.0 * area(tri))
+    assert(area(scaled(.Dot, 1.0)) == 0.0)
+}

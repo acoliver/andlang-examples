@@ -1,0 +1,174 @@
+import desktop.{canvas, key, run, stop}
+import self.model.{Game, tick, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_ENTER, KEY_ESCAPE, KEY_SPACE, KEY_W, KEY_S, KEY_P, KEY_Q, KEY_R}
+import self.court
+import self.hud
+import self.music
+
+copy struct Session {
+    game: Game,
+    loaded: bool = false,
+}
+
+// The desktop driver borrows the context until run returns. No foreign
+// references escape the callback; all simulation state belongs to this app.
+extern "C" fn frame(context: *mut u8, steps: i32, held: i32, pressed: i32) -> i32 {
+    const ptr = context as *mut Session
+    var session = unsafe { std.ptr.read(ptr) }
+    if !session.loaded {
+        canvas(1280, 720)
+        controls()
+        court.load()
+        music.load()
+        music.update(session.game)
+        session.loaded = true
+    }
+    for i in 0..steps {
+        const volume = session.game.music
+        tick(mut session.game, held, if i == 0 { pressed } else { 0 })
+        if session.game.sound == 4 || session.game.sound == 5 {
+            println("Final score: {session.game.you}:{session.game.cpu}")
+        }
+        if session.game.music != volume { stop() }
+        music.update(session.game)
+        if session.game.mode == 5 { return 1 }
+    }
+    court.draw(session.game)
+    hud.draw(session.game)
+    unsafe { std.ptr.write(ptr, session) }
+    0
+}
+
+fn controls() {
+    key("up", KEY_UP)
+    key("down", KEY_DOWN)
+    key("left", KEY_LEFT)
+    key("right", KEY_RIGHT)
+    key("enter", KEY_ENTER)
+    key("escape", KEY_ESCAPE)
+    key("space", KEY_SPACE)
+    key("w", KEY_W)
+    key("s", KEY_S)
+    key("p", KEY_P)
+    key("q", KEY_Q)
+    key("r", KEY_R)
+}
+
+fn main() {
+    var session = Session { game: Game {} }
+    const context = unsafe { std.ptr.addr_of_mut(mut session) as *mut u8 }
+    const status = run("Meridian", context, frame, true)
+    if status != 0 { std.process.exit(status) }
+}
+
+const MODE_PLAY: i32 = 1
+const MODE_SETTINGS: i32 = 3
+const MODE_FINISHED: i32 = 4
+
+@test
+fn enter_starts_a_serve() {
+    var g = Game {}
+    tick(mut g, 0, KEY_ENTER)
+    assert(g.mode == MODE_PLAY && g.serve == 72)
+    assert(g.music == 3 && g.effects == 4 && g.level == 0)
+}
+
+@test
+fn deflection_uses_contact_height_and_moves_ball_away() {
+    var g = Game { mode: MODE_PLAY, x: -6730, y: 800, vx: -100, left: 0 }
+    tick(mut g, 0, 0)
+    assert(g.vx > 0 && g.vy > 0 && g.rally == 1 && g.sound == 1)
+}
+
+@test
+fn settings_and_pause_return_to_play() {
+    var g = Game {}
+    tick(mut g, 0, KEY_DOWN)
+    tick(mut g, 0, KEY_ENTER)
+    assert(g.mode == MODE_SETTINGS && g.settings_return == 0)
+    tick(mut g, 0, KEY_DOWN)
+    tick(mut g, 0, 8)
+    assert(g.music == 4)
+    tick(mut g, 0, KEY_ESCAPE)
+    assert(g.mode == 0)
+    tick(mut g, 0, KEY_ENTER)
+    tick(mut g, 0, KEY_P)
+    assert(g.mode == 2)
+    tick(mut g, 0, KEY_DOWN)
+    tick(mut g, 0, KEY_ENTER)
+    assert(g.mode == MODE_SETTINGS && g.settings_return == 2)
+    tick(mut g, 0, KEY_DOWN)
+    tick(mut g, 0, KEY_DOWN)
+    tick(mut g, 0, KEY_DOWN)
+    tick(mut g, 0, KEY_DOWN)
+    tick(mut g, 0, KEY_ENTER)
+    assert(g.mode == 2)
+}
+
+@test
+fn novice_gift_moves_cpu_away_from_an_open_shot() {
+    var g = Game { mode: MODE_PLAY, x: 5000, vx: 100, rally: 2 }
+    for _ in 0..40 {
+        tick(mut g, 0, 0)
+    }
+    assert(g.you == 1 && g.cpu == 0 && g.mode == MODE_PLAY)
+}
+
+@test
+fn novice_gift_only_triggers_on_a_comfortable_later_rally() {
+    var gift = Game { mode: MODE_PLAY, level: 0, x: 5000, y: 700, vx: 100, rally: 2 }
+    tick(mut gift, 0, 0)
+    assert(gift.right < 0)
+
+    var early = Game { mode: MODE_PLAY, level: 0, x: 5000, y: 700, vx: 100, rally: 1 }
+    tick(mut early, 0, 0)
+    assert(early.right > 0)
+
+    var pressured = Game { mode: MODE_PLAY, level: 0, x: 6600, y: 3000, vx: 100, right: -2500, rally: 2 }
+    tick(mut pressured, 0, 0)
+    assert(pressured.right > -2500)
+}
+
+@test
+fn club_and_expert_never_take_novice_gifts() {
+    var club = Game { mode: MODE_PLAY, level: 1, x: 5000, y: 700, vx: 100, rally: 2 }
+    tick(mut club, 0, 0)
+    assert(club.right > 0)
+
+    var expert = Game { mode: MODE_PLAY, level: 2, x: 5000, y: 700, vx: 100, rally: 2 }
+    tick(mut expert, 0, 0)
+    assert(expert.right == -60)
+}
+
+@test
+fn charged_deflection_requires_a_well_timed_sweep() {
+    var charged = Game { mode: MODE_PLAY, x: -6730, y: 0, vx: -100, left: 0 }
+    tick(mut charged, KEY_UP, KEY_SPACE)
+    assert(charged.charge == 1 && charged.swerve == 1 && charged.rally == 1 && charged.vy > 100)
+    var flight_ticks = 0
+    while charged.swerve != 0 && flight_ticks < 100 {
+        tick(mut charged, 0, 0)
+        flight_ticks += 1
+    }
+    assert(charged.swerve == 0 && charged.charge == 1)
+
+    var mistimed = Game { mode: MODE_PLAY, x: -6730, y: 0, vx: -100, left: 0 }
+    tick(mut mistimed, KEY_UP, 0)
+    assert(mistimed.charge == 0 && mistimed.swerve == 0 && mistimed.rally == 1 && mistimed.vy < charged.vy)
+
+    var missed = Game { mode: MODE_PLAY, x: 0, y: 0, vx: -100, left: 0 }
+    tick(mut missed, KEY_UP, KEY_SPACE)
+    assert(missed.charge == 0 && missed.swerve == 0)
+}
+
+@test
+fn five_point_match_can_finish_deterministically() {
+    var first = Game { level: 0 }
+    tick(mut first, 0, KEY_ENTER)
+    var frames = 0
+    while first.mode != MODE_FINISHED && frames < 30000 {
+        tick(mut first, 0, 0)
+        frames += 1
+    }
+    assert(first.mode == MODE_FINISHED && first.cpu == 5 && first.you == 0)
+    assert(first.tick == frames + 1)
+}

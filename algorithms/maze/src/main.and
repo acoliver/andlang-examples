@@ -1,0 +1,253 @@
+// Inspired by Goose's 11_maze example (Wouter van Oortmerssen and contributors): https://github.com/aardappel/goose/blob/master/samples/11_maze.goose. Independent implementation from acoliver/andlang tests/maturity/graph_bfs/main.and, blob 7a3fd62142bdb7109ff8dc4ba8c5cf17715d0c77; no Goose code copied.
+// spec: mem.arena, mem.collections, gen.decl, trait.iter
+// since: v0.07
+// stdout-file: expected.out
+// Maturity program `graph_bfs`: a maze read from a string becomes a graph
+// of cells in an `Arena`, linked by `Id` handles; breadth-first search
+// from the start finds the distance to every reachable cell and the
+// shortest path to the goal, which is drawn back onto the maze.
+const MAZE: str = """
+    #####################
+    #S..#.......#.......#
+    #.#.#.#####.#.#####.#
+    #.#...#...#...#...#.#
+    #.#####.#.#####.#.#.#
+    #.....#.#.......#...#
+    #####.#.#########.###
+    #...#...#.......#...#
+    #.#.#####.#####.###.#
+    #.#.......#...#.....#
+    #.#########.#.#####.#
+    #...........#......G#
+    #####################
+    """
+
+struct Cell {
+    row: usize
+    col: usize
+    neighbors: List[Id[Cell]]
+    dist: i64
+    prev: Id[Cell]?
+}
+
+/// A queue with amortized O(1) push and pop, on two lists.
+struct Queue[T] {
+    front: List[T]
+    back: List[T]
+}
+
+impl[T] Queue[T] {
+    fn new() -> Queue[T] {
+        Queue { front: List.new(), back: List.new() }
+    }
+
+    fn push(mut self, take v: T) {
+        self.back.push(take v)
+    }
+
+    fn pop(mut self) -> T? {
+        if self.front.is_empty() {
+            while self.back.pop() is Some(v) {
+                self.front.push(take v)
+            }
+        }
+        self.front.pop()
+    }
+}
+
+// A min-heap stores (priority, index). Comparing the pair breaks ties
+// deterministically. Only a path to the root or a leaf needs repair.
+struct Heap { items: List[(usize, usize)] }
+
+impl Heap {
+    fn push(mut self, cost: usize, index: usize) {
+        var i = self.items.len()
+        self.items.push((cost, index))
+        while i > 0 {
+            const p = (i - 1) / 2
+            if self.items[p] <= self.items[i] { break }
+            self.items.swap(i, p)
+            i = p
+        }
+    }
+
+    fn pop(mut self) -> (usize, usize)? {
+        if self.items.is_empty() { return None }
+        const low = self.items.swap_remove(0)
+        var i: usize = 0
+        const n = self.items.len()
+        while 2*i + 1 < n {
+            var child = 2*i + 1
+            if child + 1 < n && self.items[child+1] < self.items[child] { child += 1 }
+            if self.items[i] <= self.items[child] { break }
+            self.items.swap(i, child)
+            i = child
+        }
+        Some(low)
+    }
+}
+
+// Run Dijkstra on the same graph. The queued indices refer to ids in
+// arena insertion order. A later improvement makes older entries stale.
+fn cheapest(cells: Arena[Cell], ids: [Id[Cell]], costs: [usize], start: usize, goal: usize) -> (usize, usize)? {
+    var distance = List[usize].new()
+    var previous = List[usize].new()
+    for _ in ids { distance.push(usize.MAX); previous.push(usize.MAX) }
+    var queue = Heap { items: List.new() }
+    distance[start] = 0
+    queue.push(0, start)
+    while queue.pop() is Some(entry) {
+        const (cost, i) = entry
+        if cost != distance[i] { continue }
+        if i == goal {
+            var at = goal
+            var length: usize = 0
+            while at != start { at = previous[at]; length += 1 }
+            return Some((cost, length))
+        }
+        const key = ids[i]
+        const adjacent = cells[key].neighbors.clone()
+        for other in adjacent {
+            const j = other.index()
+            const next = cost + costs[j]
+            if next < distance[j] {
+                distance[j] = next
+                previous[j] = i
+                queue.push(next, j)
+            }
+        }
+    }
+    None
+}
+
+fn main() {
+    var rows: List[String] = List.new()
+    for line in MAZE.lines() {
+        if !line.is_empty() {
+            rows.push(String.from(line))
+        }
+    }
+    const height = rows.len()
+    const width = rows[0].len()
+
+    // One cell per open square; `grid` maps a square to its handle.
+    var cells: Arena[Cell] = Arena.new()
+    var grid: Map[usize, Id[Cell]] = Map.new()
+    var start: Id[Cell]? = None
+    var goal: Id[Cell]? = None
+    for (r, row) in rows.enumerate() {
+        for (c, b) in row.bytes().enumerate() {
+            if b == b'#' {
+                continue
+            }
+            const id = cells.add(Cell { row: r, col: c, neighbors: List.new(), dist: -1, prev: None })
+            grid.insert(r * width + c, id)
+            if b == b'S' {
+                start = Some(id)
+            } else if b == b'G' {
+                goal = Some(id)
+            }
+        }
+    }
+    // Link each cell to its open neighbors, in the order up, left, right,
+    // down.
+    var links = 0
+    var ids: List[Id[Cell]] = List.new()
+    for (id, _) in cells.iter() {
+        ids.push(id)
+    }
+    for id in ids {
+        const (r, c) = (cells[id].row, cells[id].col)
+        const around = [(r - 1, c), (r, c - 1), (r, c + 1), (r + 1, c)]
+        for (nr, nc) in around {
+            if grid.get(nr * width + nc) is Some(n) {
+                cells[id].neighbors.push(n)
+                links += 1
+            }
+        }
+    }
+    println("{height}x{width} maze, {cells.len()} open cells, {links / 2} links")
+
+    const s = start.unwrap()
+    const g = goal.unwrap()
+    cells[s].dist = 0
+    var queue: Queue[Id[Cell]] = Queue.new()
+    queue.push(s)
+    var visited = 0
+    while queue.pop() is Some(id) {
+        visited += 1
+        const d = cells[id].dist
+        const ns = cells[id].neighbors.clone()
+        for n in ns {
+            if cells[n].dist < 0 {
+                cells[n].dist = d + 1
+                cells[n].prev = Some(id)
+                queue.push(n)
+            }
+        }
+    }
+    var farthest = s
+    var unreachable = 0
+    for (id, cell) in cells.iter() {
+        if cell.dist < 0 {
+            unreachable += 1
+        } else if cell.dist > cells[farthest].dist {
+            farthest = id
+        }
+    }
+    println("visited {visited}, unreachable {unreachable}")
+    println("goal at ({cells[g].row}, {cells[g].col}), distance {cells[g].dist}")
+    println("farthest ({cells[farthest].row}, {cells[farthest].col}) at {cells[farthest].dist}")
+
+    // Walk back from the goal and mark the path.
+    var picture: List[List[u8]] = List.new()
+    for row in rows.iter() {
+        var bytes: List[u8] = List.new()
+        for b in row.bytes() {
+            bytes.push(b)
+        }
+        picture.push(take bytes)
+    }
+    var at = cells[g].prev
+    var steps = 0
+    while at is Some(id) {
+        if id != s {
+            picture[cells[id].row][cells[id].col] = b'*'
+            steps += 1
+        }
+        at = cells[id].prev
+    }
+    for row in picture.iter() {
+        var line = String.new()
+        for b in row.iter() {
+            line.push(char.from_u32(b as u32).unwrap())
+        }
+        println(line)
+    }
+    println("path cells {steps}")
+
+    var cost = List[usize].new()
+    for _ in ids { cost.push(1) }
+    const unit = cheapest(cells, ids[..], cost[..], s.index(), g.index()).unwrap()
+    assert(unit.0 == cells[g].dist as! usize)
+    // Flood the interior of the shortest route. The goal stays dry.
+    var walk = cells[g].prev
+    while walk is Some(id) {
+        if id != s { cost[id.index()] = 4 }
+        walk = cells[id].prev
+    }
+    const best = cheapest(cells, ids[..], cost[..], s.index(), g.index()).unwrap()
+    println("BFS cost={steps*4 + 1}, Dijkstra cost={best.0} steps={best.1}")
+}
+
+@test
+fn disconnected() {
+    var cells = Arena[Cell].new()
+    var ids = List[Id[Cell]].new()
+    for i in 0..2 {
+        ids.push(cells.add(Cell { row: 0, col: i, neighbors: List.new(), dist: -1, prev: None }))
+    }
+    const costs: [usize; 2] = [1, 4]
+    assert(cheapest(cells, ids[..], costs[..], 0, 1).is_none())
+    assert(cheapest(cells, ids[..], costs[..], 0, 0).unwrap().0 == 0)
+}

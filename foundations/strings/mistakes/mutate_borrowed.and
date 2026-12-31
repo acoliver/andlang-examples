@@ -1,0 +1,6 @@
+fn main() {
+    var text = String.from("café")
+    const word = text[..]
+    text.push('!')
+    println("{word}")
+}

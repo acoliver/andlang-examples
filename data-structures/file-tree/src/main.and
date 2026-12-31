@@ -1,0 +1,138 @@
+// Inspired by Goose's 26_file_tree sample by Wouter van Oortmerssen and contributors: https://github.com/aardappel/goose/blob/master/samples/26_file_tree.goose. Independently written Andlang; no Goose code copied.
+
+// Links stay valid when the arena grows. The generation distinguishes
+// a returned slot from a later occupant with the same arena id.
+copy struct Key { slot: Id[Entry], generation: usize }
+struct Entry {
+    name: String
+    parent: Key?
+    children: List[Key]
+    generation: usize
+    live: bool
+}
+impl Entry {
+    fn child_at(self, i: usize) -> Key { self.children[i] }
+    fn find(self, slot: Id[Entry]) -> usize {
+        for (i, child) in self.children.enumerate() {
+            if child.slot == slot { return i }
+        }
+        panic("missing child link")
+    }
+}
+
+struct Tree {
+    nodes: Arena[Entry]
+    free: List[Id[Entry]]
+}
+
+impl Tree {
+    fn new() -> Tree { Tree { nodes: Arena[Entry].new(), free: List.new() } }
+
+    fn live(self, key: Key) -> bool {
+        self.nodes[key.slot].live && self.nodes[key.slot].generation == key.generation
+    }
+
+    fn add(mut self, parent: Key?, name: str) -> Key {
+        if parent is Some(p) { assert(self.live(p)) }
+        var entry = Entry {
+            name: name.to_string(), parent, children: List.new(), generation: 0, live: true
+        }
+        const slot = if self.free.pop() is Some(id) {
+            entry.generation = self.nodes[id].generation + 1
+            self.nodes[id] = take entry
+            id
+        } else {
+            self.nodes.add(take entry)
+        }
+        const key = Key { slot, generation: self.nodes[slot].generation }
+        if parent is Some(p) { self.nodes[p.slot].children.push(key) }
+        key
+    }
+
+    fn unlink(mut self, key: Key) {
+        const Some(p) = self.nodes[key.slot].parent else { return }
+        const i = self.nodes[p.slot].find(key.slot)
+        self.nodes[p.slot].children.remove(i)
+        self.nodes[key.slot].parent = None
+    }
+
+    fn relocate(mut self, key: Key, dest: Key) -> bool {
+        if !self.live(key) || !self.live(dest) { return false }
+        // Check ancestry before modifying either child list.
+        var at = Some(dest)
+        while at is Some(p) {
+            if p.slot == key.slot { return false }
+            at = self.nodes[p.slot].parent
+        }
+        self.unlink(key)
+        self.nodes[dest.slot].children.push(key)
+        self.nodes[key.slot].parent = Some(dest)
+        true
+    }
+
+    fn reclaim(mut self, key: Key) {
+        while self.nodes[key.slot].children.pop() is Some(child) {
+            self.reclaim(child)
+        }
+        self.nodes[key.slot].name = String.new()
+        self.nodes[key.slot].children = List.new()
+        self.nodes[key.slot].parent = None
+        self.nodes[key.slot].live = false
+        self.free.push(key.slot)
+    }
+
+    fn remove(mut self, key: Key) -> bool {
+        if !self.live(key) { return false }
+        self.unlink(key)
+        self.reclaim(key)
+        true
+    }
+
+    fn show(self, key: Key, depth: usize) {
+        assert(self.live(key))
+        for _ in 0..depth { print("  ") }
+        println("{self.nodes[key.slot].name}")
+        for i in 0..self.nodes[key.slot].children.len() {
+            const child = self.nodes[key.slot].child_at(i)
+            self.show(child,depth+1)
+        }
+    }
+}
+
+fn main() {
+    var tree = Tree.new()
+    const root = tree.add(None,"project")
+    const src = tree.add(Some(root),"src")
+    const tmp = tree.add(Some(root),"tmp")
+    const draft = tree.add(Some(tmp),"main.and")
+    const cache = tree.add(Some(tmp),"cache")
+    tree.add(Some(cache),"old.o")
+    tree.show(root,0)
+    assert(tree.relocate(draft,src))
+    assert(!tree.relocate(root,src))
+    assert(tree.remove(tmp))
+    println("returned slots={tree.free.len()}")
+    const docs = tree.add(Some(root),"docs")
+    tree.add(Some(docs),"guide.md")
+    assert(docs.slot == tmp.slot && !tree.live(tmp))
+    assert(!tree.remove(tmp))
+    println("remaining free slots={tree.free.len()}")
+    tree.show(root,0)
+}
+
+@test
+fn moves_and_slot_reuse() {
+    var t = Tree.new()
+    const root = t.add(None,"root")
+    const a = t.add(Some(root),"a")
+    const b = t.add(Some(a),"b")
+    assert(!t.relocate(a,b))
+    assert(!t.relocate(a,a))
+    assert(t.nodes[a.slot].children.len() == 1)
+    assert(t.remove(a))
+    assert(!t.live(b) && t.nodes[root.slot].children.is_empty())
+    const fresh = t.add(Some(root),"fresh")
+    assert(a.slot == fresh.slot && a.generation != fresh.generation)
+    assert(!t.relocate(fresh,a) && !t.remove(a))
+    assert(t.live(fresh))
+}
