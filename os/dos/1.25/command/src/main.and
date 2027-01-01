@@ -1369,6 +1369,8 @@ fn reset_source(sf: *mut u8, reclen: u16) {
 fn write_block(offset: u16, n: u16) -> u8 {
     unsafe {
         const df = COPY_DST.as_mut_ptr()
+        // A zero-count block write would set the file size instead.
+        if n == 0 { return 0 }
         if !JOIN_OPEN {
             if fcb_call(0x16, df) != 0 {
                 print_msg(CREATE_MSG.as_mut_ptr())
@@ -1376,8 +1378,6 @@ fn write_block(offset: u16, n: u16) -> u8 {
             }
             JOIN_OPEN = true
         }
-        // A zero-count block write would set the file size instead.
-        if n == 0 { return 0 }
         set_record(df, JOIN_POS)
         set_tpa_dta(offset)
         const (status, _) = fcb_block(0x28, df, n)
@@ -1479,7 +1479,8 @@ fn set_record(f: *mut u8, pos: u32) {
 @unchecked
 fn read_line() {
     unsafe {
-        std.ptr.write(DTBUF.as_mut_ptr(), 127)
+        // READCON gives BUFIN 128 bytes: 127 characters and the CR.
+        std.ptr.write(DTBUF.as_mut_ptr(), 128)
         std.ptr.write(DTBUF.as_mut_ptr().offset(1), 0)
         var r: Regs = Regs { ax: 0x0A00, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
         const rp = std.ptr.addr_of_mut(mut r)
@@ -1492,8 +1493,8 @@ fn read_line() {
 // COPY CON: collect keyboard lines in the free TPA as a length word
 // followed by the bytes. Each line is stored with CR LF; a line
 // that begins with Ctrl-Z contributes that byte and ends input
-// (READCON). The kernel's CON FCB read drops the CR, so it is not
-// used. ASCII mode stores nothing from the first Ctrl-Z on.
+// (READCON). Reading whole lines before any disk write means Ctrl-C
+// leaves no destination. ASCII mode stores nothing from the first Ctrl-Z on.
 // Returns false when the lines outgrow memory, keeping CON_ROOM bytes for
 // file data.
 const CON_ROOM: u32 = 512
@@ -1556,9 +1557,10 @@ fn is_console(f: *mut u8) -> bool {
 }
 
 // The measuring pass over one source, the file named by COPY_FILE.
-// Nothing on disk changes: every named source must open, console
-// input is collected (so Ctrl-C leaves no destination), and for a
-// physical append the final length accumulates in JOIN_POS.
+// Nothing on disk changes: console input is collected (so Ctrl-C
+// leaves no destination), and for a physical append the final length
+// accumulates in JOIN_POS. Returns 1 for a source that does not open,
+// which is skipped, and 2 after reporting a lack of memory.
 @unchecked
 fn measure_source(ascii: bool, first: bool, same: bool) -> u8 {
     unsafe {
@@ -1566,7 +1568,7 @@ fn measure_source(ascii: bool, first: bool, same: bool) -> u8 {
         if first { JOIN_APPEND = same }
         if is_console(sf) {
             const head = CON_END
-            if !read_console(ascii) { return 1 }
+            if !read_console(ascii) { return 2 }
             if JOIN_APPEND { JOIN_POS = JOIN_POS + ((CON_END - head - 2) as! u32) }
             return 0
         }
@@ -1647,10 +1649,11 @@ fn write_source(ascii: bool, first: bool, same: bool) -> u8 {
     }
 }
 
+// Only the first operand can make the copy a physical append (FIRSTSRC).
 @unchecked
-fn visit_source(ascii: bool) -> u8 {
+fn visit_source(ascii: bool, first_operand: bool) -> u8 {
     unsafe {
-        const first = !JOIN_FOUND
+        const first = first_operand && !JOIN_FOUND
         const same = match_names(COPY_DST.as_mut_ptr(), COPY_FILE.as_mut_ptr())
         const result = if JOIN_WRITE { write_source(ascii, first, same) } else { measure_source(ascii, first, same) }
         if result == 0 { JOIN_FOUND = true }
@@ -1661,7 +1664,8 @@ fn visit_source(ascii: bool) -> u8 {
 // Visit every source of one destination in operand order. With
 // `matched` set, the first operand is that file and later '?' are
 // filled from it (MULTAPP). Wildcards are searched live, so there
-// is no limit on the number of files joined.
+// is no limit on the number of files joined. A name that is not
+// found is skipped (NEXTSNG).
 @unchecked
 fn each_source(matched: *mut u8) -> u8 {
     unsafe {
@@ -1681,17 +1685,13 @@ fn each_source(matched: *mut u8) -> u8 {
                 var status = find_call(0x11, sf)
                 while status == 0 {
                     load_name(COPY_FILE.as_mut_ptr(), DTA.as_mut_ptr())
-                    const result = visit_source(ascii)
-                    if result != 0 && JOIN_WRITE { return result }
+                    if visit_source(ascii, first_operand) == 2 { return 2 }
                     set_dta(DTA.as_mut_ptr())
                     status = find_call(0x12, sf)
                 }
             } else {
                 load_name(COPY_FILE.as_mut_ptr(), sf)
-                const result = visit_source(ascii)
-                if result != 0 {
-                    return result
-                }
+                if visit_source(ascii, first_operand) == 2 { return 2 }
             }
             if std.ptr.read(pos as *mut u8) != 0x2B { break }
             pos = pos + 1
@@ -1702,8 +1702,8 @@ fn each_source(matched: *mut u8) -> u8 {
 }
 
 // Build COPY_DST from its sources. Returns 0 when it was written,
-// 1 when it was not attempted or a source failed, and 2 on a
-// disk-full or create error. A failed new destination is deleted.
+// 1 when there was nothing to write, and 2 after reporting a lack of
+// memory or disk space or a create error. A failed new destination is deleted.
 // A physical append (the first source is the destination) first
 // extends the file to its final size, so a full disk is reported
 // with the original bytes and directory entry untouched.
@@ -1739,6 +1739,8 @@ fn join(matched: *mut u8) -> u8 {
         BUF_END = CON_END
         JOIN_WRITE = true
         result = each_source(matched)
+        // CLOSEFIL neither creates nor counts when nothing was read.
+        if result == 0 && !JOIN_OPEN && BUF_END == CON_END { return 1 }
         if result == 0 && mark {
             // A full buffer was flushed, so there is room for the mark.
             std.ptr.write(DTA.as_mut_ptr(), 0x1A)
@@ -1768,9 +1770,6 @@ fn join(matched: *mut u8) -> u8 {
             result = 2
         }
         if JOIN_OPEN {
-            // A source that failed part way must not leave its bytes
-            // on an appended original.
-            if JOIN_APPEND && result == 1 { const _ = set_size(df, JOIN_BASE) }
             const _ = fcb_call(0x10, df)
             if !JOIN_APPEND { const _ = fcb_call(0x13, df) }
         }

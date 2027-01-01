@@ -2288,7 +2288,7 @@ fn main() {
         run_pass(2)
         if ERR_COUNT != 7 || LC != 0x0700 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(94) }
 
-        const x87_memory_control = "ORG 740H\r\nFBLD [BX]\r\nFBSTP [BP+4]\r\nFLDCW [DI]\r\nFLDENV [BX+SI]\r\nFRSTOR [1234H]\r\nFSAVE [BX]\r\nFSTCW [SI]\r\nFSTENV [BP]\r\nFSTSW [DI]\r\nFNBLD [SI]\r\nFNBSTP [BX]\r\nFNSAVE [DI]\r\nFNSTCW [BX+4]\r\nFNSTENV [DI]\r\nFNSTSW [SI]\r\nEND\r\n"
+        const x87_memory_control = "ORG 740H\r\nFBLD T [BX]\r\nFBSTP [BP+4]\r\nFLDCW W,[DI]\r\nFLDENV [BX+SI]\r\nFRSTOR [1234H]\r\nFSAVE [BX]\r\nFSTCW [SI]\r\nFSTENV [BP]\r\nFSTSW B [DI]\r\nFNBLD [SI]\r\nFNBSTP [BX]\r\nFNSAVE [DI]\r\nFNSTCW [BX+4]\r\nFNSTENV [DI]\r\nFNSTSW [SI]\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(x87_memory_control.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
         i = 0
@@ -2320,7 +2320,7 @@ fn main() {
             i = i + 1
         }
 
-        const x87_memory_control_bad = "FBLD T [BX]\r\nFSTSW T [BX]\r\nFLDCW W [BX]\r\nFSTCW AX\r\nFNSTSW AX\r\nFBLD W AX\r\nEND\r\n"
+        const x87_memory_control_bad = "FSTCW AX\r\nFNSTSW AX\r\nFBLD W AX\r\nEND\r\n"
         source_len = 0
         while std.ptr.read(x87_memory_control_bad.as_ptr().offset(source_len as! isize)) != 0 { source_len = source_len + 1 }
         i = 0
@@ -2330,13 +2330,13 @@ fn main() {
         DONE_FLAG = 0
         LC = 0
         run_pass(1)
-        if ERR_COUNT != 6 || DONE_FLAG == 0 || LC != 0 { fail(99) }
+        if ERR_COUNT != 3 || DONE_FLAG == 0 || LC != 0 { fail(99) }
         ERR_COUNT = 0
         REC_LEN = 0
         CAPTURE_LEN = 0
         LC = 0
         run_pass(2)
-        if ERR_COUNT != 6 || LC != 0 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(100) }
+        if ERR_COUNT != 3 || LC != 0 || REC_LEN != 0 || CAPTURE_LEN != 0 { fail(100) }
     }
 
     unsafe {

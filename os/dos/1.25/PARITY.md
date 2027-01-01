@@ -1391,13 +1391,27 @@ removed after the differential exposed it.
 
 | Remaining difference | Evidence needed |
 | --- | --- |
-| Appending a missing file (`COPY ALPHA.TXT+NONE.TXT`) leaves `ALPHA.TXT` unchanged in both, but the port reports zero copies and the reference reports one. | Count a physical append whose later source is missing, then change case 9 of [copy-omitted](tools/test-copy-omitted.sh). |
-| `COPY CON` uses buffered keyboard input because reading `CON` through an FCB drops CR. | Test CR/LF across record boundaries in the kernel, then compare both paths. |
+| `COPY CON` holds all typed text in memory until input ends, and stops with an error if it does not fit. The reference writes the text out when its buffer fills and keeps reading. | Type more than the free memory holds in both shells, or write the text out in parts. |
+
+A source that does not exist is skipped wherever it appears in a `+` list, so
+`COPY ALPHA.TXT+NONE.TXT` leaves `ALPHA.TXT` unchanged and counts one copy, and
+`COPY NONE.TXT+TWO.TXT OUT.TXT` copies `TWO.TXT`. A copy that reads no data
+creates no file and counts zero, as in `CLOSEFIL` (`COMMAND.ASM:1651-1683`).
+Only the first operand can make the copy an append. Otherwise a source that is
+also the destination is lost, with the reference's message.
+
+Reading `CON` through an FCB keeps both CR and LF.
+[compare-con](tools/ref125/compare-con.sh) types the same lines into the kernel
+built from `MSDOS.ASM` and into this kernel. Status, count, record bytes and
+FCB position match in 23 cases, with records that end before, on and after the
+CR and LF. The cases cover AH=14h and AH=27h.
 
 A wildcard COPY searches for the next source after it writes each destination,
 as the reference does, so it can find files the same command created.
 [copy-live](tools/test-copy-live.sh) compares screens, files and FATs with the
 reference when the output matches the source pattern and when 240 files match.
+It also compares missing and empty sources, `COPY CON` with and without `/A`,
+a 127-character line, and `CON` inside a `+` list.
 
 COPY collects file data in the free memory of its segment and writes when that
 buffer fills or the destination is complete, as `READIN` and `FLSHFIL` do. If a
@@ -1472,7 +1486,6 @@ before the recorded size. `ASM` prints `Source read error`, `TRANS` prints
 | Tool | Difference | How to address it |
 | --- | --- | --- |
 | `TRANS` | The comparison covers 58 of the 59 spellings in `OPTAB`. The guest accepts the other, `ENDIF`, which the original rejects because it is longer than four letters. The guest also tries `.Z80` when a name without an extension does not open, refuses an `.ASM` input, reports a cluster chain that ends early, and prints an unknown opcode once. The header of [main.and](trans/src/main.and) lists every intended difference. | [compare-trans](tools/ref125/compare-trans.sh) matches complete output files, including the final Ctrl-Z bytes. It moves the original's 50-byte stack, which a QEMU BIOS interrupt overflows. Operand combinations outside its inputs, a full disk and running the translated programs are not compared. |
-| `ASM` | The guest still accepts `FLD W [mem]` and `FSTP W [mem]`, which the reference rejects. | Compare diagnostics for both word forms. |
 | `ASM` | Input and output drive selectors are read from the parsed FCB extension as in ASM.ASM: the first character selects the source drive, the second the HEX drive, and the third the PRN destination. A-O select drives, Z suppresses the corresponding file, and PRN additionally accepts X (console), Y (errors only) and P (printer). The ordinary `.ASM` invocation remains available. Suppressed output does not create, close or delete its old file. | `test-command-asm-host.sh` uses COMMAND's parsed FCB and checks drive fields, invalid selectors and suppressed write calls. `test-asm-creation-host.sh` extracts the production output-pass sequence and checks that HEX creation failure stops before PRN creation, that PRN failure cleans up only the successfully created HEX file, exact diagnostics, suppressed/device routing and pass-one rejection. Console and printer routes remain host-stubbed; guest COM execution remains unverified. |
 | `ASM` | `ORG` and `PUT` use separate guest logical and output counters. The reference changes PC for ORG (ASM.ASM:1849-59), changes HEXADD for PUT (1822-24, 2506-08), advances both for DS (2492-2505), and initializes HEXADD to OBJECT=100H (ASM.ASM:34, 2375). | Host coverage checks ORG with the default output address, PUT then ORG, ORG then PUT, forward and backward relative references, logical line addresses, physical HEX addresses, checksums and missing/malformed operands. Forward-label ORG/DS and undefined PUT operands are rejected on pass 2. Prior ordinary labels are valid constants: the driver accepts `DS $-BACK`, `ORG BACK+4` and `PUT BACK` in both passes, with logical/output locations and exact HEX records `:0101000011ED` and `:0101000022DC`. Invalid directives do not change either counter; the later labels remain at 0100H and output is `:020100001122CA`. Exact diagnostic CRLF and record checksums are checked by the two-pass CRLF source driver. Guest COM execution remains unverified. |
 | `ASM` | SCP ASM 2.44 supports `IF` and `ENDIF`, not an `ELSE` directive. `GRP5` routes `IF` to the source `IF` handler (ASM.ASM:1814-1823, 2288-2332). A zero expression skips nested blocks without evaluating their expressions or defining their labels; nonzero values assemble until matching `ENDIF`. EOF does not report an unmatched opening `IF`, while `ENDIF` without an active `IF` uses error 36. `END` terminates without an open-IF diagnostic. | The source-line driver checks both CRLF passes, exact emitted bytes and locations, nested false blocks, skipped label and undefined-expression side effects, zero/nonzero expression truth, EOF with true and false open IF blocks, unmatched ENDIF diagnostic bytes, `END` termination, and `ELSE` as an ordinary label. The reference dispatches `END` directly to its pass-finalization label (`ASM.ASM:3103,2343-2352`) without parsing operands; any text after it is ignored, and later source lines are not assembled. The guest now ignores the whole operand tail too. The CRLF fixture proves `END MISSING + BAD` adds no diagnostic, preserves the preceding byte and location, omits the following `TAIL` label and yields exact Intel HEX record `:0101000011ED` with checksum `ED`, then the ten-zero type-00 record `:0000000000`, both CRLF-terminated, followed by Ctrl-Z (`1A`). Separate two-pass cases cover a final physical line without CRLF and Ctrl-Z truncation as performed by `load_source`. Checks use extracted guest code on the host; ASM.COM execution and linking remain open. |
@@ -1597,10 +1610,16 @@ index and its value. `80h` sends the operand to `BADFLAG`.
 | `FLD`, `FSTP` | 12: `80h` | 13: `0` | 14: `4` | 15: `2Bh` |
 | `FST` (`ASM.ASM:3669-3670`) | 4: `80h` | 5: `0` | 6: `4` | 7: `80h` |
 
-The [guest](asm/src/main.and) now rejects W for real `FLD` and
-`FSTP`, matching `FORMATTAB`. `FILD W` and `FISTP W` remain accepted by the
-integer descriptor path. The [host fixture](tools/test-asm-driver-host.sh)
-checks these rejects in both passes and keeps valid integer-memory cases.
+The [guest](asm/src/main.and) rejects W for real `FLD` and `FSTP` with the
+reference's message, `Missing or illegal operand size flag`. The same message
+covers a missing flag and every other size the 8087 instruction does not allow.
+`FILD W` and `FISTP W` remain valid. Operations with one memory format, such as
+`FLDCW` and `FBLD`, ignore a size flag, as `MEMOP` does.
+[compare-asm](tools/ref125/compare-asm.sh) assembles the same sources with the
+original, built from `ASM.ASM`, and with the guest, and compares the order of
+the messages. It treats the guest's `Invalid operands` as the reference's
+`Invalid operand`. The [host fixture](tools/test-asm-driver-host.sh) checks the
+rejects and the encoded bytes in both passes.
 
 For `POP`, pinned `ASM.ASM:2248-2262` dispatches memory operands to `PMEM`, 16-bit registers to `PXREG`, and segment registers through `PACKREG`; its `GETOP` permits B/W flags because `MAXFLG` is 1. The guest host driver checks direct memory, indexed displacement, BP+0, all eight word registers, ES/CS/SS/DS, and B/W-flagged memory in both CRLF passes. Exact bytes are `8F 06 34 12`, `8F 47 04`, `8F 46 00`, `58`-`5F`, `07 0F 17 1F`, and `8F 07` for each B/W `[BX]`; locations end at `051A`. `POP AL` and bare `POP 1234H` each report one error per pass and emit no bytes. Comparison exposed two guest differences: bare constants had been accepted as direct memory, and B/W flags were treated as address expressions. `do_pop` now rejects constants and consumes the reference flags before parsing the operand. `POP CS` is included because the pinned segment-register path accepts SREG without excluding CS. This is host evidence, not ASM.COM execution.
 

@@ -1,5 +1,6 @@
 #!/usr/bin/perl
-# Rewrite TRANS.ASM, which is in Seattle Computer Products syntax, for NASM.
+# Rewrite TRANS.ASM or ASM.ASM, which are in Seattle Computer Products syntax,
+# for NASM.
 #   trans2nasm.pl TRANS.ASM >trans.nasm
 # Labels get an L_ prefix because many are also mnemonics or registers.
 use strict;
@@ -9,6 +10,8 @@ local $/;
 my $text = <>;
 $text =~ s/\x1a.*//s;
 my @lines = split /\r?\n/, $text;
+# ASM.ASM leaves the colon off three labels.
+s/^([A-Z][A-Z0-9]*)(?=\s+(?:EQU|DM)\b)/$1:/ for @lines;
 my (%label, @out);
 /^([A-Z][A-Z0-9]*):/ and $label{$1} = 1 for @lines;
 
@@ -33,7 +36,8 @@ sub operand {
 sub bytes { return map { /^['"]/ ? unpack('C*', quoted($_)) : operand($_) } @_ }
 
 my %plain = (UP => 'cld', DOWN => 'std', MOVB => 'movsb', LODB => 'lodsb',
-    STOB => 'stosb', SCAB => 'scasb');
+    STOB => 'stosb', SCAB => 'scasb', MOVW => 'movsw', LODW => 'lodsw',
+    STOW => 'stosw', CMPB => 'cmpsb', ALIGN => 'align 2, db 0');
 my $rets = 0;
 my $equates;    # the second ORG only numbers the register tokens
 for my $line (@lines) {
@@ -51,13 +55,13 @@ for my $line (@lines) {
         next;
     }
     push @out, "L_$name:" if defined $name;
-    next if $op eq '';
+    next if $op eq '' || $op eq 'PUT';
     if ($op eq 'DB' || $op eq 'DM') {
         my @b = bytes(@arg);
         $b[-1] |= 0x80 if $op eq 'DM';    # the last byte is marked
         push @out, 'db ' . join ',', @b;
     } elsif ($op eq 'DS') {
-        push @out, "times $arg[0] db 0";
+        push @out, 'times ' . operand($arg[0]) . ' db 0';
     } elsif ($plain{$op}) {
         push @out, $plain{$op};
     } elsif ($op eq 'RET') {
@@ -67,7 +71,10 @@ for my $line (@lines) {
         push @out, "\0$op $rets";
     } else {
         if (@arg > 1 && $arg[0] eq 'B') { shift @arg; $arg[0] = "byte $arg[0]" }
-        elsif (@arg == 1 && $arg[0] =~ /^\[/) { $arg[0] = "word $arg[0]" }
+        elsif (@arg && $arg[0] =~ /^\[/ && (@arg == 1 || $arg[1] !~ /^(?:[ABCD][XHL]|[SD]I|[SB]P|[CDES]S)$/)) {
+            $arg[0] = "word $arg[0]";
+        }
+        shift @arg if @arg == 2 && $op =~ /^I?(?:MUL|DIV)$/;    # AL or AX is implied
         push @arg, 1 if $op =~ /^(RC[LR]|RO[LR]|SH[LR]|SA[LR])$/ && @arg == 1;
         if ($op eq 'JP' || $op eq 'JMPS') { $op = 'jmp short' }
         elsif ($op eq 'JMP' && $arg[0] !~ /^[A-D]X$/) { $op = 'jmp near' }

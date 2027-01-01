@@ -292,7 +292,8 @@ and OUT at `3017-3040`. The focused
 [`test-con-buffered-host`](../tools/test-con-buffered-host.sh) extracts
 production `buffered_input` and `read_con_record` before compilation. It
 substitutes only `bios_in` and `bios_out`, retaining production editor echo.
-A four-byte `ABC` result leaves the next keyboard byte unconsumed; the next
+A four-byte `ABC
+` result leaves the next keyboard byte unconsumed; the next
 one-byte call consumes the buffered LF without another keyboard read. Assertions
 check exact captured bytes, keyboard position, and input/output sentinels. A leading Ctrl-Z
 returns `1Ah` plus zero padding and captures caret-Z, CR and LF; input position
@@ -318,7 +319,8 @@ checks above. The focused fixture also sends physical Ctrl-F through GETCH
 before and after entering insert mode, then through a full input buffer. The
 input byte is consumed without changing the template cursor or insert state,
 and it produces no echo or BEL. With template `ABC`, subsequent `X` and ESC/U
-store `XABC`. A separate ESC/T test supplies Ctrl-F as FINDOLD's literal
+store `XABC
+`. A separate ESC/T test supplies Ctrl-F as FINDOLD's literal
 delimiter; pinned `GETCH` filters only the ordinary path (`MSDOS.ASM:2732-2735`),
 while `FINDOLD` calls `IN` directly (`2917-2940`). Assertions cover exact
 bytes, output, keyboard position, cursor and guards. This is extracted host
@@ -816,9 +818,9 @@ division register routes. Unsupported sizes remain rejected. This is host
 source-line evidence only; it does not run the guest COM.
 
 The source-line driver also checks FLD, FST and FSTP memory operands. The
-implemented sizes match `FORMATTAB` and the original descriptors: FLD accepts
-W (integer 16), S (real 32), L (real 64) and T (extended 80); FST accepts S
-and L; FSTP accepts W, S, L and T. FST W/T are invalid. Waiting forms emit
+implemented sizes match `FORMATTAB` and the original descriptors: FLD and FSTP
+accept S (real 32), L (real 64) and T (extended 80); FST accepts S and L. W is
+invalid for all three, and so is FST T. Waiting forms emit
 9B before the escape opcode; `HAVNDP` at lines 1366-1372 emits that prefix
 unless the mnemonic is an FN spelling. The guest implements waiting and
 FN-prefixed FLD/FST/FSTP memory forms. `MEMOP`/`FORMATTAB` at lines 1450-1518
@@ -892,7 +894,7 @@ or address index, actual value and expected value on a mismatch. This is host
 source-line evidence only and does not run the guest COM.
 
 
-The comparison/control and memory-only forms add the remaining guest lookups in this table. FCOM, FCOMP and FCOMPP accept their pinned one-register, sized-memory and no-operand routes; FDISI, FENI, FINIT and FXAM use fixed no-operand encodings, with the corresponding FN aliases omitting 9B. The memory-only descriptors FBLD, FBSTP, FLDCW, FLDENV, FRSTOR, FSAVE, FSTCW, FSTENV and FSTSW use `NEEDOP+MEMORY` with a fixed opcode and ModR/M digit, not `REAL`, `INTEGER` or the memory-format bit. ASM.ASM:1452-1487 routes these through `PUTMEM`; only descriptors carrying bit 20h enter `GETFORMAT` and consume W/S/L/T flags. The guest therefore takes a bare bracketed address for these nine operations. Its host driver checks all nine regular descriptors and six available FN aliases, with exact bytes and locations in both passes. It rejects size modifiers and non-memory forms. FOP is not an instruction route: ASM.ASM:1348-1359 sends its special descriptor to `OPERR` when no N was parsed, while FNOP emits 9B D9 D0. The verifier records FOP as `intentional rejection`, separate from supported lookup hits. These are host source-line checks, not a guest COM execution result.
+The comparison/control and memory-only forms add the remaining guest lookups in this table. FCOM, FCOMP and FCOMPP accept their pinned one-register, sized-memory and no-operand routes; FDISI, FENI, FINIT and FXAM use fixed no-operand encodings, with the corresponding FN aliases omitting 9B. The memory-only descriptors FBLD, FBSTP, FLDCW, FLDENV, FRSTOR, FSAVE, FSTCW, FSTENV and FSTSW use `NEEDOP+MEMORY` with a fixed opcode and ModR/M digit, not `REAL`, `INTEGER` or the memory-format bit. ASM.ASM:1452-1487 routes these through `PUTMEM`; only descriptors carrying bit 20h enter `GETFORMAT` and consume W/S/L/T flags. The guest therefore ignores a size flag on these nine operations, and [compare-asm](../tools/ref125/compare-asm.sh) checks that against the original. Its host driver checks all nine regular descriptors and six available FN aliases, with exact bytes and locations in both passes. It rejects non-memory forms. FOP is not an instruction route: ASM.ASM:1348-1359 sends its special descriptor to `OPERR` when no N was parsed, while FNOP emits 9B D9 D0. The verifier records FOP as `intentional rejection`, separate from supported lookup hits. These are host source-line checks, not a guest COM execution result.
 
 The source-line fixture now checks omitted operands against the pinned
 `NDPA`/`NDPC` descriptors and `NOOPS`: FADD, FMUL, FSUB, FSUBR, FDIV, FDIVR,

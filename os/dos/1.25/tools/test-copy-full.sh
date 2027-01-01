@@ -75,7 +75,8 @@ space_cases() {
 }
 none_cases() {
     run 'copy big.txt new1.txt' "$nospace" "$none"
-    run 'copy zero.txt empty.txt' '        1 File(s) copied'
+    # CLOSEFIL neither creates nor counts a copy with no data.
+    run 'copy zero.txt empty.txt' "$none"
     # The old destination's cluster is reused, not lost.
     run 'copy bz.txt old.txt' '        1 File(s) copied'
     type_keys 'copy con new2.txt'; enter
@@ -127,7 +128,7 @@ verify() {
     [[ $(fat space.img free) -eq 1 ]] || die 'space: failed copies kept clusters'
     absent none.img NEW1.TXT
     absent none.img NEW2.TXT
-    same_file none.img EMPTY.TXT zero.txt
+    absent none.img EMPTY.TXT
     same_file none.img OLD.TXT bz.txt
     [[ $(fat none.img free) -eq 0 ]] || die 'none: free count changed'
     for name in NEW1 NEW2 NEW3 ALL XASE; do absent create.img "$name.TXT"; done
