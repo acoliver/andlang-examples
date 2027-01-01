@@ -367,12 +367,11 @@ A failed disk-space check before an append preserves the original.
 inputs. [copy-con](tools/test-copy-con.sh) checks typed text, CR/LF, Ctrl-Z,
 ASCII and binary modes, and cancellation with Ctrl-C.
 
-### Paths with no test
-
-- `DIR /P` with enough files to pause
-- A `/V` write whose read-back does not match
-- A disk swap on a drive with no usable change line
-- Reloading `COMMAND` from a disk that holds a different `COMMAND.COM`
+[command-screen-compare](tools/test-command-screen-compare.sh) types the same
+commands into COMMAND built from `COMMAND.ASM` and into the port, and compares
+every screen. It covers `DIR /P` over several pages, `COPY /V` when the disk
+stores a wrong byte, a source read error during an append, and reloading
+COMMAND from a disk that holds a different `COMMAND.COM`.
 
 ## Reference target
 
@@ -653,6 +652,11 @@ retries the failed directory write, aborts on the second prompt and runs
 with carry clear and aborts on another write. Interactive Ignore and nested
 recovery still need separate tests.
 
+An INT 24h handler may call INT 21h functions 1 to 12. They run on their own
+stack, like the reference's `IOSTACK`, so they do not overwrite the disk call
+that raised the error. [disk-errors](tools/test-disk-errors.sh) makes such calls
+from its handler.
+
 ## Remaining differences
 
 ### Disk errors and media
@@ -660,14 +664,16 @@ recovery still need separate tests.
 | Difference | How to address it |
 | --- | --- |
 | If every FAT read fails, Ignore fails the operation rather than using stale bytes as the reference can. | Keep the failed cache unowned and test callers that issue another operation after Ignore. |
-| Some drives have no usable change line. The kernel detects this when the signal stays active after a successful read, and then notices a new disk only if the media byte differs. | Compare the boot sector or directory before trusting cached data on such a drive. |
+| Some drives have no usable change line. The kernel detects this when the signal stays active after a successful read, and then rereads the FAT and sectors with no unwritten data. It rebuilds the disk parameters only if the media byte differs. | Compare the boot sector before trusting the saved parameters on such a drive. |
 
 The kernel reads the floppy controller's change line through a private INT
 2Bh, because SeaBIOS reports a change on every INT 13h AH=16h call. After a
 swap it rebuilds the drive's parameters, rereads the FAT and directory, and
 drops unwritten data that belonged to the old disk. [drive](tools/test-drive.sh)
 swaps two disks of the same format while a sector and FAT are waiting to be
-written, then checks that the new disk's files and FATs are intact.
+written, then checks that the new disk's files and FATs are intact. It also
+swaps disks with nothing unwritten, with a working change line and with one
+that always reports a change, and checks that the new disk's file is read.
 
 Data disks need 512-byte sectors and FATs of at most nine sectors. The only
 format accepted without a BIOS parameter block is 160 KiB (one head, 40
@@ -1346,7 +1352,12 @@ removed after the differential exposed it.
 | --- | --- |
 | A wildcard search snapshots at most 224 root entries and does not include destinations created during the command. | Compare find-next behavior for an output pattern matching later inputs; test roots beyond the snapshot capacity. |
 | `COPY CON` uses buffered keyboard input because reading `CON` through an FCB drops CR. | Test CR/LF across record boundaries in the kernel, then compare both paths. |
-| A source read failure midway through an append has no regression test. | Force a read error after the first write and check the original bytes and directory entry. |
+
+COPY collects file data in the free memory of its segment and writes when that
+buffer fills or the destination is complete, as `READIN` and `FLSHFIL` do. If a
+source read fails after the first write of an append, Abort leaves the original
+bytes and directory entry unchanged. Ignore continues, and the destination gets
+the full length.
 
 The durable QEMU checks are [test-copy-wild.sh](tools/test-copy-wild.sh) and
 [test-copy-concat.sh](tools/test-copy-concat.sh). They check screen messages,

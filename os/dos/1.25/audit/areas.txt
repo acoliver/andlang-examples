@@ -123,8 +123,8 @@
 1420 C04 join,visit_source,write_source copy-concat,copy-many First source, binary append, close and continuation
 1495 C04 next_operand,copy_scan_switch,copy_run_setasc copy-modes Parse source list, search and ASCII defaults
 1563 C04 substitute,match_names,expand_wildcard copy-wild Build and compare name, read errors
-1599 C04 read_console,write_source,logical_eof copy-con,copy-modes Buffer fill, Ctrl-Z and binary reads
-1651 C04 join,set_size,write_at copy-full Final Ctrl-Z, timestamp, flush, create, existing, error and seek end
+1599 C04 read_console,write_source,logical_eof copy-con,copy-modes,command-screen-compare Buffer fill, Ctrl-Z and binary reads
+1651 C04 join,set_size,flush_buffer copy-full,command-screen-compare Final Ctrl-Z, timestamp, flush, create, existing, error and seek end
 1743 C03 batch_byte,batch_line batch EOF, refill and resume
 1762 C02 delim,do_pause batch Delimiters and PAUSE
 1790 C05 do_clock,prompt_clock,parse_date_value datetime,startup Startup, DATE prompt, separators, bias and retry

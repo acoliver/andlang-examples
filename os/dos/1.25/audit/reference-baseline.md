@@ -427,14 +427,17 @@ remains open.
 
 `tools/test-command-screen-compare.sh` types the same session into COMMAND
 built from `COMMAND.ASM` and into the AndLang COMMAND, both on the AndLang
-kernel, and compares the screen after every step. The session has 93 screens.
-It covers DIR, COPY, TYPE, DEL, REN, PAUSE, DATE, TIME, a batch file with
-arguments, invalid drives, reloading the transient part from wrong and damaged
-disks, and EXE files that are valid, truncated or too large.
+kernel, and compares the screen after every step. The sessions have 131
+screens. They cover DIR, COPY, TYPE, DEL, REN, PAUSE, DATE, TIME, a batch file
+with arguments, invalid drives, reloading the transient part from wrong and damaged
+disks, and EXE files that are valid, truncated or too large. They also cover
+`DIR /P` over five pages, a source read fault after the first write of an
+append, and `COPY /V` when the disk stores a wrong byte. For the last two the
+test checks the files left on both disks.
 
 The version banner, the seconds of the running clock and the minute stamped on
-the two files the session creates are masked. The January 1, 2027 run matched
-on all 93 screens.
+the files the sessions create are masked. The January 1, 2027 run matched
+on all 131 screens.
 
 Microsoft's COMMAND prints a leading space in place of a leading zero in the
 month and the hour, as in `Thu  2-29-2024` and ` 9:05`. The port prints the
