@@ -217,6 +217,7 @@ disk_error:
 
 ; --- int 13h read sectors: lba_buf -> CHS, ES:bufoff_buf, sectcnt_buf ---
 ; Geometry hardcoded for the 1.44 MB image: spt=18, heads=2, total=36.
+; One sector per call: a PC BIOS does not continue a read past the track end.
 read_sector:
     ; LBA -> CHS for spt=18, heads=2 (total=36):
     ;   cyl = lba/36 ; rest = lba%36 ; head = rest/18 ; sector = rest%18 + 1.
@@ -232,12 +233,15 @@ read_sector:
     mov al, ah
     inc al
     mov cl, al                ; CL = sector (1-based)
-    mov ah, 2
-    mov al, [D(sectcnt_buf)]
+    mov ax, 0201h
     mov bx, [D(bufoff_buf)]   ; ES:BX destination
     xor dl, dl                ; drive 0 (A:)
     int 13h
     jc disk_error
+    inc word [D(lba_buf)]
+    add word [D(bufoff_buf)], 512
+    dec byte [D(sectcnt_buf)]
+    jnz read_sector
     ret
 
 ; --- engine data (block-relative via D()) ---
