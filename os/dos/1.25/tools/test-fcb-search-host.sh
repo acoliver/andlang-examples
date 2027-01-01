@@ -42,6 +42,8 @@ static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clus
 static mut DIRSECT: [u8; 512] = [0; 512]
 static mut MEDIA: [u8; 1024] = [0; 1024]
 static mut READS: u16 = 0
+static mut SEARCH_DPBS: u16 = 0
+static mut GET_DPBS: u16 = 0
 static mut FCBDATA: [u8; 44] = [0; 44]
 static mut INPUT_FCB: [u8; 44] = [0; 44]
 static mut DMA_RESULT: [u8; 40] = [0; 40]
@@ -56,9 +58,11 @@ static mut SEARCH1112_DTA: [u8; 40] = [0; 40]
 static mut DMA_SEG: u16 = 0
 static mut DMA_OFF: u16 = 0
 @unchecked
-fn search_dpb(drv: u8) -> *mut Dpb { get_dpb(drv) }
+fn search_dpb(drv: u8) -> *mut Dpb { unsafe { SEARCH_DPBS = SEARCH_DPBS + 1 }; host_dpb(drv) }
 @unchecked
-fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
+fn get_dpb(drv: u8) -> *mut Dpb { unsafe { GET_DPBS = GET_DPBS + 1 }; host_dpb(drv) }
+@unchecked
+fn host_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
 @unchecked
 fn off(_p: *mut u8) -> u16 { 0x1234 }
 @unchecked
@@ -154,6 +158,8 @@ fn main() {
         i = 0
         while i < 11 { std.ptr.write(exact.as_mut_ptr().offset((i + 1) as! isize), readonly[i as usize]); i = i + 1 }
         check(fcb_find_first(0, exact.as_mut_ptr(), dta.as_mut_ptr(), 0) == 0, 1)
+        // Only a first search may reread the disk parameters.
+        check(SEARCH_DPBS == 1 && GET_DPBS == 0, 95)
         check(exact[16] == 4 && exact[17] == 0, 2)
         check(exact[18] == 0x34 && exact[19] == 0x12, 16)
         check(dta[0] == 1 && dta[1] == 84 && dta[11] == 84 && dta[12] == 1, 3)
@@ -162,6 +168,7 @@ fn main() {
         i = 0
         while i < 32 { check(dta[(i + 1) as usize] == DIRSECT[(4 * 32 + i) as usize], (17 + i) as! u8); i = i + 1 }
         check(fcb_find_next(0, exact.as_mut_ptr(), dta.as_mut_ptr(), 0) == 0xFF, 6)
+        check(SEARCH_DPBS == 1 && GET_DPBS == 1, 96)
         check(exact[16] == 0xFF && exact[17] == 0xFF, 7)
 
         i = 0
@@ -175,6 +182,7 @@ fn main() {
         check(fcb_find_next(0, wildcard.as_mut_ptr(), dta.as_mut_ptr(), 0) == 0, 10)
         check(wildcard[16] == 18 && dta[1] == 79 && dta[23] == 0x56 && dta[24] == 0x34 && dta[27] == 13, 11)
         check(fcb_find_next(0, wildcard.as_mut_ptr(), dta.as_mut_ptr(), 0) == 0xFF, 12)
+        check(SEARCH_DPBS == 2 && GET_DPBS == 3, 97)
         check(wildcard[16] == 0xFF && wildcard[17] == 0xFF, 13)
 
         i = 0
