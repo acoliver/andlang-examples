@@ -26,6 +26,8 @@ static mut LOAD_ERROR: u8 = 0
 static mut INPUT: [u8; 28673] = [0; 28673]
 static mut INPUT_LEN: u16 = 0
 static mut INPUT_POS: u16 = 0
+// Bytes the directory size counts beyond the end of the cluster chain.
+static mut MISSING: u16 = 0
 static mut FAIL_AT: u16 = 0xFFFF
 static mut FAIL_STATUS: u8 = 0xFF
 static mut READS: u16 = 0
@@ -58,7 +60,7 @@ fn asm_far_to_seg(_seg: u16, offset: u16, src: *mut u8, count: u16) {
     }
 }
 fn reset_source(_fcb: *mut u8, _reclen: u16) {}
-fn fcb_open(_fcb: *mut u8) -> u8 { unsafe { OPENS = OPENS + 1; OPEN_STATUS } }
+fn fcb_open(_fcb: *mut u8) -> u8 { unsafe { OPENS = OPENS + 1; std.ptr.write(IN_FCB.as_mut_ptr().offset(16) as *mut u32, (INPUT_LEN + MISSING) as u32); OPEN_STATUS } }
 fn set_dta(_p: *mut u8) {}
 fn fcb_call(ah: u16, _fcb: *mut u8) -> u8 {
     unsafe {
@@ -68,7 +70,7 @@ fn fcb_call(ah: u16, _fcb: *mut u8) -> u8 {
         READS = READS + 1
         if INPUT_POS >= INPUT_LEN { return 1 }
         var count: u16 = 0
-        while count < 1024 {
+        while count < 512 {
             if INPUT_POS + count < INPUT_LEN {
                 std.ptr.write(DTA.as_mut_ptr().offset(count as! isize), INPUT[(INPUT_POS + count) as usize])
             } else {
@@ -77,8 +79,8 @@ fn fcb_call(ah: u16, _fcb: *mut u8) -> u8 {
             count = count + 1
         }
         const remaining = INPUT_LEN - INPUT_POS
-        if remaining >= 1024 {
-            INPUT_POS = INPUT_POS + 1024
+        if remaining >= 512 {
+            INPUT_POS = INPUT_POS + 512
             0
         } else {
             INPUT_POS = INPUT_LEN
@@ -106,6 +108,7 @@ fn reset_input(len: u16, fail_at: u16) {
         OPENS = 0
         OPEN_STATUS = 0
         CLOSE_STATUS = 0
+        MISSING = 0
         SRC_LEN = 0
         LOAD_ERROR = 0
         var i: u16 = 0
@@ -146,13 +149,17 @@ fn main() {
         std.ptr.write(INPUT.as_mut_ptr().offset(1199), 26)
         if !load_source() || LOAD_ERROR != 0 || SRC_LEN != 1199 { std.process.exit(5) }
         reset_input(1500, 1)
-        if !load_source() || LOAD_ERROR != 2 || SRC_LEN != 1024 || CLOSES != 1 { std.process.exit(6) }
+        if !load_source() || LOAD_ERROR != 2 || SRC_LEN != 512 || CLOSES != 1 { std.process.exit(6) }
         reset_input(1500, 0)
         FAIL_STATUS = 2
         if !load_source() || LOAD_ERROR != 2 || SRC_LEN != 0 || CLOSES != 1 { std.process.exit(7) }
         reset_input(1400, 0xFFFF)
         CLOSE_STATUS = 1
         if !load_source() || LOAD_ERROR != 2 || SRC_LEN != 1400 || CLOSES != 1 { std.process.exit(9) }
+        assert_ok(1024, 10)
+        reset_input(1024, 0xFFFF)
+        MISSING = 376
+        if !load_source() || LOAD_ERROR != 2 || SRC_LEN != 1024 || CLOSES != 1 { std.process.exit(12) }
     }
     println("Guest ASM source loader host test passed")
 }

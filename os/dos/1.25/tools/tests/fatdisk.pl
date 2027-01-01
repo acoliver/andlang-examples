@@ -2,6 +2,9 @@
 # Host-side access to the disposable FAT12 test disks, independent of the
 # kernel under test.
 #   fatdisk.pl add IMAGE NAME.EXT SOURCE       add a root-directory file
+#   fatdisk.pl del IMAGE NAME.EXT              delete a file and free its chain
+#   fatdisk.pl cut IMAGE NAME.EXT COUNT        end a chain after COUNT clusters
+#   fatdisk.pl size IMAGE NAME.EXT             print a file's directory size
 #   fatdisk.pl fats IMAGE                      require identical FAT copies
 #   fatdisk.pl file IMAGE NAME.EXT TAG COUNT   check COUNT 512-byte records
 #   fatdisk.pl sectors IMAGE TAG LBA COUNT     check raw pattern sectors
@@ -80,6 +83,31 @@ if ($command eq 'add') {
         pack 'a11 C x14 v V', short_name($name), 0x20, $chain[0], length $data;
     seek $handle, 0, 0;
     print {$handle} $disk;
+} elsif ($command eq 'del') {
+    my $at = find_entry($args[0]);
+    my $c = unpack 'x26 v', substr($disk, $at, 32);
+    while ($c >= 2 && $c <= $max_cluster) {
+        my $next = link_at($c);
+        set_link($c, 0);
+        $c = $next;
+    }
+    substr($disk, $at, 1) = "\xE5";
+    seek $handle, 0, 0;
+    print {$handle} $disk;
+} elsif ($command eq 'cut') {
+    my ($name, $count) = @args;
+    my $c = unpack 'x26 v', substr($disk, find_entry($name), 32);
+    for my $n (1 .. $max_cluster) {
+        my $next = link_at($c);
+        die "$image: $name has only $n clusters\n" if $n <= $count && $next >= 0xFF8;
+        set_link($c, $n < $count ? $next : $n == $count ? 0xFFF : 0);
+        last if $next >= 0xFF8;
+        $c = $next;
+    }
+    seek $handle, 0, 0;
+    print {$handle} $disk;
+} elsif ($command eq 'size') {
+    print unpack('x28 V', substr($disk, find_entry($args[0]), 32)), "\n";
 } elsif ($command eq 'fats') {
     my $first = substr($disk, $fat_start, $fat_bytes);
     for my $copy (1 .. $fats - 1) {

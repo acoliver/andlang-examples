@@ -236,13 +236,14 @@ static mut OUT_POS: u16 = 0
 static mut OUT_OVERFLOW: bool = false
 static mut LABEL_NEXT: u16 = 0
 
-static mut MSG_HEADER: [u8; 38] = [90,56,48,32,116,111,32,56,48,54,32,84,114,97,110,115,108,97,116,111,114,32,32,118,101,114,115,105,111,110,32,50,46,50,49,36,0,0] // "Z80 to 8086 Translator  version 2.21$"
+static mut MSG_HEADER: [u8; 38] = [90,56,48,32,116,111,32,56,48,56,54,32,84,114,97,110,115,108,97,116,111,114,32,32,118,101,114,115,105,111,110,32,50,46,50,49,36,0] // "Z80 to 8086 Translator  version 2.21$"
 static mut MSG_NOFILE: [u8; 17] = [70,105,108,101,32,110,111,116,32,102,111,117,110,100,36,0,0] // "File not found$"
 static mut MSG_CREATE: [u8; 22] = [70,105,108,101,32,99,114,101,97,116,105,111,110,32,101,114,114,111,114,36,0,0] // "File creation error$"
+static mut MSG_READ: [u8; 16] = [70,105,108,101,32,114,101,97,100,32,101,114,114,111,114,36] // "File read error$"
 static mut MSG_END: [u8; 22] = [84,114,97,110,115,108,97,116,105,111,110,32,99,111,109,112,108,101,116,101,36,0] // "Translation complete$"
 static mut MSG_TOO_BIG: [u8; 32] = [70,105,108,101,32,116,111,111,32,108,97,114,103,101,32,102,111,114,32,116,114,97,110,115,108,97,116,105,111,110,36,0] // "File too large for translation$"
 static mut WARN_DJNZ: [u8; 56] = [59,32,42,42,42,32,87,65,82,78,73,78,71,58,32,68,74,78,90,32,100,111,101,115,32,110,111,116,32,97,102,102,101,99,116,32,102,108,97,103,115,32,45,32,68,69,67,32,100,111,101,115,46,0,0,0] // "; *** WARNING: DJNZ does not affect flags - DEC does."
-static mut WARN_PAR: [u8; 52] = [59,32,42,42,42,32,87,65,82,78,73,78,72,58,32,80,97,114,105,116,121,32,102,108,97,103,32,110,111,116,32,97,108,119,97,121,115,32,115,97,109,101,32,97,115,32,90,56,48,46,0,0] // "; *** WARNING: Parity flag not always same as Z80."
+static mut WARN_PAR: [u8; 52] = [59,32,42,42,42,32,87,65,82,78,73,78,71,58,32,80,97,114,105,116,121,32,102,108,97,103,32,110,111,116,32,97,108,119,97,121,115,32,115,97,109,101,32,97,115,32,90,56,48,46,0,0] // "; *** WARNING: Parity flag not always same as Z80."
 static mut ERR_BIT: [u8; 44] = [59,32,42,42,42,32,69,82,82,79,82,58,32,67,97,110,110,111,116,32,100,101,116,101,114,109,105,110,101,32,98,105,116,32,110,117,109,98,101,114,46,0,0,0] // "; *** ERROR: Cannot determine bit number."
 static mut OPERR: [u8; 19] = [42,42,42,32,79,112,99,111,100,101,32,69,114,114,111,114,32,0,0] // "*** Opcode Error "
 
@@ -1458,9 +1459,9 @@ fn seed_fcb(fcb: *mut u8) {
 }
 
 // Load the input file byte by byte with RECLEN=1 into INPUT.
-// Returns false when the file does not open or exceeds the
-// 8191-byte cap; an oversized input is rejected instead of
-// being silently truncated.
+// Returns false when the file does not open, cannot be read to
+// its recorded size, or exceeds the 8191-byte cap; an oversized
+// input is rejected instead of being silently truncated.
 @unchecked
 fn load_input() -> bool {
     unsafe {
@@ -1473,9 +1474,14 @@ fn load_input() -> bool {
         set_dta(DTA.as_mut_ptr())
         IN_LEN = 0
         var too_big = false
+        var read_error = false
         loop {
             const status = fcb_call(0x14, IN_FCB.as_mut_ptr())
-            if status == 1 || status == 0xFF { break }
+            if status != 0 {
+                // DOS also returns 1 when the cluster chain ends before the file does.
+                read_error = status != 1 || std.ptr.read(IN_FCB.as_mut_ptr().offset(16) as *mut u32) != IN_LEN as u32
+                break
+            }
             const b = std.ptr.read(DTA.as_mut_ptr())
             if b == 0x1A { break }
             if IN_LEN < 8191 {
@@ -1487,6 +1493,10 @@ fn load_input() -> bool {
             }
         }
         const _ = fcb_call(0x10, IN_FCB.as_mut_ptr())
+        if read_error {
+            print_msg(MSG_READ.as_mut_ptr())
+            return false
+        }
         if too_big {
             print_msg(MSG_TOO_BIG.as_mut_ptr())
             return false

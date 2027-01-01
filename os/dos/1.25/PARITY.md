@@ -1385,22 +1385,30 @@ subset of its original.
 
 For ASM source loading, pinned `ASM.ASM` sets `BUFSIZ` to 1024 and `NEXTCHR`
 (`ASM.ASM:224-253`) refills the source buffer with FCB sequential reads. DOS
-read status 1 is EOF without a record, status 3 is the partial final record,
+read status 1 is EOF without a record or a cluster chain that ends before the
+file size, status 3 is the partial final record,
 status 2 means the full record did not fit in the DTA segment, and `FFh` is a
 read failure in this kernel's FCB bridge. The guest accepts status 0 and the
 zero-padded status-3 record, stops at Ctrl-Z, and rejects other statuses
-instead of assembling an incomplete prefix. The 28,671-byte usable source
+instead of assembling an incomplete prefix. It reads 512-byte records, and on
+status 1 it reports a source read error unless the bytes loaded equal the file
+size in the FCB. The 28,671-byte usable source
 limit remains unchanged. The guest closes an opened FCB exactly once on EOF,
 Ctrl-Z, capacity overflow and read failure; an open failure returns without a
 read or close. Unlike the pinned assembler, which does not close its source
-FCB and treats read status 1 as the EOF sentinel, the guest treats a nonzero
+FCB and treats every read status 1 as the EOF sentinel, the guest treats a nonzero
 close status as a source read error. This is a defensive guest policy: it
 prevents the main path from assembling or creating outputs after a failed
 close. `tools/test-asm-source-load-host.sh` extracts production `load_source`
 and stubs FCB/DTA calls; it checks the open-failure call counts, clean EOF,
 partial records, statuses 2 and `FFh`, Ctrl-Z, a late read error, capacity
-failure, and failed close. These host checks do not run ASM.COM or establish
+failure, a short cluster chain and failed close. These host checks do not run ASM.COM or establish
 real guest file-I/O behavior.
+
+[test-tool-short-chain.sh](tools/test-tool-short-chain.sh) runs `ASM`, `TRANS`
+and `HEX2BIN` in QEMU on intact files and on files whose cluster chain ends
+before the recorded size. `ASM` prints `Source read error`, `TRANS` prints
+`File read error` and `HEX2BIN` prints `Error in HEX file--conversion aborted`.
 
 | Tool | Difference | How to address it |
 | --- | --- | --- |

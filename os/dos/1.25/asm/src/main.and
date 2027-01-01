@@ -357,7 +357,6 @@ static mut MSG_USAGE: [u8; 15] = [65,83,77,32,102,105,108,101,110,97,109,101,36,
 static mut MSG_COMPLETE: [u8; 20] = [65,115,115,101,109,98,108,121,32,99,111,109,112,108,101,116,101,36,0,0] // "Assembly complete$"
 static mut MSG_ERRORS: [u8; 17] = [65,115,115,101,109,98,108,121,32,101,114,114,111,114,115,36,0] // "Assembly errors$"
 static mut MSG_CREATE: [u8; 28] = [67,97,110,110,111,116,32,99,114,101,97,116,101,32,111,117,116,112,117,116,32,102,105,108,101,36,0,0] // "Cannot create output file$"
-static mut MSG_ERRPFX: [u8; 12] = [69,114,114,111,114,32,108,105,110,101,32,0] // "Error line "
 static mut MSG_REPERR: [u8; 15] = [42,42,42,42,42,32,69,82,82,79,82,58,32,32,0] // "***** ERROR:  "
 static mut ERR_BAD: [u8; 15] = [66,97,100,32,115,116,97,116,101,109,101,110,116,36,0] // "Bad statement$"
 static mut ERR_UNDEF: [u8; 19] = [85,110,100,101,102,105,110,101,100,32,108,97,98,101,108,36,0,0,0] // "Undefined label$"
@@ -3578,11 +3577,11 @@ fn set_ext(fcb: *mut u8, a: u8, b: u8, c: u8) {
 fn load_source() -> bool {
     unsafe {
         LOAD_ERROR = 0
-        reset_source(IN_FCB.as_mut_ptr(), 1024)
+        reset_source(IN_FCB.as_mut_ptr(), 512)
         if fcb_open(IN_FCB.as_mut_ptr()) != 0 {
             return false
         }
-        reset_source(IN_FCB.as_mut_ptr(), 1024)
+        reset_source(IN_FCB.as_mut_ptr(), 512)
         SRC_LEN = 0
         SRC_CACHE_BASE = 0xFFFF
         const ds_seg = std.x86.get_ds()
@@ -3593,15 +3592,20 @@ fn load_source() -> bool {
         loop {
             set_dta(DTA.as_mut_ptr())
             const status = fcb_call(0x14, IN_FCB.as_mut_ptr())
-            if status == 1 { break }
+            if status == 1 {
+                // DOS also returns 1 when the cluster chain ends before the
+                // file does. A 512-byte record never spans two clusters.
+                if std.ptr.read(IN_FCB.as_mut_ptr().offset(16) as *mut u32) != SRC_LEN as u32 { LOAD_ERROR = 2 }
+                break
+            }
             if status != 0 && status != 3 {
                 LOAD_ERROR = 2
                 break
             }
-            var takecnt: u16 = 1024
+            var takecnt: u16 = 512
             if status == 3 {
                 var i: u16 = 0
-                while i < 1024 && rd(DTA.as_mut_ptr(), i as! isize) != 0 {
+                while i < 512 && rd(DTA.as_mut_ptr(), i as! isize) != 0 {
                     i = i + 1
                 }
                 takecnt = i
@@ -3637,7 +3641,7 @@ fn load_source() -> bool {
             // A Ctrl-Z stops the load; status 3 is the
             // short-record EOF case and also stops it.
             if i < takecnt || status == 3 { break }
-            if takecnt < 1024 { break }
+            if takecnt < 512 { break }
         }
         if fcb_call(0x10, IN_FCB.as_mut_ptr()) != 0 {
             LOAD_ERROR = 2
@@ -3895,7 +3899,6 @@ fn main() {
             return
         }
         if LOAD_ERROR != 0 {
-            print_str(MSG_ERRPFX.as_mut_ptr())
             if LOAD_ERROR == 1 {
                 print_str(ERR_TOOBIG.as_mut_ptr())
             } else {

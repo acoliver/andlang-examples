@@ -951,7 +951,7 @@ passes. The pinned ASM buffer is `26*2 + 5*2 + 3 + EXTRA` bytes at ASM.ASM:32;
 addresses 0100H and 011AH, the 26-byte and one-byte records, both checksums,
 CRLF, the ten-zero type-00 terminator and trailing Ctrl-Z. The guest
 HEX2BIN parser stops on a zero count before reading the type (HEX2BIN.ASM
-lines 103-110, `hex2bin/src/main.and` lines 381-393), so this terminator ends
+lines 103-110, `hex2bin/src/main.and` lines 368-379), so this terminator ends
 conversion without changing the consumer. The host test calls the guest
 formatter; it does not execute either COM program. The QEMU guest consumer
 check remains open.
@@ -1254,11 +1254,14 @@ Pinned `ASM.ASM` declares `BUFSIZ=1024` at line 31. `NEXTCHR` sets the DMA
 address to `SRCBUF`, calls FCB sequential read at lines 224-253, and substitutes
 Ctrl-Z only when DOS returns status 1 (no record read). The kernel's
 `fcb_read_seq_far` in `../src/main.and` returns 0 for a complete
-record, 1 when already at EOF, 3 for a partially read final record (zero-fills
+record, 1 when already at EOF or when the cluster chain ends before the file
+size, 3 for a partially read final record (zero-fills
 the rest of the DTA), 2 when the record cannot fit the DTA segment, and `FFh`
 for a disk read failure. The ASM guest accepts 0 and 3, scans the padded
 partial record for Ctrl-Z, and now marks other statuses as a source read error
-rather than treating `FFh` as EOF. `load_source` retains its 28,671-byte
+rather than treating `FFh` as EOF. It reads 512-byte records, so a read never
+spans two clusters, and on status 1 compares the bytes loaded with the FCB file
+size. A mismatch is a source read error. `load_source` retains its 28,671-byte
 usable capacity in the 28,672-byte buffer, including the terminating zero.
 The guest closes the FCB once after every successful open, including EOF,
 Ctrl-Z, capacity overflow and read failure. It does not read or close after an
