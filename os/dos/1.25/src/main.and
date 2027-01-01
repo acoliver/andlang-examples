@@ -1735,21 +1735,24 @@ fn try_read_lba(drv: u8, lba: u16, count: u8, buf: *mut u8) -> (u8, u16) {
     }
 }
 
-// ERROR: write back what is still dirty, then resume COMMAND for an
-// internal command or restore the child PSP vectors on normal termination.
+// ERROR: write back what is still dirty, then resume at the current INT 22h
+// address. Only ABORT restores the vectors from a PSP.
 // A failed write is not repeated, because its dirty flag was cleared first.
 @unchecked
 fn disk_abort() {
     unsafe {
         const target = std.x86.read_vector(0x22)
-        if CHILD_VIA_26 == 0 && (target >> 16) == COM_PSP as u32 {
+        const seg = (target >> 16) as! u16
+        if CHILD_VIA_26 != 0 || seg == COM_PSP {
             const _ = flush_all_fats()
-            DMA_SEG = COM_PSP
+            DMA_SEG = seg
             DMA_OFF = 0x80
-            std.x86.far_jump(COM_PSP, target as! u16)
+            COM_PSP = seg
+            CHILD_VIA_26 = 0
+            std.x86.far_jump(seg, target as! u16)
             loop {}
         }
-        const _ = abort_to_shell()
+        const _ = abort_to_shell(COM_PSP)
     }
 }
 
@@ -4306,7 +4309,7 @@ fn dispatch21() -> u16 {
             if fn_num != 1 && fn_num != 6 && fn_num != 7 && fn_num != 8 && fn_num != 10 { return r.ax & 0xFF00 }
         }
         if fn_num == 0 {
-            abort_to_shell()
+            abort_to_shell(r.cs)
             return 0
         } else if fn_num == 2 {
             USER_CHAR = (r.dx & 0xFF) as! u8
@@ -5044,8 +5047,10 @@ fn upper_parse(c: u8) -> u8 {
 fn int20_handler(r: Intpack) -> u16 {
     unsafe {
         // Kernel code needs SS == DS, so leave the program's stack first.
+        // `r` is on that stack, so read CS before the switch.
+        USER_CS = r.cs
         if COM_PSP != 0 { std.x86.set_ss_sp(SHELL_SS, SHELL_SP) }
-        abort_to_shell()
+        abort_to_shell(USER_CS)
     }
 }
 
@@ -5073,7 +5078,7 @@ fn divide_overflow() -> u16 {
         con_out(10)
         var r23: Regs = Regs { ax: 0, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
         const _ = std.x86.interrupt(0x23, std.ptr.addr_of_mut(mut r23))
-        abort_to_shell()
+        disk_abort()
         0
     }
 }
@@ -5188,10 +5193,11 @@ fn int27_release() -> u16 {
         // past the child's own top and never below its PSP base.
         var next = TSR_PSP + keep
         if next < TSR_PSP || next > limit { next = limit }
-        if COM_PSP != 0 && next > COM_PSP { TPA_TOP = next }
+        const psp = TSR_PSP
+        if COM_PSP != 0 && next > psp { TPA_TOP = next }
         TSR_KEEP = 0
         TSR_PSP = 0
-        abort_to_shell()
+        abort_to_shell(psp)
     }
 }
 
@@ -5207,13 +5213,15 @@ fn int27_release() -> u16 {
 // stay-resident child (INT 27h) is terminating, TPA_TOP has already
 // been advanced by int27_release and the CHILD_VIA_26 path below
 // preserves the kept block by not resetting TPA_TOP to COM_PSP.
+// `psp` is the CS of the terminating program, as in ABORT. COM_PSP will not
+// do: a program may use AH=26h for a data segment and then overwrite it.
 @unchecked
-fn abort_to_shell() -> u16 {
+fn abort_to_shell(psp: u16) -> u16 {
     unsafe {
         const _ = flush_all_fats()
         if CHILD_VIA_26 != 0 && COM_PSP != 0 {
             // Read the child's exit address before touching the stack.
-            std.x86.far_copy_from_seg(COM_PSP, 10, ABORT_EXITVEC.as_mut_ptr(), 12)
+            std.x86.far_copy_from_seg(psp, 10, ABORT_EXITVEC.as_mut_ptr(), 12)
             const target_off = (ABORT_EXITVEC[0] as! u16) | ((ABORT_EXITVEC[1] as! u16) << 8)
             const target_seg = (ABORT_EXITVEC[2] as! u16) | ((ABORT_EXITVEC[3] as! u16) << 8)
             std.x86.cli()

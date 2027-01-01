@@ -30,13 +30,13 @@ The disk boots, runs `AUTOEXEC.BAT` (`REM AndLang DOS 1.25`, then `DIR`)
 and stops at the `A:` prompt. `DIR` lists these files:
 
 ```text
-DOS125.COM 41260
-COMMAND.COM 18432
+DOS125.COM 42208
+COMMAND.COM 17792
 AUTOEXEC.BAT 27
 EDLIN.COM 9196
-TRANS.COM 17838
-ASM.COM 28442
-HEX2BIN.COM 3286
+TRANS.COM 8266
+ASM.COM 27936
+HEX2BIN.COM 2706
 7 File(s)
 ```
 
@@ -218,8 +218,9 @@ a command and its switches. `B:` works if you attached a second floppy.
 reads back each written sector.
 
 `COPY CON NOTE.TXT` reads lines from the keyboard. Press Ctrl-Z at the
-start of a new line, then Enter, to finish. Ctrl-C cancels input before the
-shell creates or overwrites the file. The text must fit in free program memory.
+start of a new line, then Enter, to finish. Text that does not fit in
+free memory is written in parts. Ctrl-C before the first part is written
+leaves the disk unchanged. After that it leaves an empty file.
 
 `COPY *.TXT ALL.OUT` joins matching files in directory order. The
 [large-join test](tools/test-copy-many.sh) checks 20 and 218 inputs.
@@ -279,7 +280,7 @@ put back the disk that holds `COMMAND.COM` and press a key.
 | `EDLIN NOTE.TXT` | `H` or `?` lists commands. `I` inserts, `A` appends, `L` lists, `R` replaces and `D` deletes. `W` writes, `E` ends and `Q` quits, asking first if the text changed. Saving over a file first tries to rename it to `.BAK`. |
 | `TRANS NAME` | Reads `NAME.Z80` and writes `NAME.ASM`. Labels start in the first column and opcodes after a space or tab. Check the warnings and operands before assembling. |
 | `ASM NAME [/S]` | Assembles `NAME.ASM` into `.PRN` and `.HEX`. The original DOS command parser's symbol selector is honored, and `/S` remains a guest command-tail extension; either requests the alphabetically ordered symbol table in `.PRN`. `NAME.ASM` keeps the ordinary invocation. The reference drive selectors can be supplied as a three-letter extension: first letter selects the source drive, second selects HEX output, and third selects PRN output. A through O select drives; Z suppresses that output; for PRN, X sends all listing rows to the console, Y sends error listing rows to the console, and P sends the listing to the printer. Error diagnostics always go to the console. Suppressed outputs are left untouched. Read the diagnostics before converting. |
-| `HEX2BIN NAME` | Reads `NAME.HEX` and writes `NAME.COM`, subtracting `100h` from addresses. `HEX2BIN input output adjustment` takes a signed hexadecimal adjustment. Record checksums are not checked, and an error can leave partial output. |
+| `HEX2BIN NAME` | Reads `NAME.HEX` and writes `NAME.COM`, subtracting `100h` from addresses. `HEX2BIN NAME adjustment` adds a signed hexadecimal number instead, for example `-200`. The output is always `NAME.COM` and can be up to 65,520 bytes. Record checksums are not checked, and an error can leave partial output. |
 
 `TRANS`, `ASM` and `HEX2BIN` implement parts of the Seattle Computer
 Products tools. `EDLIN` is a new AndLang program, because the released

@@ -6,8 +6,8 @@
 # tool now defaults to: a bad checksum and a type-2 record are
 # accepted, the type byte is discarded, a zero-count record ends
 # conversion, and the -0100h default puts 0100h data at byte 0.
-# HEX2BIN.COM spans four 1024-byte clusters (80->81->82->83, EOC
-# only on 83); SAMPLE.HEX sits at cluster 84. FAT entries share
+# HEX2BIN.COM spans three 1024-byte clusters (80->81->82, EOC
+# only on 82); SAMPLE.HEX sits at cluster 84. FAT entries share
 # bytes between neighbours, so the chain is written with the
 # nibble-preserving fat_set below, never with raw 2-byte writes.
 set -eu
@@ -46,17 +46,16 @@ fat_set() {
         printf "$(printf '\\x%02x' $((value >> 4)))" | dd of=test.img bs=1 seek=$((off + 1)) conv=notrunc status=none
     fi
 }
-# Chain 80->81->82->83->EOC for HEX2BIN.COM; EOC for SAMPLE.HEX.
+# Chain 80->81->82->EOC for HEX2BIN.COM; EOC for SAMPLE.HEX.
 for base in 512 5120; do
-    fat_set 80 81 "$base"; fat_set 81 82 "$base"; fat_set 82 83 "$base"
-    fat_set 83 0xFFF "$base"; fat_set 84 0xFFF "$base"
+    fat_set 80 81 "$base"; fat_set 81 82 "$base"
+    fat_set 82 0xFFF "$base"; fat_set 84 0xFFF "$base"
 done
 # One cluster per dd: ibs=1024 (input blocks), obs=512 (seek in
 # sectors). Cluster c starts at sector 33 + (c-2)*2.
 dd if=/hex2bin.com of=test.img ibs=1024 obs=512 skip=0 count=1 seek=189 conv=notrunc status=none
 dd if=/hex2bin.com of=test.img ibs=1024 obs=512 skip=1 count=1 seek=191 conv=notrunc status=none
 dd if=/hex2bin.com of=test.img ibs=1024 obs=512 skip=2 count=1 seek=193 conv=notrunc status=none
-dd if=/hex2bin.com of=test.img ibs=1024 obs=512 skip=3 count=1 seek=195 conv=notrunc status=none
 dd if=SAMPLE.HEX of=test.img bs=512 seek=197 conv=notrunc status=none
 # 32-byte directory entry at root sector 19, slot 5 (HEX2BIN)
 # and slot 6 (SAMPLE).
@@ -85,7 +84,7 @@ make_entry SAMPLE HEX "$hsize" 84 6
     done
     echo 'sendkey ret'
     sleep 1
-    for key in h e x 2 b i n spc s a m p l e dot h e x spc o u t dot c o m ret; do echo "sendkey $key"; sleep .2; done
+    for key in h e x 2 b i n spc s a m p l e ret; do echo "sendkey $key"; sleep .2; done
     # Wait for the fresh prompt on its own row: the child returning
     # prints a bare 'A:' line, unlike the echo of the typed command.
     returned=0
@@ -106,26 +105,26 @@ make_entry SAMPLE HEX "$hsize" 84 6
 od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' >screen.txt
 cat screen.txt
 grep -qx 'A:' screen.txt || { echo 'fresh prompt missing' >&2; exit 1; }
-# Locate the OUT.COM directory entry and verify its first cluster
+# Locate the SAMPLE.COM directory entry and verify its first cluster
 # and size, then compare the file bytes in the data area.
 entry=$((19*512))
 # Walk slots in order; zero bytes are directory terminators, so a
 # null-stripped scan would skip the terminator and match the first
 # entry again. Compare the raw 11 bytes with od instead.
-found=0
+found=
 for ((slot=0; slot<224; slot++)); do
     off=$((entry + slot*32))
     first=$(dd if=test.img bs=1 skip=$off count=1 status=none | od -An -tu1 | tr -d ' ')
     [[ $first == 0 ]] && break
     [[ $first == 229 ]] && continue
     name=$(dd if=test.img bs=1 skip=$off count=11 status=none | od -An -v -tu1 | tr -s ' ' | sed 's/^ //;s/ $//')
-    if [[ $name == '79 85 84 32 32 32 32 32 67 79 77' ]]; then found=$off; break; fi
+    if [[ $name == '83 65 77 80 76 69 32 32 67 79 77' ]]; then found=$off; break; fi
 done
-[[ -n $found ]] || { echo 'OUT.COM directory entry not created' >&2; exit 1; }
+[[ -n $found ]] || { echo 'SAMPLE.COM directory entry not created' >&2; exit 1; }
 read -r cluster < <(od -An -tu2 -j$((found+26)) -N2 test.img)
 read -r size < <(od -An -tu4 -j$((found+28)) -N4 test.img)
-echo "OUT.COM: $size bytes at cluster $cluster"
-((cluster >= 2 && size == 6)) || { echo 'OUT.COM size/cluster wrong' >&2; exit 1; }
-cmp -n 6 expected.bin test.img 0 "$(((33+(cluster-2)*2)*512))" || { echo 'OUT.COM bytes differ from expected' >&2; exit 1; }
-echo 'PASS: guest HEX2BIN converted SAMPLE.HEX to OUT.COM with the -0100h default, zero-filled hole, bad checksum and type-2 record accepted'
+echo "SAMPLE.COM: $size bytes at cluster $cluster"
+((cluster >= 2 && size == 6)) || { echo 'SAMPLE.COM size/cluster wrong' >&2; exit 1; }
+cmp -n 6 expected.bin test.img 0 "$(((33+(cluster-2)*2)*512))" || { echo 'SAMPLE.COM bytes differ from expected' >&2; exit 1; }
+echo 'PASS: guest HEX2BIN converted SAMPLE.HEX to SAMPLE.COM with the -0100h default, zero-filled hole, bad checksum and type-2 record accepted'
 EOF

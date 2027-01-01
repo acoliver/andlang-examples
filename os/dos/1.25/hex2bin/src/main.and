@@ -1,67 +1,24 @@
-// AndLang HEX2BIN.COM for MS-DOS 1.25: a standalone Intel HEX to
-// raw binary converter, following msdos-ref/v1.25/source/HEX2BIN.ASM.
+// AndLang HEX2BIN.COM for MS-DOS 1.25, which converts Intel HEX to a plain
+// binary as HEX2BIN.ASM does:
 //
-// The converter is a plain DOS COM: the generated C is compiled
-// with OpenWatcom in the tiny (-0) model with stack checks
-// disabled (-s) and no default library (-zl), then linked with
-// `wlink format dos com` against clibs.lib for the runtime
-// helpers it actually needs (int86x and the 32-bit division
-// routines) but WITHOUT the C library startup. Entry is provided
-// by src/startup.asm, a small 8086 stub at ORG 100h that sets
-// CS=DS=ES=SS, calls main_, and terminates with INT 20h. The
-// stub also defines `_cstart_` and `__acrtused`, the two marker
-// symbols wcc emits for a unit defining `main`, so the linker
-// never pulls the CRT startup object. No binary patches and no
-// Python are involved.
+//   HEX2BIN name [adjustment]
 //
-// The reference uses the default FCBs at PSP:5Ch and PSP:6Ch
-// and the INT 33h dispatch numbers (OPEN=15, READ=20, SETDMA=26,
-// BLKWRT=40, GETSEG=38). The guest kernel does not implement
-// AH=20h, 26h, 38h or 40h, so the port uses the FCB APIs the
-// kernel does implement, following EDLIN's pattern:
-//   AH=0F  open a file through a 37-byte FCB (DS:DX)
-//   AH=10  close an FCB
-//   AH=14  sequential FCB read (DTA at the DMA address)
-//   AH=15  sequential FCB write (DTA at the DMA address)
-//   AH=16  create an FCB file
-//   AH=1A  set the DTA (DS:DX)
-//   AH=29  parse a file name into a 16-byte FCB (DS:SI input,
-//          ES:DI FCB)
-//   AH=09  write a '$'-terminated string
-//   AH=02  write one character (DL)
-// The command tail at PSP:80h is read directly, as EDLIN does,
-// and the first two words are parsed with AH=29h, exactly as
-// COMMAND.ASM's SETUP does for the default FCBs.
+// It reads NAME.HEX, or the file named if it has an extension, and writes
+// NAME.COM. Both words come from the default FCBs at PSP:5Ch and PSP:6Ch. The
+// adjustment is a signed hexadecimal number added to every address, -100h when
+// the second word does not start with one.
 //
-// Historical behaviour kept from the reference:
-//   * The input name gains a .HEX extension when it has none.
-//   * The output name is the same stem with a .COM extension.
-//     When the second FCB is empty, the reference keeps the
-//     input stem and writes .COM; a bare output name in the
-//     tail is parsed the same way.
-//   * The offset defaults to -0100h. A signed hex adjustment
-//     as a third word is scanned digit by digit and stops at
-//     the first non-hex byte; an empty scan keeps the default.
-//   * The input is scanned for ':'; every other byte is
-//     ignored. The byte count, address and type byte are read
-//     as hex pairs; the type byte is discarded and the
-//     checksum is never verified. A zero byte count ends
-//     conversion. Ctrl-Z ends the scan.
-//   * Data bytes land in a zero-filled buffer; the output
-//     length is the highest written index plus one, so a
-//     record at 0100h with the default offset writes from
-//     byte 0, and gaps are zero-filled.
-//   * A non-hex digit prints "Error in HEX file--conversion
-//     aborted"; an address outside the buffer prints
-//     "Address out of range--conversion aborted"; a missing
-//     input prints "File not found". Conversion errors still
-//     write the partial output the reference would write,
-//     except a missing input, which quits without an output.
-//   * Output is written with RECLEN=1 so every byte lands at
-//     its exact position, mirroring EDLIN's save path.
-// The segment-size query (AH=38h NEWBASE) is not available, so
-// the buffer is a fixed 32 KiB static (see OUTBUF); addresses
-// at or past 32768 are rejected as out of range.
+// The output is collected in a segment of its own behind the program, prepared
+// with AH=26h and filled with zeros. Its size, from offset 6 of that segment,
+// limits the output: 65,520 bytes, or less if less memory is free.
+//
+// The type and checksum of a record are not checked. A record with a zero
+// count or a Ctrl-Z ends the input. A character that is not an upper-case
+// hexadecimal digit, the end of the file, and an address outside the segment
+// are errors, and what was converted before them is still written.
+//
+// src/startup.asm is the entry; build.sh compiles and links without the C
+// library startup.
 
 @repr(C)
 struct Regs {
@@ -75,119 +32,54 @@ struct Regs {
     sp: u16
 }
 
-// Result of an INT 21h AH=29h parse: the AL code (0 = unambiguous,
-// 1 = ambiguous, 0xFF = illegal drive) and the updated SI.
-@repr(C)
-struct Parse29Result {
-    code: u8
-    si: u16
-}
+// Size of the input buffer, which is one record.
+const BUFSIZ: u16 = 1024
 
-// One INT 21h call through std.x86.interrupt, returning AX.
+// Values of STOP.
+const RUNNING: u8 = 0
+const FINISHED: u8 = 1
+const BAD_HEX: u8 = 2
+const BAD_ADDRESS: u8 = 3
+
+// Offset of the far routine in startup.asm that sets the disk transfer address
+// to the start of the output segment.
+const OUT_DTA: u16 = 0x103
+
+static mut DTA: [u8; 1024] = [0; 1024]
+static mut SRC_POS: u16 = 1024
+static mut ADJUSTMENT: u16 = 0xFF00
+static mut OUT_SEG: u16 = 0
+static mut SEG_SIZE: u16 = 0
+// Highest output position written, plus one.
+static mut LENGTH: u16 = 0
+static mut STOP: u8 = 0
+
+static mut MSG_ERR: [u8; 43] = [69,114,114,111,114,32,105,110,32,72,69,88,32,102,105,108,101,45,45,99,111,110,118,101,114,115,105,111,110,32,97,98,111,114,116,101,100,36,0,0,0,0,0] // "Error in HEX file--conversion aborted$"
+static mut MSG_ADDR: [u8; 41] = [65,100,100,114,101,115,115,32,111,117,116,32,111,102,32,114,97,110,103,101,45,45,99,111,110,118,101,114,115,105,111,110,32,97,98,111,114,116,101,100,36] // "Address out of range--conversion aborted$"
+static mut MSG_NOFILE: [u8; 17] = [70,105,108,101,32,110,111,116,32,102,111,117,110,100,36,0,0] // "File not found$"
+static mut MSG_DIRFUL: [u8; 21] = [68,105,115,107,32,100,105,114,101,99,116,111,114,121,32,102,117,108,108,36,0] // "Disk directory full$"
+
+// One INT 21h call with DS:DX pointing at `p`. Returns AL.
 @unchecked
-fn interrupt21(ax: u16, bx: u16, cx: u16, dx: u16, si: u16, di: u16) -> u16 {
+fn dos(ah: u16, cx: u16, p: *mut u8) -> u8 {
     unsafe {
-        var r: Regs = Regs { ax: ax, bx: bx, cx: cx, dx: dx, si: si, di: di, bp: 0, sp: 0 }
-        const _ = std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r))
-        r.ax
-    }
-}
-
-// Write one byte to the console (INT 21h AH=02h, DL).
-@unchecked
-fn con_out(c: u8) {
-    const _ = interrupt21(0x0200, 0, 0, c as! u16, 0, 0)
-}
-
-// Write a '$'-terminated string (INT 21h AH=09h). The string is
-// in the program's own data segment, so DS:DX is the pointer.
-@unchecked
-fn print_str(p: *mut u8) {
-    unsafe { const _ = interrupt21(0x0900, 0, 0, p as usize as! u16, 0, 0) }
-}
-
-
-@unchecked
-fn print_crlf() {
-    con_out(0x0D)
-    con_out(0x0A)
-}
-
-// Print a '$'-terminated message followed by CR/LF.
-@unchecked
-fn print_msg(p: *mut u8) {
-    print_str(p)
-    print_crlf()
-}
-
-// Set the disk transfer address (INT 21h AH=1Ah, DS:DX).
-@unchecked
-fn set_dta(p: *mut u8) {
-    unsafe { const _ = interrupt21(0x1A00, 0, 0, p as usize as! u16, 0, 0) }
-}
-
-// One FCB call with DS:DX pointing at the 37-byte FCB: AH=10h
-// close, 14h sequential read, 15h sequential write, 16h create.
-// Returns AL: 0 on success; for 14h, 3 marks a partial final
-// record and 1 marks EOF.
-@unchecked
-fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
-    unsafe {
-        var r: Regs = Regs { ax: ah << 8, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        var r: Regs = Regs { ax: ah << 8, bx: 0, cx: cx, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
         const rp = std.ptr.addr_of_mut(mut r)
-        (*rp).dx = fcb as usize as! u16
+        (*rp).dx = p as usize as! u16
         const _ = std.x86.interrupt(0x21, rp)
         (r.ax & 0xFF) as! u8
     }
 }
 
-// INT 21h AH=0Fh: open the file named by the 37-byte FCB at
-// DS:DX. AL is 0 on success and non-zero when the file does
-// not exist.
 @unchecked
-fn fcb_open(fcb: *mut u8) -> u8 {
-    fcb_call(0x0F, fcb)
+fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
+    dos(ah, 0, fcb)
 }
 
-// INT 21h AH=29h: parse the file name at DS:SI into the 16-byte
-// FCB at ES:DI. ES is set to the program's own segment first
-// (the FCB lives in our data segment), so the kernel's parse
-// writes back into the caller's FCB through the same segment
-// the caller reads through. AL=1 skips one leading delimiter
-// before the name.
+// The messages end without a new line, as in HEX2BIN.ASM.
 @unchecked
-fn parse29(input: *mut u8, fcb: *mut u8) -> Parse29Result {
-    unsafe {
-        std.x86.set_es(std.x86.get_ds())
-        var r: Regs = Regs { ax: 0x2901, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
-        const rp = std.ptr.addr_of_mut(mut r)
-        (*rp).si = input as usize as! u16
-        (*rp).di = fcb as usize as! u16
-        const _ = std.x86.interrupt(0x21, rp)
-        Parse29Result { code: (r.ax & 0xFF) as! u8, si: r.si }
-    }
-}
-
-// Reset an FCB's sequential cursor (extent/NR/RR) and set its
-// record length, the same reset EDLIN performs after an open.
-@unchecked
-fn reset_source(fcb: *mut u8, reclen: u16) {
-    unsafe {
-        std.ptr.write(fcb.offset(33), 0)
-        std.ptr.write(fcb.offset(34), 0)
-        std.ptr.write(fcb.offset(35), 0)
-        std.ptr.write(fcb.offset(36), 0)
-        std.ptr.write(fcb.offset(12), 0)
-        std.ptr.write(fcb.offset(13), 0)
-        std.ptr.write(fcb.offset(32), 0)
-        std.ptr.write(fcb.offset(14), reclen as! u8)
-        std.ptr.write(fcb.offset(15), (reclen >> 8) as! u8)
-    }
-}
-
-@unchecked
-fn upper(c: u8) -> u8 {
-    if c >= 97 && c <= 122 { c - 32 } else { c }
+fn print_str(p: *mut u8) {
+    const _ = dos(0x09, 0, p)
 }
 
 // The reference's HEXCHK: subtract '0'; if the result is below
@@ -206,296 +98,164 @@ fn hexchk(c: u8) -> i16 {
     -1
 }
 
-// The zero-filled output buffer. The reference zeroes the
-// whole load segment with REP STOW; a static array starts
-// zeroed, which is the same state. The buffer is capped at
-// 32768 bytes: a 64 KiB array exceeds wcc's 64K struct limit
-// in the tiny model, and 32 KiB covers any input the test
-// images carry. Addresses at or past 32768 are out of range.
-static mut OUTBUF: [u8; 32768] = [0; 32768]
-// The input record buffer: one 1024-byte record, as BUFSIZ.
-static mut DTA: [u8; 1024] = [0; 1024]
-static mut IN_FCB: [u8; 37] = [0; 37]
-static mut OUT_FCB: [u8; 37] = [0; 37]
-static mut TAIL: [u8; 132] = [0; 132]
-
-// Conversion state.
-static mut SRC_LEN: u16 = 0
-static mut SRC_POS: u16 = 0
-static mut ADJUSTMENT: i16 = -256
-static mut MAX_WRITTEN: u16 = 0
-static mut ERR_FLAG: u8 = 0
-
-static mut MSG_ERR: [u8; 43] = [69,114,114,111,114,32,105,110,32,72,69,88,32,102,105,108,101,45,45,99,111,110,118,101,114,115,105,111,110,32,97,98,111,114,116,101,100,36,0,0,0,0,0] // "Error in HEX file--conversion aborted$"
-static mut MSG_ADDR: [u8; 41] = [65,100,100,114,101,115,115,32,111,117,116,32,111,102,32,114,97,110,103,101,45,45,99,111,110,118,101,114,115,105,111,110,32,97,98,111,114,116,101,100,36] // "Address out of range--conversion aborted$"
-static mut MSG_NOFILE: [u8; 17] = [70,105,108,101,32,110,111,116,32,102,111,117,110,100,36,0,0] // "File not found$"
-static mut MSG_DIRFUL: [u8; 21] = [68,105,115,107,32,100,105,114,101,99,116,111,114,121,32,102,117,108,108,36,0] // "Disk directory full$"
-
-// Next input byte from the current record buffer, refilling
-// with AH=14h when exhausted. Like GETCH in HEX2BIN.ASM, a
-// refill that finds no more data is an error: a complete file
-// ends conversion with a zero count or a Ctrl-Z first. DOS
-// returns the same status when the cluster chain is short.
+// GETCH: the next input byte. A Ctrl-Z ends the conversion. Status 1 means no
+// data was left, which is an error because the input has to end with a zero
+// count or a Ctrl-Z. After the conversion has stopped this returns 0.
 @unchecked
 fn getch() -> u8 {
     unsafe {
-        if SRC_POS >= SRC_LEN {
-            if SRC_LEN == 0 {
-                // Nothing was ever loaded: EOF.
-                return 0x1A
-            }
-            // Refill: sequential read of one 1024-byte record.
-            set_dta(DTA.as_mut_ptr())
-            const status = fcb_call(0x14, IN_FCB.as_mut_ptr())
-            if status != 0 && status != 3 {
-                ERR_FLAG = 1
-                return 0x1A
+        if STOP != RUNNING { return 0 }
+        if SRC_POS == BUFSIZ {
+            if fcb_call(0x14, (0x5C as usize) as *mut u8) == 1 {
+                STOP = BAD_HEX
+                return 0
             }
             SRC_POS = 0
-            SRC_LEN = 1024
         }
-        const b = std.ptr.read(DTA.as_mut_ptr().offset(SRC_POS as! isize))
+        const c = std.ptr.read(DTA.as_mut_ptr().offset(SRC_POS as! isize))
         SRC_POS = SRC_POS + 1
-        b
+        if c == 0x1A {
+            STOP = FINISHED
+            return 0
+        }
+        c
     }
 }
 
-// One hex pair from the input stream, following HEXDIG:
-// two GETCH calls converted by HEXCHK. A failed digit sets
-// ERR_FLAG and returns 0; the caller stops conversion.
+// GETBYT: two hexadecimal digits.
 @unchecked
 fn getbyt() -> u8 {
     unsafe {
         const hi = hexchk(getch())
-        if hi < 0 { ERR_FLAG = 1; return 0 }
+        if STOP == RUNNING && hi < 0 { STOP = BAD_HEX }
         const lo = hexchk(getch())
-        if lo < 0 { ERR_FLAG = 1; return 0 }
-        (((hi << 4) | lo) as! u8)
+        if STOP == RUNNING && lo < 0 { STOP = BAD_HEX }
+        if STOP != RUNNING { return 0 }
+        ((hi << 4) | lo) as! u8
     }
 }
 
-// Scan the second FCB's first name byte for a signed hex
-// adjustment, as the reference does at FCB+11h. The tail's
-// third word is used instead: it is the same text the
-// reference's second FCB would hold. Returns the adjustment
-// as a signed 16-bit value, keeping -0100h when the scan
-// finds no hex digit.
+// Read the adjustment at the start of the second FCB's name. The digits can run
+// on into its extension.
 @unchecked
-fn parse_adjustment(text: *mut u8, len: u16) -> i16 {
+fn read_adjustment() {
     unsafe {
-        var i: u16 = 0
-        var sign: i16 = 1
-        if len > 0 && std.ptr.read(text) == 45 { sign = -1; i = 1 }
-        else if len > 0 && std.ptr.read(text) == 43 { i = 1 }
-        var value: i16 = 0
-        var any = false
-        while i < len {
-            const d = hexchk(std.ptr.read(text.offset(i as! isize)))
-            if d < 0 { break }
-            value = ((value << 4) | d) as! i16
-            any = true
-            i = i + 1
+        var p = (0x6D as usize) as *mut u8
+        const first = std.ptr.read(p)
+        if first == 43 || first == 45 { p = p.offset(1) }
+        var digit = hexchk(std.ptr.read(p))
+        if digit < 0 { return }
+        var value: u32 = 0
+        while digit >= 0 {
+            value = ((value << 4) | (digit as! u32)) & 0xFFFF
+            p = p.offset(1)
+            digit = hexchk(std.ptr.read(p))
         }
-        if !any { return -256 }
-        if sign < 0 { value = (-value) as! i16 }
-        value
+        if first == 45 { value = (0x10000 - value) & 0xFFFF }
+        ADJUSTMENT = value as! u16
     }
 }
 
-// Skip spaces from `off` in the tail, returning the new offset.
+// Prepare the output segment and fill it with zeros.
 @unchecked
-fn skip_spaces(text: *mut u8, off: u16) -> u16 {
+fn prepare_output() {
     unsafe {
-        var o = off
-        while std.ptr.read(text.offset(o as! isize)) == 32 { o = o + 1 }
-        o
-    }
-}
-
-// The tail text after the second word: the adjustment word,
-// when present. Returns (offset, length) into TAIL+2.
-@unchecked
-fn third_word() -> (u16, u16) {
-    unsafe {
-        // TAIL+2 holds the text; TAIL+1 its length. Scan past
-        // the first two words.
-        var off: u16 = 0
-        const text = TAIL.as_mut_ptr().offset(2)
-        var seen: u16 = 0
-        loop {
-            off = skip_spaces(text, off)
-            if off >= std.ptr.read(TAIL.as_mut_ptr().offset(1)) as! u16 { break }
-            while off < std.ptr.read(TAIL.as_mut_ptr().offset(1)) as! u16 && std.ptr.read(text.offset(off as! isize)) != 32 { off = off + 1 }
-            seen = seen + 1
-            if seen == 2 { break }
+        OUT_SEG = std.ptr.read((0x4A as usize) as *mut u16)
+        const _ = dos(0x26, 0, (OUT_SEG as usize) as *mut u8)
+        var size: [u8; 2] = [0; 2]
+        std.x86.far_copy_from_seg(OUT_SEG, 6, size.as_mut_ptr(), 2)
+        SEG_SIZE = (size[0] as! u16) | ((size[1] as! u16) << 8)
+        var done: u16 = 0
+        while done < SEG_SIZE {
+            const part: u16 = if SEG_SIZE - done > BUFSIZ { BUFSIZ } else { SEG_SIZE - done }
+            std.x86.far_copy_to_seg(OUT_SEG, done, DTA.as_ptr(), part)
+            done = done + part
         }
-        off = skip_spaces(text, off)
-        var end = off
-        while end < std.ptr.read(TAIL.as_mut_ptr().offset(1)) as! u16 && std.ptr.read(text.offset(end as! isize)) != 32 { end = end + 1 }
-        (off, end - off)
     }
 }
 
-// Copy `len` bytes from `src` into the FCB's name bytes,
-// padded with spaces to 8, and `ext` into the extension,
-// padded with spaces to 3. Used only to seed the parse.
 @unchecked
-fn seed_fcb(fcb: *mut u8) {
+fn put_byte(position: u16, value: u8) {
     unsafe {
-        var i: u8 = 0
-        while i < 37 { std.ptr.write(fcb.offset(i as! isize), 0); i = i + 1 }
+        var b: [u8; 1] = [0; 1]
+        b[0] = value
+        std.x86.far_copy_to_seg(OUT_SEG, position, b.as_ptr(), 1)
     }
 }
 
-// The converter: open the input, read records into OUTBUF,
-// then write the buffer out with RECLEN=1. Returns nothing;
-// errors print and the partial output is still written when
-// the input opened.
+// READHEX and READLN: convert records until STOP is set.
 @unchecked
 fn convert() {
     unsafe {
-        reset_source(IN_FCB.as_mut_ptr(), 1024)
-        if fcb_open(IN_FCB.as_mut_ptr()) != 0 {
-            print_msg(MSG_NOFILE.as_mut_ptr())
-            return
-        }
-        reset_source(IN_FCB.as_mut_ptr(), 1024)
-        SRC_POS = 1024
-        SRC_LEN = 1024
-        // Prime the first record so getch() refills.
-        SRC_POS = 0
-        SRC_LEN = 1
-        // Main record loop, mirroring READHEX/READLN.
-        var done = false
-        while !done && ERR_FLAG == 0 {
-            // Search for ':' to start a line.
-            var c = getch()
-            while c != 58 && c != 0x1A && ERR_FLAG == 0 {
-                c = getch()
+        while STOP == RUNNING {
+            if getch() != 58 { continue }
+            var count = getbyt()
+            if STOP != RUNNING { return }
+            if count == 0 {
+                STOP = FINISHED
+                return
             }
-            if c == 0x1A || ERR_FLAG != 0 { break }
-            const count = getbyt() as! u16
-            if ERR_FLAG != 0 { break }
-            if count == 0 { break }
-            const hi = getbyt() as! u16
-            const lo = getbyt() as! u16
-            if ERR_FLAG != 0 { break }
-            // The destination must be checked before the type
-            // byte is read: an out-of-range record reports the
-            // address error, not a later read failure. ADJUSTMENT
-            // is -256 by default, so a record at 0x0000 is out of
-            // range. dest stays i16 here: the check is on the
-            // value after the adjustment, and the reference
-            // checks DI against SEGSIZ the same way.
-            var dest: i16 = (((hi << 8) | lo) as! i16) + ADJUSTMENT
-            if dest < 0 || dest >= 32767 {
-                print_msg(MSG_ADDR.as_mut_ptr())
-                break
-            }
-            // Discard the type byte.
+            const hi = getbyt() as! u32
+            const lo = getbyt() as! u32
+            var position = ((((hi << 8) | lo) + (ADJUSTMENT as! u32)) & 0xFFFF) as! u16
             const _ = getbyt()
-            if ERR_FLAG != 0 { break }
-            var k: u16 = 0
-            while k < count {
-                const b = getbyt()
-                if ERR_FLAG != 0 { break }
-                if dest < 0 || dest >= 32767 {
-                    print_msg(MSG_ADDR.as_mut_ptr())
-                    break
+            while count != 0 && STOP == RUNNING {
+                if position >= SEG_SIZE {
+                    STOP = BAD_ADDRESS
+                    return
                 }
-                std.ptr.write(OUTBUF.as_mut_ptr().offset(dest as! isize), b)
-                if dest as! u16 >= MAX_WRITTEN { MAX_WRITTEN = dest as! u16 + 1 }
-                dest = dest + 1
-                k = k + 1
+                const value = getbyt()
+                if STOP != RUNNING { return }
+                put_byte(position, value)
+                position = position + 1
+                if position > LENGTH { LENGTH = position }
+                count = count - 1
             }
-            if ERR_FLAG != 0 { break }
         }
-        if ERR_FLAG != 0 {
-            print_msg(MSG_ERR.as_mut_ptr())
-        }
-        const _ = fcb_call(0x10, IN_FCB.as_mut_ptr())
-        // Write the buffer: create the output, then write
-        // MAX_WRITTEN bytes with RECLEN=1.
-        reset_source(OUT_FCB.as_mut_ptr(), 1)
-        if fcb_call(0x16, OUT_FCB.as_mut_ptr()) != 0 {
-            print_msg(MSG_DIRFUL.as_mut_ptr())
-            return
-        }
-        set_dta(DTA.as_mut_ptr())
-        // One-byte records, set once: AH=16h leaves RECLEN=128,
-        // and resetting the cursor here would restart every
-        // write at byte 0. The sequential cursor must advance
-        // by the kernel between writes.
-        std.ptr.write(OUT_FCB.as_mut_ptr().offset(14), 1)
-        std.ptr.write(OUT_FCB.as_mut_ptr().offset(15), 0)
-        var i: u16 = 0
-        while i < MAX_WRITTEN {
-            std.ptr.write(DTA.as_mut_ptr(), std.ptr.read(OUTBUF.as_mut_ptr().offset(i as! isize)))
-            if fcb_call(0x15, OUT_FCB.as_mut_ptr()) != 0 {
-                break
-            }
-            i = i + 1
-        }
-        const _ = fcb_call(0x10, OUT_FCB.as_mut_ptr())
     }
 }
 
-// The termination entry calls main_ from startup.asm and INT
-// 20h follows when main_ returns.
+@unchecked
+fn set_extension(fcb: *mut u8, a: u8, b: u8, c: u8) {
+    unsafe {
+        std.ptr.write(fcb.offset(9), a)
+        std.ptr.write(fcb.offset(10), b)
+        std.ptr.write(fcb.offset(11), c)
+    }
+}
+
 @unchecked
 fn main() {
     unsafe {
-        // Copy the command tail from the PSP (byte 0x80 = count,
-        // text at 0x81) into TAIL as a CR-terminated line.
-        const base = (0 as usize) as *mut u8
-        var len = std.ptr.read(base.offset(0x80))
-        if len > 127 { len = 127 }
-        std.ptr.write(TAIL.as_mut_ptr(), 127)
-        std.ptr.write(TAIL.as_mut_ptr().offset(1), len)
-        var i: u8 = 0
-        while i < len {
-            std.ptr.write(TAIL.as_mut_ptr().offset((2 + i) as! isize), std.ptr.read(base.offset((0x81 + i) as! isize)))
+        const fcb = (0x5C as usize) as *mut u8
+        const recsiz = (0x6A as usize) as *mut u16
+        if std.ptr.read(fcb.offset(9)) == 32 { set_extension(fcb, 72, 69, 88) }
+        read_adjustment()
+        prepare_output()
+        if fcb_call(0x0F, fcb) != 0 {
+            print_str(MSG_NOFILE.as_mut_ptr())
+            return
+        }
+        std.ptr.write(fcb.offset(32), 0)
+        std.ptr.write(recsiz, BUFSIZ)
+        const _ = dos(0x1A, 0, DTA.as_mut_ptr())
+        convert()
+        if STOP == BAD_HEX { print_str(MSG_ERR.as_mut_ptr()) }
+        if STOP == BAD_ADDRESS { print_str(MSG_ADDR.as_mut_ptr()) }
+        set_extension(fcb, 67, 79, 77)
+        if fcb_call(0x16, fcb) != 0 {
+            print_str(MSG_DIRFUL.as_mut_ptr())
+            return
+        }
+        var i: u8 = 33
+        while i < 37 {
+            std.ptr.write(fcb.offset(i as! isize), 0)
             i = i + 1
         }
-        std.ptr.write(TAIL.as_mut_ptr().offset((2 + len) as! isize), 13)
-        if len == 0 { return }
-        seed_fcb(IN_FCB.as_mut_ptr())
-        const first = parse29(TAIL.as_mut_ptr().offset(2), IN_FCB.as_mut_ptr())
-        if first.code == 0xFF || std.ptr.read(IN_FCB.as_mut_ptr().offset(1)) == 32 { return }
-        // Default the input extension to HEX, as the reference
-        // does when FCB+9 is a space.
-        if std.ptr.read(IN_FCB.as_mut_ptr().offset(9)) == 32 {
-            std.ptr.write(IN_FCB.as_mut_ptr().offset(9), 72)
-            std.ptr.write(IN_FCB.as_mut_ptr().offset(10), 69)
-            std.ptr.write(IN_FCB.as_mut_ptr().offset(11), 88)
-        }
-        seed_fcb(OUT_FCB.as_mut_ptr())
-        // The output is the second word when present; otherwise
-        // the input stem with a .COM extension.
-        var second = parse29((first.si as usize) as *mut u8, OUT_FCB.as_mut_ptr())
-        if second.code == 0xFF || std.ptr.read(OUT_FCB.as_mut_ptr().offset(1)) == 32 {
-            // No second word: copy the input name, force .COM.
-            var j: u8 = 0
-            while j < 12 {
-                std.ptr.write(OUT_FCB.as_mut_ptr().offset(j as! isize), std.ptr.read(IN_FCB.as_mut_ptr().offset(j as! isize)))
-                j = j + 1
-            }
-            std.ptr.write(OUT_FCB.as_mut_ptr().offset(9), 67)
-            std.ptr.write(OUT_FCB.as_mut_ptr().offset(10), 79)
-            std.ptr.write(OUT_FCB.as_mut_ptr().offset(11), 77)
-        } else if std.ptr.read(OUT_FCB.as_mut_ptr().offset(9)) == 32 {
-            // A bare output name gains .COM, as the reference's
-            // DONE rewrites the extension to "M" after "CO".
-            std.ptr.write(OUT_FCB.as_mut_ptr().offset(9), 67)
-            std.ptr.write(OUT_FCB.as_mut_ptr().offset(10), 79)
-            std.ptr.write(OUT_FCB.as_mut_ptr().offset(11), 77)
-        }
-        // The adjustment comes from the third word, when one
-        // is present; otherwise the -0100h default holds.
-        const (off, wlen) = third_word()
-        if wlen > 0 {
-            ADJUSTMENT = parse_adjustment(TAIL.as_mut_ptr().offset((2 + off) as! isize), wlen)
-        }
-        convert()
+        std.ptr.write(recsiz, 1)
+        std.x86.far_call(std.x86.get_ds(), OUT_DTA)
+        // One call for the whole output. A count of zero leaves an empty file.
+        const _ = dos(0x28, LENGTH, fcb)
+        const _ = fcb_call(0x10, fcb)
     }
 }

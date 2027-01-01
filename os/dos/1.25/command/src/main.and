@@ -447,11 +447,9 @@ static mut JOIN_OPEN: bool = false
 static mut JOIN_EXACT: bool = false
 static mut JOIN_BASE: u32 = 0
 static mut JOIN_POS: u32 = 0
-// Write and read offsets of COPY CON text in the free TPA.
-static mut CON_END: u16 = 0
-static mut CON_POS: u16 = 0
-static mut CON_WORD: u16 = 0
-// End of the data waiting in the COPY buffer, which starts at CON_END (the
+// True when a source is the keyboard, whose length is not known in advance.
+static mut JOIN_CONSOLE: bool = false
+// End of the data waiting in the COPY buffer, which fills the free TPA (the
 // original's NXTADD).
 static mut BUF_END: u16 = 0
 static mut CON_NAME: [u8; 11] = [67,79,78,32,32,32,32,32,32,32,32]
@@ -1395,9 +1393,9 @@ fn write_block(offset: u16, n: u16) -> u8 {
 @unchecked
 fn flush_buffer() -> u8 {
     unsafe {
-        const n = BUF_END - CON_END
-        BUF_END = CON_END
-        write_block(CON_END, n)
+        const n = BUF_END
+        BUF_END = 0
+        write_block(0, n)
     }
 }
 
@@ -1474,76 +1472,6 @@ fn set_record(f: *mut u8, pos: u32) {
     }
 }
 
-// Read one AH=0Ah line into DTBUF and add the LF the kernel's
-// CR echo lacks.
-@unchecked
-fn read_line() {
-    unsafe {
-        // READCON gives BUFIN 128 bytes: 127 characters and the CR.
-        std.ptr.write(DTBUF.as_mut_ptr(), 128)
-        std.ptr.write(DTBUF.as_mut_ptr().offset(1), 0)
-        var r: Regs = Regs { ax: 0x0A00, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
-        const rp = std.ptr.addr_of_mut(mut r)
-        (*rp).dx = DTBUF.as_mut_ptr() as usize as! u16
-        const _ = std.x86.interrupt(0x21, rp)
-        con_out(0x0A)
-    }
-}
-
-// COPY CON: collect keyboard lines in the free TPA as a length word
-// followed by the bytes. Each line is stored with CR LF; a line
-// that begins with Ctrl-Z contributes that byte and ends input
-// (READCON). Reading whole lines before any disk write means Ctrl-C
-// leaves no destination. ASCII mode stores nothing from the first Ctrl-Z on.
-// Returns false when the lines outgrow memory, keeping CON_ROOM bytes for
-// file data.
-const CON_ROOM: u32 = 512
-
-@unchecked
-fn read_console(ascii: bool) -> bool {
-    unsafe {
-        const head = CON_END
-        // Reserve the length word before consuming another CON source.
-        if (head as! u32) + 2 + CON_ROOM > (BYTCNT as! u32) {
-            print_msg(NOMEM_MSG.as_mut_ptr())
-            return false
-        }
-        CON_END = head + 2
-        var cut = false
-        const text = DTBUF.as_mut_ptr().offset(2)
-        loop {
-            read_line()
-            var n = std.ptr.read(DTBUF.as_mut_ptr().offset(1)) as! u16
-            const last = n > 0 && std.ptr.read(text) == 0x1A
-            if last {
-                n = 1
-            } else {
-                std.ptr.write(text.offset(n as! isize), 13)
-                std.ptr.write(text.offset((n + 1) as! isize), 10)
-                n = n + 2
-            }
-            if !cut {
-                if ascii {
-                    var k: u16 = 0
-                    while k < n && std.ptr.read(text.offset(k as! isize)) != 0x1A { k = k + 1 }
-                    cut = k < n
-                    n = k
-                }
-                if (CON_END as! u32) + (n as! u32) + CON_ROOM > (BYTCNT as! u32) {
-                    print_msg(NOMEM_MSG.as_mut_ptr())
-                    return false
-                }
-                std.x86.far_copy_to_seg(TPA_SEG, CON_END, text, n)
-                CON_END = CON_END + n
-            }
-            if last { break }
-        }
-        CON_WORD = CON_END - head - 2
-        std.x86.far_copy_to_seg(TPA_SEG, head, std.ptr.addr_of_mut(mut CON_WORD) as *mut u8, 2)
-        true
-    }
-}
-
 @unchecked
 fn is_console(f: *mut u8) -> bool {
     unsafe {
@@ -1557,19 +1485,17 @@ fn is_console(f: *mut u8) -> bool {
 }
 
 // The measuring pass over one source, the file named by COPY_FILE.
-// Nothing on disk changes: console input is collected (so Ctrl-C
-// leaves no destination), and for a physical append the final length
-// accumulates in JOIN_POS. Returns 1 for a source that does not open,
-// which is skipped, and 2 after reporting a lack of memory.
+// Nothing on disk changes. For a physical append the final length
+// accumulates in JOIN_POS, except for console input, which is read only
+// by the writing pass. Returns 1 for a source that does not open, which is
+// skipped.
 @unchecked
 fn measure_source(ascii: bool, first: bool, same: bool) -> u8 {
     unsafe {
         const sf = COPY_FILE.as_mut_ptr()
         if first { JOIN_APPEND = same }
         if is_console(sf) {
-            const head = CON_END
-            if !read_console(ascii) { return 2 }
-            if JOIN_APPEND { JOIN_POS = JOIN_POS + ((CON_END - head - 2) as! u32) }
+            JOIN_CONSOLE = true
             return 0
         }
         if fcb_open(sf) != 0 { return 1 }
@@ -1593,8 +1519,8 @@ fn measure_source(ascii: bool, first: bool, same: bool) -> u8 {
 // destination is the physical append itself, is skipped when a
 // wildcard finds it again, is appended again when typed again, and
 // otherwise was lost when the destination was created (CHECKREAD).
-// File data collects in the TPA and is written when the buffer is full, so
-// a read error before that leaves the destination alone (READIN).
+// Data collects in the TPA and is written when the buffer is full, so a
+// read error or Ctrl-C before that leaves the destination alone (READIN).
 @unchecked
 fn write_source(ascii: bool, first: bool, same: bool) -> u8 {
     unsafe {
@@ -1608,25 +1534,15 @@ fn write_source(ascii: bool, first: bool, same: bool) -> u8 {
             if first || JOIN_WILD { return 0 }
         }
         var i: u8 = 0
-        if is_console(sf) {
-            std.x86.far_copy_from_seg(TPA_SEG, CON_POS, std.ptr.addr_of_mut(mut CON_WORD) as *mut u8, 2)
-            const text = CON_POS + 2
-            CON_POS = text + CON_WORD
-            while i < 4 {
-                std.ptr.write(COPY_STAMP.as_mut_ptr().offset(i as! isize), 0)
-                i = i + 1
-            }
-            if flush_buffer() != 0 { return 2 }
-            return write_block(text, CON_WORD)
-        }
         if fcb_open(sf) != 0 { return 1 }
+        const console = is_console(sf)
         while i < 4 {
-            std.ptr.write(COPY_STAMP.as_mut_ptr().offset(i as! isize), std.ptr.read(sf.offset((20 + i) as! isize)))
+            std.ptr.write(COPY_STAMP.as_mut_ptr().offset(i as! isize), if console { 0 } else { std.ptr.read(sf.offset((20 + i) as! isize)) })
             i = i + 1
         }
         // Reading only the pre-append bytes of the destination
         // keeps the reads behind the writes.
-        var left: u32 = if same { JOIN_BASE } else { file_size(sf) }
+        var left: u32 = if console { 0xFFFFFFFF } else if same { JOIN_BASE } else { file_size(sf) }
         reset_source(sf, 1)
         while left > 0 {
             const room = BYTCNT - BUF_END
@@ -1637,12 +1553,13 @@ fn write_source(ascii: bool, first: bool, same: bool) -> u8 {
             left = left - got as u32
             var used = got
             if ascii {
-                const (m, ended) = ascii_block(BUF_END, got)
+                const (m, _) = ascii_block(BUF_END, got)
                 used = m
-                if ended { left = 0 }
             }
             BUF_END = BUF_END + used
-            if BUF_END == BYTCNT && flush_buffer() != 0 { return 2 }
+            // Room left over means the source or its text has ended.
+            if BUF_END < BYTCNT { break }
+            if flush_buffer() != 0 { return 2 }
         }
         const _ = fcb_call(0x10, sf)
         0
@@ -1703,10 +1620,11 @@ fn each_source(matched: *mut u8) -> u8 {
 
 // Build COPY_DST from its sources. Returns 0 when it was written,
 // 1 when there was nothing to write, and 2 after reporting a lack of
-// memory or disk space or a create error. A failed new destination is deleted.
+// disk space or a create error. A failed new destination is deleted.
 // A physical append (the first source is the destination) first
 // extends the file to its final size, so a full disk is reported
-// with the original bytes and directory entry untouched.
+// with the original bytes and directory entry untouched. With console
+// input that size is unknown, so a failed append is cut back instead.
 @unchecked
 fn join(matched: *mut u8) -> u8 {
     unsafe {
@@ -1715,13 +1633,13 @@ fn join(matched: *mut u8) -> u8 {
         JOIN_APPEND = false
         JOIN_BASE = 0
         JOIN_POS = 0
-        CON_END = 0
+        JOIN_CONSOLE = false
         JOIN_WRITE = false
         var result = each_source(matched)
         if result != 0 { return result }
         if !JOIN_FOUND { return 1 }
         const mark = COPY_DST_ASCII != 0
-        if JOIN_APPEND {
+        if JOIN_APPEND && !JOIN_CONSOLE {
             const total = if mark { JOIN_POS + 1 } else { JOIN_POS }
             if total > file_size(df) && !set_size(df, total) {
                 // The search result's attribute tells read-only
@@ -1735,12 +1653,11 @@ fn join(matched: *mut u8) -> u8 {
         JOIN_OPEN = JOIN_APPEND
         JOIN_POS = JOIN_BASE
         JOIN_EXACT = !mark
-        CON_POS = 0
-        BUF_END = CON_END
+        BUF_END = 0
         JOIN_WRITE = true
         result = each_source(matched)
         // CLOSEFIL neither creates nor counts when nothing was read.
-        if result == 0 && !JOIN_OPEN && BUF_END == CON_END { return 1 }
+        if result == 0 && !JOIN_OPEN && BUF_END == 0 { return 1 }
         if result == 0 && mark {
             // A full buffer was flushed, so there is room for the mark.
             std.ptr.write(DTA.as_mut_ptr(), 0x1A)
@@ -1768,6 +1685,11 @@ fn join(matched: *mut u8) -> u8 {
             if fcb_call(0x10, df) == 0 { return 0 }
             print_msg(CREATE_MSG.as_mut_ptr())
             result = 2
+        }
+        if JOIN_APPEND && JOIN_CONSOLE {
+            // Without a completed write the directory entry still stands.
+            if JOIN_POS == JOIN_BASE { return result }
+            const _ = set_size(df, JOIN_BASE)
         }
         if JOIN_OPEN {
             const _ = fcb_call(0x10, df)
@@ -2063,7 +1985,6 @@ static mut SELF_MSG: [u8; 39] = [70,105,108,101,32,99,97,110,110,111,116,32,98,1
 static mut LOST_MSG: [u8; 40] = [67,111,110,116,101,110,116,32,111,102,32,100,101,115,116,105,110,97,116,105,111,110,32,108,111,115,116,32,98,101,102,111,114,101,32,99,111,112,121,36] // "Content of destination lost before copy$"
 static mut NOSPACE_MSG: [u8; 24] = [73,110,115,117,102,102,105,99,105,101,110,116,32,100,105,115,107,32,115,112,97,99,101,36] // "Insufficient disk space$"
 static mut CREATE_MSG: [u8; 20] = [70,105,108,101,32,99,114,101,97,116,105,111,110,32,101,114,114,111,114,36] // "File creation error$"
-static mut NOMEM_MSG: [u8; 20] = [73,110,115,117,102,102,105,99,105,101,110,116,32,109,101,109,111,114,121,36] // "Insufficient memory$"
 static mut BADDRV: [u8; 29] = [73,110,118,97,108,105,100,32,100,114,105,118,101,32,115,112,101,99,105,102,105,99,97,116,105,111,110,36,0] // "Invalid drive specification$"
 
 @unchecked
@@ -2126,7 +2047,9 @@ fn prompt_loop() {
                 len = std.ptr.read(LINE.as_mut_ptr().offset(1))
             }
             con_out(0x0A)
-            if std.ptr.read(line.offset(skip_delims(line) as! isize)) == 13 {
+            // IDLEN 1: no drive and no name, as for a lone Ctrl-Z.
+            const word = parse29(line, CHILD_FCB.as_mut_ptr())
+            if word.code == 0 && CHILD_FCB[0] == 0 && CHILD_FCB[1] == 32 {
                 entry = false
                 continue
             }
