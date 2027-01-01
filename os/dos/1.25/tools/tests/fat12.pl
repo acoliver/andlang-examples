@@ -7,6 +7,7 @@
 #   fillroot                      add empty files until the root is full
 #   entry NAME.EXT                print the 32-byte directory entry in hex
 #   cat NAME.EXT                  write the file's bytes to stdout
+#   sector NAME.EXT N             print the disk sector holding the file's sector N
 #   exists NAME.EXT               exit 0 when the root has the file
 #   free                          print the number of free clusters
 #   slots                         print the number of free root slots
@@ -103,6 +104,13 @@ if ($cmd eq 'put') {
     my (undef, $first, $size) = unpack 'a26 v V', entry($slot);
     binmode STDOUT;
     print substr(join('', map { substr($disk, $DATA + ($_ - 2) * $CLUSTER, $CLUSTER) } chain($first)), 0, $size);
+} elsif ($cmd eq 'sector') {
+    my $slot = find($args[0]);
+    die "$args[0] not found\n" unless defined $slot;
+    my @chain = chain(unpack 'x26 v', entry($slot));
+    my $index = int($args[1] * $SEC / $CLUSTER);
+    die "$args[0] has no sector $args[1]\n" if $index > $#chain;
+    print +($DATA + ($chain[$index] - 2) * $CLUSTER) / $SEC + $args[1] % ($CLUSTER / $SEC), "\n";
 } elsif ($cmd eq 'exists') {
     exit(defined find($args[0]) ? 0 : 1);
 } elsif ($cmd eq 'free') {

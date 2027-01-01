@@ -3,7 +3,8 @@
 ; INT 25h, that Retry resumes at the failed sector of a FAT write, that Ignore
 ; and undefined replies abandon that copy of the FAT, that a failed verify read
 ; is reported as a write error, and that a chain link past the end of the disk
-; is reported as a bad FAT.
+; is reported as a bad FAT. The INT 24h handler makes console calls, which
+; must not disturb the interrupted disk call.
 ; Prints ERRORS OK, or FAIL and the letter of the failed check.
         bits 16
         org 100h
@@ -308,8 +309,21 @@ on_critical:
         inc byte [cs:crit_count]
         mov byte [cs:armed], 0
         mov byte [cs:watch], 1
+        push ds
+        push dx
+        push cs
+        pop ds
+        mov dx, nothing
+        mov ah, 9
+        int 21h
+        mov ah, 0bh
+        int 21h
+        pop dx
+        pop ds
         mov al, [cs:action]
         iret
+
+nothing     db '$'
 
 codes       db 03h, 0, 80h, 2, 10h, 4, 40h, 6, 04h, 8, 0cch, 10, 20h, 12, 0
 fcb1        db 2, 'ONE     BIN'

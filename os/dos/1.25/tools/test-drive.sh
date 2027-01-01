@@ -7,7 +7,7 @@ mkdir -p build/drive-test
 rm -f build/drive-test/{poll,screen}.bin
 for disk in a b swap-a one two; do cp "$image" "build/drive-test/$disk.img"; done
 docker run --rm -i --platform linux/amd64 \
-    -v "$PWD/build/drive-test:/disks" -v "$PWD/tools:/tools:ro" -w /disks qemutest:x86 bash -eu <<'EOF'
+    -v "$PWD/$image:/source.img:ro" -v "$PWD/build/drive-test:/disks" -v "$PWD/tools:/tools:ro" -w /disks qemutest:x86 bash -eu <<'EOF'
 # Two BIOS floppy units are required: INT 11h must report both, and
 # INT 13h requests for unit 1 must reach the second image.
 screen() {
@@ -127,4 +127,53 @@ fat two.img cat SWAP.TXT | cmp - two.txt
 fat swap-a.img cat CONFIG.SYS >config.txt
 fat two.img cat NEW.TXT | cmp - config.txt
 echo 'PASS: same-format disk swap in B: discards the unwritten sector and FAT'
+
+# The same swap with nothing unwritten. SWAP.TXT has the same cluster on both
+# disks, so a sector kept from the old disk would show the old text. The second
+# program makes the change line useless, which leaves only the FAT reread.
+for disk in clean-a clean-one clean-two; do cp /source.img $disk.img; done
+fat clean-one.img put SWAP.TXT one.txt
+fat clean-two.img put SWAP.TXT two.txt
+nasm -f bin -o swap.com /tools/tests/cleanswap.asm
+nasm -f bin -DSTUCK -o stuck.com /tools/tests/cleanswap.asm
+fat clean-a.img put SWAP.COM swap.com
+fat clean-a.img put STUCK.COM stuck.com
+rm -f poll.bin
+{
+    wait_for 'Enter new date' || exit 1
+    echo 'sendkey ret'
+    wait_for 'Enter new time' || exit 1
+    echo 'sendkey ret'
+    wait_for '^A:$' || exit 1
+    send_keys s w a p ret
+    wait_for '^READY TO SWAP$' || exit 1
+    echo 'change floppy1 /disks/clean-two.img raw'
+    sleep 1
+    echo 'sendkey spc'
+    wait_for '^SWAP DONE$' || exit 1
+    wait_for '^A:$' || exit 1
+    send_keys s t u c k ret
+    for attempt in {1..60}; do
+        wait_for '^READY TO SWAP$' || exit 1
+        [[ $(grep -c '^READY TO SWAP$' screen.txt) -lt 2 ]] || break
+    done
+    echo 'change floppy1 /disks/clean-one.img raw'
+    sleep 1
+    echo 'sendkey spc'
+    for attempt in {1..60}; do
+        wait_for '^SWAP DONE$' || exit 1
+        [[ $(grep -c '^SWAP DONE$' screen.txt) -lt 2 ]] || break
+    done
+    cp screen.txt swap-stuck.txt
+    echo quit
+} | timeout 240 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
+    -drive file=/disks/clean-a.img,if=floppy,index=0,format=raw \
+    -drive file=/disks/clean-one.img,if=floppy,index=1,format=raw \
+    -monitor stdio >clean-swap.log
+cat swap-stuck.txt
+got=$(grep -E '^(FIRST DISK|OTHER DISK|READY TO SWAP|SWAP DONE|SWAP TEST FAILED)$' swap-stuck.txt)
+want=$(printf '%s\n' 'FIRST DISK' 'READY TO SWAP' 'OTHER DISK' 'SWAP DONE' \
+    'OTHER DISK' 'READY TO SWAP' 'FIRST DISK' 'SWAP DONE')
+[[ $got == "$want" ]] || { echo 'A sector of the old disk was used after a swap' >&2; exit 1; }
+echo 'PASS: a clean sector is reread after a swap, with and without a change line'
 EOF

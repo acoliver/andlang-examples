@@ -27,14 +27,14 @@ start:
         jmp     near ptr launch
 
 ; main.and far-calls this (TPA_DTA, 106h) to set the disk transfer address to
-; offset 0 of the program segment, which the compiled INT 21h call cannot do
-; because it always passes its own DS. Every register is preserved.
+; the offset at 4Ah in the program segment, which the compiled INT 21h call
+; cannot do because it always passes its own DS. Every register is preserved.
 tpa_dta:
         push    ax
         push    dx
         push    ds
+        mov     dx, ds:[4ah]
         mov     ds, ds:[4]
-        xor     dx, dx
         mov     ah, 1ah
         int     21h
         pop     ds

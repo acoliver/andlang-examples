@@ -55,7 +55,7 @@ save() {
     printf -v name '%s-%s-%02d.txt' "$tag" "$part" "$step_number"
     { echo "after: $1"
       sed -E 's/^(AndLang COMMAND|Command v\. 1\.17H?)$/<banner>/; s/[0-9]{2}\.[0-9]{2}$/SS.hh/
-        s/^((A        TXT|T        BAT) .*:)[0-9]{2}([ap])/\1MM\3/' screen.txt; } >"$name"
+        s/^((A        TXT|T        BAT|BASE     TXT) .*:)[0-9]{2}([ap])/\1MM\3/' screen.txt; } >"$name"
 }
 line() {
     local before
@@ -169,6 +169,39 @@ programs() {
     line 'stack'
     line 'dir *.exe'
 }
+# 115 files fill exactly five pages, and DIR /W /P fills one.
+pages() {
+    line 'dir p*.txt /p'
+    for page in 1 2 3 4 5; do key x; done
+    line 'dir /w /p'
+    key x
+    line 'dir p*.txt /p'
+    key $'\x03'
+}
+# The source is larger than COPY's buffer, so the failed read follows a write.
+append_abort() {
+    line 'badread'
+    line 'copy base.txt+big.bin /b'
+    key a
+    line 'dir base.txt'
+}
+append_ignore() {
+    line 'badread'
+    line 'copy base.txt+big.bin /b'
+    key i
+}
+# The first bad write is silent without /V. Then Retry, Ignore and Abort.
+verify_write() {
+    line 'miswrite'
+    line 'copy v.txt plain.txt'
+    line 'copy v.txt retry.txt /v'
+    key r
+    line 'copy v.txt ignore.txt /v'
+    key i
+    line 'copy v.txt abort.txt /v'
+    key a
+    line 'type retry.txt'
+}
 nasm -f bin -o TEST.EXE /tools/tests/testexe.asm
 head -c 20 TEST.EXE >HEADER.EXE
 head -c 512 TEST.EXE >CUT.EXE
@@ -197,6 +230,47 @@ for tag in reference port; do
     part=commands; session "$tag.img" commands
     part=reload; session "$tag-reload.img" reload
     part=programs; session "$tag-programs.img" programs
+done
+printf p >page.txt
+head -c 1000 /dev/zero | tr '\0' b >base.txt
+head -c 100000 /dev/zero | tr '\0' g >big.bin
+{ printf VERIFYME; head -c 292 /dev/zero | tr '\0' v; } >v.txt
+head -c 100 v.txt >v-bad.txt
+printf w >>v-bad.txt
+tail -c +102 v.txt >>v-bad.txt
+nasm -f bin -o miswrite.com /tools/tests/miswrite.asm
+for tag in reference port; do
+    cp "$tag.img" "$tag-pages.img"
+    for ((n = 100; n < 215; n++)); do fat "$tag-pages.img" put "P$n.TXT" page.txt; done
+    cp "$tag.img" "$tag-abort.img"
+    fat "$tag-abort.img" put BASE.TXT base.txt
+    fat "$tag-abort.img" put BIG.BIN big.bin
+    # Fail 80 KiB into BIG.BIN, which is fragmented around COMMAND.COM.
+    bad_sector=$(fat "$tag-abort.img" sector BIG.BIN 160)
+    nasm -f bin -DBADSEC="$bad_sector" -o badread.com /tools/tests/badread.asm
+    fat "$tag-abort.img" put BADREAD.COM badread.com
+    cp "$tag-abort.img" "$tag-ignore.img"
+    fat "$tag-abort.img" entry BASE.TXT >"$tag-base.entry"
+    cp "$tag.img" "$tag-verify.img"
+    fat "$tag-verify.img" put V.TXT v.txt
+    fat "$tag-verify.img" put MISWRITE.COM miswrite.com
+done
+for tag in reference port; do
+    part=pages; session "$tag-pages.img" pages
+    part=abort; session "$tag-abort.img" append_abort
+    part=ignore; session "$tag-ignore.img" append_ignore
+    part=verify; session "$tag-verify.img" verify_write
+done
+for tag in reference port; do
+    same_file "$tag-abort.img" BASE.TXT base.txt
+    [[ $(fat "$tag-abort.img" entry BASE.TXT) == $(<"$tag-base.entry") ]] ||
+        die "$tag: an aborted append changed the directory entry"
+    fat "$tag-ignore.img" cat BASE.TXT >appended.bin
+    [[ $(stat -c %s appended.bin) -eq 101000 ]] || die "$tag: wrong size after an ignored read error"
+    head -c 1000 appended.bin | cmp - base.txt
+    same_file "$tag-verify.img" PLAIN.TXT v-bad.txt
+    same_file "$tag-verify.img" RETRY.TXT v.txt
+    same_file "$tag-verify.img" IGNORE.TXT v-bad.txt
 done
 bad=0
 [[ $(ls reference-*.txt | wc -l) -eq $(ls port-*.txt | wc -l) ]] || die 'the sessions saved different numbers of screens'

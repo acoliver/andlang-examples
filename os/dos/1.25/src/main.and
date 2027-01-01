@@ -322,6 +322,12 @@ static mut TSR_PSP: u16 = 0
 // in its prologue, never through SS:BP.
 static mut SHELL_SP: u16 = 0
 static mut SHELL_SS: u16 = 0
+// The original's IOSTACK. INT 21h functions 1 to 12 run here and the others
+// at SHELL_SP (function 0 too, as it writes the FATs), so an INT 24h handler
+// can use the console while the disk call that raised the error is still on
+// the other stack.
+static mut CONSOLE_STACK: [u16; 1024] = [0; 1024]
+static mut CONSOLE_SP: u16 = 0
 static mut USER_SS: u16 = 0
 static mut USER_SP: u16 = 0
 static mut USER_CHAR: u8 = 0
@@ -1782,8 +1788,33 @@ fn fatal_error(drv: u8, class: u8, lba: u16, code: u16) -> u8 {
             bp: 0,
             sp: 0,
         }
+        // The handler may call INT 21h, which records its own caller.
+        const user_ss = USER_SS
+        const user_sp = USER_SP
+        const user_bp = USER_BP
+        const user_ax = USER_AX
+        const user_bx = USER_BX
+        const user_cx = USER_CX
+        const user_dx = USER_DX
+        const user_si = USER_SI
+        const user_di = USER_DI
+        const user_ds = USER_DS
+        const user_es = USER_ES
+        const user_cs = USER_CS
         const rp = std.ptr.addr_of_mut(mut r)
         const _ = std.x86.interrupt(0x24, rp)
+        USER_SS = user_ss
+        USER_SP = user_sp
+        USER_BP = user_bp
+        USER_AX = user_ax
+        USER_BX = user_bx
+        USER_CX = user_cx
+        USER_DX = user_dx
+        USER_SI = user_si
+        USER_DI = user_di
+        USER_DS = user_ds
+        USER_ES = user_es
+        USER_CS = user_cs
         const result = (r.ax & 0xFF) as! u8
         CRIT24_RESULT = result
         if result == ERR_ABORT { disk_abort() }
@@ -2057,7 +2088,11 @@ fn drop_changed_disk(drv: u8) {
         DSKCHG = DSKCHG & (bit ^ 0xFF)
         const dpb = dpb_slot(drv)
         (*dpb).secsize = 0
-        if BUFSECDRV == drv { BUFDIRTY = 0 }
+        if BUFSECDRV == drv {
+            BUFDIRTY = 0
+            BUFSECNUM = 0
+            BUFSECDRV = 0xFF
+        }
         if DIRDRV == drv { DIRDIRTY = 0 }
         if FATDRV == drv { FATDRV = 0xFF }
         if drv == 0 { FATDIRTY0 = 0 } else if drv == 1 { FATDIRTY1 = 0 } else if drv == 2 { FATDIRTY2 = 0 } else { FATDIRTY3 = 0 }
@@ -2165,6 +2200,12 @@ fn load_fat(drv: u8) -> u8 {
         // The shared image is overwritten from here on, so it belongs to no
         // drive until a whole copy has been read.
         FATDRV = 0xFF
+        // NEWDSK: the disk may have been replaced without a signal, so a clean
+        // sector of this drive is not trusted either.
+        if BUFDIRTY == 0 && BUFSECDRV == drv {
+            BUFSECNUM = 0
+            BUFSECDRV = 0xFF
+        }
         if read_fat(dpb, drv) != 0 { return 0xFF }
         // Hidden media state: the first FAT byte is the media
         // descriptor. A different descriptor than the one recorded
@@ -4144,7 +4185,9 @@ fn int21_handler(r: Intpack) -> u16 {
         USER_DI = r.di
         USER_CX = r.cx
         USER_DX = r.dx
-        if COM_PSP != 0 { std.x86.set_ss_sp(SHELL_SS, SHELL_SP) }
+        if COM_PSP != 0 {
+            if USER_AX >= 0x0100 && USER_AX < 0x0D00 { std.x86.set_ss_sp(SHELL_SS, CONSOLE_SP) } else { std.x86.set_ss_sp(SHELL_SS, SHELL_SP) }
+        }
         const result = dispatch21()
         if USER_CS == 0x1000 && USER_AX >= 0xFE00 { USER_AX = result } else { USER_AX = (USER_AX & 0xFF00) | (result & 255) }
         std.x86.set_ss_sp(USER_SS, USER_SP)
@@ -4227,14 +4270,7 @@ fn dispatch21() -> u16 {
             VERFLG = (r.ax & 1) as! u8
             return 0
         } else if fn_num == 9 || fn_num == 10 {
-            BLOCK27_DS = r.ds
-            BLOCK27_DX = r.dx
-            USER_CHAR = fn_num
-            if USER_CHAR == 9 {
-                str_out(BLOCK27_DS, BLOCK27_DX)
-            } else {
-                buffered_input(BLOCK27_DS, BLOCK27_DX)
-            }
+            if fn_num == 9 { str_out(r.ds, r.dx) } else { buffered_input(r.ds, r.dx) }
             return (r.ax & 0xFF00) | 0x24
         } else if fn_num == 0x0F {
             OPEN15_DS = r.ds
@@ -6412,6 +6448,7 @@ fn main() {
             // handler's USER_SS captures the interrupted program's
             // real SS separately.
             SHELL_SP = 0x6000
+            CONSOLE_SP = (CONSOLE_STACK.as_mut_ptr() as usize) as! u16 + 2048
             SHELL_SS = std.x86.get_ds()
             // Automatically load COMMAND.COM as the shell. load_com
             // far-returns into PSP:100h on success and never returns;
