@@ -21,9 +21,11 @@
 #      before copy", same bytes.
 #   4. COPY ALPHA.TXT+BETA.TXT: appends BETA to ALPHA.
 #   5. COPY *.TXT+ALPHA.TXT C*.TXT: one destination per match,
-#      '?' substituted by position, so FIXED gives CIXED.
-#   6. COPY *.TXT: each of the six matches refuses itself
-#      (see the differences below).
+#      '?' substituted by position, so FIXED gives CIXED. The
+#      search then finds the three new files, and each is
+#      appended to itself.
+#   6. COPY *.TXT: the first match refuses itself and ends the
+#      command.
 #   7. COPY CE*.TXT+BETA.TXT: the omitted destination is each
 #      match; BETA appends at CETA's logical EOF (its Ctrl-Z).
 #   8. COPY ?ETA.TXT BETA.TXT: the first match is the fixed
@@ -32,14 +34,8 @@
 #      leaves ALPHA untouched (the reference skips the source and
 #      reports one copy).
 #
-# Known differences from COMMAND.ASM, expected here as the shell
-# behaves today: a literal '+' list counts every source where the
-# reference counts destinations; COPY *.TXT refuses each match
-# and prints no count, where the reference stops at the first and
-# prints "0 File(s) copied"; wildcard matches are collected before
-# copying, where the reference also finds files the COPY creates;
-# and the reference lists each source name when there are several
-# destinations (cases 5 and 7), which the shell does not.
+# On 2027-01-01 COMMAND built from COMMAND.ASM gave the same
+# screens and files, except for the count in case 9.
 set -eu
 
 if [[ ! -f build/dos125.img ]]; then
@@ -131,7 +127,8 @@ check_case 1 'copy alpha.txt' "$self" '        0 File(s) copied'
 check_case 2 'copy *.txt fixed.txt' '        1 File(s) copied'
 check_case 3 'copy *.txt fixed.txt' 'Content of destination lost before copy' '        1 File(s) copied'
 check_case 4 'copy alpha.txt+beta.txt' '        1 File(s) copied'
-check_case 5 'copy *.txt+alpha.txt c*.txt' 'ALPHA    TXT' 'BETA     TXT' 'FIXED    TXT' '        3 File(s) copied'
+check_case 5 'copy *.txt+alpha.txt c*.txt' 'ALPHA    TXT' 'BETA     TXT' 'FIXED    TXT' \
+    'CLPHA    TXT' 'CETA     TXT' 'CIXED    TXT' '        6 File(s) copied'
 check_case 6 'copy *.txt' 'ALPHA    TXT' "$self" '        0 File(s) copied'
 check_case 6b 'dir beta.txt' 'BETA     TXT        4' '        1 File(s)'
 check_case 7 'copy ce*.txt+beta.txt' 'CETA     TXT' '        1 File(s) copied'
@@ -174,13 +171,14 @@ check_file 'FIXED   TXT' "$both 26" 10
 # Case 4, unchanged by case 9.
 check_file 'ALPHA   TXT' "$both 26" 10
 # Case 5: each match plus ALPHA.TXT as case 4 left it, each
-# source cut at its Ctrl-Z. CLPHA also proves ALPHA's content.
-check_file 'CLPHA   TXT' "$both $both 26" 19
-check_file 'CIXED   TXT' "$both $both 26" 19
+# source cut at its Ctrl-Z, then ALPHA.TXT again when the search
+# finds the new file. CLPHA also proves ALPHA's content.
+check_file 'CLPHA   TXT' "$both $both $both 26" 28
+check_file 'CIXED   TXT' "$both $both $both 26" 28
 # Cases 5 and 7: no Ctrl-Z is left in the middle of CETA.
-check_file 'CETA    TXT' "$beta $both $beta 26" 18
+check_file 'CETA    TXT' "$beta $both $both $beta 26" 27
 # Case 8.
-check_file 'BETA    TXT' "$beta $beta $both $beta 26" 22
+check_file 'BETA    TXT' "$beta $beta $both $both $beta 26" 31
 
 echo 'PASS: omitted destination (self-refusal, plain and wildcard append), wildcard to fixed name (lost and appended destination), wildcard + list substitution'
 EOF

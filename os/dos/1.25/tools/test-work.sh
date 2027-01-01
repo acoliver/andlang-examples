@@ -34,13 +34,12 @@ boot() {
     expect edit '\*$'
     line i
     expect insert '1:$'
-    line o r g spc 1 0 0 h
-    line l d spc e comma 4 1 h
-    line l d spc c comma 2
-    line c a l l spc 5
-    line r e t
-    line e n d
-    expect written '7:$'
+    line spc o r g spc 1 0 0 h
+    line spc l d spc e comma 4 1 h
+    line spc l d spc c comma 2
+    line spc c a l l spc 5
+    line spc r e t
+    expect written '6:$'
     line
     expect inserted '\*$'
     line w
@@ -73,7 +72,7 @@ boot() {
     tail -2 rerun.txt | grep -qx A
     echo quit
 } | boot second
-grep -iq '^ld e,41h' reopen.txt
+grep -iq '^ ld e,41h' reopen.txt
 EOF
 perl - "$run/saved.img" <<'EOF'
 use strict;
@@ -100,7 +99,7 @@ for my $i (0..223) {
     $files{$name} = substr($data,0,$size);
     print "$name $size bytes\n";
 }
-die 'lost source' unless $files{'PROOF   Z80'} eq "org 100h\r\nld e,41h\r\nld c,2\r\ncall 5\r\nret\r\nend\r\n\032";
+die 'lost source' unless $files{'PROOF   Z80'} eq " org 100h\r\n ld e,41h\r\n ld c,2\r\n call 5\r\n ret\r\n\032";
 die 'bad copy' unless $files{'SAVED   TXT'} eq $files{'PROOF   Z80'};
 die 'bad translation' unless $files{'PROOF   ASM'} =~ /MOV\s+DL,41H\s+MOV\s+CL,2\s+CALL\s+5\s+RET/i;
 die 'missing listing' unless length $files{'PROOF   PRN'};

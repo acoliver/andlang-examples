@@ -119,10 +119,10 @@
 1241 C02 do_file_op mutate ERASE or DEL all confirmation, REN or RENAME and conflict
 1284 C02 do_type type TYPE open, output termination and short read
 1322 C04 do_copy,next_operand,copy_skip copy-modes Switches, verify, destination and ambiguity
-1367 C04 copy_matches,join,each_source copy-wild,copy-omitted Wildcards, append, self and destination count
+1367 C04 copy_matches,join,each_source copy-wild,copy-omitted,copy-live Wildcards, append, self and destination count
 1420 C04 join,visit_source,write_source copy-concat,copy-many First source, binary append, close and continuation
 1495 C04 next_operand,copy_scan_switch,copy_run_setasc copy-modes Parse source list, search and ASCII defaults
-1563 C04 substitute,match_names,expand_wildcard copy-wild Build and compare name, read errors
+1563 C04 substitute,match_names,copy_matches copy-wild,copy-live Build and compare name, read errors
 1599 C04 read_console,write_source,logical_eof copy-con,copy-modes,command-screen-compare Buffer fill, Ctrl-Z and binary reads
 1651 C04 join,set_size,flush_buffer copy-full,command-screen-compare Final Ctrl-Z, timestamp, flush, create, existing, error and seek end
 1743 C03 batch_byte,batch_line batch EOF, refill and resume
@@ -132,22 +132,22 @@
 1938 C05 dt_read_line,read_number,print_current_date,print_current_time datetime Prompt input, numeric boundaries, digit and zero suppression
 2028 C01 load_mz,do_exe exe Page count, placement, short read, relocation, PSP and entry registers
 [TRANS trans/src/main.and]
-1 T01 main,load_input work File defaults, opens, create, tail and abort
-69 T01 translate_line,write_output work Line, comment, final fill and write errors
-116 T01 is_delim,out_put,inb - Delimiter, buffering, record refill and EOF
-204 T02 translate_line,split_first_comma - Labels, operand limits, quotes, brackets and identifiers
-316 T02 emit_register,emit_operand - Reserved words, IX or IY displacement and substitution
-408 T02 find_opcode,translate_line work,scp-guest Mnemonic lookup, length and failure; guest test checks selected dispatch results
-485 T02 translate_line,emit_op_operand work LD special cases, two, one and zero operands
-546 T02 emit_io,emit_dx_setup - Port and accumulator choices, warnings and temporary registers
-624 T02 emit_operand,emit_push_pop_af - Indirect pair transfers, token expansion and AF preservation
-691 T02 emit_block,emit_dad,emit_incdec_pair - Direction, arithmetic and flag preservation
-741 T02 cond_code,emit_cond_ret,emit_cond_call,emit_label_id scp-guest Jump, parity warning, return, call and label carry; guest JP P/M checks require JNS POS and JS NEG
-821 T02 emit_ex_special,is_directive - Stack exchange and pseudo operations
-845 T02 emit_bit_op,parse_bit,translate_line scp-guest Bit range, byte size, masks and shifts; guest BIT and SET checks assert full output operands
-918 T02 find_opcode,is_directive work Letter buckets and handler pairs (tables.tsv)
-1095 T02 opcode_name,emit_block,emit_exx,emit_register - Expansion templates, warnings, tokens and reserved registers
-1171 T01 main,write_output - Messages, label seed, buffers, stack and scratch
+1 T01 main work File defaults, opens, create, tail and abort
+69 T01 translate,main work Line, comment, final fill and write errors
+116 T01 is_delim,put,get,input_remains - Delimiter, buffering, record refill and EOF
+204 T02 load,get_operand - Labels, operand limits, quotes, brackets and identifiers
+316 T02 get_operand,reserved,fold,is_id - Reserved words, IX or IY displacement and substitution
+408 T02 find_op,is_op,opcode_error work,scp-guest Mnemonic lookup, length and failure; guest test checks selected dispatch results
+485 T02 ld,one_op,two_ops work LD special cases, two, one and zero operands
+546 T02 port,port_in,port_out - Port and accumulator choices, warnings and temporary registers
+624 T02 token,operand,write_operand,find_op - Indirect pair transfers, token expansion and AF preservation
+691 T02 add,inc_dec,arith,accum - Direction, arithmetic and flag preservation
+741 T02 condition,jump_if,jump,ret,call scp-guest Jump, parity warning, return, call and label carry; guest JP P/M checks require JNS POS and JS NEG
+821 T02 ex,pseudo - Stack exchange and pseudo operations
+845 T02 bit_op,hex_digit scp-guest Bit range, byte size, masks and shifts; guest BIT and SET checks assert full output operands
+918 T02 find_op work Letter buckets and handler pairs (tables.tsv)
+1095 T02 emit,reserved - Expansion templates, warnings, tokens and reserved registers
+1171 T01 main,translate - Messages, label seed, buffers, stack and scratch
 [ASM asm/src/main.and]
 1 A01 main - Revision, lengths, symbol flags, operand classes and startup
 72 A01 main,load_source,create_output work Extension options, output selection, passes and source errors

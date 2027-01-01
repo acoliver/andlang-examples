@@ -16,17 +16,17 @@ export ANDLANG_RUNTIME_DIR=${ANDLANG_RUNTIME_DIR:-$root/andlang/stage0/runtime}
 export ANDLANG_CACHE_DIR="$work/cache"
 
 printf 'ORG 100H\r\nJP TARGET\r\nJPE TARGET\r\nTARGET: RET\r\n' >"$work/JP.ASM"
-cat >"$work/GUEST.Z80" <<'EOF'
-BIT 3,(HL)
-DJNZ LOOP
-SET 5,(HL)
-JP P,POS
-JP M,NEG
+sed 's/$/\r/' >"$work/GUEST.Z80" <<'EOF'
+ BIT 3,(HL)
+ DJNZ LOOP
+ SET 5,(HL)
+ JP P,POS
+ JP M,NEG
 LOOP: NOP
 POS: NOP
 NEG: NOP
 EOF
-printf 'BOGUS A\r\n' >"$work/UNKNOWN.Z80"
+printf ' BOGUS A\r\n' >"$work/UNKNOWN.Z80"
 printf 'BOGUS AX\r\n' >"$work/BAD.ASM"
 "$ANDLANG" run tools/mkboot.and build/dos125.com build/boot.bin "$work/scp.img" build/command/COMMAND.COM \
     build/asm/ASM.COM ASM build/trans/TRANS.COM TRANS \
@@ -89,10 +89,10 @@ cat jphex.txt
 cat asmbad.txt
 # :05 address 0100, EB 02, 7A 00, C3, checksum D0.
 grep -F ':05010000EB027A00C3D0' jphex.txt >/dev/null || { echo 'JP/JPE Intel HEX bytes differ' >&2; exit 1; }
-grep -E 'TEST[[:space:]]+B,\[BX\],08H' screen.txt >/dev/null || { echo 'BIT did not translate to TEST B,[BX],08H' >&2; exit 1; }
+grep -E 'TEST[[:space:]]+B,\[BX\],008H' screen.txt >/dev/null || { echo 'BIT did not translate to TEST B,[BX],008H' >&2; exit 1; }
 grep -E 'DEC[[:space:]]+CH' screen.txt >/dev/null || { echo 'DJNZ did not translate to DEC CH' >&2; exit 1; }
 grep -E 'JNZ[[:space:]]+LOOP' screen.txt >/dev/null || { echo 'DJNZ did not translate to JNZ LOOP' >&2; exit 1; }
-grep -E 'OR[[:space:]]+B,\[BX\],20H' screen.txt >/dev/null || { echo 'SET did not translate to OR B,[BX],20H' >&2; exit 1; }
+grep -E 'OR[[:space:]]+B,\[BX\],020H' screen.txt >/dev/null || { echo 'SET did not translate to OR B,[BX],020H' >&2; exit 1; }
 grep -E 'JNS[[:space:]]+POS' screen.txt >/dev/null || { echo 'JP P did not translate to JNS POS' >&2; exit 1; }
 grep -E 'JS[[:space:]]+NEG' screen.txt >/dev/null || { echo 'JP M did not translate to JS NEG' >&2; exit 1; }
 grep -F 'Opcode Error' screen.txt >/dev/null || { echo 'unknown TRANS opcode diagnostic missing' >&2; exit 1; }

@@ -331,11 +331,10 @@ static mut SHELL_SS: u16 = 0
 static mut CONSOLE_STACK: [u16; 1024] = [0; 1024]
 static mut CONSOLE_SP: u16 = 0
 static mut USER_SS: u16 = 0
-static mut USER_SP: u16 = 0
 static mut USER_CHAR: u8 = 0
 // Staged CX/DX results for INT 21h AH=2Ah/2Ch: computed on the kernel
 // stack, then copied into the saved frame slots at [bp+20]/[bp+18]
-// through USER_SS. DGROUP statics, DS-relative, like USER_SP.
+// through USER_SS. DGROUP statics, DS-relative, like USER_BP.
 static mut USER_CX: u16 = 0
 static mut USER_DX: u16 = 0
 
@@ -371,7 +370,7 @@ static mut TICK_BASE_HUND: u8 = 0
 
 // INT 21h AH=27h (FCB block random read) bridging statics. The handler
 // stages DS:DX:CX here before switching SS to the shell stack, as AH=02
-// stages USER_CHAR/USER_SP: stack locals are addressed through SS:BP and
+// stages USER_CHAR/USER_BP: stack locals are addressed through SS:BP and
 // would read the shell stack after set_ss_sp. The chunk loop records the
 // status and actual count in BLOCK27_STATUS/BLOCK27_ACTUAL, which the
 // handler reads after restoring SS:SP and copies the actual count into
@@ -1792,7 +1791,6 @@ fn fatal_error(drv: u8, class: u8, lba: u16, code: u16) -> u8 {
         }
         // The handler may call INT 21h, which records its own caller.
         const user_ss = USER_SS
-        const user_sp = USER_SP
         const user_bp = USER_BP
         const user_ax = USER_AX
         const user_bx = USER_BX
@@ -1806,7 +1804,6 @@ fn fatal_error(drv: u8, class: u8, lba: u16, code: u16) -> u8 {
         const rp = std.ptr.addr_of_mut(mut r)
         const _ = std.x86.interrupt(0x24, rp)
         USER_SS = user_ss
-        USER_SP = user_sp
         USER_BP = user_bp
         USER_AX = user_ax
         USER_BX = user_bx
@@ -4210,6 +4207,8 @@ fn load_com(name: *mut u8) -> u16 {
 // and all helper calls on DGROUP, including calls that return registers.
 static mut USER_BP: u16 = 0
 static mut USER_AX: u16 = 0
+static mut USER_RESULT: u16 = 0
+static mut LEAVE21: u32 = 0
 static mut USER_BX: u16 = 0
 static mut USER_DS: u16 = 0
 static mut USER_ES: u16 = 0
@@ -4220,29 +4219,44 @@ static mut USER_DI: u16 = 0
 static mut DISKPT_BX: u16 = 0
 static mut DPBIMG: [u8; 20] = [0; 20]
 
+// Entered by INT 2Ch from int21_entry in kernel_startup.asm, on its entry
+// stack, with the caller's SS in ES and SP in BP. The caller's registers are
+// on its own stack. A nested call reuses the entry stack, so nothing stored
+// there is read after dispatch21, and int21_leave makes the return.
 @interrupt
 @unchecked
 fn int21_handler(r: Intpack) -> u16 {
     unsafe {
-        USER_SS = std.x86.get_ss()
-        USER_BP = std.x86.get_bp()
-        USER_SP = std.x86.get_sp()
+        USER_SS = r.es
+        USER_BP = r.bp - 6
         USER_AX = r.ax
         USER_BX = r.bx
         USER_DS = r.ds
-        USER_ES = r.es
-        USER_CS = r.cs
         USER_SI = r.si
         USER_DI = r.di
         USER_CX = r.cx
         USER_DX = r.dx
-        if COM_PSP != 0 {
-            if USER_AX >= 0x0100 && USER_AX < 0x0D00 { std.x86.set_ss_sp(SHELL_SS, CONSOLE_SP) } else { std.x86.set_ss_sp(SHELL_SS, SHELL_SP) }
+        std.x86.far_copy_from_seg(USER_SS, USER_BP + 14, std.ptr.addr_of_mut(mut USER_ES) as *mut u8, 2)
+        std.x86.far_copy_from_seg(USER_SS, USER_BP + 26, std.ptr.addr_of_mut(mut USER_CS) as *mut u8, 2)
+        if COM_PSP == 0 {
+            // The resident shell is the caller. Stay below its frame.
+            std.x86.set_ss_sp(USER_SS, USER_BP + 6)
+        } else if USER_AX >= 0x0100 && USER_AX < 0x0D00 {
+            std.x86.set_ss_sp(SHELL_SS, CONSOLE_SP)
+        } else {
+            std.x86.set_ss_sp(SHELL_SS, SHELL_SP)
         }
-        const result = dispatch21()
-        if USER_CS == 0x1000 && USER_AX >= 0xFE00 { USER_AX = result } else { USER_AX = (USER_AX & 0xFF00) | (result & 255) }
-        std.x86.set_ss_sp(USER_SS, USER_SP)
-        return USER_AX
+        std.x86.sti()
+        USER_RESULT = dispatch21()
+        if USER_CS == 0x1000 && USER_AX >= 0xFE00 { USER_AX = USER_RESULT } else { USER_AX = (USER_AX & 0xFF00) | (USER_RESULT & 255) }
+        std.x86.far_copy_to_seg(USER_SS, USER_BP + 22, std.ptr.addr_of_mut(mut USER_AX) as *mut u8, 2)
+        LEAVE21 = std.x86.read_vector(0x2D)
+        std.x86.push_word(USER_SS)
+        std.x86.push_word(USER_BP + 6)
+        std.x86.push_word((LEAVE21 >> 16) as! u16)
+        std.x86.push_word(LEAVE21 as! u16)
+        std.x86.far_ret()
+        loop {}
     }
 }
 
@@ -6431,7 +6445,8 @@ fn main() {
             // Bare-metal: no DOS. Install interrupt vectors, initialize the
             // disk, and print a banner through the BIOS teletype.
             video_set_mode3()
-            std.x86.set_vector(0x21, int21_handler)
+            // kernel_startup.asm owns INT 21h and reaches the handler through INT 2Ch.
+            std.x86.set_vector(0x2C, int21_handler)
             std.x86.set_vector(0x20, int20_handler)
             // Divide overflow (INT 00h): DIVOV prints the message and
             // dispatches INT 23h, then aborts through abort_to_shell.

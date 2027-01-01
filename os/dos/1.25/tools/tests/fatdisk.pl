@@ -5,6 +5,7 @@
 #   fatdisk.pl del IMAGE NAME.EXT              delete a file and free its chain
 #   fatdisk.pl cut IMAGE NAME.EXT COUNT        end a chain after COUNT clusters
 #   fatdisk.pl size IMAGE NAME.EXT             print a file's directory size
+#   fatdisk.pl list IMAGE                      print slot, name, size and bytes in hex
 #   fatdisk.pl fats IMAGE                      require identical FAT copies
 #   fatdisk.pl file IMAGE NAME.EXT TAG COUNT   check COUNT 512-byte records
 #   fatdisk.pl sectors IMAGE TAG LBA COUNT     check raw pattern sectors
@@ -80,7 +81,7 @@ if ($command eq 'add') {
         $first == 0 || $first == 0xE5;
     } 0 .. $roots - 1;
     substr($disk, $root_start + 32 * $slot, 32) =
-        pack 'a11 C x14 v V', short_name($name), 0x20, $chain[0], length $data;
+        pack 'a11 C x14 v V', short_name($name), 0x20, $chain[0] // 0, length $data;
     seek $handle, 0, 0;
     print {$handle} $disk;
 } elsif ($command eq 'del') {
@@ -108,6 +109,18 @@ if ($command eq 'add') {
     print {$handle} $disk;
 } elsif ($command eq 'size') {
     print unpack('x28 V', substr($disk, find_entry($args[0]), 32)), "\n";
+} elsif ($command eq 'list') {
+    for my $slot (0 .. $roots - 1) {
+        my ($name, $c, $size) = unpack 'a11 x15 v V', substr($disk, $root_start + 32 * $slot, 32);
+        next if $name =~ /^[\0\xE5]/;
+        my $data = '';
+        while (length($data) < $size) {
+            die "$image: $name bad chain at $c\n" if $c < 2 || $c > $max_cluster;
+            $data .= substr($disk, $data_start + ($c - 2) * $cluster_bytes, $cluster_bytes);
+            $c = link_at($c);
+        }
+        printf "%d %s %d %s\n", $slot, $name, $size, unpack 'H*', substr($data, 0, $size);
+    }
 } elsif ($command eq 'fats') {
     my $first = substr($disk, $fat_start, $fat_bytes);
     for my $copy (1 .. $fats - 1) {

@@ -16,7 +16,7 @@ docker run --rm -i --platform linux/amd64 \
 disk=/tools/tests/fatdisk.pl
 # Every line is 16 bytes, so 64 lines fill the first 1024-byte cluster.
 { printf 'ORG 100H      \r\n'; for i in {1..99}; do printf 'DB 1,2,3,4,5,6\r\n'; done; } >T.ASM
-for i in {1..100}; do printf 'LD HL,(12345H)\r\n'; done >T.Z80
+for i in {1..100}; do printf ' LD HL,(1234H)\r\n'; done >T.Z80
 { for i in {0..98}; do printf ':01%04X0041%02X \r\n' $((256 + i)) $(((0x100 - (0x43 + i)) & 255)); done; printf ':00000001FF\r\n'; } >T.HEX
 printf 'TOOL-RETURNED\r\n' >DONE.TXT
 failures=0

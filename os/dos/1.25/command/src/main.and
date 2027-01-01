@@ -428,11 +428,9 @@ static mut TYPE_FCB: [u8; 37] = [0; 37]
 // AH=0Fh/16h. File data is buffered in the free TPA (see write_source).
 static mut COPY_SRC: [u8; 37] = [0; 37]
 static mut COPY_DST: [u8; 37] = [0; 37]
-// A multiple-destination COPY collects every first-operand match
-// before creating any destination. Snapshot the entire 224-entry
-// root, not just the first sector.
-static mut COPY_MATCH: [u8; 2688] = [0; 2688]
-static mut COPY_MATCHES: u8 = 0
+// The first-operand search of a multiple-destination COPY. It has its
+// own FCB because each destination is built while the search is open.
+static mut COPY_FIND: [u8; 37] = [0; 37]
 // The source file being visited, the destination pattern, and the
 // command-line position of the first source operand.
 static mut COPY_FILE: [u8; 37] = [0; 37]
@@ -1780,29 +1778,6 @@ fn join(matched: *mut u8) -> u8 {
     }
 }
 
-// Collect every match of `pat` into COPY_MATCH through AH=11h/12h,
-// one drive-and-name prefix per match (a root has 224 entries).
-// Returns true when at least one match was collected.
-@unchecked
-fn expand_wildcard(pat: *mut u8) -> bool {
-    unsafe {
-        set_dta(DTA.as_mut_ptr())
-        COPY_MATCHES = 0
-        var status = find_call(0x11, pat)
-        while status == 0 && COPY_MATCHES < 224 {
-            const base = COPY_MATCH.as_mut_ptr().offset((COPY_MATCHES as u16 * 12) as! isize)
-            var i: u8 = 0
-            while i < 12 {
-                std.ptr.write(base.offset(i as! isize), std.ptr.read(DTA.as_mut_ptr().offset(i as! isize)))
-                i = i + 1
-            }
-            COPY_MATCHES = COPY_MATCHES + 1
-            status = find_call(0x12, pat)
-        }
-        COPY_MATCHES > 0
-    }
-}
-
 // True when the 16-byte source `src16` names the 16-byte
 // destination `dest16` (zero drives match). Used both for the
 // fixed destination pattern and for resolved destinations.
@@ -1951,40 +1926,40 @@ fn report_copied(n: u32) {
 }
 
 // One destination per match of the first operand (PARM2 bit 0).
-// The matches are collected before any destination is created.
+// The search continues after each destination is written, so it also finds
+// files this command created, as SEARCHNEXT does.
 // A disk-full or create error ends the whole command (COPERR).
 @unchecked
 fn copy_matches(count: u8) {
     unsafe {
-        if !expand_wildcard(COPY_SRC.as_mut_ptr()) {
-            report_copied(0)
-            return
-        }
+        const find = COPY_FIND.as_mut_ptr()
+        load_name(find, COPY_SRC.as_mut_ptr())
+        const more = parse_has_wildcard(find)
         const df = COPY_DST.as_mut_ptr()
+        var name: [u8; 12] = [0; 12]
         var copied: u32 = 0
-        var m: u16 = 0
-        while m < COPY_MATCHES as u16 {
-            const name = COPY_MATCH.as_mut_ptr().offset((m * 12) as! isize)
-            load_name(df, DST_PATTERN.as_mut_ptr())
-            substitute(df, name)
+        set_dta(DTA.as_mut_ptr())
+        var status = find_call(0x11, find)
+        while status == 0 {
             var i: u8 = 0
             while i < 12 {
-                std.ptr.write(DTA.as_mut_ptr().offset(i as! isize), std.ptr.read(name.offset(i as! isize)))
+                std.ptr.write(name.as_mut_ptr().offset(i as! isize), std.ptr.read(DTA.as_mut_ptr().offset(i as! isize)))
                 i = i + 1
             }
+            load_name(df, DST_PATTERN.as_mut_ptr())
+            substitute(df, name.as_mut_ptr())
             print_dta_name_wide()
             print_crlf()
-            if count == 1 && match_names(df, name) {
+            if count == 1 && match_names(df, name.as_mut_ptr()) {
                 print_msg(SELF_MSG.as_mut_ptr())
                 break
             }
-            const result = join(name)
-            if result == 2 {
-                report_copied(copied)
-                return
-            }
+            const result = join(name.as_mut_ptr())
+            if result == 2 { break }
             if result == 0 { copied = copied + 1 }
-            m = m + 1
+            if !more { break }
+            set_dta(DTA.as_mut_ptr())
+            status = find_call(0x12, find)
         }
         report_copied(copied)
     }

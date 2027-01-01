@@ -275,6 +275,18 @@ open; the status below records the checks run for this change, not full DOS
 
 ## Test status
 
+On 2027-01-01, `bash tools/full-suite.sh` ran the build, every host and QEMU
+test and the five reference comparisons. 90 of its 92 steps passed. The other
+two passed when run again on the same build:
+
+- `copy-omitted` expected a wildcard COPY to miss the files it creates. Its
+  expected results now match those of COMMAND built from `COMMAND.ASM`.
+- `boot-8086` needs NASM, which the host lacked. The script now runs it in the
+  test container.
+
+The generated `COMMAND.COM` was 18,176 bytes, SHA-256
+`320d823fbeef3a78b122f1b700243e047e3648ea977d7f53be721698acb37c74`.
+
 On 2026-12-31, `bash tools/check-standalone.sh` passed all 50 checks,
 including `drive`, `disk-errors`, `crit-media`, `message-bounds` and
 `largest-program`. The run built the standalone media and verified its
@@ -314,14 +326,15 @@ for readback.
 | File control blocks (FCBs) | `boundary`, `rndwrt`, `xfcb`, `mutate` |
 | Disk formats and errors | `drive-geometry`, `fat-recovery`, `critical`, `crit-media`, `shell-critical`, `disk-errors`, `message-bounds` |
 | COPY limits and failures | `copy-full`, `copy-many`, `copy-con` |
-| Shell | `batch`, `batch-args`, `datetime`, `dir`, `dir-switches`, `type`, `copy`, `copy-concat`, `copy-modes`, `copy-omitted`, `copy-wild` |
+| Shell | `batch`, `batch-args`, `datetime`, `dir`, `dir-switches`, `type`, `copy`, `copy-concat`, `copy-modes`, `copy-omitted`, `copy-wild`, `copy-live` |
 | Guest programs | `editor`, `hex2bin-guest`, `work`, `scp-guest` |
 | Host builds of `tools/scp/` | `asm`, `trans`, `hex2bin` |
 
 The last row compiles separate host programs. It says nothing about the
 guest `ASM.COM`, `TRANS.COM` or `HEX2BIN.COM`. In this list, guest `ASM`
 and `TRANS` run on the small example in `work` and on the focused probes in
-`scp-guest`.
+`scp-guest`. [compare-trans](tools/ref125/compare-trans.sh) compares guest
+`TRANS` with the original.
 
 ### Cold boot proof
 
@@ -657,6 +670,10 @@ stack, like the reference's `IOSTACK`, so they do not overwrite the disk call
 that raised the error. [disk-errors](tools/test-disk-errors.sh) makes such calls
 from its handler.
 
+A DOS call uses at most 18 bytes of the caller's stack.
+[compare-stack](tools/ref125/compare-stack.sh) checks that seven calls use no
+more than they do in the reference.
+
 ## Remaining differences
 
 ### Disk errors and media
@@ -675,6 +692,15 @@ stays active after a successful read. On such a drive, each operation that
 starts a directory search reads the boot sector again and rebuilds the disk
 parameters, unless the drive has unwritten data. It also rereads the FAT and
 any sector with no unwritten data.
+
+If such a drive's disk is swapped while a file has unwritten data, `CLOSE`
+differs. The reference finds the file in the directory sector it still holds,
+writes that sector and the old FAT over the new disk's, and returns 00h. The
+port reads the new directory, returns FFh and leaves the new disk's directory
+and FATs alone. Both write the pending data sector to the new disk. The port
+keeps its behavior because the reference's destroys the new disk's files.
+[compare-dirty-swap](tools/ref125/compare-dirty-swap.sh) checks both results,
+and that the two match if the program resets the disk after the swap.
 
 The kernel reads the floppy controller's change line through a private INT
 2Bh, because SeaBIOS reports a change on every INT 13h AH=16h call. After a
@@ -1020,7 +1046,8 @@ endpoints are `bios_in` and `bios_out`; it does not implement the line editor's
 echo. The appended Ctrl-F cases follow pinned `GETCH` (`MSDOS.ASM:2732-2735`):
 physical Ctrl-F is consumed before ESC, backspace, line-end or capacity logic.
 Ctrl-F before and after ESC/P preserves insert mode and template position; X
-plus ESC/U stores `XABC` from template `ABC`, with exact echo, consumed keys,
+plus ESC/U stores `XABC
+` from template `ABC`, with exact echo, consumed keys,
 cursor and guards. At maximum text length, Ctrl-F on either side of the last
 accepted character is consumed without echo or BEL, and the final bytes and
 guards remain exact. Separately, the ESC/T test supplies Ctrl-F to `FINDOLD`
@@ -1066,7 +1093,8 @@ there is no confirmed production discrepancy. It does not establish guest
 execution or runtime stack fit. #80 guest verification must connect runtime
 stack fit, and C01 remains open.
 
-With a four-byte request, `ABC` plus CR returns exactly `ABC`, leaves
+With a four-byte request, `ABC` plus CR returns exactly `ABC
+`, leaves
 LF for the next one-byte request, then returns and emits exactly one LF. It
 checks that the first call consumed four of five scripted input bytes, the
 second consumes the buffered LF while keyboard position stays at four and the
@@ -1345,7 +1373,8 @@ must connect runtime stack fit, and C01 remains open.
 
 A separate capacity-5 case begins at column 3 with a valid `ABCD\r` template. ESC/V establishes a template cursor, ESC/P enters insert mode, and `WXYZ` fills all four text slots. ESC/E then emits exactly `5C 0D 0A 20 20 20`, with no BEL, restores the restart column to 3, and leaves the original template available. Typing `X` after restart followed by ESC/U stores `XBCD\r` (length 4): the `B` suffix proves ESC/E reset insert mode and the original `ABCD` template was still the source. The full echo is `57 58 59 5A 5C 0D 0A 20 20 20 58 42 43 44 0D`; all 14 input bytes are consumed, the cancel key is read at column 7, the replacement starts at column 3, and caller/output/keyboard guards remain intact. Pinned `SAVCH`/`BUFFUL` rejects at `DH >= DL` with BEL (`MSDOS.ASM:2748-2765`); `KILNEW`/`PUTNEW` emits backslash, CR/LF, tabs to `STARTPOS`, then enters `NEWLIN` (`2803-2811,2724-2731`), which resets `AH/BH/DH`. The extracted production path matches, so no production change was indicated. This remains host-extracted evidence, not guest execution or runtime stack-fit proof; #80 guest verification must connect runtime stack fit, and C01 remains open.
 
-The direct `DEL` byte (`7Fh`) and BS (`08h`) both reach `BACKSP` from `GETCH` without consuming an Escape suffix. ESC/`D` follows a distinct route: `ESC` reads the next byte, `REPNE SCASB` finds `D` at active `ESCTAB` index 7, and the scaled index dispatches through `ESCFUNC` to `BACKSP` (`MSDOS.ASM:220-252,2732-2741,2767-2776,2813-2826,2970-2983`). The fixture seeds template `ABCD`, advances to `B` with ESC/`V`, types `X`, then tests raw DEL, BS, or ESC/`D` before ESC/`U`. Each path stores `BCD`, emits exactly `58 08 20 08 42 43 44 0D`, consumes 7, 7, or 8 keyboard bytes, preserves guards, and reads the later ESC/`U` at column 3. The extra byte in the ESC/`D` case is the D command suffix. No production behavior difference was found, so this is a host-extracted regression comparison rather than a production fix. #80 guest verification still needs to connect runtime stack fit, and C01 remains open.
+The direct `DEL` byte (`7Fh`) and BS (`08h`) both reach `BACKSP` from `GETCH` without consuming an Escape suffix. ESC/`D` follows a distinct route: `ESC` reads the next byte, `REPNE SCASB` finds `D` at active `ESCTAB` index 7, and the scaled index dispatches through `ESCFUNC` to `BACKSP` (`MSDOS.ASM:220-252,2732-2741,2767-2776,2813-2826,2970-2983`). The fixture seeds template `ABCD`, advances to `B` with ESC/`V`, types `X`, then tests raw DEL, BS, or ESC/`D` before ESC/`U`. Each path stores `BCD
+`, emits exactly `58 08 20 08 42 43 44 0D`, consumes 7, 7, or 8 keyboard bytes, preserves guards, and reads the later ESC/`U` at column 3. The extra byte in the ESC/`D` case is the D command suffix. No production behavior difference was found, so this is a host-extracted regression comparison rather than a production fix. #80 guest verification still needs to connect runtime stack fit, and C01 remains open.
 
 ### COPY
 
@@ -1362,8 +1391,13 @@ removed after the differential exposed it.
 
 | Remaining difference | Evidence needed |
 | --- | --- |
-| A wildcard search snapshots at most 224 root entries and does not include destinations created during the command. | Compare find-next behavior for an output pattern matching later inputs; test roots beyond the snapshot capacity. |
+| Appending a missing file (`COPY ALPHA.TXT+NONE.TXT`) leaves `ALPHA.TXT` unchanged in both, but the port reports zero copies and the reference reports one. | Count a physical append whose later source is missing, then change case 9 of [copy-omitted](tools/test-copy-omitted.sh). |
 | `COPY CON` uses buffered keyboard input because reading `CON` through an FCB drops CR. | Test CR/LF across record boundaries in the kernel, then compare both paths. |
+
+A wildcard COPY searches for the next source after it writes each destination,
+as the reference does, so it can find files the same command created.
+[copy-live](tools/test-copy-live.sh) compares screens, files and FATs with the
+reference when the output matches the source pattern and when 240 files match.
 
 COPY collects file data in the free memory of its segment and writes when that
 buffer fills or the destination is complete, as `READIN` and `FLSHFIL` do. If a
@@ -1437,8 +1471,7 @@ before the recorded size. `ASM` prints `Source read error`, `TRANS` prints
 
 | Tool | Difference | How to address it |
 | --- | --- | --- |
-| `TRANS` | Buffers at most 8,191 input and 16,383 output bytes. The instruction set has not been compared family by family. | Stream input and output. Compare each `OPTAB` family, including warnings and final padding. |
-| `TRANS` | Writes the exact output length. The reference pads the last record with Ctrl-Z. | Pad in `write_output` and compare whole files. |
+| `TRANS` | The comparison covers 58 of the 59 spellings in `OPTAB`. The guest accepts the other, `ENDIF`, which the original rejects because it is longer than four letters. The guest also tries `.Z80` when a name without an extension does not open, refuses an `.ASM` input, reports a cluster chain that ends early, and prints an unknown opcode once. The header of [main.and](trans/src/main.and) lists every intended difference. | [compare-trans](tools/ref125/compare-trans.sh) matches complete output files, including the final Ctrl-Z bytes. It moves the original's 50-byte stack, which a QEMU BIOS interrupt overflows. Operand combinations outside its inputs, a full disk and running the translated programs are not compared. |
 | `ASM` | The guest still accepts `FLD W [mem]` and `FSTP W [mem]`, which the reference rejects. | Compare diagnostics for both word forms. |
 | `ASM` | Input and output drive selectors are read from the parsed FCB extension as in ASM.ASM: the first character selects the source drive, the second the HEX drive, and the third the PRN destination. A-O select drives, Z suppresses the corresponding file, and PRN additionally accepts X (console), Y (errors only) and P (printer). The ordinary `.ASM` invocation remains available. Suppressed output does not create, close or delete its old file. | `test-command-asm-host.sh` uses COMMAND's parsed FCB and checks drive fields, invalid selectors and suppressed write calls. `test-asm-creation-host.sh` extracts the production output-pass sequence and checks that HEX creation failure stops before PRN creation, that PRN failure cleans up only the successfully created HEX file, exact diagnostics, suppressed/device routing and pass-one rejection. Console and printer routes remain host-stubbed; guest COM execution remains unverified. |
 | `ASM` | `ORG` and `PUT` use separate guest logical and output counters. The reference changes PC for ORG (ASM.ASM:1849-59), changes HEXADD for PUT (1822-24, 2506-08), advances both for DS (2492-2505), and initializes HEXADD to OBJECT=100H (ASM.ASM:34, 2375). | Host coverage checks ORG with the default output address, PUT then ORG, ORG then PUT, forward and backward relative references, logical line addresses, physical HEX addresses, checksums and missing/malformed operands. Forward-label ORG/DS and undefined PUT operands are rejected on pass 2. Prior ordinary labels are valid constants: the driver accepts `DS $-BACK`, `ORG BACK+4` and `PUT BACK` in both passes, with logical/output locations and exact HEX records `:0101000011ED` and `:0101000022DC`. Invalid directives do not change either counter; the later labels remain at 0100H and output is `:020100001122CA`. Exact diagnostic CRLF and record checksums are checked by the two-pass CRLF source driver. Guest COM execution remains unverified. |
