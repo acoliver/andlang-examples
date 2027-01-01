@@ -188,18 +188,8 @@ while ($pos<@packed) {
     $records++;
 }
 die 'mnemonic count' unless $records==313;
-my $end_if_start=0;
-for my $n (345..410,504..509) {
-    my $s=$input{$port{TRANS}}[$n];
-    while ($s =~ /word_is\(a, b, 0x([A-F0-9]+), (\d+)\)/g) {
-        my $word=pack('H*',$1);
-        next unless length($word)==$2;
-        $lookup{TRANS}{$word}=($n<500?'find_opcode':'is_directive').":$n";
-    }
-    $end_if_start=1 if $s =~ /b - a == 5.*upper\(inb\(a\)\) == 69/;
-    if ($end_if_start && $s =~ /upper\(inb\(a \+ 4\)\) == 70/) {
-        $lookup{TRANS}{'ENDIF'}="is_directive:$n";
-    }
+for my $n (1..$#{$input{$port{TRANS}}}) {
+    $lookup{TRANS}{$1}="find_op:$n" if $input{$port{TRANS}}[$n] =~ /\bis_op\("(\w+)\$"/;
 }
 for my $f (qw(TRANS ASM)) {
     my ($prefix,$left)=('',0);

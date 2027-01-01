@@ -148,19 +148,19 @@ crossing the stack start. It does not link or execute the guest.
 ## Make a program on the floppy
 
 Start with a fresh copy of the disk. At `A:`, type `edlin proof.z80`. At
-the editor's `*` prompt, type `i` and press Enter. Type these six lines,
-pressing Enter after each:
+the editor's `*` prompt, type `i` and press Enter. Type these five lines,
+pressing Enter after each. Start each with a space, because `TRANS` reads a word
+in the first column as a label:
 
 ```asm
-org 100h
-ld e,41h
-ld c,2
-call 5
-ret
-end
+ org 100h
+ ld e,41h
+ ld c,2
+ call 5
+ ret
 ```
 
-Press Enter on the empty `7:` line to finish inserting. Type `w` to write
+Press Enter on the empty `6:` line to finish inserting. Type `w` to write
 the file, then `e` to exit. Back at `A:`, enter:
 
 ```text
@@ -277,7 +277,7 @@ put back the disk that holds `COMMAND.COM` and press a key.
 | Command | What to expect |
 | --- | --- |
 | `EDLIN NOTE.TXT` | `H` or `?` lists commands. `I` inserts, `A` appends, `L` lists, `R` replaces and `D` deletes. `W` writes, `E` ends and `Q` quits, asking first if the text changed. Saving over a file first tries to rename it to `.BAK`. |
-| `TRANS NAME` | Reads `NAME.Z80` and writes `NAME.ASM`. Check the warnings and operands before assembling. |
+| `TRANS NAME` | Reads `NAME.Z80` and writes `NAME.ASM`. Labels start in the first column and opcodes after a space or tab. Check the warnings and operands before assembling. |
 | `ASM NAME [/S]` | Assembles `NAME.ASM` into `.PRN` and `.HEX`. The original DOS command parser's symbol selector is honored, and `/S` remains a guest command-tail extension; either requests the alphabetically ordered symbol table in `.PRN`. `NAME.ASM` keeps the ordinary invocation. The reference drive selectors can be supplied as a three-letter extension: first letter selects the source drive, second selects HEX output, and third selects PRN output. A through O select drives; Z suppresses that output; for PRN, X sends all listing rows to the console, Y sends error listing rows to the console, and P sends the listing to the printer. Error diagnostics always go to the console. Suppressed outputs are left untouched. Read the diagnostics before converting. |
 | `HEX2BIN NAME` | Reads `NAME.HEX` and writes `NAME.COM`, subtracting `100h` from addresses. `HEX2BIN input output adjustment` takes a signed hexadecimal adjustment. Record checksums are not checked, and an error can leave partial output. |
 
@@ -290,7 +290,7 @@ on a line. You can type up to 254 characters per line. A failed `T` leaves
 the active buffer and save target unchanged. Save your edits before using
 `T` because a successful transfer replaces the buffer without asking.
 
-`TRANS` rejects input over 8,191 bytes. `ASM` rejects source over 28,671
+`ASM` rejects source over 28,671
 bytes and holds 512 symbols. See [guest tool limits](PARITY.md#guest-tools).
 
 ## Run the test suite
@@ -315,6 +315,10 @@ list of standalone tests and checks that the images are unchanged. The
 bytes and checks that `%1` still reaches `DIR`. Logs and a `results` file go to
 a new `build/standalone.*` directory. It exits non-zero if a test fails.
 Tests that need reference or OEM files are not on the list.
+
+`bash tools/full-suite.sh` runs every test, including the comparisons with the
+original source. It needs the `msdos-ref` checkout and a host `andlang` build.
+The comment at the top of the script lists its settings.
 
 You need the build requirements above, plus Docker with `ubuntu:22.04` and
 a local `qemutest:x86` image. Some tests call `md5 -q`, which is the macOS

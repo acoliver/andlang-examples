@@ -34,6 +34,10 @@ start:
         mov word ptr es:[0d3h], cs
         xor ax, ax
         mov es, ax
+        mov word ptr es:[21h*4], offset int21_entry
+        mov word ptr es:[21h*4+2], cs
+        mov word ptr es:[2dh*4], offset int21_leave
+        mov word ptr es:[2dh*4+2], cs
         mov word ptr es:[25h*4], offset int25_entry
         mov word ptr es:[25h*4+2], cs
         mov word ptr es:[26h*4], offset int26_entry
@@ -47,23 +51,61 @@ start:
 halt_loop:
         hlt
         jmp halt_loop
+unsupported:
+        xor al, al
+        iret
 call5_entry:
-        ; Replace the PSP far return with the caller's IP and PSP segment.
+        ; Turn the PSP far return and the caller's IP into an interrupt frame.
         pop ax
         pop ax
-        push bp
-        mov bp, sp
-        xchg ax, [bp+2]
-        pop bp
+        pop word ptr cs:[call5_ip]
+        pushf
+        cli
         push ax
+        push word ptr cs:[call5_ip]
         cmp cl, 36
         ja unsupported
         mov ah, cl
-        int 21h
-        retf
-unsupported:
-        xor al, al
-        retf
+; Use no more of the caller's stack than MSDOS.ASM: nine registers above the
+; interrupt frame. The order puts each one where main.and expects it from
+; USER_BP, which is SP - 6 here. INT 2Ch is int21_handler, which leaves the
+; entry stack at once, so a nested call may reuse it.
+int21_entry:
+        push ax
+        push cx
+        push dx
+        push bx
+        push es
+        push bp
+        push si
+        push di
+        push ds
+        mov bp, sp
+        mov ax, ss
+        mov es, ax
+        mov ax, seg DGROUP
+        mov ss, ax
+        mov sp, offset DGROUP:entry_top
+        mov ax, es:[bp+16]
+        int 2ch
+; int21_handler returns here with the caller's SS and SP pushed.
+int21_leave:
+        cli
+        pop bp
+        pop ax
+        mov ss, ax
+        mov sp, bp
+        pop ds
+        pop di
+        pop si
+        pop bp
+        pop es
+        pop bx
+        pop dx
+        pop cx
+        pop ax
+        iret
+call5_ip dw 0
 ; The DOS absolute I/O ABI returns with RETF, leaving the original FLAGS
 ; on the caller stack. Reuse the INT 21h register frame and stack switch.
 int25_entry:
@@ -127,6 +169,8 @@ __acrtused db 0
 _DATA   ends
 _BSS    segment word public 'BSS'
 bss_begin label byte
+entry_stack db 256 dup (?)
+entry_top label byte
 _BSS    ends
 DGROUP  group _DATA, _BSS
         end start
