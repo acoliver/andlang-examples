@@ -146,6 +146,7 @@ static mut FCBSEQ_DX: u16 = 0
 static mut FCBSEQ_FN: u16 = 0
 static mut FCBSEQ_STATUS: u8 = 0
 static mut FATDRV: u8 = 0
+static mut COM_PSP: u16 = 0
 static mut FATDIRTY0: u8 = 0
 static mut FATDIRTY1: u8 = 0
 static mut FATDIRTY2: u8 = 0
@@ -236,6 +237,11 @@ static mut FATMEDIA3: u8 = 0
 const ERR_RETRY: u8 = 1
 
 fn fatal_error(_drv: u8, _class: u8, _lba: u16, _code: u16) -> u8 { 0xFF }
+@unchecked
+fn search_dpb(drv: u8) -> *mut Dpb { get_dpb(drv) }
+@unchecked
+fn park_fat() { unsafe { FATDRV = 0xFF } }
+fn fetch_fat(_drv: u8) {}
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb {
     unsafe {
@@ -970,8 +976,9 @@ fn main() {
         check(fat_get(fat_copy0, 2) == 5 && fat_get(fat_copy0, 5) == 7 && fat_get(fat_copy0, 7) == 0xFFF, 88)
         check(fat_get(fat_copy1, 2) == 5 && fat_get(fat_copy1, 5) == 7 && fat_get(fat_copy1, 7) == 0xFFF, 89)
         check(fat_get(fat_copy0, 3) == 0xFFF && fat_get(fat_copy0, 4) == 0xFFF && fat_get(fat_copy1, 3) == 0xFFF && fat_get(fat_copy1, 4) == 0xFFF, 90)
-        check(FAT_READ_COUNT == 5, 91)
-        check(FAT_READ_SECTORS[0] == 10 && FAT_READ_SECTORS[1] == 10 && FAT_READ_SECTORS[2] == 10 && FAT_READ_SECTORS[3] == 10 && FAT_READ_SECTORS[4] == 10, 91)
+        // One OPEN and two CREATEs, each reading the FAT once in FINDNAME.
+        check(FAT_READ_COUNT == 3, 91)
+        check(FAT_READ_SECTORS[0] == 10 && FAT_READ_SECTORS[1] == 10 && FAT_READ_SECTORS[2] == 10, 91)
         check(FAT_WRITE_COUNT == 2 && FAT_WRITE_SECTORS[0] == 10 && FAT_WRITE_SECTORS[1] == 11, 94)
         check(WRITE_COUNT == 12 && BUFDIRTY == 0, 67)
         const hex_entry = DIRMEDIA.as_mut_ptr()

@@ -176,4 +176,50 @@ want=$(printf '%s\n' 'FIRST DISK' 'READY TO SWAP' 'OTHER DISK' 'SWAP DONE' \
     'OTHER DISK' 'READY TO SWAP' 'FIRST DISK' 'SWAP DONE')
 [[ $got == "$want" ]] || { echo 'A sector of the old disk was used after a swap' >&2; exit 1; }
 echo 'PASS: a clean sector is reread after a swap, with and without a change line'
+
+# Two disks with the same descriptor byte but different BIOS parameter blocks,
+# on a drive with no change line. The root directory and the data area are at
+# different sectors, so the old parameters cannot find the new disk's file.
+nasm -f bin -DSPT=18 -DHEADS=2 -DTOTAL=2880 -DSPC=1 -DFATSIZ=9 -DROOT=224 -DMEDIA=0xF0 \
+    -o bpb-one.img /tools/tests/blankfat.asm
+nasm -f bin -DSPT=18 -DHEADS=2 -DTOTAL=2880 -DSPC=2 -DFATSIZ=5 -DROOT=112 -DMEDIA=0xF0 \
+    -o bpb-two.img /tools/tests/blankfat.asm
+perl /tools/tests/fatdisk.pl add bpb-one.img SWAP.TXT one.txt
+perl /tools/tests/fatdisk.pl add bpb-two.img SWAP.TXT two.txt
+rm -f poll.bin
+# Wait until line $1 has been printed $2 times.
+wait_count() {
+    for attempt in {1..60}; do
+        wait_for "^$1\$" || return 1
+        [[ $(grep -c "^$1\$" screen.txt) -lt $2 ]] || return 0
+    done
+    return 1
+}
+{
+    wait_for 'Enter new date' || exit 1
+    echo 'sendkey ret'
+    wait_for 'Enter new time' || exit 1
+    echo 'sendkey ret'
+    wait_for '^A:$' || exit 1
+    run=0
+    for disk in two one; do
+        run=$((run + 1))
+        send_keys s t u c k ret
+        wait_count 'READY TO SWAP' $run || exit 1
+        echo "change floppy1 /disks/bpb-$disk.img raw"
+        sleep 1
+        echo 'sendkey spc'
+        wait_count 'SWAP DONE' $run || exit 1
+        sleep 1
+    done
+    cp screen.txt swap-bpb.txt
+    echo quit
+} | timeout 240 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
+    -drive file=/disks/clean-a.img,if=floppy,index=0,format=raw \
+    -drive file=/disks/bpb-one.img,if=floppy,index=1,format=raw \
+    -monitor stdio >bpb-swap.log
+cat swap-bpb.txt
+got=$(grep -E '^(FIRST DISK|OTHER DISK|READY TO SWAP|SWAP DONE|SWAP TEST FAILED)$' swap-bpb.txt)
+[[ $got == "$want" ]] || { echo 'Old disk parameters were used after a swap' >&2; exit 1; }
+echo 'PASS: a swap to a disk with another BIOS parameter block is found without a change line'
 EOF

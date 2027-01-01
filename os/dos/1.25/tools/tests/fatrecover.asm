@@ -94,7 +94,7 @@ start:
         cmp word [crit_di], 4           ; data error
         check je, 'D'
 
-        ; --- Ignore with A:'s FAT resident: the load must fail ---
+        ; --- Ignore with A:'s FAT resident: B: carries on with its last one ---
         mov dx, fcb_a
         call open_file
         check je, 'E'
@@ -107,11 +107,11 @@ start:
         mov byte [action], IGNORE
         mov dx, fcb_b
         call open_file
-        check jne, 'G'
+        check je, 'G'
         cmp byte [crit_count], 1
         check je, 'H'
         mov byte [mode], NONE
-        ; The failed loads overwrote the shared buffer. A:'s open FCB must
+        ; B:'s FAT now fills the shared buffer. A:'s open FCB must
         ; still follow A:'s chain into its second cluster.
         mov dx, fcb_a
         mov cx, 3
@@ -119,7 +119,7 @@ start:
         call read_records
         check je, 'I'
 
-        ; --- a failed refresh of B:'s own FAT is not reused ---
+        ; --- Ignore while refreshing B:'s own FAT; the next open rereads it ---
         mov dx, fcb_b
         call open_file
         check je, 'J'
@@ -127,7 +127,7 @@ start:
         mov byte [action], IGNORE
         mov dx, fcb_b
         call open_file
-        check jne, 'K'
+        check je, 'K'
         cmp byte [crit_count], 1
         check je, 'L'
         mov byte [mode], NONE

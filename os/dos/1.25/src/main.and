@@ -183,13 +183,15 @@ static mut THISDRV: u8 = 0
 // DPB table and keeps a dirty byte per FAT. Sized for a 1.44 MB FAT12 image
 // (9 FAT sectors); larger images would need a bigger buffer. ONE image is
 // shared by all drives: load_fat reloads it when the drive changes and skips
-// the reload while the drive's dirty flag is set. Per-drive images would cost
-// 13,824 extra BSS bytes, which pushed the bare-metal memory image past
-// the 64 KB segment ceiling.
+// the reload while the drive's dirty flag is set. Each drive's last FAT is
+// kept above the kernel stack, outside the 64 KB data segment.
 static mut FCBDATA: [u8; 3002] = [0; 3002]
 static mut FATIMG: [u8; 4608] = [0; 4608]
 // Drive whose FAT image is currently resident in FATIMG (0xFF = none).
 static mut FATDRV: u8 = 0xFF
+// Segment of the saved FATs, FATPARAS paragraphs for each drive.
+static mut FATSAVE: u16 = 0
+const FATPARAS: u16 = 0x120
 static mut FATDIRTY0: u8 = 0
 static mut FATDIRTY1: u8 = 0
 static mut FATDIRTY2: u8 = 0
@@ -2094,7 +2096,7 @@ fn drop_changed_disk(drv: u8) {
             BUFSECDRV = 0xFF
         }
         if DIRDRV == drv { DIRDIRTY = 0 }
-        if FATDRV == drv { FATDRV = 0xFF }
+        if FATDRV == drv { park_fat() }
         if drv == 0 { FATDIRTY0 = 0 } else if drv == 1 { FATDIRTY1 = 0 } else if drv == 2 { FATDIRTY2 = 0 } else { FATDIRTY3 = 0 }
     }
 }
@@ -2104,11 +2106,35 @@ fn drop_changed_disk(drv: u8) {
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb {
     unsafe {
-        if drv >= 4 { return std.ptr.null[Dpb]() }
+        if drv >= drive_count() { return std.ptr.null[Dpb]() }
         drop_changed_disk(drv)
         const p = dpb_slot(drv)
         if (*p).secsize == 0 && init_drive(p, drv) != 0 {
             // init_drive fills fields as it goes; keep a failed probe invalid.
+            (*p).secsize = 0
+            return std.ptr.null[Dpb]()
+        }
+        p
+    }
+}
+
+// The DPB for an operation that starts a search, where FATREAD asks whether the
+// disk may have changed. A drive with no change line cannot say, so rebuild the
+// parameters from the boot sector unless unwritten data belongs to the disk.
+// If that sector cannot be read, the next read reports the error.
+@unchecked
+fn search_dpb(drv: u8) -> *mut Dpb {
+    unsafe {
+        const p = get_dpb(drv)
+        if p.is_null() || (NOCHGLINE & ((1 << drv) as! u8)) == 0 { return p }
+        if (if drv == 0 { FATDIRTY0 } else if drv == 1 { FATDIRTY1 } else if drv == 2 { FATDIRTY2 } else { FATDIRTY3 }) != 0 { return p }
+        if (BUFDIRTY != 0 && BUFSECDRV == drv) || (DIRDIRTY != 0 && DIRDRV == drv) { return p }
+        var fresh: Dpb = std.ptr.read(p)
+        const st = init_drive(std.ptr.addr_of_mut(mut fresh), drv)
+        if st != 0 && st != 0xFF { return p }
+        if FATDRV == drv { park_fat() }
+        std.ptr.write(p, take fresh)
+        if st != 0 {
             (*p).secsize = 0
             return std.ptr.null[Dpb]()
         }
@@ -2147,9 +2173,26 @@ fn flush_dirty() -> u8 {
 // medium invalidates the DPB and reloads the FAT. BADFAT tries each
 // alternate copy, then the first once more, before reporting an error.
 
+// Save the resident FAT for its drive and leave the image unowned.
+@unchecked
+fn park_fat() {
+    unsafe {
+        if FATDRV == 0xFF { return }
+        std.x86.far_copy_to_seg(FATSAVE + FATDRV as! u16 * FATPARAS, 0, FATIMG.as_ptr(), 4608)
+        FATDRV = 0xFF
+    }
+}
+
+// Bring back the FAT last saved for a drive.
+@unchecked
+fn fetch_fat(drv: u8) {
+    unsafe { std.x86.far_copy_from_seg(FATSAVE + drv as! u16 * FATPARAS, 0, FATIMG.as_mut_ptr(), 4608) }
+}
+
 // Read any good FAT copy into FATIMG. INT 24h is raised only when every
-// read has failed. RETRY starts over; IGNORE cannot supply a FAT, so it
-// fails like any other answer. Returns 0 on success, 0xFF on failure.
+// read has failed. RETRY starts over. IGNORE returns 1 and leaves what the
+// image held, apart from sectors that did read. Returns 0 on success and
+// 0xFF when there is no handler to ask.
 @unchecked
 fn read_fat(dpb: *mut Dpb, drv: u8) -> u8 {
     unsafe {
@@ -2168,7 +2211,8 @@ fn read_fat(dpb: *mut Dpb, drv: u8) -> u8 {
                 failed = bad
                 attempt = attempt + 1
             }
-            if critical_error(drv, failed, false, status) != ERR_RETRY { return 0xFF }
+            if COM_PSP == 0 { return 0xFF }
+            if critical_error(drv, failed, false, status) != ERR_RETRY { return 1 }
         }
         0xFF
     }
@@ -2197,16 +2241,24 @@ fn load_fat(drv: u8) -> u8 {
         if fatsiz == 0 || fatsiz > 9 {
             return 0xFF
         }
-        // The shared image is overwritten from here on, so it belongs to no
-        // drive until a whole copy has been read.
-        FATDRV = 0xFF
+        // The image belongs to no drive until the read ends, because Abort
+        // does not come back. Reading over this drive's last FAT leaves that
+        // for IGNORE to use, as the original's buffer per drive does.
+        const resident = FATDRV == drv
+        park_fat()
+        if !resident { fetch_fat(drv) }
         // NEWDSK: the disk may have been replaced without a signal, so a clean
         // sector of this drive is not trusted either.
         if BUFDIRTY == 0 && BUFSECDRV == drv {
             BUFSECNUM = 0
             BUFSECDRV = 0xFF
         }
-        if read_fat(dpb, drv) != 0 { return 0xFF }
+        const read_status = read_fat(dpb, drv)
+        if read_status == 0xFF { return 0xFF }
+        if read_status != 0 {
+            FATDRV = drv
+            return 0
+        }
         // Hidden media state: the first FAT byte is the media
         // descriptor. A different descriptor than the one recorded
         // for this drive means the medium changed.
@@ -2220,7 +2272,7 @@ fn load_fat(drv: u8) -> u8 {
             (*dpb).secsize = 0
             const ndpb = get_dpb(drv)
             if ndpb.is_null() { return 0xFF }
-            if read_fat(ndpb, drv) != 0 { return 0xFF }
+            if read_fat(ndpb, drv) == 0xFF { return 0xFF }
         }
         FATDRV = drv
         (if drv == 0 { FATDIRTY0 = 0 } else if drv == 1 { FATDIRTY1 = 0 } else if drv == 2 { FATDIRTY2 = 0 } else if drv == 3 { FATDIRTY3 = 0 } else {})
@@ -2311,7 +2363,7 @@ fn read_dir_sector(drv: u8, sec: u16) -> u8 {
 @unchecked
 fn find_file_matching(drv: u8, name: *mut u8, attr: u8) -> u16 {
     unsafe {
-        const dpb = get_dpb(drv)
+        const dpb = search_dpb(drv)
         if dpb.is_null() {
             return 0xFFFF
         }
@@ -2409,7 +2461,7 @@ fn fcb_search(drv: u8, fcb: *mut u8, dta: *mut u8, attr: u8, first: bool) -> u8 
                 return 0
             }
         }
-        const dpb = get_dpb(drv)
+        const dpb = if first { search_dpb(drv) } else { get_dpb(drv) }
         if dpb.is_null() { return 0xFF }
         const dpb_id = off(dpb as *mut u8)
         var entry_index: u16 = 0
@@ -2516,7 +2568,7 @@ fn fcb_delete(drv: u8, fcb: *mut u8, search_attr: u8) -> u8 {
         // before any search, so a device match is never treated
         // as a directory entry.
         if device_id(fcb.offset(1)) != 0 { return 0xFF }
-        const dpb = get_dpb(drv)
+        const dpb = search_dpb(drv)
         if dpb.is_null() { return 0xFF }
         const load_status = load_fat(drv)
         if load_status != 0 { return load_status }
@@ -2573,7 +2625,7 @@ fn fcb_rename(drv: u8, source: *mut u8, destination: *mut u8, search_attr: u8) -
             std.ptr.read(destination) == 0xFF ||
             (std.ptr.read(source) != 0 && std.ptr.read(source) != drv + 1) ||
             (std.ptr.read(destination) != 0 && std.ptr.read(destination) != drv + 1) { return 0xFF }
-        const dpb = get_dpb(drv)
+        const dpb = search_dpb(drv)
         if dpb.is_null() { return 0xFF }
         var pattern: [u8; 11] = [0; 11]
         var target: [u8; 11] = [0; 11]
@@ -2709,7 +2761,7 @@ fn fcb_create(drv: u8, fcb: *mut u8, create_attr: u8) -> u8 {
         if std.ptr.read(fcb) != 0 && std.ptr.read(fcb) != drv + 1 { return 0xFF }
         // The filesystem cannot create directory entries for reserved devices.
         if device_id(fcb.offset(1)) != 0 { return 0xFF }
-        const dpb = get_dpb(drv)
+        const dpb = search_dpb(drv)
         if dpb.is_null() { return 0xFF }
         var name_index: u8 = 0
         var name_has_char = false
@@ -2791,8 +2843,7 @@ fn fcb_create(drv: u8, fcb: *mut u8, create_attr: u8) -> u8 {
         const write_status = disk_write_lba(drv, target_sec, 1, DIRSECT.as_mut_ptr())
         if write_status != 0 { return write_status }
         const open_status = open_ent(drv, fcb, target)
-        if open_status != 0 { return open_status }
-        load_fat(drv)
+        open_status
     }
 }
 
@@ -4354,7 +4405,7 @@ fn dispatch21() -> u16 {
         } else if fn_num == 0x1B || fn_num == 0x1C || fn_num == 0x1F {
             const drive = if fn_num == 0x1C { r.dx as! u8 } else { 0 }
             const drv = if drive == 0 { get_current_drive() } else { drive - 1 }
-            const dpb = get_dpb(drv)
+            const dpb = search_dpb(drv)
             if dpb.is_null() || load_fat(drv) != 0 { return (r.ax & 0xFF00) | 0xFF }
             THISDRV = drv
             // Watcom restores DS, BX, DX and CX from the interrupted stack.
@@ -6400,10 +6451,11 @@ fn main() {
             // handlers, offset/segment for INT 22h/23h/24h, read back
             // from the IVT entries set_vector just wrote. setmem copies
             // these six words into each PSP's [10..21] exit vectors.
-            // The resident shell stack grows down from DS:6000h. Start the
-            // transient area at DS+600h, whose linear address is exactly
-            // DS:6000h, so child PSPs grow upward without overlapping it.
-            TPA_TOP = std.x86.get_ds() + 0x600
+            // The resident shell stack grows down from DS:6000h. The saved
+            // FATs start at DS+600h, the same address, and the transient
+            // area follows them.
+            FATSAVE = std.x86.get_ds() + 0x600
+            TPA_TOP = FATSAVE + drive_count() as! u16 * FATPARAS
             // PC BIOS reports conventional memory in KiB, excluding the EBDA.
             var memory: Regs = Regs { ax: 0, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
             const _ = std.x86.interrupt(0x12, std.ptr.addr_of_mut(mut memory))

@@ -69,6 +69,8 @@ const DEV_NUL: u8 = 0xFD
 const DEV_AUX: u8 = 0xFE
 const DEV_CON: u8 = 0xFF
 @unchecked
+fn search_dpb(drv: u8) -> *mut Dpb { get_dpb(drv) }
+@unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
 @unchecked
 fn read_dir_sector(_drv: u8, sec: u16) -> u8 {

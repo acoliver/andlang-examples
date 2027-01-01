@@ -661,10 +661,20 @@ from its handler.
 
 ### Disk errors and media
 
-| Difference | How to address it |
-| --- | --- |
-| If every FAT read fails, Ignore fails the operation rather than using stale bytes as the reference can. | Keep the failed cache unowned and test callers that issue another operation after Ignore. |
-| Some drives have no usable change line. The kernel detects this when the signal stays active after a successful read, and then rereads the FAT and sectors with no unwritten data. It rebuilds the disk parameters only if the media byte differs. | Compare the boot sector before trusting the saved parameters on such a drive. |
+If every FAT read fails and the INT 24h handler answers Ignore, the operation
+continues with the last FAT read from that drive, plus any sectors that did
+read, as in the reference. The reference keeps a FAT buffer for each drive. The
+port keeps one in its data segment and saves each drive's last FAT above the
+kernel stack, which takes 4,608 bytes of program memory per drive.
+[compare-writes](tools/ref125/compare-writes.sh) fails both FATs of B: during
+open, read, create, write, close and delete, then compares the results of the
+calls that follow.
+
+Some drives have no usable change line. The kernel detects this when the signal
+stays active after a successful read. On such a drive, each operation that
+starts a directory search reads the boot sector again and rebuilds the disk
+parameters, unless the drive has unwritten data. It also rereads the FAT and
+any sector with no unwritten data.
 
 The kernel reads the floppy controller's change line through a private INT
 2Bh, because SeaBIOS reports a change on every INT 13h AH=16h call. After a
@@ -673,7 +683,9 @@ drops unwritten data that belonged to the old disk. [drive](tools/test-drive.sh)
 swaps two disks of the same format while a sector and FAT are waiting to be
 written, then checks that the new disk's files and FATs are intact. It also
 swaps disks with nothing unwritten, with a working change line and with one
-that always reports a change, and checks that the new disk's file is read.
+that always reports a change, and checks that the new disk's file is read. The
+last case swaps disks that share a media byte but have different BIOS parameter
+blocks, on a drive with no usable change line.
 
 Data disks need 512-byte sectors and FATs of at most nine sectors. The only
 format accepted without a BIOS parameter block is 160 KiB (one head, 40
@@ -1357,7 +1369,9 @@ COPY collects file data in the free memory of its segment and writes when that
 buffer fills or the destination is complete, as `READIN` and `FLSHFIL` do. If a
 source read fails after the first write of an append, Abort leaves the original
 bytes and directory entry unchanged. Ignore continues, and the destination gets
-the full length.
+the full length. After the failed sector it holds what the buffer had from the
+previous read. [command-screen-compare](tools/test-command-screen-compare.sh)
+checks that all 101,000 bytes match the reference.
 
 The durable QEMU checks are [test-copy-wild.sh](tools/test-copy-wild.sh) and
 [test-copy-concat.sh](tools/test-copy-concat.sh). They check screen messages,

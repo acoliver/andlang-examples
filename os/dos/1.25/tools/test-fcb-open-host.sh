@@ -54,6 +54,8 @@ static mut FATDIRTY3: u8 = 0
 static mut TESTCASE: u8 = 0
 static mut SKIPPED_BEFORE: [u8; 64] = [0; 64]
 @unchecked
+fn search_dpb(drv: u8) -> *mut Dpb { get_dpb(drv) }
+@unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
 @unchecked
 fn read_dir_sector(_drv: u8, sec: u16) -> u8 {

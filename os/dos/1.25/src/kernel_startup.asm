@@ -1,4 +1,5 @@
-; MZ loader relocates DGROUP. Keep the kernel stack above the complete BSS.
+; MZ loader relocates DGROUP. Keep the kernel stack above the complete BSS and
+; below the saved FATs and COMMAND, which main loads while on this stack.
         .8086
 _TEXT   segment byte public 'CODE'
         assume cs:_TEXT, ds:DGROUP
@@ -12,10 +13,11 @@ start:
         mov ds, ax
         mov es, ax
         mov ss, ax
-        mov sp, 0C000h
+        mov sp, 6000h
         cld
         mov di, offset DGROUP:bss_begin
-        mov cx, sp
+        ; Clear the saved FATs above the stack too.
+        mov cx, 0C000h
         sub cx, di
         xor ax, ax
         rep stosb

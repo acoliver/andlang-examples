@@ -74,6 +74,8 @@ fn find_file_matching(_drv: u8, _name: *mut u8, _attr: u8) -> u16 { 0xFFFF }
 
 fn fatal_error(_drv: u8, _class: u8, _lba: u16, _code: u16) -> u8 { 0xFF }
 @unchecked
+fn search_dpb(drv: u8) -> *mut Dpb { get_dpb(drv) }
+@unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
 @unchecked
 fn get_current_drive() -> u8 { 0 }

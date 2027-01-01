@@ -447,7 +447,7 @@ same text, and `tools/test-datetime.sh` expects it.
 
 `tools/ref125/compare-writes.sh` runs `tools/tests/fatorder.asm` on this kernel
 and on the kernel built from `MSDOS.ASM`, each with a copy of the same 320 KB
-data disk. The January 1, 2027 run matched on all 280 trace lines and on the
+data disk. The January 1, 2027 run matched on all 313 trace lines and on the
 final data disks.
 
 The trace records each sector write, the cluster chain after each FCB call and
@@ -455,7 +455,8 @@ the INT 24h arguments. It covers append, create, truncate, extend, delete and
 disk-full cases, write faults in the FAT, directory and data areas with replies
 0, 1 and 3, failed write checks with VERIFY on, read faults in the directory
 and data areas, cluster links past the end of the disk, and CF and saved FLAGS
-for INT 25h/26h.
+for INT 25h/26h. It also fails every read of both FATs during open, read,
+create, write, close and delete, and compares the calls that follow.
 
-It does not cover FAT read faults, the reserved area, other disk formats or
+It does not cover the reserved area, other disk formats or
 physical drives.
