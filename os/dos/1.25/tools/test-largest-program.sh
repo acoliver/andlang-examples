@@ -49,7 +49,7 @@ end=$((16#${line#* }))
 transient=$((end - TRANS_SIZE / 16))
 # EXELOAD counts whole 512-byte pages.
 paras=$(((transient - program - 16) / 32 * 32))
-com=$((65534 - 256 - 1))
+com=$((65535 - 256 - 1))
 echo "program segment $program, transient segment $transient, end $end; COM $com bytes, EXE $((paras * 16)) bytes"
 
 # The COM's stack grows down over its last bytes, so stop checking below it.

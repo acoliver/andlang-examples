@@ -233,7 +233,8 @@ for tag in reference port; do
 done
 printf p >page.txt
 head -c 1000 /dev/zero | tr '\0' b >base.txt
-head -c 100000 /dev/zero | tr '\0' g >big.bin
+# Every line differs, so bytes from another part of the file are noticed.
+perl -e 'printf "%07d\n", $_ for 1 .. 12500' >big.bin
 { printf VERIFYME; head -c 292 /dev/zero | tr '\0' v; } >v.txt
 head -c 100 v.txt >v-bad.txt
 printf w >>v-bad.txt
@@ -265,13 +266,16 @@ for tag in reference port; do
     same_file "$tag-abort.img" BASE.TXT base.txt
     [[ $(fat "$tag-abort.img" entry BASE.TXT) == $(<"$tag-base.entry") ]] ||
         die "$tag: an aborted append changed the directory entry"
-    fat "$tag-ignore.img" cat BASE.TXT >appended.bin
-    [[ $(stat -c %s appended.bin) -eq 101000 ]] || die "$tag: wrong size after an ignored read error"
-    head -c 1000 appended.bin | cmp - base.txt
+    fat "$tag-ignore.img" cat BASE.TXT >"$tag-appended.bin"
+    [[ $(stat -c %s "$tag-appended.bin") -eq 101000 ]] || die "$tag: wrong size after an ignored read error"
+    { cat base.txt; head -c 81920 big.bin; } >before-error.bin
+    head -c 82920 "$tag-appended.bin" | cmp - before-error.bin
     same_file "$tag-verify.img" PLAIN.TXT v-bad.txt
     same_file "$tag-verify.img" RETRY.TXT v.txt
     same_file "$tag-verify.img" IGNORE.TXT v-bad.txt
 done
+# After the failed sector, both hold what the buffer had from the last read.
+cmp reference-appended.bin port-appended.bin
 bad=0
 [[ $(ls reference-*.txt | wc -l) -eq $(ls port-*.txt | wc -l) ]] || die 'the sessions saved different numbers of screens'
 for ref in reference-*.txt; do

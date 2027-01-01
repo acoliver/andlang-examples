@@ -215,6 +215,16 @@ start.verified:
         pop si
         jmp short .read
 .reads_done:
+        mov si, replies
+.fats:  lodsb
+        cmp al, -1
+        je .fats_done
+        push si
+        mov [try], al
+        call fault_fat
+        pop si
+        jmp short .fats
+.fats_done:
 
         say 'absolute-read'
         absolute_call 25h, 1
@@ -300,6 +310,58 @@ fault_read:
         block 27h, big, 100, 5, 1
         call sum
         mov byte [fault_fn], 0
+        ret
+
+; Every read of both FATs of B: fails, with [try] as the INT 24h reply, and
+; the program carries on. The report after each call asks for the FAT again.
+%macro bad_fats 0
+        mov al, [try]
+        mov [reply], al
+        mov word [fault_lo], 1
+        mov word [fault_hi], 2
+        mov byte [fault_fn], 2
+%endmacro
+fault_fat:
+        say 'fat-fault'
+        mov al, [try]
+        call hex8
+        mov byte [fault_fn], 0
+        say 't-open'
+        dos 0fh, big
+        bad_fats
+        say 't-open-bad'
+        dos 0fh, big
+        bad_fats
+        say 't-read'
+        block 27h, big, 512, 0, 6
+        call sum
+        bad_fats
+        say 't-create'
+        dos 16h, flt
+        bad_fats
+        say 't-write'
+        block 28h, flt, 512, 0, 3
+        bad_fats
+        say 't-close'
+        dos 10h, flt
+        bad_fats
+        say 't-delete'
+        dos 13h, flt
+        mov byte [fault_fn], 0
+        say 't-reset'
+        dos 0dh, flt
+        ; The same after the FAT of A: was the last one used.
+        push ds
+        mov ah, 1bh
+        int 21h
+        pop ds
+        bad_fats
+        say 't-switch-open'
+        dos 0fh, big
+        mov byte [fault_fn], 0
+        say 't-switch-read'
+        block 27h, big, 512, 0, 6
+        call sum
         ret
 
 ; Print a checksum of the first 1024 bytes of the DTA.

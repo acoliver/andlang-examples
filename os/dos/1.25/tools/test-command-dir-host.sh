@@ -236,6 +236,8 @@ fn off(p: *mut u8) -> u16 {
         else { std.process.exit(89) }
     }
 }
+@unchecked
+fn search_dpb(drv: u8) -> *mut Dpb { get_dpb(drv) }
 fn get_dpb(drv: u8) -> *mut Dpb {
     unsafe {
         if drv == 0 { std.ptr.addr_of_mut(mut DPB_A) }

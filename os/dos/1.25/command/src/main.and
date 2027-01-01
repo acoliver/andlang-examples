@@ -2608,7 +2608,7 @@ fn main() {
         RES_SEG = psp_word(6)
         const own = std.x86.get_ds()
         const paras = if own > TPA_SEG { own - TPA_SEG } else { 0 }
-        BYTCNT = if paras >= 0x1000 { 0xFFFE } else { paras << 4 }
+        BYTCNT = if paras >= 0x1000 { 0xFFFF } else { paras << 4 }
         std.x86.far_copy_from_seg(RES_SEG, RES_BATCH, std.ptr.addr_of_mut(mut BATCH), 1)
         std.x86.far_copy_from_seg(RES_SEG, RES_BATFCB, BAT_FCB.as_mut_ptr(), 37)
         std.x86.far_copy_from_seg(RES_SEG, RES_BATARGS, BAT_ARGS.as_mut_ptr(), 128)
