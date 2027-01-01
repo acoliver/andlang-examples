@@ -1393,6 +1393,7 @@ removed after the differential exposed it.
 | Remaining difference | Evidence needed |
 | --- | --- |
 | When the disk fills while text typed at `CON` is being appended to a file, the reference deletes that file. The port keeps its original bytes. | None. The difference is intended, and [copy-con-large](tools/test-copy-con-large.sh) checks it. |
+| After INT 27h the port's COMMAND returns straight to its prompt code. The reference jumps to INT 20h, so the exit addresses in the segment that CS holds are used. A program that changes them and stays resident returns to a different place. | End INT 27h through INT 20h in [resident.and](command/src/resident.and), then run [exitseg.asm](tools/tests/exitseg.asm) with `CASE=2` under both shells. |
 
 A source that does not exist is skipped wherever it appears in a `+` list, so
 `COPY ALPHA.TXT+NONE.TXT` leaves `ALPHA.TXT` unchanged and counts one copy, and

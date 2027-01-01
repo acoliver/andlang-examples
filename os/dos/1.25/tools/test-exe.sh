@@ -7,8 +7,9 @@
 # `test`, `hello`, `bad.exe`, `dir`, and `startup hello`:
 #   - `test` runs TEST.EXE, which checks DS==CS, the PSP stub,
 #     the relocation of the 0x1234 word, SS==CS, and SP in
-#     [0xFFC, 0x1000], prints E, X, R, and terminates with
-#     INT 20h (child exit through the PSP [10..13] address).
+#     [0xFFC, 0x1000], prints E, X, R, and terminates with a far
+#     return to the INT 20h at PSP:0, where CS is the PSP as
+#     ABORT requires.
 #   - `hello` runs HELLO.COM and prints '!', proving COM still
 #     loads after an EXE.
 #   - `bad.exe` prints "Error in EXE file" and returns to the
