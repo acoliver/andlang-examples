@@ -61,6 +61,6 @@ while IFS= read -r expected; do
     [[ -z $expected ]] && continue
     grep -Fq "$expected" screen.txt || { echo "Missing startup output: $expected" >&2; exit 1; }
 done < /fixtures/startup-no-autoexec.expected
-awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
+awk 'NF {last=$0} END {exit !(last == "A:")}' screen.txt || { echo 'Final prompt is not A:' >&2; exit 1; }
 echo 'PASS: no-AUTOEXEC startup runs DATE and TIME once, then reaches the prompt and executes DIR'
 EOF

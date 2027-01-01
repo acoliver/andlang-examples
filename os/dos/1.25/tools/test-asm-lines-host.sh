@@ -69,7 +69,8 @@ fn emit_word(value: u16) {
 
 EOF
 
-for name in rd wr upper is_ws is_alpha is_digit hex_digit_val div16 mul16 skip_ws at_eol peek_ch read_ident tok_eq2 tok_eq3 tok_eq4 tok_eq5 tok_eq6 tok_eq7 tok_eq8 mnemonic_id reg8_id reg16_id seg_id base_reg_id find_sym symbol_is_forward add_sym parse_number parse_factor parse_term parse_expr expect_comma parse_operand copy_op1 parse_one emit_rel8 do_jp do_cond_jmp; do
+awk '/^static mut MNEMONIC_TABLE:/ { copying=1 } copying { print } copying && /^\]$/ { exit }' "$source" >>"$work/harness.and"
+for name in report_syntax_error report_op_error rd wr upper is_ws is_alpha is_digit hex_digit_val div16 mul16 skip_ws at_eol peek_ch read_ident tok_eq2 tok_eq3 tok_eq4 tok_eq5 tok_eq6 tok_eq7 tok_eq8 mnemonic_id register_id reg8_id reg16_id seg_id base_reg_id find_sym symbol_is_forward add_sym parse_number parse_factor parse_term parse_expr expect_comma parse_operand copy_op1 parse_one emit_rel8 do_rel8; do
     extract_function "$name"
 done
 
@@ -101,7 +102,7 @@ fn assemble_branch(text: *mut u8, len: u16, expected_start: u16, expected_opcode
         LINE_BYTES_LEN = 0
         OUT_POS = 0
         ERROR_COUNT = 0
-        if conditional { do_cond_jmp(expected_opcode) } else { do_jp() }
+        do_rel8(if conditional { expected_opcode } else { 0xEB })
         check(ERROR_COUNT == expected_errors, code + 2)
         check(OP1_KIND == 4, code + 3)
         check(OUT_POS == 2, code + 4)

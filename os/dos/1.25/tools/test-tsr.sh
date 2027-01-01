@@ -42,18 +42,19 @@ bash /fixtures/inject-tsr.sh /disk.img tsr.img
     vga_keys ret
     vga_wait 'Enter new time:' time-prompt 20 present
     vga_keys ret
-    vga_wait 'A>' command-prompt 20 present
+    vga_wait 'A:' command-prompt 20 present
     # Launch TSR.COM: writes the resident magic, prints 'R', INT 27h.
     vga_line t s r
     # Wait for the prompt to return, then dump conventional memory.
-    vga_wait 'RA>' tsr-return
+    vga_wait_prompt tsr-return
     echo 'pmemsave 0 655360 tsr-after.bin'
     # Launch CHECK.COM: must load above the resident block.
     vga_line c h e c k
-    vga_wait 'CA>' check-return
+    vga_wait_prompt check-return
     echo 'pmemsave 0 655360 check-after.bin'
     vga_line d i r
-    vga_wait 'CA>dir' dir-return
+    vga_wait 'File(s)' dir-output
+    vga_wait_prompt dir-return
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit
@@ -64,8 +65,8 @@ cat screen.txt
 
 grep -Fq 'DOS 1.25 kernel (bare-metal)' screen.txt || { echo 'Missing kernel banner' >&2; exit 1; }
 grep -q '^AndLang COMMAND$' screen.txt || { echo 'Missing shell banner' >&2; exit 1; }
-awk '/^A>tsr$/ {tsr=1} tsr && /^RA>check$/ {check=1} check && /^CA>dir$/ {dir=1} END {exit !(tsr && check && dir)}' screen.txt || { echo 'TSR/CHECK/DIR echo sequence broken' >&2; exit 1; }
-awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
+awk '/^A:tsr$/ {n=1} n==1 && /^R$/ {n=2} n==2 && /^A:check$/ {n=3} n==3 && /^C$/ {n=4} n==4 && /^A:dir$/ {n=5} END {exit n != 5}' screen.txt || { echo 'TSR/CHECK/DIR echo sequence broken' >&2; exit 1; }
+awk 'NF {last=$0} END {exit !(last == "A:")}' screen.txt || { echo 'Final prompt is not A:' >&2; exit 1; }
 
 # The resident magic: byte offset of 'TSRK' (54 53 52 4B) in each
 # conventional-memory dump. The two addresses must be identical and

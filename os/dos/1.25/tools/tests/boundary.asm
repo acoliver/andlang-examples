@@ -39,7 +39,7 @@
 ;      first record fits. Print 'G' with AL==2 and CX==1.
 ;   9. RECSIZ 128, AH=28h CX=2 at RR=40 (byte 5120, beyond the
 ;      2048-byte EOF): AL 0, CX 2. Print 'H'. The gap 2048..5120
-;      must be zero-filled.
+;      is allocated but not written.
 ;  10. RECSIZ 128, AH=27h CX=2 at RR=40: AL 0, CX 2. Then verify
 ;      record 41 starts with 'J' and record 32 (the first gap
 ;      byte) is 0. Print 'I' then 'J'.
@@ -1689,8 +1689,8 @@ start:
         mov     ah, 0x1A
         int     0x21
         ; Step 32. Leave persisted evidence for the host: truncate to
-        ; 2048 bytes, then write two records at RR=40 so the gap is
-        ; zero-filled over clusters that held earlier data.
+        ; 2048 bytes, then write two records at RR=40. The gap
+        ; must keep the data its clusters held earlier.
         mov     word [fcb+14], 128
         mov     word [fcb+33], 16
         mov     word [fcb+35], 0
@@ -1721,7 +1721,7 @@ start:
         cmp     word [fcb+16], 5376
         jne     fail
         ; Emit a space so the harness line matches the expected
-        ; 'KABCDEFGHIJKL MNOPQRSTUVWXYZ0123 A>dir' form.
+        ; 'KABCDEFGHIJKL MNOPQRSTUVWXYZ0123 then A:dir' form.
         mov     ah, 0x02
         mov     dl, ' '
         int     0x21

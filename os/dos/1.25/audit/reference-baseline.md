@@ -352,8 +352,8 @@ build script, an executable, or a historical binary. The run compares literal
 `COPY ALPHA.TXT+ALPHA.TXT REPEAT.TXT`, wildcard `COPY B*.TXT C*.BAK`, and
 missing-source `COPY GONE.TXT GONE.BAK` against matching ALPHA/BETA fixtures.
 It compares normalized copy-count/error messages and checks destination sizes
-and bytes on both images. The prompt difference (`A:` in MSVER and `A>` in the
-port) is excluded from the message comparison.
+and bytes on both images. Both shells prompt with `A:`, which is stripped
+before the messages are compared.
 
 The fresh differential showed that the AndLang shell printed `File not found`
 before `0 File(s) copied`, while the source-built shell printed only the zero
@@ -422,3 +422,37 @@ BAKTAB computes erasure from STARTPOS, and BACKSP calls BACKMES again for a
 control byte (`MSDOS.ASM:2813-2906,2992-3014`). This is host-extracted evidence
 only. #80 guest verification still needs to connect runtime stack fit, and C01
 remains open.
+
+## COMMAND screen comparison
+
+`tools/test-command-screen-compare.sh` types the same session into COMMAND
+built from `COMMAND.ASM` and into the AndLang COMMAND, both on the AndLang
+kernel, and compares the screen after every step. The session has 93 screens.
+It covers DIR, COPY, TYPE, DEL, REN, PAUSE, DATE, TIME, a batch file with
+arguments, invalid drives, reloading the transient part from wrong and damaged
+disks, and EXE files that are valid, truncated or too large.
+
+The version banner, the seconds of the running clock and the minute stamped on
+the two files the session creates are masked. The January 1, 2027 run matched
+on all 93 screens.
+
+Microsoft's COMMAND prints a leading space in place of a leading zero in the
+month and the hour, as in `Thu  2-29-2024` and ` 9:05`. The port prints the
+same text, and `tools/test-datetime.sh` expects it.
+
+## Write order, allocation and disk faults
+
+`tools/ref125/compare-writes.sh` runs `tools/tests/fatorder.asm` on this kernel
+and on the kernel built from `MSDOS.ASM`, each with a copy of the same 320 KB
+data disk. The January 1, 2027 run matched on all 280 trace lines and on the
+final data disks.
+
+The trace records each sector write, the cluster chain after each FCB call and
+the INT 24h arguments. It covers append, create, truncate, extend, delete and
+disk-full cases, write faults in the FAT, directory and data areas with replies
+0, 1 and 3, failed write checks with VERIFY on, read faults in the directory
+and data areas, cluster links past the end of the disk, and CF and saved FLAGS
+for INT 25h/26h.
+
+It does not cover FAT read faults, the reserved area, other disk formats or
+physical drives.

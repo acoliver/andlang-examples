@@ -63,9 +63,9 @@ wait_line() {
     echo 'sendkey ret'
     wait_line time 'Enter new time:'
     echo 'sendkey ret'
-    wait_line ready 'A>'
+    wait_line ready 'A:'
     for key in a b s o l u t e ret; do echo "sendkey $key"; sleep .3; done
-    wait_line return 'ABS OKA>'
+    wait_line return 'ABS OK'
     for key in d i r ret; do echo "sendkey $key"; sleep .3; done
     wait_line listing '        6 File(s)'
     echo stop
@@ -78,12 +78,12 @@ od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++
 cat screen.txt
 
 grep -Fq 'DOS 1.25 kernel (bare-metal)' screen.txt || { echo 'Missing kernel banner' >&2; exit 1; }
-grep -Fxq 'A>absolute' screen.txt || { echo 'ABSOLUTE did not run' >&2; exit 1; }
-# The fixture prints its success marker on the prompt line, then the
+grep -Fxq 'A:absolute' screen.txt || { echo 'ABSOLUTE did not run' >&2; exit 1; }
+# The fixture prints its success marker on its own line, then the
 # shell re-prompts for DIR.
-grep -Fxq 'ABS OKA>dir' screen.txt || { echo 'ABS OK marker missing' >&2; exit 1; }
+awk '/^ABS OK$/ {mark=1} mark && /^A:dir$/ {found=1} END {exit !found}' screen.txt || { echo 'ABS OK marker missing' >&2; exit 1; }
 grep -Fq 'ABSOLUTE COM' screen.txt || { echo 'DIR after ABSOLUTE missing fixture' >&2; exit 1; }
-awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
+awk 'NF {last=$0} END {exit !(last == "A:")}' screen.txt || { echo 'Final prompt is not A:' >&2; exit 1; }
 echo 'SCREEN: INT 25h/26h fixture printed ABS OK and the shell regained control'
 EOF
 

@@ -9,7 +9,7 @@
 #   image. Data sector for cluster c is 33 + (c-2)*2.
 #
 # TEST.EXE at cluster 80 is the relocated MZ built from
-# tools/tests/testexe.asm (544 bytes). BAD.EXE at cluster 82 is
+# tools/tests/testexe.asm (1000 bytes). BAD.EXE at cluster 82 is
 # 64 bytes starting with a bad signature ('NO'), so the shell
 # must print "Error in EXE file" and stay at the prompt.
 #
@@ -50,8 +50,8 @@ done
 
 nasm -f bin -o /tmp/TEST.EXE "$testdir/tests/testexe.asm"
 size=$(wc -c < /tmp/TEST.EXE | tr -d ' ')
-if [[ $size -ne 544 ]]; then
-    echo "inject-exe: TEST.EXE is $size bytes, expected 544" >&2
+if [[ $size -ne 1000 ]]; then
+    echo "inject-exe: TEST.EXE is $size bytes, expected 1000" >&2
     exit 1
 fi
 

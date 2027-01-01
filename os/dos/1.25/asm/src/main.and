@@ -1547,13 +1547,12 @@ fn emit_byte(b: u8) {
             LINE_BYTES_LEN = LINE_BYTES_LEN + 1
             LINE_BYTES_TOTAL = LINE_BYTES_TOTAL + 1
             if LINE_BYTES_LEN == 7 { write_prn_chunk() }
-            if LISTING_REPLAY == 0 {
-                if REC_LEN == 26 { flush_rec() }
-                if REC_LEN > 0 && REC_ADDR + REC_LEN != OUT_LC { flush_rec() }
-                if REC_LEN == 0 { REC_ADDR = OUT_LC }
-                wr(REC.as_mut_ptr(), REC_LEN as! isize, b)
-                REC_LEN = REC_LEN + 1
-            }
+            if LISTING_REPLAY != 0 { return }
+            if REC_LEN == 26 { flush_rec() }
+            if REC_LEN > 0 && REC_ADDR + REC_LEN != OUT_LC { flush_rec() }
+            if REC_LEN == 0 { REC_ADDR = OUT_LC }
+            wr(REC.as_mut_ptr(), REC_LEN as! isize, b)
+            REC_LEN = REC_LEN + 1
         }
         LC = LC + 1
         OUT_LC = OUT_LC + 1
@@ -2012,7 +2011,7 @@ fn do_x87_arith(id: u16) {
 }
 
 static mut X87_FIXED: [u8; 53] = [238,232,235,233,234,236,237,240,0,0,238,232,235,233,234,236,237,240,0,0,0,0,0,224,225,248,242,243,244,241,249,250,253,252,226,228,246,247,224,225,248,242,243,244,241,249,250,253,252,226,228,246,247]
-static mut X87_CONTROL: [u8; 18] = [219,225,219,224,219,227,217,229,217,229,217,229,219,225,219,224,219,227]
+static mut X87_CONTROL: [u8; 20] = [219,225,219,224,219,227,217,229,217,229,217,229,219,225,219,224,219,227,217,229]
 static mut FIXED_A: [u8; 36] = [207,0,206,0,0,0,0,0,215,0,0,0,0,0,0,144,244,156,157,248,249,250,251,252,253,245,55,63,39,47,159,158,212,213,152,153]
 static mut FIXED_B: [u8; 22] = [166,167,172,173,164,165,170,171,174,175,243,243,243,242,242,250,253,251,244,240,252,155]
 
@@ -2264,9 +2263,11 @@ fn do_alu(id: u16) {
                 report_op_error()
                 return
             }
-            const short_word = width == 2 && id >= 2 && id <= 6 && EXPR_FORWARD == 0 && EXPR_UNDEFINED == 0 && (OP2_VAL >= 0xFF80 || OP2_VAL <= 0x7F)
+            // The accumulator form has no sign-extended immediate.
+            const accumulator = reg_operand && OP1_REG == 0
+            const short_word = width == 2 && !accumulator && id >= 2 && id <= 6 && EXPR_FORWARD == 0 && EXPR_UNDEFINED == 0 && (OP2_VAL >= 0xFF80 || OP2_VAL <= 0x7F)
             if width == 1 {
-                if reg_operand && OP1_REG == 0 { emit_byte((0x04 + (base << 3)) as! u8) }
+                if accumulator { emit_byte((0x04 + (base << 3)) as! u8) }
                 else {
                     emit_byte(if EXPR_FORWARD == 0 && EXPR_UNDEFINED == 0 && (OP2_VAL >= 0xFF80 || OP2_VAL <= 0x7F) { 0x82 } else { 0x80 })
                     if reg_operand { emit_modrm(3, base, OP1_REG) }
@@ -2274,7 +2275,7 @@ fn do_alu(id: u16) {
                 }
                 if !emit_mov_byte_immediate(OP2_VAL) { return }
             } else {
-                if reg_operand && OP1_REG == 0 { emit_byte((0x05 + (base << 3)) as! u8) }
+                if accumulator { emit_byte((0x05 + (base << 3)) as! u8) }
                 else {
                     emit_byte(if short_word { 0x83 } else { 0x81 })
                     if reg_operand { emit_modrm(3, base, OP1_REG) }

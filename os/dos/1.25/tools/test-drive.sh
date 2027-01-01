@@ -37,30 +37,30 @@ send_keys() {
     echo 'sendkey ret'
     wait_for 'Enter new time' || exit 1
     echo 'sendkey ret'
-    wait_for '^A>$' || exit 1
+    wait_for '^A:$' || exit 1
 
     # Copy a known file from A: to a new file on B:.
     send_keys c o p y spc a shift-semicolon c o n f i g dot s y s spc b shift-semicolon d r i v e b dot t x t ret
     wait_for '1 File' || exit 1
-    wait_for '^A>$' || exit 1
+    wait_for '^A:$' || exit 1
 
     send_keys b shift-semicolon ret
-    wait_for '^B>$' || exit 1
+    wait_for '^B:$' || exit 1
     # An invalid drive (Z: is past the two floppies) must leave B: selected.
     send_keys z shift-semicolon ret
     wait_for 'Invalid drive specification' || exit 1
-    wait_for '^B>$' || exit 1
+    wait_for '^B:$' || exit 1
     # C: is past the two-floppy equipment word and must also leave B: selected.
     send_keys c shift-semicolon ret
     wait_for 'Invalid drive specification' || exit 1
-    wait_for '^B>$' || exit 1
+    wait_for '^B:$' || exit 1
 
     # Read the copied file while B: is current, then switch back to A:.
     send_keys t y p e spc d r i v e b dot t x t ret
     wait_for 'DEVICE=' || exit 1
-    wait_for '^B>$' || exit 1
+    wait_for '^B:$' || exit 1
     send_keys a shift-semicolon ret
-    wait_for '^A>$' || exit 1
+    wait_for '^A:$' || exit 1
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit
@@ -71,15 +71,15 @@ send_keys() {
 od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' >screen.txt
 cat screen.txt
 grep -q '^AndLang COMMAND$' screen.txt || { echo 'Missing shell banner' >&2; exit 1; }
-grep -q '^1 File(s) copied$' screen.txt || { echo 'COPY to B: did not complete' >&2; exit 1; }
+grep -q '^        1 File(s) copied$' screen.txt || { echo 'COPY to B: did not complete' >&2; exit 1; }
 grep -q '^Invalid drive specification$' screen.txt || { echo 'Invalid drive was not rejected' >&2; exit 1; }
 # Both Z: and C: (past NUMDRV=2) must be rejected, and the prompt must
-# still show B> for the type that follows.
+# still show B: for the type that follows.
 count=$(grep -c '^Invalid drive specification$' screen.txt || true)
 [ "$count" -ge 2 ] || { echo "Expected at least two invalid-drive rejections, got $count" >&2; exit 1; }
-grep -qi '^B>type driveb.txt$' screen.txt || { echo 'Invalid drive changed the current drive from B:' >&2; exit 1; }
+grep -qi '^B:type driveb.txt$' screen.txt || { echo 'Invalid drive changed the current drive from B:' >&2; exit 1; }
 grep -q '^DEVICE=$' screen.txt || { echo 'Copied file was not readable from B:' >&2; exit 1; }
-grep -q '^A>$' screen.txt || { echo 'Could not switch back to A:' >&2; exit 1; }
+grep -q '^A:$' screen.txt || { echo 'Could not switch back to A:' >&2; exit 1; }
 grep -aFq 'DRIVEB  TXT' /disks/b.img || { echo 'Copied file is absent from the B: image directory' >&2; exit 1; }
 echo 'PASS: QEMU dual-floppy A:/B: selection, invalid-selection preservation, and COPY to B:'
 
@@ -101,14 +101,14 @@ rm -f poll.bin swap.bin
     echo 'sendkey ret'
     wait_for 'Enter new time' || exit 1
     echo 'sendkey ret'
-    wait_for '^A>$' || exit 1
+    wait_for '^A:$' || exit 1
     send_keys d i s k s w a p ret
     wait_for '^READY TO SWAP$' || exit 1
     echo 'change floppy1 /disks/two.img raw'
     sleep 1
     echo 'sendkey spc'
     wait_for '^(OTHER DISK|SWAP TEST FAILED)$' || exit 1
-    wait_for '^A>$' || exit 1
+    wait_for '^A:$' || exit 1
     send_keys c o p y spc a shift-semicolon c o n f i g dot s y s spc b shift-semicolon n e w dot t x t ret
     wait_for '1 File' || exit 1
     echo stop

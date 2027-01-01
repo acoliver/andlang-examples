@@ -37,7 +37,7 @@ printf 'old contents' >old.txt
 
 nospace='Insufficient disk space'
 nocreate='File creation error'
-none='0 File(s) copied'
+none='        0 File(s) copied'
 
 prepare() {
     cp /source.img "$1"
@@ -70,14 +70,14 @@ space_cases() {
     run 'copy b*.txt all.txt' "$nospace" "$none"
     run 'copy big.txt old.txt' "$nospace" "$none"
     # BASE fits, BIG does not, and BZ must not be attempted afterwards.
-    run 'copy b*.txt x*.txt' 'BASE     TXT' 'BIG      TXT' "$nospace" '1 File(s) copied'
-    run 'copy bz.txt after.txt' '1 File(s) copied'
+    run 'copy b*.txt x*.txt' 'BASE     TXT' 'BIG      TXT' "$nospace" '        1 File(s) copied'
+    run 'copy bz.txt after.txt' '        1 File(s) copied'
 }
 none_cases() {
     run 'copy big.txt new1.txt' "$nospace" "$none"
-    run 'copy zero.txt empty.txt' '1 File(s) copied'
+    run 'copy zero.txt empty.txt' '        1 File(s) copied'
     # The old destination's cluster is reused, not lost.
-    run 'copy bz.txt old.txt' '1 File(s) copied'
+    run 'copy bz.txt old.txt' '        1 File(s) copied'
     type_keys 'copy con new2.txt'; enter
     type_keys 'typed'; enter
     type_keys $'\x1a'; enter
@@ -98,10 +98,10 @@ create_cases() {
     run 'copy big.txt+keep.txt new3.txt' "$nocreate" "$none"
     run 'copy b*.txt all.txt' "$nocreate" "$none"
     run 'copy b*.txt x*.txt' 'BASE     TXT' "$nocreate" "$none"
-    run 'copy big.txt ro.txt' '1 File(s) copied'
-    run 'copy ro.txt+big.txt' '1 File(s) copied'
+    run 'copy big.txt ro.txt' '        1 File(s) copied'
+    run 'copy ro.txt+big.txt' '        1 File(s) copied'
     run 'copy bz.txt hid.txt' "$nocreate" "$none"
-    run 'copy bz.txt old.txt' '1 File(s) copied'
+    run 'copy bz.txt old.txt' '        1 File(s) copied'
 }
 session space.img space_cases
 session none.img none_cases

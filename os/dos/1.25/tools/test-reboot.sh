@@ -14,18 +14,18 @@ absent test.img NOTE.TXT
 absent test.img AGAIN.COM
 save_files() {
     type_keys 'copy con note.txt'; enter
-    wait_text 'A>copy con note.txt'
+    wait_text 'A:copy con note.txt'
     type_keys 'saved on boot one'; enter
     type_keys $'\x1a'; enter
     wait_prompt_after 'copy con note.txt'
-    run 'copy hello.com again.com' '1 File(s) copied'
+    run 'copy hello.com again.com' '        1 File(s) copied'
 }
 reopen_files() {
     run 'type note.txt' 'saved on boot one'
     type_keys 'again'; enter
     # HELLO emits a single ! without CRLF and returns to COMMAND.
-    wait_screen 'copied program return' '$0 == "A>again" {seen=1} NF {last=$0}
-        END {exit !(seen && last == "!A>")}'
+    wait_screen 'copied program return' '$0 == "A:again" {seen=1} seen && $0 == "!" {ran=1} NF {last=$0}
+        END {exit !(ran && last == "A:")}'
 }
 session test.img save_files
 no_failures

@@ -29,7 +29,7 @@ boot() {
     timeout 360 qemu-system-i386 -m 4 -boot a -nic none -no-reboot -display none -rtc base=2024-02-29T17:48:20,clock=vm -drive file=saved.img,if=floppy,format=raw -monitor stdio >"$1.log"
 }
 {
-    expect boot '^A>$'
+    expect boot '^A:$'
     line e d l i n spc p r o o f dot z 8 0
     expect edit '\*$'
     line i
@@ -46,29 +46,31 @@ boot() {
     line w
     expect saved '\*$'
     line e
-    expect shell '^A>$'
+    expect shell '^A:$'
     line t r a n s spc p r o o f
-    expect trans '^A>$'
+    expect trans '^A:$'
     line t y p e spc p r o o f dot a s m
-    expect source '^A>$'
+    expect source '^A:$'
     line a s m spc p r o o f
-    expect asm '^A>$'
+    expect asm '^A:$'
     line t y p e spc p r o o f dot h e x
-    expect hex '^A>$'
+    expect hex '^A:$'
     line h e x 2 b i n spc p r o o f
-    expect convert '^A>$'
+    expect convert '^A:$'
     line p r o o f
-    expect execute '^AA>$'
+    expect execute '^A:$'
+    tail -2 execute.txt | grep -qx A
     line c o p y spc p r o o f dot z 8 0 spc s a v e d dot t x t
-    expect copy '^A>$'
+    expect copy '^A:$'
     echo quit
 } | boot first
 {
-    expect cold '^A>$'
+    expect cold '^A:$'
     line t y p e spc s a v e d dot t x t
-    expect reopen '^A>$'
+    expect reopen '^A:$'
     line p r o o f
-    expect rerun '^AA>$'
+    expect rerun '^A:$'
+    tail -2 rerun.txt | grep -qx A
     echo quit
 } | boot second
 grep -iq '^ld e,41h' reopen.txt

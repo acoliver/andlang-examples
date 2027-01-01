@@ -32,11 +32,11 @@ printf '\x21\x4a\x65\x5a' | dd of=test.img bs=1 seek=$((bin_entry + 22)) conv=no
     vga_line ret
     vga_wait 'AndLang COMMAND' shell-banner 20 present
     vga_line c o p y spc b i n dot t x t spc slash b spc slash v spc b o u t dot t x t
-    vga_wait '1 File(s) copied' binary-copy
+    vga_wait '        1 File(s) copied' binary-copy
     vga_line c o p y spc z e d 2 dot t x t spc slash a spc z o u t dot t x t
-    vga_wait '1 File(s) copied' ascii-copy
+    vga_wait '        1 File(s) copied' ascii-copy
     vga_line c o p y spc o n e dot t x t shift-equal t w o dot t x t shift-equal t h r e e dot t x t spc c a t dot t x t
-    vga_wait '1 File(s) copied' concat-copy
+    vga_wait '        1 File(s) copied' concat-copy
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit
@@ -46,12 +46,12 @@ printf '\x21\x4a\x65\x5a' | dd of=test.img bs=1 seek=$((bin_entry + 22)) conv=no
 od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' >screen.txt
 cat screen.txt
 
-grep -q '^A>copy bin.txt /b /v bout.txt$' screen.txt || { echo 'COPY /B /V command echo missing' >&2; exit 1; }
-grep -q '^A>copy zed2.txt /a zout.txt$' screen.txt || { echo 'COPY /A command echo missing' >&2; exit 1; }
-grep -q '^A>copy one.txt+two.txt+three.txt cat.txt$' screen.txt || { echo 'concatenation command echo missing' >&2; exit 1; }
-[[ $(grep -c '^1 File(s) copied$' screen.txt) -ge 2 ]] || { echo 'Expected successful single-file copies' >&2; exit 1; }
-grep -q '^1 File(s) copied$' screen.txt || { echo 'Expected three-source concatenation to count one destination' >&2; exit 1; }
-awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
+grep -q '^A:copy bin.txt /b /v bout.txt$' screen.txt || { echo 'COPY /B /V command echo missing' >&2; exit 1; }
+grep -q '^A:copy zed2.txt /a zout.txt$' screen.txt || { echo 'COPY /A command echo missing' >&2; exit 1; }
+grep -q '^A:copy one.txt+two.txt+three.txt cat.txt$' screen.txt || { echo 'concatenation command echo missing' >&2; exit 1; }
+[[ $(grep -c '^        1 File(s) copied$' screen.txt) -ge 2 ]] || { echo 'Expected successful single-file copies' >&2; exit 1; }
+grep -q '^        1 File(s) copied$' screen.txt || { echo 'Expected three-source concatenation to count one destination' >&2; exit 1; }
+awk 'NF {last=$0} END {exit !(last == "A:")}' screen.txt || { echo 'Final prompt is not A:' >&2; exit 1; }
 
 entry_off() {
     local name=$1 i off

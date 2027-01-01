@@ -55,6 +55,11 @@ type_keys() {
             '?') key=shift-slash ;;
             /) key=slash ;;
             :) key=shift-semicolon ;;
+            %) key=shift-5 ;;
+            '[') key=bracket_left ;;
+            ']') key=bracket_right ;;
+            ,) key=comma ;;
+            =) key=equal ;;
             -) key=minus ;;
             $'\x1a') key=ctrl-z ;;
             $'\x03') key=ctrl-c ;;
@@ -73,19 +78,19 @@ skip_clock() {
     enter
     wait_text 'Enter new time:'
     enter
-    wait_screen prompt 'NF {last=$0} END {exit !(last == "A>")}'
+    wait_screen prompt 'NF {last=$0} END {exit !(last == "A:")}'
 }
 
 # Lines printed between the echo of $1 and the next prompt.
 output_of() {
-    CMD="A>$1" awk '$0 == ENVIRON["CMD"] {n=0; on=1; next} on {line[++n]=$0}
-        END {while (n && line[n] == "") n--; if (line[n] == "A>") n--;
+    CMD="A:$1" awk '$0 == ENVIRON["CMD"] {n=0; on=1; next} on {line[++n]=$0}
+        END {while (n && line[n] == "") n--; if (line[n] == "A:") n--;
              while (n && line[n] == "") n--; for (i=1;i<=n;i++) print line[i]}' screen.txt
 }
 
 wait_prompt_after() {
     wait_screen "prompt after $1" '$0 == ENVIRON["CMD"] {seen=1} NF {last=$0}
-        END {exit !(seen && last == "A>")}' "A>$1"
+        END {exit !(seen && last == "A:")}' "A:$1"
 }
 
 # Compare the output of the finished command with the expected lines.
@@ -118,7 +123,7 @@ session() {
         if ! (set -e; skip_clock; "$script"); then touch feeder-failed; fi
         echo quit
     } | timeout "${SESSION_TIMEOUT:-600}" qemu-system-i386 -m 4 -nic none -boot a -no-reboot \
-        -display none -drive file="$image",if=floppy,format=raw -monitor stdio >monitor.log
+        -display none ${QEMU_EXTRA:-} -drive file="$image",if=floppy,format=raw -monitor stdio >monitor.log
     [[ ! -e feeder-failed ]] || die "guest session $script did not complete"
 }
 

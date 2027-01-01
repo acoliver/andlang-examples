@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 root=$(cd ../../../.. && pwd)
-ref_source=$root/msdos-ref/v1.25/source
+ref_source=${DOS125_SRC:-$root/msdos-ref/v1.25/source}
 [[ $(git -C "$ref_source" rev-parse HEAD) == 2d04cacc5322951f187bb17e017c12920ac8ebe2 ]]
 [[ $(shasum -a 256 "$ref_source/COMMAND.ASM" | awk '{print $1}') == 9f72c977dc3a3f8d34b0ea51d91617de72a3266a5cbe9661ba86c0fc68243617 ]]
 sh build.sh
@@ -15,7 +15,7 @@ if [[ -z "${ANDLANG:-}" ]]; then
 fi
 export ANDLANG_STD_DIR=${ANDLANG_STD_DIR:-$root/andlang/stage0/std}
 export ANDLANG_RUNTIME_DIR=${ANDLANG_RUNTIME_DIR:-$root/andlang/stage0/runtime}
-export ANDLANG_CACHE_DIR=${ANDLANG_CACHE_DIR:-/tmp/andlang-cache}
+export ANDLANG_CACHE_DIR=${ANDLANG_CACHE_DIR:-$PWD/build/andlang-cache}
 mkdir -p build/command-copy-compare
 "$ANDLANG" run tools/mkboot.and build/dos125.com build/boot.bin build/command-copy-compare/andlang-base.img build/command/COMMAND.COM
 "$ANDLANG" run tools/mkboot.and build/dos125.com build/boot.bin build/command-copy-compare/reference-base.img build/reference/COMMAND.COM
@@ -49,7 +49,7 @@ run_shell() {
         echo 'sendkey ret'
         wait_screen 'Enter new time:' time
         echo 'sendkey ret'
-        if [[ $tag == reference ]]; then wait_screen 'A:' prompt; else wait_screen 'A>' prompt; fi
+        wait_screen 'A:' prompt
         send_line() { for key in "$@"; do echo "sendkey $key"; sleep .12; done; }
         send_line c o p y spc a l p h a dot t x t spc l i t e r a l dot b a k ret
         wait_screen '1 File(s) copied' literal literal.bak
@@ -69,7 +69,7 @@ run_shell() {
 run_shell andlang.img andlang
 run_shell reference.img reference
 
-messages() { grep -E 'File not found|File cannot be copied onto itself|[0-9]+ File\(s\) copied' "$1" | sed -E 's/^A[>:]//; s/^ +//' ; }
+messages() { grep -E 'File not found|File cannot be copied onto itself|[0-9]+ File\(s\) copied' "$1" | sed -E 's/^A://; s/^ +//' ; }
 messages andlang-screen.txt >andlang-messages.txt
 messages reference-screen.txt >reference-messages.txt
 diff -u reference-messages.txt andlang-messages.txt

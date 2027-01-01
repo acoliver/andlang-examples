@@ -37,6 +37,7 @@ extract_functions() {
 cat >"$work/harness.and" <<'EOF'
 @repr(C)
 struct Intpack { gs: u16, fs: u16, es: u16, ds: u16, di: u16, si: u16, bp: u16, sp: u16, bx: u16, dx: u16, cx: u16, ax: u16, ip: u16, cs: u16, flags: u32 }
+static mut BUFSECDRV: u8 = 0
 static mut FCBDATA: [u8; 3002] = [0; 3002]
 struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
 static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 16, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 0 }
@@ -375,7 +376,8 @@ fn check_name_close(text: *mut u8) {
         check(DIRSECT[3 * 32 + 28] == 0xAA && DIRSECT[3 * 32 + 29] == 0xBB, 75)
         check(DIRSECT[3 * 32 + 30] == 0xCC && DIRSECT[3 * 32 + 31] == 0xDD, 76)
         check(DIRSECT[3 * 32 + 26] == 3 && DIRSECT[3 * 32 + 27] == 0, 77)
-        check(fcb[24] == 0x40, 78)
+        check(fcb[24] == 0, 78)
+        fcb[24] = 0x40
         // A clean close is a no-op. A dirty close rejects another drive and a missing name.
         check(fcb_close(0, fcb.as_mut_ptr()) == 0 && DIR_WRITES == writes_before + 1, 79)
         std.ptr.write(fcb.as_mut_ptr(), 2)

@@ -36,6 +36,7 @@ extract_functions() {
 cat >"$work/harness.and" <<'EOF'
 struct Intpack { gs: u16, fs: u16, es: u16, ds: u16, di: u16, si: u16, bp: u16, sp: u16, bx: u16, dx: u16, cx: u16, ax: u16, ip: u16, cs: u16, flags: u32 }
 struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
+static mut BUFSECDRV: u8 = 0
 static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 10, fatcnt: 2, maxent: 16, firrec: 20, maxclus: 20, fatsiz: 1, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 0 }
 static mut FCBDATA: [u8; 44] = [0; 44]
 static mut CALLER: [u8; 44] = [0; 44]
@@ -71,7 +72,7 @@ fn flush_dirty() -> u8 { 0 }
 @unchecked
 fn find_file_matching(_drv: u8, _name: *mut u8, _attr: u8) -> u16 { 0xFFFF }
 
-fn bad_cluster(_drv: u8, _clus: u16) -> u8 { 0xFF }
+fn fatal_error(_drv: u8, _class: u8, _lba: u16, _code: u16) -> u8 { 0xFF }
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
 @unchecked
@@ -342,7 +343,7 @@ fn main() {
 }
 EOF
 
-extract_functions "$kernel_source" fcb_drive fcb_normalize fcb_seq_work fcb_create fcb_close_matching device_id open_device fat_get fat_set >>"$work/harness.and"
+extract_functions "$kernel_source" fcb_drive fcb_normalize fcb_seq_work release_chain fcb_create fcb_close_matching device_id open_device fat_get fat_set >>"$work/harness.and"
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"
 sed 's/const id = device_id(fcb.offset(1))/const id = 0/' "$work/harness.and" >"$work/harness-disabled-device.and"

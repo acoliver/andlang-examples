@@ -62,9 +62,9 @@ cp /tmp/test.img ./test.img
     echo 'sendkey ret'
     wait_screen time 'Enter new time:'
     echo 'sendkey ret'
-    wait_screen ready '^A>$'
+    wait_screen ready '^A:$'
     for key in c a l l 5 ret; do echo "sendkey $key"; sleep .3; done
-    wait_screen return '^C5-0925A>$'
+    wait_screen return '^C5-0925$'
     for key in d i r ret; do echo "sendkey $key"; sleep .3; done
     wait_screen listing '^        6 File\(s\)$'
     echo stop
@@ -78,11 +78,11 @@ cat screen.txt
 
 grep -Fq 'DOS 1.25 kernel (bare-metal)' screen.txt || { echo 'Missing kernel banner' >&2; exit 1; }
 grep -q '^AndLang COMMAND$' screen.txt || { echo 'Missing shell banner' >&2; exit 1; }
-grep -iqFx 'A>call5' screen.txt || { echo 'CALL5 did not run' >&2; exit 1; }
-grep -iqEq '^C5-0925A>dir$' screen.txt || { echo 'CALL5 markers missing or out of order (expected C5-0925 glued to the next prompt)' >&2; exit 1; }
+grep -iqFx 'A:call5' screen.txt || { echo 'CALL5 did not run' >&2; exit 1; }
+awk '/^C5-0925$/ {mark=1} mark && /^A:dir$/ {found=1} END {exit !found}' screen.txt || { echo 'CALL5 markers missing or out of order (expected C5-0925 before the next prompt)' >&2; exit 1; }
 grep -Fq '!' screen.txt && { echo 'CALL5 printed a fail marker' >&2; exit 1; }
 grep -Fxq "$(printf 'CALL5    COM%9d' "$call5_size")" screen.txt || { echo "DIR missing CALL5.COM $call5_size" >&2; exit 1; }
-awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
+awk 'NF {last=$0} END {exit !(last == "A:")}' screen.txt || { echo 'Final prompt is not A:' >&2; exit 1; }
 
 echo "PASS: CALL 5 CL=09h printed C5-09, CL=24h SETRNDREC wrote RR 263, CL=25h rejected with AL=0, all with a balanced stack"
 EOF

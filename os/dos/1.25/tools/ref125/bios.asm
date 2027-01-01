@@ -23,7 +23,9 @@ cin:    mov al,13
         retf
 cout:   out 0xE9,al
 nop_:   retf
-dskchg: mov ah,1
+; Each drive has one I/O driver, so DSKCHG leaves AL alone. AH=0 says the
+; disk may have changed: DOS reads the FAT again unless it has unwritten data.
+dskchg: mov ah,0
         clc
         retf
 gettime: xor ax,ax
@@ -31,16 +33,21 @@ gettime: xor ax,ax
         xor dx,dx
         retf
 mapdev: retf
-dread:  mov ah,2
+dread:  mov byte [cs:verify],0
+        mov ah,2
         jmp short disk
-dwrite: mov ah,3
+dwrite: mov [cs:verify],ah      ; DOS passes its VERIFY flag in AH
+        mov ah,3
 disk:   mov [cs:op],ah
+        mov [cs:unit],al
         mov si,cx
 .next:  push ax
         push bx
         push cx
         push dx
         mov ax,dx
+        cmp ax,640              ; a bad FAT link can lead past the disk
+        jae .range
         mov cl,16
         div cl                  ; 8 spt * 2 heads
         mov ch,al
@@ -51,15 +58,23 @@ disk:   mov [cs:op],ah
         mov dh,al
         mov cl,ah
         inc cl
-        mov dl,0
+        mov dl,[cs:unit]
         push es
         mov ax,ds
         mov es,ax
         mov ah,[cs:op]
         mov al,1
         int 0x13
+        jc .io
+        cmp byte [cs:verify],0
+        je .io
+        push cs                 ; read the sector back
         pop es
-        pop dx
+        mov bx,vbuf
+        mov ax,0x0201
+        int 0x13
+.io:    pop es
+.done:  pop dx
         pop cx
         pop bx
         pop ax
@@ -69,10 +84,14 @@ disk:   mov [cs:op],ah
         loop .next
         clc
         retf
+.range: stc
+        jmp short .done
 .err:   mov ax,12
         stc
         retf
 op:     db 0
+unit:   db 0
+verify: db 0
 
 init:   cli
         mov ax,cs
@@ -137,26 +156,14 @@ quit:   mov al,10
         jmp .h
 fcb:    db 1,'BNDRY   COM'
         times 25 db 0
-inittab: db 10                  ; MSVER IO.ASM has six base plus four CONVERT drivers
-        db 0
-        dw dpt
+inittab: db 4
         db 0
         dw dpt
         db 1
-        dw dpt
-        db 1
-        dw dpt
-        db 2
-        dw dpt
+        dw dptb
         db 2
         dw dpt
         db 3
-        dw dpt
-        db 3
-        dw dpt
-        db 4
-        dw dpt
-        db 4
         dw dpt
 dpt:    dw 512
         db 2
@@ -164,5 +171,15 @@ dpt:    dw 512
         db 2
         dw 112
         dw 640
+dptb:   dw 512                  ; B: has an ordinary one-sector boot area
+        db 2
+        dw 1
+        db 2
+        dw 112
+        dw 640
         times 256 db 0
 stacktop:
+%if ($-$$) > 0x800
+%error BIOS runs into the verify buffer
+%endif
+vbuf    equ 0x800               ; up to the kernel at 0100:0000

@@ -33,6 +33,7 @@ extract_functions() {
         }
     ' "$source"
 }
+. "$script_dir/host-transfer.sh"
 
 cat >"$work/harness.and" <<'EOF'
 struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
@@ -47,6 +48,8 @@ static mut DIRSECT: [u8; 512] = [0; 512]
 static mut FATDRV: u8 = 0xFF
 static mut BUFDIRTY: u8 = 0
 static mut BUFSECDRV: u8 = 0
+static mut DEVICE_BLOCK_WRITE: bool = false
+static mut DEVICE_BLOCK_STOPPED: bool = false
 static mut BUFSECNUM: u16 = 0
 static mut FATDIRTY0: u8 = 0
 static mut FATDIRTY1: u8 = 0
@@ -55,7 +58,7 @@ static mut FATDIRTY3: u8 = 0
 static mut LOAD_COUNT: u8 = 0
 static mut WRITE_COUNT: u16 = 0
 
-fn bad_cluster(_drv: u8, _clus: u16) -> u8 { 0xFF }
+fn fatal_error(_drv: u8, _class: u8, _lba: u16, _code: u16) -> u8 { 0xFF }
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
 @unchecked
@@ -125,6 +128,9 @@ fn main() {
             std.ptr.write(DISK.as_mut_ptr().offset(i as! isize), expected_old(i))
             i = i + 1
         }
+        std.ptr.write(FATIMG.as_mut_ptr(), 0xFE)
+        std.ptr.write(FATIMG.as_mut_ptr().offset(1), 0xFF)
+        std.ptr.write(FATIMG.as_mut_ptr().offset(2), 0xFF)
         std.ptr.write(FATIMG.as_mut_ptr().offset(3), 0xFF)
         std.ptr.write(FATIMG.as_mut_ptr().offset(4), 0x0F)
         var fcb: [u8; 37] = [0; 37]
@@ -140,6 +146,7 @@ fn main() {
         fcb[16] = 0xFF
         fcb[17] = 1
         fcb[25] = 2
+        fcb[27] = 2
         fcb[32] = 127
         fcb[12] = 3
         check(fcb_write_seq_far(0, fcb.as_mut_ptr(), 0, 0) == 0, 1)
@@ -155,7 +162,7 @@ fn main() {
         check(DISK[510] == expected_old(510), 9)
         check(DISK[511] == 0, 10)
         check(DISK[512] == 0xA1 && DISK[513] == 0xB2, 11)
-        check(DISK[514] == 0xD7, 12)
+        check(DISK[514] == expected_old(2), 12)
         check(fat_get(FATIMG.as_mut_ptr(), 2) == 3, 17)
         check(fat_get(FATIMG.as_mut_ptr(), 3) >= 0xFF8, 18)
         i = 0
@@ -182,6 +189,9 @@ fn main() {
             while i < 256 { std.ptr.write(DISK.as_mut_ptr().offset(i as! isize), 0xD7); i = i + 1 }
             i = 0
             while i < 256 { std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
+            std.ptr.write(FATIMG.as_mut_ptr(), 0xFE)
+            std.ptr.write(FATIMG.as_mut_ptr().offset(1), 0xFF)
+            std.ptr.write(FATIMG.as_mut_ptr().offset(2), 0xFF)
             BUFDIRTY = 0
             var boundary_fcb: [u8; 37] = [0; 37]
             boundary_fcb[1] = 70
@@ -200,6 +210,7 @@ fn main() {
                 i = i + 1
             }
             std.ptr.write(MEMORY.as_mut_ptr(), 0xCC)
+            const buffered = SECTBUF[128]
             const status = fcb_write_seq_far(0, boundary_fcb.as_mut_ptr(), 0x2345, off)
             check(status == if boundary == 0 { 0 } else { 2 }, 19)
             if boundary < 2 {
@@ -212,7 +223,7 @@ fn main() {
                     check(DISK[i as usize] == value, 23)
                     i = i + 1
                 }
-                check(DISK[128] == 0xD7 && MEMORY[0] == 0xCC, 24)
+                check(DISK[128] == buffered && MEMORY[0] == 0xCC, 24)
             } else {
                 check(boundary_fcb[32] == 0 && boundary_fcb[12] == 0 && boundary_fcb[13] == 0, 25)
                 check(boundary_fcb[16] == 0 && boundary_fcb[17] == 0 && boundary_fcb[25] == 0, 26)
@@ -226,6 +237,7 @@ fn main() {
 }
 EOF
 
-extract_functions "$kernel_source" fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_in fcb_write_seq_far fcb_write_seq_piece fat_get fat_set cluster_sector alloc_cluster | sed -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' >>"$work/harness.and"
+{ transfer_disk_runs write; transfer_functions store; } >>"$work/harness.and"
+extract_functions "$kernel_source" fat_get fat_set cluster_sector | sed -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' >>"$work/harness.and"
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"

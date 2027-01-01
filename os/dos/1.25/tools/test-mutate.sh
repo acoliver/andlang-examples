@@ -27,22 +27,26 @@ dd if=job of=work.img bs=1 seek=$(((33+(cluster-2)*2)*512)) conv=notrunc status=
 od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//; /^$/d' >screen.txt
 cp screen.txt work.img /out/
 cat screen.txt
+# The Ctrl-Z after the last line reads as an empty line, so the prompt repeats.
 diff -u - screen.txt <<'OUT'
 DOS 1.25 kernel (bare-metal)
 AndLang COMMAND
-A>REN HELLO.COM TEST.COM
-A>TEST
-!A>RENAME TEST.COM CONFIG.SYS
+A:REN HELLO.COM TEST.COM
+A:TEST
+!
+A:RENAME TEST.COM CONFIG.SYS
 Duplicate file name or File not found
-A>DEL *.*
+A:DEL *.*
 Are you sure (Y/N)? n
-A>TEST
-!A>ERASE TEST.COM
-A>DIR TEST.COM
+A:TEST
+!
+A:ERASE TEST.COM
+A:DIR TEST.COM
 File not found
-A>DEL TEST.COM
+A:DEL TEST.COM
 File not found
-A>
+A:
+A:
 OUT
 read -r marker < <(od -An -tu1 -j$((entry+32)) -N1 work.img)
 ((marker == 229))

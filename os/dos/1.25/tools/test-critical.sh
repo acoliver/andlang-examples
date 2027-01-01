@@ -56,11 +56,11 @@ rm -f poll-*.bin prompt-*.bin screen.bin screen.txt monitor.log
     echo 'sendkey ret'
     wait_screen time 'Enter new time:'
     echo 'sendkey ret'
-    wait_screen ready '^A>$'
+    wait_screen ready '^A:$'
     for key in c r i t 2 4 ret; do echo "sendkey $key"; sleep .3; done
     wait_screen prompt "Abort, Retry, Ignore"
     echo "sendkey a"
-    wait_screen return '^AFRA>$'
+    wait_screen return '^AFR$'
     for key in d i r ret; do echo "sendkey $key"; sleep .3; done
     wait_screen listing '^        6 File\(s\)$'
     echo stop
@@ -74,11 +74,11 @@ cat screen.txt
 
 grep -Fq 'DOS 1.25 kernel (bare-metal)' screen.txt || { echo 'Missing kernel banner' >&2; exit 1; }
 grep -q '^AndLang COMMAND$' screen.txt || { echo 'Missing shell banner' >&2; exit 1; }
-grep -iqFx 'A>crit24' screen.txt || { echo 'CRIT24 did not run' >&2; exit 1; }
-grep -iqEq '^AFRA>dir$' screen.txt || { echo 'INT 24h markers missing or out of order (expected AFR glued to the next prompt)' >&2; exit 1; }
+grep -iqFx 'A:crit24' screen.txt || { echo 'CRIT24 did not run' >&2; exit 1; }
+awk '/^AFR$/ {mark=1} mark && /^A:dir$/ {found=1} END {exit !found}' screen.txt || { echo 'INT 24h markers missing or out of order (expected AFR before the next prompt)' >&2; exit 1; }
 grep -Fq '!' screen.txt && { echo 'CRIT24 printed a fail marker' >&2; exit 1; }
 grep -Fxq "$(printf 'CRIT24   COM%9d' "$crit24_size")" screen.txt || { echo "DIR missing CRIT24.COM $crit24_size" >&2; exit 1; }
-awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
+awk 'NF {last=$0} END {exit !(last == "A:")}' screen.txt || { echo 'Final prompt is not A:' >&2; exit 1; }
 
 echo "PASS: INT 24h shell handler returned AL=2 with AH preserved; custom handler via INT 21h AH=25h returned AL=1 (RETRY) and AL=0 (IGNORE) then AL=2 (ABORT), all honoured"
 EOF

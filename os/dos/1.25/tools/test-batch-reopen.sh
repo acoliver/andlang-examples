@@ -33,13 +33,13 @@ source /fixtures/qemu-vga.sh
     vga_line ret
     vga_wait 'Enter new time:' time-prompt 20 present
     vga_line ret
-    vga_wait 'A>' command-prompt 20 present
+    vga_wait 'A:' command-prompt 20 present
     vga_line r e o p e n spc h e l l o
     vga_wait 'HELLO    COM        8' batch-output 20
     echo stop; echo 'pmemsave 0xb8000 4000 screen.bin'; echo quit
 } | timeout 90 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none -drive file=/disk.img,if=floppy,format=raw,snapshot=on -monitor stdio >monitor.log
 od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' >screen.txt
-grep -Fxq 'A>DIR hello' screen.txt
+grep -Fxq 'A:DIR hello' screen.txt
 grep -Fxq 'HELLO    COM        8' screen.txt
 EOF
 echo 'PASS: replacement batch cursor advanced beyond 128 bytes and expanded %1 after reopening'

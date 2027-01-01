@@ -81,7 +81,7 @@ wait_for() {
         sleep .3
         if [[ -s $file ]]; then
             # Strip trailing spaces: VGA rows are padded to 80
-            # columns, so anchored patterns like ^A>$ need the
+            # columns, so anchored patterns like ^A:$ need the
             # same trim the final scrape applies.
             if [[ $ci == 1 ]]; then
                 if od -An -v -tu1 "$file" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' | grep -qi -- "$pattern"; then
@@ -112,15 +112,15 @@ type_keys() {
     type_keys ret
     wait_for 'Enter new time:' 60 || exit 1
     type_keys ret
-    wait_for '^A>$' 60 || exit 1
+    wait_for '^A:$' 60 || exit 1
     type_keys c l o c k s e t ret
-    wait_for 'A>clockset' 60 || exit 1
-    wait_for 'K123456789ABPA>' 120 || exit 1
+    wait_for 'A:clockset' 60 || exit 1
+    wait_for '^K123456789ABP$' 120 || exit 1
     type_keys d i r ret
-    wait_for 'A>dir' 60 || exit 1
+    wait_for 'A:dir' 60 || exit 1
     wait_for 'CLOCKSET COM' 60 || exit 1
     wait_for '        6 File(s)' 60 || exit 1
-    wait_for '^A>$' 60 || exit 1
+    wait_for '^A:$' 60 || exit 1
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit
@@ -132,13 +132,13 @@ od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++
 cat screen.txt
 
 grep -Fq 'DOS 1.25 kernel (bare-metal)' screen.txt || { echo 'Missing kernel banner' >&2; exit 1; }
-grep -Fxq 'A>clockset' screen.txt || { echo 'CLOCKSET did not run' >&2; exit 1; }
+grep -Fxq 'A:clockset' screen.txt || { echo 'CLOCKSET did not run' >&2; exit 1; }
 # The fixture prints the step markers on the prompt line, then 'P' and
 # the shell re-prompts for DIR.
-grep -Fxq 'K123456789ABPA>dir' screen.txt || { echo 'Console or clock markers missing' >&2; exit 1; }
+awk '/^K123456789ABP$/ {mark=1} mark && /^A:dir$/ {found=1} END {exit !found}' screen.txt || { echo 'Console or clock markers missing' >&2; exit 1; }
 echo 'PASS: raw output, non-consuming keyboard status, read/flush, ZF and preserved CF'
 grep -Fq 'CLOCKSET COM' screen.txt || { echo 'DIR after CLOCKSET missing fixture' >&2; exit 1; }
-awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
+awk 'NF {last=$0} END {exit !(last == "A:")}' screen.txt || { echo 'Final prompt is not A:' >&2; exit 1; }
 echo 'PASS: SETDATE (leap day, weekday, invalid dates rejected and preserved), SETTIME (fractional set honoured, invalid hours/seconds/hundredths rejected and preserved, clock advances and rolls over)'
 echo 'PASS: calendar rollover across midnight (2024-02-28 -> 2024-02-29, 2024-02-29 -> 2024-03-01, 2024-12-31 -> 2025-01-01, weekdays and GETDATE synced with GETTIME)'
 EOF

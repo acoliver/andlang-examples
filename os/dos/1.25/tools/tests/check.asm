@@ -9,7 +9,7 @@
 ;      magic in pmemsave dumps taken after TSR and after CHECK:
 ;      the address must be identical and the magic intact.
 ;
-; Observable result: 'C' on the prompt line, then a fresh "A> "
+; Observable result: 'C' on the prompt line, then a fresh "A:"
 ; prompt.
 
         org     0x100

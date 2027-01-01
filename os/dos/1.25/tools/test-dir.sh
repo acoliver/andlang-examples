@@ -83,12 +83,12 @@ rm -f poll-*.bin startup-*.bin screen.bin screen.txt monitor.log *.txt
     # Startup DATE/TIME prompts: the banner prints before the
     # prompts, so polling for the banner alone races the input.
     # Answer each prompt with an empty line, then wait for the
-    # first A> prompt before typing commands.
+    # first A: prompt before typing commands.
     vga_wait 'Enter new date:' date-prompt 20 present
     vga_line ret
     vga_wait 'Enter new time:' time-prompt 20 present
     vga_line ret
-    vga_wait 'A>' startup-prompt 20 present
+    vga_wait 'A:' startup-prompt 20 present
 
     IFS=';' read -ra commands <<< "$TYPED"
     for cmd in "${commands[@]}"; do
@@ -144,11 +144,11 @@ screen=build/dir-test/filtered-then-bare.txt
 
 # Per-command captures retain the complete output in command order,
 # independent of the VGA screen's 25-row scrolling window.
-expect_count_i "$screen" '^A>DIR \*\.COM$' 1 'DIR *.COM echo'
+expect_count_i "$screen" '^A:DIR \*\.COM$' 1 'DIR *.COM echo'
 expect_count "$screen" '^        3 File(s)$' 1 '3 File(s) count'
-expect_count_i "$screen" '^A>DIR$' 3 'bare DIR echoes'
-expect_count_i "$screen" '^A>DIR HELLO$' 1 'DIR HELLO echo'
-expect_count_i "$screen" '^A>DIR NOPE$' 1 'DIR NOPE echo'
+expect_count_i "$screen" '^A:DIR$' 3 'bare DIR echoes'
+expect_count_i "$screen" '^A:DIR HELLO$' 1 'DIR HELLO echo'
+expect_count_i "$screen" '^A:DIR NOPE$' 1 'DIR NOPE echo'
 
 # File lines: DOS125.COM survives only in the last two bare
 # listings; the other four files appear in all three surviving
@@ -171,10 +171,10 @@ awk '/^        3 File\(s\)$/ {n3=NR} /^        5 File\(s\)$/ {n5[++c5]=NR} /^   
      END {exit !(n3 < n5[1] && n5[1] < n1 && n1 < n5[2] && n5[2] < fn && fn < n5[3])}' "$screen" || { echo 'DIR counts out of order' >&2; exit 1; }
 
 # The HELLO block contains exactly one HELLO.COM line.
-awk 'BEGIN { IGNORECASE=1 } /^A>dir hello$/ {inblock=1; next} /^        1 File\(s\)$/ && inblock {inblock=0}
+awk 'BEGIN { IGNORECASE=1 } /^A:dir hello$/ {inblock=1; next} /^        1 File\(s\)$/ && inblock {inblock=0}
      inblock && /^HELLO    COM        8$/ {n++} END {exit !(n == 1)}' "$screen" || { echo 'DIR HELLO did not list exactly one HELLO.COM line' >&2; exit 1; }
 
-awk 'NF {last=$0} END {exit !(last == "A>")}' "$screen" || { echo 'Final prompt is not A>' >&2; exit 1; }
+awk 'NF {last=$0} END {exit !(last == "A:")}' "$screen" || { echo 'Final prompt is not A:' >&2; exit 1; }
 echo 'PASS: filtered-then-bare: bare DIRs after longer lines list all five files, DIR NOPE reports File not found, prompt returned'
 
 # --- Scenario 2: single-character '*' filter, then bare DIR ---
@@ -185,8 +185,8 @@ run_boot single-star 'd i r spc shift-8 ret;d i r ret'
 screen=build/dir-test/single-star.txt
 
 expect_count "${screen%.txt}-startup.txt" '^AndLang COMMAND$' 1 'shell banner'
-expect_count_i "$screen" '^A>DIR \*$' 1 'DIR * echo'
-expect_count_i "$screen" '^A>DIR$' 1 'bare DIR echo'
+expect_count_i "$screen" '^A:DIR \*$' 1 'DIR * echo'
+expect_count_i "$screen" '^A:DIR$' 1 'bare DIR echo'
 expect_count "$screen" "^$(printf 'DOS125   COM%9d' "$kernel_size")\$" 2 'DOS125.COM lines'
 expect_count "$screen" "^$(printf 'COMMAND  COM%9d' "$command_size")\$" 2 'COMMAND.COM lines'
 expect_count "$screen" "^$(printf 'CONFIG   SYS%9d' "$config_size")\$" 2 'CONFIG.SYS lines'
@@ -196,12 +196,12 @@ expect_count "$screen" '^        5 File(s)$' 2 '5 File(s) counts'
 expect_count "$screen" '^File not found$' 0 'unexpected File not found'
 
 # The DIR * block lists exactly the five files, each once.
-awk 'BEGIN { IGNORECASE=1 } /^A>dir \*$/ {inblock=1; next} /^        5 File\(s\)$/ && inblock {inblock=0}
+awk 'BEGIN { IGNORECASE=1 } /^A:dir \*$/ {inblock=1; next} /^        5 File\(s\)$/ && inblock {inblock=0}
      inblock && /^DOS125   COM / {n++} inblock && /^COMMAND  COM / {n++}
      inblock && /^CONFIG   SYS / {n++} inblock && /^STARTUP  BAT / {n++}
      inblock && /^HELLO    COM        8$/ {n++} END {exit !(n == 5)}' "$screen" || { echo 'DIR * block did not list exactly the five files' >&2; exit 1; }
 
-awk 'NF {last=$0} END {exit !(last == "A>")}' "$screen" || { echo 'Final prompt is not A>' >&2; exit 1; }
+awk 'NF {last=$0} END {exit !(last == "A:")}' "$screen" || { echo 'Final prompt is not A:' >&2; exit 1; }
 echo 'PASS: single-star: DIR * lists all five files and the following bare DIR lists them again'
 
 # --- Scenario 3: repeated spaces and one-letter filters ---
@@ -221,10 +221,10 @@ screen=build/dir-test/spaces-one-letter.txt
 expect_count "${screen%.txt}-startup.txt" '^AndLang COMMAND$' 1 'shell banner'
 # BRE: ' *' matches one or more spaces; the echoes print the
 # typed line as-is, so the gaps show as literal spaces.
-expect_count_i "$screen" '^A>DIR *Z$' 1 'DIR<spaces>Z echo'
-expect_count_i "$screen" '^A>DIR *HELLO$' 1 'DIR<spaces>HELLO echo'
-expect_count_i "$screen" '^A>DIR *D$' 1 'DIR<spaces>D echo'
-expect_count_i "$screen" '^A>DIR$' 1 'all-spaces DIR echo'
+expect_count_i "$screen" '^A:DIR *Z$' 1 'DIR<spaces>Z echo'
+expect_count_i "$screen" '^A:DIR *HELLO$' 1 'DIR<spaces>HELLO echo'
+expect_count_i "$screen" '^A:DIR *D$' 1 'DIR<spaces>D echo'
+expect_count_i "$screen" '^A:DIR$' 1 'all-spaces DIR echo'
 expect_count "$screen" "^$(printf 'DOS125   COM%9d' "$kernel_size")\$" 1 'DOS125.COM line'
 expect_count "$screen" "^$(printf 'COMMAND  COM%9d' "$command_size")\$" 1 'COMMAND.COM line'
 expect_count "$screen" "^$(printf 'CONFIG   SYS%9d' "$config_size")\$" 1 'CONFIG.SYS line'
@@ -240,10 +240,10 @@ awk '/^File not found$/ {fn[++c]=NR} /^        1 File\(s\)$/ {n1=NR} /^        5
      END {exit !(c == 2 && n1 > fn[1] && fn[2] > n1 && n5 > fn[2])}' "$screen" || { echo 'spaces-one-letter output out of order' >&2; exit 1; }
 
 # The spaced HELLO block contains exactly one HELLO.COM line.
-awk 'BEGIN { IGNORECASE=1 } /^A>dir *hello$/ {inblock=1; next} /^        1 File\(s\)$/ && inblock {inblock=0}
+awk 'BEGIN { IGNORECASE=1 } /^A:dir *hello$/ {inblock=1; next} /^        1 File\(s\)$/ && inblock {inblock=0}
      inblock && /^HELLO    COM        8$/ {n++} END {exit !(n == 1)}' "$screen" || { echo 'spaced DIR HELLO did not list exactly one HELLO.COM line' >&2; exit 1; }
 
-awk 'NF {last=$0} END {exit !(last == "A>")}' "$screen" || { echo 'Final prompt is not A>' >&2; exit 1; }
+awk 'NF {last=$0} END {exit !(last == "A:")}' "$screen" || { echo 'Final prompt is not A:' >&2; exit 1; }
 echo 'PASS: spaces-one-letter: repeated spaces parse, one-letter filters report File not found, all-spaces DIR lists all five files'
 
 # --- Scenario 4: DIRX is not DIR ---
@@ -255,9 +255,9 @@ run_boot dirx 'd i r x ret;d i r x spc h e l l o ret;d i r ret'
 screen=build/dir-test/dirx.txt
 
 expect_count "${screen%.txt}-startup.txt" '^AndLang COMMAND$' 1 'shell banner'
-expect_count_i "$screen" '^A>DIRX$' 1 'DIRX echo'
-expect_count_i "$screen" '^A>DIRX HELLO$' 1 'DIRX HELLO echo'
-expect_count_i "$screen" '^A>DIR$' 1 'bare DIR echo'
+expect_count_i "$screen" '^A:DIRX$' 1 'DIRX echo'
+expect_count_i "$screen" '^A:DIRX HELLO$' 1 'DIRX HELLO echo'
+expect_count_i "$screen" '^A:DIR$' 1 'bare DIR echo'
 expect_count "$screen" '^Bad command or file name$' 2 'Bad command for DIRX lines'
 expect_count "$screen" "^$(printf 'DOS125   COM%9d' "$kernel_size")\$" 1 'DOS125.COM line'
 expect_count "$screen" "^$(printf 'COMMAND  COM%9d' "$command_size")\$" 1 'COMMAND.COM line'
@@ -266,5 +266,5 @@ expect_count "$screen" "^$(printf 'STARTUP  BAT%9d' "$startup_size")\$" 1 'START
 expect_count "$screen" '^HELLO    COM        8$' 1 'HELLO.COM line'
 expect_count "$screen" '^        5 File(s)$' 1 '5 File(s) count'
 
-awk 'NF {last=$0} END {exit !(last == "A>")}' "$screen" || { echo 'Final prompt is not A>' >&2; exit 1; }
+awk 'NF {last=$0} END {exit !(last == "A:")}' "$screen" || { echo 'Final prompt is not A:' >&2; exit 1; }
 echo 'PASS: dirx: DIRX and DIRX HELLO report Bad command, the following bare DIR lists all five files'

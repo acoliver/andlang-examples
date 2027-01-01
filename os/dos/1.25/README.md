@@ -27,20 +27,20 @@ qemu-system-i386 -m 4 -boot a -nic none -no-reboot \
 ```
 
 The disk boots, runs `AUTOEXEC.BAT` (`REM AndLang DOS 1.25`, then `DIR`)
-and stops at the `A>` prompt. `DIR` lists these files:
+and stops at the `A:` prompt. `DIR` lists these files:
 
 ```text
-DOS125.COM 48726
-COMMAND.COM 18816
+DOS125.COM 41260
+COMMAND.COM 18432
 AUTOEXEC.BAT 27
-EDLIN.COM 9054
+EDLIN.COM 9196
 TRANS.COM 17790
-ASM.COM 28418
+ASM.COM 28438
 HEX2BIN.COM 3312
 7 File(s)
 ```
 
-The sizes come from the 2026-12-31 build. They change when the source or
+The sizes come from the 2027-01-01 build. They change when the source or
 toolchain changes.
 
 Keep `session.img` for your own files. To reopen it, quit QEMU at the DOS
@@ -144,7 +144,7 @@ crossing the stack start. It does not link or execute the guest.
 
 ## Make a program on the floppy
 
-Start with a fresh copy of the disk. At `A>`, type `edlin proof.z80`. At
+Start with a fresh copy of the disk. At `A:`, type `edlin proof.z80`. At
 the editor's `*` prompt, type `i` and press Enter. Type these six lines,
 pressing Enter after each:
 
@@ -158,7 +158,7 @@ end
 ```
 
 Press Enter on the empty `7:` line to finish inserting. Type `w` to write
-the file, then `e` to exit. Back at `A>`, enter:
+the file, then `e` to exit. Back at `A:`, enter:
 
 ```text
 trans proof
@@ -181,17 +181,17 @@ through the program segment prefix. `ASM` writes `PROOF.PRN` and `PROOF.HEX`:
 The terminating line is ten zeroes, followed in the file by CRLF and Ctrl-Z.
 
 
-`HEX2BIN` turns that into `PROOF.COM`. The program prints `A` with no
-newline, so the next prompt reads `AA>`. Quit QEMU, boot the same
+`HEX2BIN` turns that into `PROOF.COM`. The program prints `A`, and
+`COMMAND` starts a new line before its next prompt. Quit QEMU, boot the same
 `session.img`, then run `type saved.txt` and `proof`. You see the source
-and `AA>` again.
+and `A` again.
 
 To run this whole procedure automatically, use
 `bash tools/test-work.sh` after building. It needs Docker with
 `qemutest:x86` and host Perl. It prints its working directory under
 `build/` and leaves the resulting disk there as `saved.img`.
 
-## Commands at `A>`
+## Commands at `A:`
 
 `COMMAND.COM` uses 8.3 filenames in the root directory. Put a space between
 a command and its switches. `B:` works if you attached a second floppy.
@@ -256,12 +256,12 @@ Abort, Retry, Ignore?
 | --- | --- |
 | `A` | Abandons the operation and returns control through the abort path. |
 | `R` | Tries again from the sector that failed. |
-| `I` | Skips the failed sector and continues. Data may be wrong or missing. |
+| `I` | Gives up on the rest of that transfer and continues. Data may be wrong or missing. |
 
 A damaged file allocation table prints `File allocation table bad` with the
 drive, and the operation is abandoned without a prompt.
 
-You can change floppies at the `A>` prompt. If a program replaces the disk
+You can change floppies at the `A:` prompt. If a program replaces the disk
 before its data is written, that data is dropped and the new disk is left
 alone.
 

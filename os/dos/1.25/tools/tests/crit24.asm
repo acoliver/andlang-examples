@@ -27,7 +27,7 @@
 ;   4. Terminate with INT 21h AH=00h; the shell must re-prompt.
 ;
 ; Observable result on the VGA text screen: "AFR" glued to the
-; next prompt, then a fresh "A> " that DIR can be typed at.
+; next prompt, then a fresh "A:" that DIR can be typed at.
 
         org     0x100
 

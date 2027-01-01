@@ -47,7 +47,7 @@
 #   13. COPY ONE.TXT OSRC.TXT preserves the original source.
 #   14. COPY ONE.TXT+ONE.TXT ONE.TXT is last because it mutates ONE.TXT.
 #
-# The final screen line is a fresh A> prompt; every destination is
+# The final screen line is a fresh A: prompt; every destination is
 # byte-compared on the disposable disk.
 set -eu
 
@@ -77,7 +77,7 @@ cp /tmp/test.img ./test.img
 # prompt: it prints the banner, then asks for a date, then a
 # time. The banner is visible while the date prompt is still
 # waiting, so polling for the banner alone is not enough: answer
-# each prompt with an empty line, then wait for the A> prompt
+# each prompt with an empty line, then wait for the A: prompt
 # before typing commands. The drive is writable (no snapshot=on)
 # so the copies persist in test.img for the byte comparison
 # below. QEMU key names: 'spc' for the space bar, 'dot' for '.',
@@ -105,7 +105,7 @@ cp /tmp/test.img ./test.img
     echo 'sendkey ret'
     wait_for_screen 'Enter new time:' time
     echo 'sendkey ret'
-    wait_for_screen 'A>' prompt
+    wait_for_screen 'A:' prompt
     for key in c o p y spc o n e dot t x t shift-equal t w o dot t x t shift-equal t h r e e dot t x t spc c o n c a t dot t x t ret; do echo "sendkey $key"; sleep .1; done
     sleep 1
     for key in c o p y spc c o n c a t dot t x t spc c f i r s t dot t x t ret; do echo "sendkey $key"; sleep .1; done
@@ -157,9 +157,9 @@ cat screen.txt
 # end, so assertions rely on the byte comparisons below and on
 # the messages that survive. The last commands' echoes and
 # messages must be visible.
-grep -q '^A>copy one.txt+one.txt one.txt$' screen.txt || { echo 'Final self-append COPY echo missing' >&2; exit 1; }
-grep -q '^A>copy one.txt+two.txt concat.txt$' screen.txt || { echo 'Replacement COPY echo missing' >&2; exit 1; }
-awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
+grep -q '^A:copy one.txt+one.txt one.txt$' screen.txt || { echo 'Final self-append COPY echo missing' >&2; exit 1; }
+grep -q '^A:copy one.txt+two.txt concat.txt$' screen.txt || { echo 'Replacement COPY echo missing' >&2; exit 1; }
+awk 'NF {last=$0} END {exit !(last == "A:")}' screen.txt || { echo 'Final prompt is not A:' >&2; exit 1; }
 
 # Byte-level comparison on the disposable disk. The root
 # directory is sector 19; each entry's first cluster is at +26

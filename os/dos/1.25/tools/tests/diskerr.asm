@@ -1,11 +1,14 @@
 ; Disk error probe. B: is a blank 1.44 MB disk. An INT 13h hook fails every
 ; request that covers one chosen sector of B:. Checks the DOS error codes from
-; INT 25h, that Retry and Ignore resume at the failed sector of a FAT write,
-; and that a chain link past the end of the disk is reported as a bad FAT.
+; INT 25h, that Retry resumes at the failed sector of a FAT write, that Ignore
+; and undefined replies abandon that copy of the FAT, that a failed verify read
+; is reported as a write error, and that a chain link past the end of the disk
+; is reported as a bad FAT.
 ; Prints ERRORS OK, or FAIL and the letter of the failed check.
         bits 16
         org 100h
 SPT     equ 18
+FATSIZ  equ 9
 BADSEC  equ 4                   ; inside the nine-sector first FAT
 
 %macro check 2
@@ -89,7 +92,7 @@ start:
         cmp word [resumed], BADSEC
         check je, 'J'
 
-        ; --- Ignore: only the failed sector is skipped ---
+        ; --- Ignore: the rest of this FAT copy is abandoned ---
         mov byte [crit_count], 0
         mov byte [action], 0
         mov dx, fcb2
@@ -97,11 +100,52 @@ start:
         check je, 'K'
         cmp byte [crit_count], 1
         check je, 'L'
-        cmp word [resumed], BADSEC+1
+        cmp word [resumed], 1+FATSIZ
         check je, 'M'
+
+        ; --- an undefined reply acts as Ignore ---
+        mov byte [crit_count], 0
+        mov byte [action], 3
+        mov dx, fcb3
+        call create_file
+        check je, 'V'
+        cmp byte [crit_count], 1
+        check je, 'W'
+        cmp word [resumed], 1+FATSIZ
+        check je, 'X'
+
+        ; --- a failed verify read is a write error; Retry writes again ---
+        mov byte [crit_count], 0
+        mov byte [action], 1
+        mov byte [only], 2
+        mov ax, 2e01h
+        mov dl, 0
+        int 21h
+        mov dx, fcb4
+        call create_file
+        pushf
+        mov ax, 2e00h
+        mov dl, 0
+        int 21h
+        popf
+        mov byte [only], 0
+        check je, 'Y'
+        cmp byte [crit_count], 1
+        check je, 'Z'
+        cmp word [crit_ax], 0301h
+        check je, '1'
+        cmp word [crit_dx], BADSEC
+        check je, '2'
+        cmp word [crit_di], 4
+        check je, '3'
+        cmp word [resumed], BADSEC
+        check je, '4'
+        cmp byte [resumed_ah], 3
+        check je, '5'
 
         ; --- link the first file's cluster 2 to F00h, past the last cluster ---
         mov byte [crit_count], 0
+        mov byte [action], 0
         mov al, 1
         mov bx, dta
         mov cx, 1
@@ -138,12 +182,16 @@ start:
         mov dx, fcb1
         mov ah, 14h
         int 21h
+        ; The bad link is reported, then the read of its sector fails and is
+        ; ignored, so the record counts as read.
         or al, al
-        check jnz, 'S'
-        cmp byte [crit_count], 1
+        check jz, 'S'
+        cmp byte [crit_count], 2
         check je, 'T'
-        cmp word [crit_ax], 8001h
+        cmp word [first_ax], 8001h
         check je, 'U'
+        cmp word [crit_ax], 0601h
+        check je, '6'
 
         mov dx, passed
         jmp short finish
@@ -204,8 +252,7 @@ on_disk:
         push ax
         push bx
         push dx
-        mov bl, al                      ; BX = sector count
-        xor bh, bh
+        mov bx, ax                      ; BL = sector count, BH = function
         mov al, ch
         mov ah, 2
         mul ah
@@ -220,11 +267,18 @@ on_disk:
         je .range
         mov byte [cs:watch], 0
         mov [cs:resumed], ax
+        mov [cs:resumed_ah], bh
 .range:
         cmp byte [cs:armed], 0
         je .pass
+        cmp byte [cs:only], 0
+        je .either
+        cmp bh, [cs:only]
+        jne .pass
+.either:
         cmp ax, BADSEC
         ja .pass
+        xor bh, bh
         add ax, bx
         cmp ax, BADSEC
         jbe .pass
@@ -244,6 +298,10 @@ on_disk:
         jmp far [cs:old13]
 
 on_critical:
+        cmp byte [cs:crit_count], 0
+        jne .later
+        mov [cs:first_ax], ax
+.later:
         mov [cs:crit_ax], ax
         mov [cs:crit_dx], dx
         mov [cs:crit_di], di
@@ -258,13 +316,20 @@ fcb1        db 2, 'ONE     BIN'
             times 25 db 0
 fcb2        db 2, 'TWO     BIN'
             times 25 db 0
+fcb3        db 2, 'THREE   BIN'
+            times 25 db 0
+fcb4        db 2, 'FOUR    BIN'
+            times 25 db 0
 old13       dd 0
+only        db 0                ; INT 13h function to fail, 0 for both
+resumed_ah  db 0
 status      db 0
 armed       db 0
 watch       db 0
 action      db 0
 crit_count  db 0
 crit_ax     dw 0
+first_ax    dw 0                ; AX of the first call
 crit_dx     dw 0
 crit_di     dw 0
 resumed     dw 0

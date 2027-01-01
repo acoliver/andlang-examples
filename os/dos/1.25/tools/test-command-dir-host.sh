@@ -148,6 +148,7 @@ static mut RESULT_COUNT: u8 = 1
 static mut RESULT_INDEX: u8 = 0
 static mut PAUSE_CALLS: u8 = 0
 static mut NOT_FND: [u8; 16] = [70,105,108,101,32,110,111,116,32,102,111,117,110,100,36,0]
+static mut BADDRV: [u8; 29] = [73,110,118,97,108,105,100,32,100,114,105,118,101,32,115,112,101,99,105,102,105,99,97,116,105,111,110,36,0]
 static mut FILE_COUNT_TAIL: [u8; 10] = [32,70,105,108,101,40,115,41,36,0]
 static mut DIR_TWO_SP: [u8; 3] = [32,32,36]
 static mut DIR_NAME_SEP: [u8; 2] = [46,36]

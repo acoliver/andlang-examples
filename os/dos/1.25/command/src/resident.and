@@ -303,13 +303,15 @@ fn finish_ctrlc() {
 fn prompt_disk() {
     unsafe {
         print_str(NEED_DISK.as_mut_ptr())
-        const _ = read_flush()
-        print_crlf()
+        // AH=0Ch, AL=07h: no echo and no Ctrl-C check.
+        var r: Regs = Regs { ax: 0x0C07, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const _ = std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r))
     }
 }
 
 // Read the transient part from COMMAND.COM into the DTA that resident.asm
-// set. The build aligns it to 128-byte records.
+// set. The build aligns it to 128-byte records. As in LOADCOM, a file that is
+// too short is reported as invalid, and a missing one is only asked for.
 @unchecked
 fn load_transient() -> bool {
     unsafe {
@@ -329,7 +331,9 @@ fn load_transient() -> bool {
         std.ptr.write(f.offset(36), 0)
         const count = res_word(RES_TRANSLEN) >> 7
         const (status, got) = fcb_read_block(f, count)
-        status == 0 && got == count
+        if status == 0 && got == count { return true }
+        print_str(BAD_COMMAND.as_mut_ptr())
+        false
     }
 }
 
