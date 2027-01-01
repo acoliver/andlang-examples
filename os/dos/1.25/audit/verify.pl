@@ -57,7 +57,13 @@ for (rows('audit/areas.txt')) {
     my @anchors;
     for my $f (split /,/,$func) {
         next if $f eq '-';
-        my $pos=$fn{$p}{$f} or die "unknown guest function $p $f";
+        # unit/name is a function in another source file beside the mapped one.
+        my ($path,$name)=($p,$f);
+        if ($f =~ m{^(\w+)/(\w+)$}) {
+            ($path,$name)=("$1.and",$2);
+            $path=$1.$path if $p =~ m{^(.*/)};
+        }
+        my $pos=$fn{$path}{$name} or die "unknown guest function $path $name";
         push @anchors,"$f:$pos";
     }
     $area{$file}{$n}=[$id, @anchors ? join(',',@anchors) : '-', $test];

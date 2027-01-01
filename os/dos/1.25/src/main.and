@@ -1550,18 +1550,22 @@ fn change_line(drv: u8) -> bool {
 }
 
 // Record a media change before a transfer can clear the signal. Only a head
-// step resets the line, so read cylinder 1. Overwrites BOOTBUF.
+// step resets the line. The head may already be on cylinder 1, so read
+// cylinder 0 too before deciding that the line is stuck. Overwrites BOOTBUF.
 @unchecked
 fn note_disk_change(drv: u8) {
     unsafe {
         const bit = (1 << drv) as! u8
         if (NOCHGLINE & bit) != 0 || !change_line(drv) { return }
-        const st = int13_transfer(0x02, drv, 0, 1, 1, 1, BOOTBUF.as_mut_ptr())
+        var st = int13_transfer(0x02, drv, 0, 1, 1, 1, BOOTBUF.as_mut_ptr())
         if st == 0 && change_line(drv) {
-            NOCHGLINE = NOCHGLINE | bit
-        } else {
-            DSKCHG = DSKCHG | bit
+            st = int13_transfer(0x02, drv, 0, 0, 1, 1, BOOTBUF.as_mut_ptr())
+            if st == 0 && change_line(drv) {
+                NOCHGLINE = NOCHGLINE | bit
+                return
+            }
         }
+        DSKCHG = DSKCHG | bit
     }
 }
 
@@ -3014,6 +3018,10 @@ fn fcb_read_random_block(drv: u8, fcb: *mut u8, dta: *mut u8, dta_capacity: u32,
             return dev_result
         }
 
+        const size = (std.ptr.read(fcb.offset(16)) as! u32)
+            | ((std.ptr.read(fcb.offset(17)) as! u32) << 8)
+            | ((std.ptr.read(fcb.offset(18)) as! u32) << 16)
+            | ((std.ptr.read(fcb.offset(19)) as! u32) << 24)
         var done: u16 = 0
         var result: u8 = 0
         while done < requested {
@@ -3021,10 +3029,21 @@ fn fcb_read_random_block(drv: u8, fcb: *mut u8, dta: *mut u8, dta_capacity: u32,
             std.ptr.write(fcb.offset(12), (record / 128) as! u8)
             std.ptr.write(fcb.offset(13), ((record / 128) >> 8) as! u8)
             std.ptr.write(fcb.offset(32), (record % 128) as! u8)
-            const status = fcb_read_seq_piece(drv, fcb, dta.offset((done as u32 * recsize) as! isize), 0, recsize as! u16, recsize as! u16)
+            // Read the whole records left in this sector together. A failed
+            // read still stops at the first record that needs the sector.
+            var group: u16 = 1
+            if record <= 0xFFFFFFFF / recsize && record * recsize < size {
+                const pos = record * recsize
+                var room = 512 - pos % 512
+                if room > size - pos { room = size - pos }
+                room = room / recsize
+                if room > (requested - done) as u32 { room = (requested - done) as u32 }
+                if room > 1 { group = room as! u16 }
+            }
+            const status = fcb_read_seq_piece(drv, fcb, dta.offset((done as u32 * recsize) as! isize), 0, recsize as! u16, group * recsize as! u16)
             if status == 1 { result = 1; break }
             if status == 0xFF { result = status; break }
-            done = done + 1
+            done = done + group
             if status == 3 { result = 3; break }
         }
         std.ptr.write(actual, done)
@@ -5404,7 +5423,11 @@ fn upper_parse(c: u8) -> u8 {
 @interrupt
 @unchecked
 fn int20_handler(r: Intpack) -> u16 {
-    abort_to_shell()
+    unsafe {
+        // Kernel code needs SS == DS, so leave the program's stack first.
+        if COM_PSP != 0 { std.x86.set_ss_sp(SHELL_SS, SHELL_SP) }
+        abort_to_shell()
+    }
 }
 
 @interrupt
@@ -5611,6 +5634,7 @@ fn int27_handler(r: Intpack) -> u16 {
     unsafe {
         TSR_KEEP = r.dx
         TSR_PSP = r.cs
+        if COM_PSP != 0 { std.x86.set_ss_sp(SHELL_SS, SHELL_SP) }
         int27_release()
     }
 }

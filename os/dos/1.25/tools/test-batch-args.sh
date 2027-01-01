@@ -16,6 +16,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 mkdir -p build/batch-args-test
+rm -f build/batch-args-test/{poll,screen}.bin
 docker run --rm -i --platform linux/amd64 -v "$PWD/build/dos125.img:/disk.img:ro" \
     -v "$PWD/build/batch-args-test:/results" -w /tmp qemutest:x86 bash -eu <<'EOF'
 cp /disk.img work.img

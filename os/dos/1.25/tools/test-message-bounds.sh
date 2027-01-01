@@ -5,7 +5,8 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export ANDLANG_CACHE_DIR="$tmp/cache"
-sed -n '/^static CRIT24_/p; /^fn bios_print(/,/^}/p; /^fn crit24_text(/,/^}/p; /^fn print_2digit(/,/^}/p' command/src/main.and > "$tmp/messages.and"
+sed -n '/^static CRIT24_/p; /^fn bios_print(/,/^}/p; /^fn crit24_text(/,/^}/p' command/src/resident.and > "$tmp/messages.and"
+sed -n '/^fn print_2digit(/,/^}/p' command/src/main.and >> "$tmp/messages.and"
 cat >> "$tmp/messages.and" <<'EOF'
 fn bios_out(c: u8) { const ch = c as! char; print("{ch}") }
 fn con_out(c: u8) { bios_out(c) }

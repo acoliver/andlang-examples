@@ -1,0 +1,376 @@
+// Resident part of COMMAND.COM for MS-DOS 1.25.
+//
+// resident.asm enters main after startup and whenever a program ends. It has
+// already summed the transient part into RES_CURSUM and pointed the DTA at
+// the transient load address. main handles Ctrl-C, reloads the transient part
+// when a program has overwritten it, and passes on the memory layout.
+//
+// Everything here stays in memory under programs. build-command.sh fails the
+// build when it exceeds 5 KB, including the PSP and both stacks.
+
+@repr(C)
+struct Regs {
+    ax: u16
+    bx: u16
+    cx: u16
+    dx: u16
+    si: u16
+    di: u16
+    bp: u16
+    sp: u16
+}
+
+// Saved-register frame for the @interrupt handlers, in OpenWatcom's INTPACKW
+// layout.
+@repr(C)
+struct Intpack {
+    gs: u16
+    fs: u16
+    es: u16
+    ds: u16
+    di: u16
+    si: u16
+    bp: u16
+    sp: u16
+    bx: u16
+    dx: u16
+    cx: u16
+    ax: u16
+    ip: u16
+    cs: u16
+    flags: u32
+}
+
+// Fixed offsets in resident.asm.
+const RES_TPA: u16 = 0x104
+const RES_TRANSEG: u16 = 0x106
+const RES_TRANSOFF: u16 = 0x108
+const RES_TRANSLEN: u16 = 0x10A
+const RES_FIRST: u16 = 0x10C
+const RES_BATCH: u16 = 0x10D
+const RES_CRITSP: u16 = 0x10E
+const RES_CURSUM: u16 = 0x110
+const RES_AGAIN: u16 = 0x112
+
+static mut SUM: u16 = 0
+static mut LOADING: u8 = 0
+static mut LOADED: u8 = 0
+static mut CTRL_C_PENDING: u8 = 0
+static mut PARAMS: [u8; 6] = [0; 6]
+static mut COM_FCB: [u8; 37] = [0,67,79,77,77,65,78,68,32,67,79,77,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] // "COMMAND COM"
+static mut END_BATCH_MSG: [u8; 28] = [84,101,114,109,105,110,97,116,101,32,98,97,116,99,104,32,106,111,98,32,40,89,47,78,41,63,32,36] // "Terminate batch job (Y/N)? $"
+static mut BAD_COMMAND: [u8; 22] = [13,10,73,110,118,97,108,105,100,32,67,79,77,77,65,78,68,46,67,79,77,36] // "CR LF Invalid COMMAND.COM$"
+static mut NEED_DISK: [u8; 68] = [13,10,73,110,115,101,114,116,32,68,79,83,32,100,105,115,107,32,105,110,32,100,101,102,97,117,108,116,32,100,114,105,118,101,13,10,97,110,100,32,115,116,114,105,107,101,32,97,110,121,32,107,101,121,32,119,104,101,110,32,114,101,97,100,121,13,10,36] // "CR LF Insert DOS disk in default drive CR LF and strike any key when ready CR LF$"
+
+@unchecked
+fn res_byte(off: u16) -> u8 {
+    unsafe { std.ptr.read((off as usize) as *mut u8) }
+}
+
+@unchecked
+fn set_res_byte(off: u16, v: u8) {
+    unsafe { std.ptr.write((off as usize) as *mut u8, v) }
+}
+
+@unchecked
+fn res_word(off: u16) -> u16 {
+    (res_byte(off) as! u16) | ((res_byte(off + 1) as! u16) << 8)
+}
+
+@unchecked
+fn set_res_word(off: u16, v: u16) {
+    set_res_byte(off, (v & 0xFF) as! u8)
+    set_res_byte(off + 1, (v >> 8) as! u8)
+}
+
+@unchecked
+fn con_out(c: u8) {
+    unsafe {
+        var r: Regs = Regs { ax: 0x0200, bx: 0, cx: 0, dx: c as! u16, si: 0, di: 0, bp: 0, sp: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        const _ = std.x86.interrupt(0x21, rp)
+    }
+}
+
+@unchecked
+fn read_flush() -> u8 {
+    unsafe {
+        var r: Regs = Regs { ax: 0x0C01, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const _ = std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r))
+        (r.ax & 0xFF) as! u8
+    }
+}
+
+@unchecked
+fn print_str(p: *mut u8) {
+    unsafe {
+        var r: Regs = Regs { ax: 0x0900, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        (*rp).dx = p as usize as! u16
+        const _ = std.x86.interrupt(0x21, rp)
+    }
+}
+
+@unchecked
+fn print_crlf() {
+    con_out(0x0D)
+    con_out(0x0A)
+}
+
+@unchecked
+fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
+    unsafe {
+        var r: Regs = Regs { ax: ah << 8, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        (*rp).dx = fcb as usize as! u16
+        const _ = std.x86.interrupt(0x21, rp)
+        (r.ax & 0xFF) as! u8
+    }
+}
+
+@unchecked
+fn fcb_read_block(fcb: *mut u8, count: u16) -> (u8, u16) {
+    unsafe {
+        var r: Regs = Regs { ax: 0x2700, bx: 0, cx: count, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        (*rp).dx = fcb as usize as! u16
+        const _ = std.x86.interrupt(0x21, rp)
+        ((r.ax & 0xFF) as! u8, r.cx)
+    }
+}
+
+// INT 27h: keep DX bytes of the program (COMMAND.ASM RESIDENT). Later
+// programs load above the kept block.
+@interrupt
+@unchecked
+fn tsr_handler(r: Intpack) -> u16 {
+    unsafe {
+        // The prologue's DGROUP segment constant is not relocated in a .COM.
+        std.x86.restore_ds_from_cs()
+        const keep = ((r.dx as! u32 + 15) >> 4) as! u16
+        const limit = res_word(RES_TRANSEG)
+        var next = r.cs + keep
+        if next < r.cs || next > limit { next = limit }
+        if next > res_word(RES_TPA) { set_res_word(RES_TPA, next) }
+        std.x86.resume_int22()
+        loop {}
+    }
+}
+
+// INT 23h: main finishes the Ctrl-C work on the resident stack.
+@interrupt
+@unchecked
+fn ctrlc_handler(r: Intpack) -> u16 {
+    unsafe {
+        std.x86.restore_ds_from_cs()
+        CTRL_C_PENDING = 1
+        std.x86.resume_int22()
+        loop {}
+    }
+}
+
+// INT 24h messages. The handler uses the BIOS for its console because the
+// error came from inside INT 21h.
+static CRIT24_E0: [u8; 14] = [87,114,105,116,101,32,112,114,111,116,101,99,116,36] // "Write protect$"
+static CRIT24_E2: [u8; 10] = [78,111,116,32,114,101,97,100,121,36] // "Not ready$"
+static CRIT24_E4: [u8; 5] = [68,97,116,97,36] // "Data$"
+static CRIT24_E6: [u8; 5] = [83,101,101,107,36] // "Seek$"
+static CRIT24_E8: [u8; 17] = [83,101,99,116,111,114,32,110,111,116,32,102,111,117,110,100,36] // "Sector not found$"
+static CRIT24_E10: [u8; 12] = [87,114,105,116,101,32,102,97,117,108,116,36] // "Write fault$"
+static CRIT24_E12: [u8; 5] = [68,105,115,107,36] // "Disk$"
+static CRIT24_READ: [u8; 15] = [32,101,114,114,111,114,32,114,101,97,100,105,110,103,36] // " error reading$"
+static CRIT24_WRITE: [u8; 15] = [32,101,114,114,111,114,32,119,114,105,116,105,110,103,36] // " error writing$"
+static CRIT24_BADFAT: [u8; 27] = [70,105,108,101,32,97,108,108,111,99,97,116,105,111,110,32,116,97,98,108,101,32,98,97,100,44,36] // "File allocation table bad,$"
+static CRIT24_DRIVE: [u8; 8] = [32,100,114,105,118,101,32,36] // " drive $"
+static CRIT24_PROMPT: [u8; 23] = [65,98,111,114,116,44,32,82,101,116,114,121,44,32,73,103,110,111,114,101,63,32,36] // "Abort, Retry, Ignore? $"
+static CRIT24_NL: [u8; 3] = [13, 10, 36] // CR LF $
+static mut CRIT_AX: u16 = 0
+static mut CRIT_DI: u16 = 0
+static mut CRIT_SS: u16 = 0
+static mut CRIT_SP: u16 = 0
+
+@unchecked
+fn bios_out(c: u8) {
+    unsafe {
+        var r: Regs = Regs { ax: (0x0E << 8) | c as! u16, bx: 0x0007, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const rp = std.ptr.addr_of_mut(mut r)
+        const _ = std.x86.interrupt(0x10, rp)
+    }
+}
+
+@unchecked
+fn bios_in() -> u8 {
+    unsafe {
+        var r: Regs = Regs { ax: 0, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const _ = std.x86.interrupt(0x16, std.ptr.addr_of_mut(mut r))
+        (r.ax & 0xFF) as! u8
+    }
+}
+
+fn bios_print(bytes: [u8]) {
+    for c in bytes {
+        if c == 0x24 { break }
+        bios_out(c)
+    }
+}
+
+// COMMAND.ASM DSKERR's message. AH bit 7 is a bad FAT and bit 0 a write, AL
+// the drive, and DI the even error code; anything above 12 is "Disk".
+fn crit24_text(ax: u16, di: u16) {
+    bios_print(CRIT24_NL[..])
+    if (ax & 0x8000) != 0 {
+        bios_print(CRIT24_BADFAT[..])
+    } else {
+        match di & 0xFF {
+            0 => bios_print(CRIT24_E0[..]),
+            2 => bios_print(CRIT24_E2[..]),
+            4 => bios_print(CRIT24_E4[..]),
+            6 => bios_print(CRIT24_E6[..]),
+            8 => bios_print(CRIT24_E8[..]),
+            10 => bios_print(CRIT24_E10[..]),
+            _ => bios_print(CRIT24_E12[..]),
+        }
+        if (ax & 0x0100) != 0 { bios_print(CRIT24_WRITE[..]) } else { bios_print(CRIT24_READ[..]) }
+    }
+    bios_print(CRIT24_DRIVE[..])
+    bios_out(65 + (ax as! u8))
+    bios_print(CRIT24_NL[..])
+}
+
+@unchecked
+fn critical_prompt() -> u16 {
+    unsafe {
+        crit24_text(CRIT_AX, CRIT_DI)
+        if LOADING != 0 {
+            // Abort returns to resume_shell, which starts the reload again.
+            bios_print(NEED_DISK[..])
+            const _ = bios_in()
+            bios_print(CRIT24_NL[..])
+            return 2
+        }
+        if (CRIT_AX & 0x8000) != 0 { return 2 }
+        loop {
+            bios_print(CRIT24_PROMPT[..])
+            const typed = bios_in()
+            bios_out(typed)
+            bios_print(CRIT24_NL[..])
+            const a = typed & 0x5F
+            if a == 65 { return 2 }
+            if a == 82 { return 1 }
+            if a == 73 { return 0 }
+        }
+    }
+}
+
+@interrupt
+@unchecked
+fn crit24_handler(r: Intpack) -> u16 {
+    unsafe {
+        std.x86.restore_ds_from_cs()
+        // Avoid BP-relative locals across the switch. The resident stack may
+        // be in use by a reload, so this handler has its own.
+        CRIT_AX = r.ax
+        CRIT_DI = r.di
+        CRIT_SS = std.x86.get_ss()
+        CRIT_SP = std.x86.get_sp()
+        std.x86.set_ss_sp(std.x86.get_ds(), res_word(RES_CRITSP))
+        std.x86.sti()
+        CRIT_AX = (CRIT_AX & 0xFF00) | critical_prompt()
+        std.x86.cli()
+        std.x86.set_ss_sp(CRIT_SS, CRIT_SP)
+        CRIT_AX
+    }
+}
+
+// COMMAND.ASM CONTC: reset the disks and offer to end a batch job.
+@unchecked
+fn finish_ctrlc() {
+    unsafe {
+        var r: Regs = Regs { ax: 0x0D00, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const _ = std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r))
+        if res_byte(RES_BATCH) == 0 { return }
+        loop {
+            print_str(END_BATCH_MSG.as_mut_ptr())
+            const a = read_flush() & 0x5F
+            if a == 0x4E { return }
+            if a == 0x59 { set_res_byte(RES_BATCH, 0); return }
+            print_crlf()
+        }
+    }
+}
+
+@unchecked
+fn prompt_disk() {
+    unsafe {
+        print_str(NEED_DISK.as_mut_ptr())
+        const _ = read_flush()
+        print_crlf()
+    }
+}
+
+// Read the transient part from COMMAND.COM into the DTA that resident.asm
+// set. The build aligns it to 128-byte records.
+@unchecked
+fn load_transient() -> bool {
+    unsafe {
+        const f = COM_FCB.as_mut_ptr()
+        var i: u8 = 12
+        while i < 37 {
+            std.ptr.write(f.offset(i as! isize), 0)
+            i = i + 1
+        }
+        if fcb_call(0x0F, f) != 0 { return false }
+        const record = res_word(RES_TRANSOFF) >> 7
+        std.ptr.write(f.offset(14), 128)
+        std.ptr.write(f.offset(15), 0)
+        std.ptr.write(f.offset(33), record as! u8)
+        std.ptr.write(f.offset(34), 0)
+        std.ptr.write(f.offset(35), 0)
+        std.ptr.write(f.offset(36), 0)
+        const count = res_word(RES_TRANSLEN) >> 7
+        const (status, got) = fcb_read_block(f, count)
+        status == 0 && got == count
+    }
+}
+
+@unchecked
+fn main() {
+    unsafe {
+        std.x86.set_vector(0x23, ctrlc_handler)
+        std.x86.set_vector(0x24, crit24_handler)
+        std.x86.set_vector(0x27, tsr_handler)
+        set_res_byte(RES_AGAIN, 1)
+        if CTRL_C_PENDING != 0 {
+            CTRL_C_PENDING = 0
+            finish_ctrlc()
+            return
+        }
+        const sum = res_word(RES_CURSUM)
+        if res_byte(RES_FIRST) != 0 { SUM = sum }
+        if sum != SUM {
+            if LOADED != 0 {
+                print_str(BAD_COMMAND.as_mut_ptr())
+                prompt_disk()
+            }
+            LOADED = 0
+            LOADING = 1
+            while !load_transient() { prompt_disk() }
+            LOADING = 0
+            LOADED = 1
+            return
+        }
+        LOADING = 0
+        LOADED = 0
+        // The transient part's parameter area: end of memory, program
+        // segment and resident segment at offsets 2, 4 and 6.
+        PARAMS[0] = res_byte(2)
+        PARAMS[1] = res_byte(3)
+        PARAMS[2] = res_byte(RES_TPA)
+        PARAMS[3] = res_byte(RES_TPA + 1)
+        const own = std.x86.get_ds()
+        PARAMS[4] = (own & 0xFF) as! u8
+        PARAMS[5] = (own >> 8) as! u8
+        std.x86.far_copy_to_seg(res_word(RES_TRANSEG), 2, PARAMS.as_ptr(), 6)
+        set_res_byte(RES_AGAIN, 0)
+    }
+}

@@ -167,19 +167,19 @@ awk -F '\t' '$3 == "8086" && $6 == "-"' audit/tables.tsv
 
 ## Interrupts and build boundaries
 
-The kernel installs vectors at [main](../src/main.and#L6492). The [startup assembly](../src/kernel_startup.asm) supplies the absolute disk and CALL 5 entry stubs. The 00h and 20h through 27h vector numbers below are hexadecimal. AH service numbers in [services.txt](services.txt) are a separate namespace.
+The kernel installs vectors at [main](../src/main.and#L6749). The [startup assembly](../src/kernel_startup.asm) supplies the absolute disk and CALL 5 entry stubs. The 00h and 20h through 27h vector numbers below are hexadecimal. AH service numbers in [services.txt](services.txt) are a separate namespace.
 
 | Entry | Original | Guest and test lead | Still open |
 | --- | --- | --- | --- |
-| 00 | MSDOS:3619-3637 | `divov_handler` 5163, interrupts | Message, stack and abort |
-| 20 | MSDOS:266-269,1356-1395 | `int20_handler` 5157, loader | Return with restored vectors |
-| 21 | MSDOS:270-276,288-405 | `int21_handler` 4232, `dispatch21` 4255 | All rows, invalid AH, preservation |
-| CALL 5 | MSDOS:63,277-287,3363-3411 | `setmem` 4071, startup:46-62, call5 | CL 00h through 24h, reject above, flags and return order |
-| 22 | MSDOS:1356-1395, COMMAND:321-358 | `int22_handler` 5242, interrupts | Child to resident handoff |
-| 23 | MSDOS:3040-3075, COMMAND:298-320 | `int23_handler` 5254, shell `ctrlc_handler` 633, interrupts | Resume versus abort and batch prompt |
-| 24 | MSDOS:1239-1289, COMMAND:359-430 | `int24_handler` 5261, shell `crit24_handler` 842, critical, crit-media, shell-critical | Code, region, retry, ignore and unwind |
-| 25, 26 | IO:895-954, MSDOS initial vector setup | startup:63-75, `abs_disk_work` 5195, absolute | Read and write, count, CF and stacked FLAGS |
-| 27 | COMMAND:321-358,498-636 | `int27_handler` 5356, shell `tsr_handler` 597, tsr | Retained size, next PSP and reload |
+| 00 | MSDOS:3619-3637 | `divov_handler` 5435, interrupts | Message, stack and abort |
+| 20 | MSDOS:266-269,1356-1395 | `int20_handler` 5425, loader | Return with restored vectors |
+| 21 | MSDOS:270-276,288-405 | `int21_handler` 4434, `dispatch21` 4490 | All rows, invalid AH, preservation |
+| CALL 5 | MSDOS:63,277-287,3363-3411 | `setmem` 4273, startup:46-62, call5 | CL 00h through 24h, reject above, flags and return order |
+| 22 | MSDOS:1356-1395, COMMAND:321-358 | `int22_handler` 5516, interrupts | Child to resident handoff |
+| 23 | MSDOS:3040-3075, COMMAND:298-320 | `int23_handler` 5531, resident `ctrlc_handler` 163, interrupts | Resume versus abort and batch prompt |
+| 24 | MSDOS:1239-1289, COMMAND:359-430 | `int24_handler` 5538, resident `crit24_handler` 267, critical, crit-media, shell-critical, disk-errors | Code, region, retry, ignore and unwind |
+| 25, 26 | IO:895-954, MSDOS initial vector setup | startup:63-75, `abs_disk_work` 5473, absolute | Read and write, count, CF and stacked FLAGS |
+| 27 | COMMAND:321-358,498-636 | `int27_handler` 5633, resident `tsr_handler` 146, tsr, largest-program | Retained size, next PSP and reload |
 
 [build.sh](../build.sh#L29) removes HOSTED sections before emitting the bare kernel, links [kernel startup](../src/kernel_startup.asm) first, and compiles the hosted EXE separately. The hosted FCB probes are excluded from guest candidates. The [boot sector](../boot/boot.asm) loads a relocatable kernel. [mkboot.and](../tools/mkboot.and) builds the empty-COMMAND fallback image and the standalone image using [build-command.sh](../tools/build-command.sh). [build-work.sh](../tools/build-work.sh) builds and installs four guest tools. EDLIN is an addition with no original listing here. The binary distribution and utilities without assembly listings are outside this seven-file inventory.
 

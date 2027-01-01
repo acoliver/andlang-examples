@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 mkdir -p build/copy-test
+rm -f build/copy-test/{poll,screen}.bin
 docker run --rm -i --platform linux/amd64 -v "$PWD/build/dos125.img:/source.img:ro" \
     -v "$PWD/build/copy-test:/out" -w /tmp qemutest:x86 bash -eu <<'EOF'
 cp /source.img work.img

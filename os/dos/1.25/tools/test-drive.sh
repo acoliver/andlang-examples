@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 image=${DOS_IMAGE:-build/dos125.img}
 [[ -f $image ]] || { echo "error: $image missing; run sh build.sh first" >&2; exit 1; }
 mkdir -p build/drive-test
+rm -f build/drive-test/{poll,screen}.bin
 for disk in a b swap-a one two; do cp "$image" "build/drive-test/$disk.img"; done
 docker run --rm -i --platform linux/amd64 \
     -v "$PWD/build/drive-test:/disks" -v "$PWD/tools:/tools:ro" -w /disks qemutest:x86 bash -eu <<'EOF'

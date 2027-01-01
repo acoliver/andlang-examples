@@ -15,6 +15,7 @@ cd "$(dirname "$0")/.."
 [[ -f build/dos125.img ]] || { echo 'error: build/dos125.img missing; run sh build.sh first' >&2; exit 1; }
 [[ -f build/hex2bin/HEX2BIN.COM ]] || { echo 'error: build/hex2bin/HEX2BIN.COM missing; run bash hex2bin/build.sh first' >&2; exit 1; }
 mkdir -p build/hex2bin-test
+rm -f build/hex2bin-test/{poll,screen}.bin
 
 docker run --rm -i --platform linux/amd64 \
     -v "$PWD/build/dos125.img:/source.img:ro" \

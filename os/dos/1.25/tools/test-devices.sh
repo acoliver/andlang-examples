@@ -39,6 +39,7 @@ cd "$(dirname "$0")/.."
 image=build/dos125.img
 [[ -f "$image" ]] || { echo 'error: build/dos125.img missing; run sh build.sh first' >&2; exit 1; }
 mkdir -p build/devices-test
+rm -f build/devices-test/{poll,screen}.bin
 
 docker run --rm -i --platform linux/amd64 \
     -v "$PWD/$image:/source.img:ro" -v "$PWD/tools:/tools:ro" \

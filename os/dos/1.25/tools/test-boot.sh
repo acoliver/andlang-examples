@@ -2,6 +2,7 @@
 # Run from os/dos/1.25 against the flattened AndLang kernel image.
 set -eu
 mkdir -p build/boot-test
+rm -f build/boot-test/{poll,screen}.bin
 docker run --rm -i --platform linux/amd64 -e TEST_HELLO="${TEST_HELLO:-0}" -v "$PWD/build/dos125_qemu.img:/disk.img:ro" \
     -v "$PWD/build/boot-test:/results" -w /results qemutest:x86 bash -eu <<'EOF'
 trace=()

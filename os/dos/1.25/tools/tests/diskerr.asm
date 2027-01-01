@@ -64,6 +64,15 @@ start:
 .coded:
         mov byte [status], 10h
 
+        ; TYPE stops at 1Ah, so the file data must not contain one.
+        push cs
+        pop es
+        cld
+        mov di, dta
+        mov cx, 512
+        mov al, '.'
+        rep stosb
+
         ; --- Retry: the FAT write resumes at the failed sector ---
         mov byte [action], 1
         mov dx, fcb1

@@ -3,6 +3,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 mkdir -p build/batch-test
+rm -f build/batch-test/{poll,screen}.bin
 docker run --rm -i --platform linux/amd64 -v "$PWD/build/dos125.img:/disk.img:ro" \
     -v "$PWD/tools/tests:/fixtures:ro" -v "$PWD/build/batch-test:/results" -w /tmp qemutest:x86 bash -eu <<'EOF'
 source /fixtures/qemu-vga.sh

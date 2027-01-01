@@ -1,10 +1,9 @@
-// AndLang COMMAND.COM for MS-DOS 1.25: a standalone transient shell.
+// Transient part of the AndLang COMMAND.COM for MS-DOS 1.25.
 //
-// The boot sector / kernel loads this COM at PSP:0100 and transfers control
-// here. It does not share any code with the kernel and is not patched: the
-// generated C is compiled with OpenWatcom in the tiny model and linked as a
-// plain DOS COM with the C library startup, so the runtime sets up DS/SS from
-// the PSP and returns via the library exit path.
+// It runs at the end of memory and holds the prompt, the internal commands
+// and the program loader. Programs may overwrite it. The resident part
+// (resident.and, resident.asm) stays below them, owns INT 22h, 23h, 24h and
+// 27h and the batch state, and reloads this part when its checksum differs.
 //
 // Everything the shell needs comes from INT 21h:
 //   AH=02  write one character to the console (DL)
@@ -70,20 +69,7 @@
 // 64-byte blocks through AH=27h until a Ctrl-Z or EOF, printing each
 // byte with AH=02. A file that does not open reports "File not found".
 //
-// This is a standalone shell: it prints the banner and runs the prompt
-// loop for the life of the process. It is not itself a stay-resident
-// shell: the original COMMAND's resident portion lives below the
-// transient part and its INT 27h handler (RESIDENT) advances the TPA
-// pointer and re-enters through the kernel's INT 20h abort address.
-// This shell installs the equivalent INT 27h handler (tsr_handler):
-// when a child keeps itself resident, the handler stages the keep
-// size and far-jumps to the shell's INT 22h terminate address, whose
-// startup.asm stub restores the shell stack and re-enters main_,
-// which advances TPA_SEG past the kept bytes and re-prompts with the
-// kept block still live. The shell also owns INT 24h
-// (crit24_handler): on a critical error it prints the drive and
-// operation through the BIOS and prompts "Abort, Retry, Ignore?",
-// returning AL 2/0/1 to the kernel's critical_error. The prompt
+// The prompt
 // loop reads one line with AH=0A and dispatches it. `DIR` with
 // an optional file-spec argument and `TYPE <name>` are handled here,
 // and any other first word is launched as a .COM child (extension
@@ -109,29 +95,6 @@ struct Regs {
     di: u16
     bp: u16
     sp: u16
-}
-
-// Saved-register frame for the @interrupt handlers. The layout matches
-// OpenWatcom's INTPACKW (the kernel's Intpack): the emitter fills it
-// from the interrupted frame, so a handler reads the incoming
-// registers (here, the keep size in DX and the child's CS).
-@repr(C)
-struct Intpack {
-    gs: u16
-    fs: u16
-    es: u16
-    ds: u16
-    di: u16
-    si: u16
-    bp: u16
-    sp: u16
-    bx: u16
-    dx: u16
-    cx: u16
-    ax: u16
-    ip: u16
-    cs: u16
-    flags: u32
 }
 
 // Result of an INT 21h AH=29h parse: the AL code (0 = unambiguous,
@@ -531,25 +494,10 @@ static mut COPY_STAMP: [u8; 4] = [0; 4]
 static mut LINE: [u8; 132] = [0; 132]
 
 static mut CHILD_FCB: [u8; 37] = [0; 37]
-static mut CHILD_SEG: u16 = 0
-static mut CHILD_SIZE: u16 = 0
 static mut CHILD_AX: u16 = 0
-// COM loading does not clear BSS. Keep the first-entry marker in initialized data.
-static mut TPA_SEG: u16 = 0xFFFF
+static mut TPA_SEG: u16 = 0
+static mut RES_SEG: u16 = 0
 static mut BYTCNT: u16 = 0
-// INT 27h staging, set by tsr_handler and consumed by tsr_release
-// before main_ re-enters. TSR_KEEP is the keep size in paragraphs
-// ((DX + 15) >> 4, as in the original's RESIDENT); TSR_BASE is the
-// child's PSP segment (CS when the interrupt fired). Both are
-// DGROUP statics so the handler reads them through DS after the
-// interrupt frame is discarded.
-static mut TSR_KEEP: u16 = 0
-static mut TSR_BASE: u16 = 0
-// Set by ctrlc_handler on INT 23h (Ctrl-C). main_ re-entry checks
-// it before the prompt loop: restore the vectors, reset disks,
-// and ask whether to terminate a batch job (COMMAND.ASM CONTC).
-static mut CTRL_C_PENDING: u8 = 0
-
 // Staging for the EXE loader: every value a far transfer needs is
 // copied here before SS:SP moves, because stack locals are addressed
 // through SS:BP after the switch and would read the child's stack.
@@ -579,318 +527,6 @@ fn psp_word(off: u16) -> u16 {
     unsafe {
         const p = (0 as usize) as *mut u8
         (std.ptr.read(p.offset(off as! isize)) as! u16) | ((std.ptr.read(p.offset((off + 1) as! isize)) as! u16) << 8)
-    }
-}
-
-// Read a word from an arbitrary segment:off (the child's PSP[2] top
-// when a stay-resident child keeps itself). The far-copy bridge
-// restores DS, so this is safe to call from the prompt loop. The
-// two-byte buffer lives in a DGROUP static: a stack local would be
-// addressed through SS:BP, and the bridge writes through ES=DS.
-static mut FAR_WORD_BUF: [u8; 2] = [0; 2]
-
-@unchecked
-fn far_word(seg: u16, off: u16) -> u16 {
-    unsafe {
-        std.x86.far_copy_from_seg(seg, off, FAR_WORD_BUF.as_mut_ptr(), 2)
-        (std.ptr.read(FAR_WORD_BUF.as_mut_ptr()) as! u16) | ((std.ptr.read(FAR_WORD_BUF.as_mut_ptr().offset(1)) as! u16) << 8)
-    }
-}
-
-// INT 27h: stay resident. The child's DX carries the number of bytes
-// to keep (COMMAND.ASM RESIDENT: ADD DX,15 / SHR DX,4, then LTPA+=DX).
-// The handler stages the keep size and the child's PSP segment (CS)
-// into DGROUP statics, then far-jumps to the shell's INT 22h
-// terminate address (the resume_shell stub at PSP:0000+2, read from
-// the child's PSP[10..13] snapshot written by NEWBASE). That stub
-// restores the shell's SS:SP/DS and re-enters main_, which applies
-// the staged keep in tsr_release before the next prompt.
-//
-// Returning through the @interrupt epilogue would be wrong: the
-// epilogue IRETs into the child at the instruction after INT 27h,
-// whose stack frame was built for the child's own stack. The
-// original's RESIDENT instead jumps to the terminate address, which
-// is the only path that discards the child frame and re-enters the
-// shell. The child's PSP[10..13] is read through far_copy_from_seg
-// before the jump so the handler frame is never touched after SS
-// moves; the target is staged in statics first for the same reason
-// as the launch paths.
-@interrupt
-@unchecked
-fn tsr_handler(r: Intpack) -> u16 {
-    unsafe {
-        // The @interrupt prologue loads DS from a DGROUP segment
-        // constant that wlink cannot relocate in a .COM (W1019),
-        // leaving DS=0. The three handler prologues are the only
-        // W1019 relocations in the image; removing them from the
-        // emitter would be a compiler change, so each handler
-        // restores DS=CS here before touching any static.
-        std.x86.restore_ds_from_cs()
-        TSR_KEEP = if r.dx == 0 { 0 } else { ((r.dx as! u32 + 15) >> 4) as! u16 }
-        TSR_BASE = r.cs
-        // INT 22h holds the shell's terminate address (resume_shell,
-        // installed by startup.asm). Jump through the IVT entry
-        // directly (offset 0x88) instead of staging the far pointer
-        // through and_x86_far_jump's DGROUP array: the array's
-        // DS-defaulted `jmp dword ptr` is a segment relocation
-        // wlink cannot apply in a .COM (W1019). The asm reads the
-        // vector through ES=0 and retf's to it, so no staged
-        // pointer and no relocation is involved. The interrupt
-        // frame is discarded with the child's stack, as before.
-        std.x86.resume_int22()
-        loop {}
-    }
-}
-
-// INT 23h: Ctrl-C. COMMAND.ASM CONTC restores the shell's stack,
-// installs the vectors, resets disks, and (when a batch job is
-// running) asks "Terminate batch job (Y/N)? ". The vectors and
-// disk reset happen on main_ re-entry, as for INT 27h: this
-// handler only stages the pending flag and far-jumps to the
-// INT 22h terminate address (resume_shell), which restores
-// SS:SP/DS and re-enters main_. Returning through the @interrupt
-// epilogue would IRET into the interrupted child, so the handler
-// never returns.
-@interrupt
-@unchecked
-fn ctrlc_handler(r: Intpack) -> u16 {
-    unsafe {
-        // Same DS=0 prologue defect as tsr_handler (see above).
-        std.x86.restore_ds_from_cs()
-        CTRL_C_PENDING = 1
-        // Same direct-IVT jump as tsr_handler: no staged far
-        // pointer, no W1019 segment relocation.
-        std.x86.resume_int22()
-        loop {}
-    }
-}
-
-// Handle a pending Ctrl-C (COMMAND.ASM CONTC). Restores the
-// vectors (22h = resume_shell, 23h = ctrlc_handler, 24h = the
-// kernel default), resets disks, and when a batch job is running
-// asks "Terminate batch job (Y/N)? " (AH=0Ch input; Y clears
-// BATCH, N continues, anything else re-prompts). Called from
-// main_ before the prompt loop, so a Ctrl-C during a child
-// returns to a fresh prompt instead of the child.
-@unchecked
-fn ctrlc_restore() {
-    unsafe {
-        if CTRL_C_PENDING == 0 { return }
-        CTRL_C_PENDING = 0
-        // SETVECT: reinstall the shell vectors through the same
-        // set_vector route main_ uses on first entry. INT 24h is
-        // re-installed too: a child that installed its own handler
-        // through INT 21h AH=25h leaves its handler in the vector
-        // when it exits, and the shell's prompt must answer the
-        // next critical error, not the child's stale handler.
-        std.x86.set_vector(0x23, ctrlc_handler)
-        std.x86.set_vector(0x27, tsr_handler)
-        std.x86.set_vector(0x24, crit24_handler)
-        // DSKRESET (AH=0Dh): flush dirty buffers.
-        var d: Regs = Regs { ax: 0x0D00, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
-        const _ = std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut d))
-        if BATCH == 0 { return }
-        loop {
-            print_str(END_BATCH_MSG.as_mut_ptr())
-            const a = read_flush()
-            const up = if a >= 0x61 && a <= 0x7A { a - 0x20 } else { a }
-            if up == 0x4E { return } // 'N': continue the batch
-            if up == 0x59 { BATCH = 0; return } // 'Y': terminate it
-            print_crlf() // any other key: re-prompt
-        }
-    }
-}
-
-static mut END_BATCH_MSG: [u8; 33] = [84,101,114,109,105,110,97,116,101,32,98,97,116,99,104,32,106,111,98,32,40,89,47,78,41,63,32,36,0,0,0,0,0] // "Terminate batch job (Y/N)? $"
-
-// INT 24h: critical error. The kernel's critical_error dispatches
-// INT 24h with AH = error class (region << 1 | write bit, 0x80 for
-// a bad FAT) and AL = drive, 0-based. This handler prompts
-// "Abort, Retry, Ignore?" on the BIOS console (INT 10h teletype,
-// INT 16h keyboard) because INT 21h is the kernel entry that
-// raised the error and must not be re-entered; the BIOS paths are
-// the only ones the kernel itself uses for console I/O while a
-// program is running. A = 2 (ABORT), R = 1 (RETRY), I = 0
-// (IGNORE); any other key re-prompts. The return writes AL
-// through the @interrupt saved-AX slot while AH is preserved, so
-// the kernel's critical_error reads the decision from AL.
-//
-// The handler runs on the interrupted program's stack with DS
-// unset (the @interrupt prologue's segment constant does not
-// relocate in a .COM; the same defect the Ctrl-C/TSR handlers
-// repair), so it restores DS=CS first and only then touches
-// statics. Its own I/O is BIOS-only, so a nested INT 24h from a
-// child that installs its own handler never reaches this code:
-// the vector is the child's, and the kernel dispatches to it.
-//
-// Residual W1019: the three @interrupt prologue loads
-// (`mov ax, DGROUP:CONST; mov ds, ax`) are emitted by the
-// compiler's interrupt signature, not by this file, and each
-// carries a segment relocation wlink cannot apply in a .COM.
-// The DS=CS fix above makes the load harmless (DS is corrected
-// before any static is touched), so the warnings are now
-// benign; eliminating them needs an emitter change (do not
-// emit the prologue segment load for --kernel tiny-model
-// builds, or place the handler in the same segment as the
-// data). tools/build-command.sh therefore reports them but
-// does not fail on them, and the two handler-body relocations
-// (the far_jump staging) are gone.
-//
-// Kernel coordination: this handler is installed on first entry
-// and re-installed by ctrlc_restore. The kernel's default
-// INT 24h handler (src/main.and int24_handler) returns AL=2; a
-// program that installs its own handler through INT 21h AH=25h
-// replaces this one for the duration of its run, and the shell
-// re-installs it on the next main_ entry after the child exits,
-// via ctrlc_restore when a Ctrl-C fired or via the first-entry
-// block when the shell re-enters. See the coordination note in
-// tools/build-command.sh.
-static CRIT24_E0: [u8; 14] = [87,114,105,116,101,32,112,114,111,116,101,99,116,36] // "Write protect$"
-static CRIT24_E2: [u8; 10] = [78,111,116,32,114,101,97,100,121,36] // "Not ready$"
-static CRIT24_E4: [u8; 5] = [68,97,116,97,36] // "Data$"
-static CRIT24_E6: [u8; 5] = [83,101,101,107,36] // "Seek$"
-static CRIT24_E8: [u8; 17] = [83,101,99,116,111,114,32,110,111,116,32,102,111,117,110,100,36] // "Sector not found$"
-static CRIT24_E10: [u8; 12] = [87,114,105,116,101,32,102,97,117,108,116,36] // "Write fault$"
-static CRIT24_E12: [u8; 5] = [68,105,115,107,36] // "Disk$"
-static CRIT24_READ: [u8; 15] = [32,101,114,114,111,114,32,114,101,97,100,105,110,103,36] // " error reading$"
-static CRIT24_WRITE: [u8; 15] = [32,101,114,114,111,114,32,119,114,105,116,105,110,103,36] // " error writing$"
-static CRIT24_BADFAT: [u8; 27] = [70,105,108,101,32,97,108,108,111,99,97,116,105,111,110,32,116,97,98,108,101,32,98,97,100,44,36] // "File allocation table bad,$"
-static CRIT24_DRIVE: [u8; 8] = [32,100,114,105,118,101,32,36] // " drive $"
-static CRIT24_PROMPT: [u8; 23] = [65,98,111,114,116,44,32,82,101,116,114,121,44,32,73,103,110,111,114,101,63,32,36] // "Abort, Retry, Ignore? $"
-static CRIT24_NL: [u8; 3] = [13, 10, 36] // CR LF $
-static mut CRIT_AX: u16 = 0
-static mut CRIT_DI: u16 = 0
-static mut CRIT_SS: u16 = 0
-static mut CRIT_SP: u16 = 0
-// BIOS console output, INT 10h AH=0Eh teletype. The kernel's
-// con_out path is INT 21h AH=02h, which re-enters the dispatch
-// that raised the error; the BIOS teletype is the non-reentrant
-// route the kernel itself uses for its own banner. BX is set to
-// page 0, attribute 7, as in the kernel's bios_out.
-@unchecked
-fn bios_out(c: u8) {
-    unsafe {
-        var r: Regs = Regs { ax: (0x0E << 8) | c as! u16, bx: 0x0007, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
-        const rp = std.ptr.addr_of_mut(mut r)
-        const _ = std.x86.interrupt(0x10, rp)
-    }
-}
-
-// BIOS keyboard input, INT 16h AH=00h. Returns AL, the ASCII
-// character. The BIOS keyboard handler is not re-entered by the
-// kernel's critical_error path, so this is safe from INT 24h.
-@unchecked
-fn bios_in() -> u8 {
-    unsafe {
-        var r: Regs = Regs { ax: 0, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
-        const _ = std.x86.interrupt(0x16, std.ptr.addr_of_mut(mut r))
-        (r.ax & 0xFF) as! u8
-    }
-}
-
-// Print a '$'-terminated string through the BIOS teletype.
-// print_str uses INT 21h AH=09h, which is re-entrant through the
-// kernel dispatch; this handler must not use it.
-fn bios_print(bytes: [u8]) {
-    for c in bytes {
-        if c == 0x24 { break }
-        bios_out(c)
-    }
-}
-
-// COMMAND.ASM DSKERR's message. AH bit 7 is a bad FAT and bit 0 a write, AL
-// the drive, and DI the even error code; anything above 12 is "Disk".
-fn crit24_text(ax: u16, di: u16) {
-    bios_print(CRIT24_NL[..])
-    if (ax & 0x8000) != 0 {
-        bios_print(CRIT24_BADFAT[..])
-    } else {
-        match di & 0xFF {
-            0 => bios_print(CRIT24_E0[..]),
-            2 => bios_print(CRIT24_E2[..]),
-            4 => bios_print(CRIT24_E4[..]),
-            6 => bios_print(CRIT24_E6[..]),
-            8 => bios_print(CRIT24_E8[..]),
-            10 => bios_print(CRIT24_E10[..]),
-            _ => bios_print(CRIT24_E12[..]),
-        }
-        if (ax & 0x0100) != 0 { bios_print(CRIT24_WRITE[..]) } else { bios_print(CRIT24_READ[..]) }
-    }
-    bios_print(CRIT24_DRIVE[..])
-    bios_out(65 + (ax as! u8))
-    bios_print(CRIT24_NL[..])
-}
-
-@unchecked
-fn critical_prompt() -> u16 {
-    unsafe {
-        crit24_text(CRIT_AX, CRIT_DI)
-        if (CRIT_AX & 0x8000) != 0 { return 2 }
-        loop {
-            bios_print(CRIT24_PROMPT[..])
-            const typed = bios_in()
-            bios_out(typed)
-            bios_print(CRIT24_NL[..])
-            const a = typed & 0x5F
-            if a == 65 { return 2 }
-            if a == 82 { return 1 }
-            if a == 73 { return 0 }
-        }
-    }
-}
-
-@interrupt
-@unchecked
-fn crit24_handler(r: Intpack) -> u16 {
-    unsafe {
-        std.x86.restore_ds_from_cs()
-        // Avoid BP-relative locals across the switch. Leave COMMAND's
-        // active stack at 9000h intact for Retry and Ignore.
-        CRIT_AX = r.ax
-        CRIT_DI = r.di
-        CRIT_SS = std.x86.get_ss()
-        CRIT_SP = std.x86.get_sp()
-        std.x86.set_ss_sp(std.x86.get_ds(), 0x7400)
-        std.x86.sti()
-        CRIT_AX = (CRIT_AX & 0xFF00) | critical_prompt()
-        std.x86.cli()
-        std.x86.set_ss_sp(CRIT_SS, CRIT_SP)
-        CRIT_AX
-    }
-}
-
-// Apply a pending INT 27h keep. Advances TPA_SEG past the kept block
-// and recomputes BYTCNT from the shell's own PSP[2] top, so the
-// next launch loads above the resident bytes. The keep is NOT
-// clamped to the child's PSP[2] top: newbase26 builds the child's
-// PSP with the caller's top (the shell's PSP[2]) copied verbatim,
-// so that field is the shell's top, not a per-child limit, and
-// clamping to it would leave TPA_SEG at the shell's top. The
-// advance is clamped only against wrap and against the shell's
-// own top, and BYTCNT is recomputed from the shell's top so the
-// next set_ss_sp uses a sane stack size. Called from main_
-// after the first-entry block, so a keep survives the next
-// prompt and the next program launch. The keep flags are
-// cleared even when the advance is clamped, so a repeated
-// main_ entry does not re-apply a stale keep.
-@unchecked
-fn tsr_release() {
-    unsafe {
-        if TSR_KEEP == 0 || TSR_BASE == 0 { return }
-        // The shell's own top (its PSP[2]) is the only real limit:
-        // the child's PSP[2] is a verbatim copy of it (see the
-        // comment above), so clamping to the child's field would
-        // pin TPA_SEG at the shell's top. Clamp the advance
-        // against wrap and against the shell's top instead.
-        const top = psp_word(2)
-        var next = TSR_BASE + TSR_KEEP
-        if next < TSR_BASE || next > top { next = top }
-        if next < TPA_SEG { next = TPA_SEG }
-        TPA_SEG = next
-        const paras = if top > TPA_SEG { top - TPA_SEG } else { 0 }
-        BYTCNT = if paras >= 0x1000 { 0xFFFE } else { paras << 4 }
-        TSR_KEEP = 0
-        TSR_BASE = 0
     }
 }
 
@@ -1235,6 +871,23 @@ static mut BAT_FCB: [u8; 37] = [0; 37]
 static mut BAT_ARGS: [u8; 128] = [0; 128]
 static mut BATCH: u8 = 0
 
+// Fixed offsets in resident.asm. The batch job outlives this copy of the
+// transient part, so every change goes back to the resident part.
+const RES_FIRST: u16 = 0x10C
+const RES_BATCH: u16 = 0x10D
+const RES_BATFCB: u16 = 0x114
+const RES_BATARGS: u16 = 0x139
+static mut FIRST: u8 = 0
+
+@unchecked
+fn save_batch() {
+    unsafe {
+        std.x86.far_copy_to_seg(RES_SEG, RES_BATCH, std.ptr.addr_of_mut(mut BATCH), 1)
+        std.x86.far_copy_to_seg(RES_SEG, RES_BATFCB, BAT_FCB.as_ptr(), 37)
+        std.x86.far_copy_to_seg(RES_SEG, RES_BATARGS, BAT_ARGS.as_ptr(), 128)
+    }
+}
+
 @unchecked
 fn delim(c: u8) -> bool {
     c == 32 || c == 9 || c == 44 || c == 61
@@ -1261,6 +914,7 @@ fn start_batch(line: *mut u8, len: u8) {
             i = i + 1
         }
         BATCH = 1
+        save_batch()
     }
 }
 
@@ -1344,6 +998,7 @@ fn batch_line() -> u8 {
             }
         }
         std.ptr.write(out.offset(n as! isize), 13)
+        save_batch()
         n
     }
 }
@@ -1378,7 +1033,9 @@ fn load_mz(fcb: *mut u8, fsize: u32) -> bool {
         const body = size - header
         const paras = (body + 15) >> 4
         const low = (TPA_SEG as! u32) + 16
-        const top = psp_word(2) as! u32
+        // This code is still running, so load below it. The program may use
+        // the rest of memory once it has control.
+        const top = std.x86.get_ds() as! u32
         // Reference: program size must fit above the load base;
         // the stack top must fit in paragraphs.
         if low + paras > top { EXE_TOO_BIG = 1; return false }
@@ -1395,15 +1052,16 @@ fn load_mz(fcb: *mut u8, fsize: u32) -> bool {
         std.ptr.write(fcb.offset(33), header as! u8)
         std.ptr.write(fcb.offset(34), (header >> 8) as! u8)
         std.ptr.write(fcb.offset(35), (header >> 16) as! u8)
-        set_dta(DTA.as_mut_ptr())
+        set_dta(LOAD_BUF.as_mut_ptr())
         var done: u32 = 0
         while done < body {
-            const n = if body - done > 64 { 64 as! u16 } else { (body - done) as! u16 }
+            const n = if body - done > 1024 { 1024 as! u16 } else { (body - done) as! u16 }
             const (st, got) = fcb_read_block(fcb, n)
             if st != 0 || got != n { return false }
-            std.x86.far_copy_to_seg((load + (done >> 4)) as! u16, 0, DTA.as_ptr(), n)
+            std.x86.far_copy_to_seg((load + (done >> 4)) as! u16, 0, LOAD_BUF.as_ptr(), n)
             done = done + (n as! u32)
         }
+        set_dta(DTA.as_mut_ptr())
         std.ptr.write(fcb.offset(33), table as! u8)
         std.ptr.write(fcb.offset(34), (table >> 8) as! u8)
         std.ptr.write(fcb.offset(35), 0)
@@ -1422,6 +1080,24 @@ fn load_mz(fcb: *mut u8, fsize: u32) -> bool {
             i = i + 1
         }
         true
+    }
+}
+
+// Offset of the launch stub in startup.asm.
+const LAUNCH: u16 = 0x103
+
+// Give control to the loaded program. Does not return.
+@unchecked
+fn launch(ss: u16, sp: u16, cs: u16, ip: u16) {
+    unsafe {
+        const frame = (0x40 as usize) as *mut u16
+        std.ptr.write(frame, ss)
+        std.ptr.write(frame.offset(1), sp)
+        std.ptr.write(frame.offset(2), cs)
+        std.ptr.write(frame.offset(3), ip)
+        std.ptr.write(frame.offset(4), CHILD_AX)
+        std.x86.far_jump(std.x86.get_ds(), LAUNCH)
+        loop {}
     }
 }
 
@@ -1471,19 +1147,7 @@ fn do_exe(line: *mut u8, len: u8, first_si: u16) {
             j = j + 1
         }
         setbase26(TPA_SEG)
-        // Stage everything the far transfer needs before SS:SP
-        // moves. SS and SP come from the header biased by the
-        // load segment; DS and ES are the child PSP.
-        std.x86.cli()
-        std.x86.set_ss_sp(EXE_SS, EXE_SP)
-        std.x86.push_word(EXE_CS)
-        std.x86.push_word(EXE_IP)
-        std.x86.push_word(CHILD_AX)
-        std.x86.set_es(TPA_SEG)
-        std.x86.set_ds(TPA_SEG)
-        std.x86.sti()
-        std.x86.pop_ax_far_ret()
-        loop {}
+        launch(EXE_SS, EXE_SP, EXE_CS, EXE_IP)
     }
 }
 
@@ -1606,21 +1270,10 @@ fn do_launch(line: *mut u8, len: u8) {
             i = i + 1
         }
         setbase26(TPA_SEG)
-        // The values are staged in statics first: after
-        // set_ss_sp, stack locals read through the new stack.
-        CHILD_SEG = TPA_SEG
-        CHILD_SIZE = BYTCNT
-        std.x86.cli()
-        std.x86.set_ss_sp(CHILD_SEG, CHILD_SIZE)
-        std.x86.sti()
-        std.x86.push_word(0)
-        std.x86.push_word(CHILD_SEG)
-        std.x86.push_word(0x100)
-        std.x86.push_word(CHILD_AX)
-        std.x86.set_es(CHILD_SEG)
-        std.x86.set_ds(CHILD_SEG)
-        std.x86.pop_ax_far_ret()
-        loop {}
+        // COMLOAD leaves a zero word on the stack, so RET reaches PSP:0.
+        var zero: u16 = 0
+        std.x86.far_copy_to_seg(TPA_SEG, BYTCNT - 2, std.ptr.addr_of_mut(mut zero) as *mut u8, 2)
+        launch(TPA_SEG, BYTCNT - 2, TPA_SEG, 0x100)
     }
 }
 
@@ -2892,22 +2545,23 @@ fn do_clock(arg: *mut u8, is_date: bool) {
 
 static mut AUTOEXEC: [u8; 13] = [65,85,84,79,69,88,69,67,46,66,65,84,13]
 
-// The termination entry restores SS:SP and DS before re-entering main.
+// Entered from the resident part at startup and after every program.
 @unchecked
 fn main() {
     unsafe {
-        if TPA_SEG == 0xFFFF {
-            BATCH = 0
+        TPA_SEG = psp_word(4)
+        RES_SEG = psp_word(6)
+        const own = std.x86.get_ds()
+        const paras = if own > TPA_SEG { own - TPA_SEG } else { 0 }
+        BYTCNT = if paras >= 0x1000 { 0xFFFE } else { paras << 4 }
+        std.x86.far_copy_from_seg(RES_SEG, RES_BATCH, std.ptr.addr_of_mut(mut BATCH), 1)
+        std.x86.far_copy_from_seg(RES_SEG, RES_BATFCB, BAT_FCB.as_mut_ptr(), 37)
+        std.x86.far_copy_from_seg(RES_SEG, RES_BATARGS, BAT_ARGS.as_mut_ptr(), 128)
+        std.x86.far_copy_from_seg(RES_SEG, RES_FIRST, std.ptr.addr_of_mut(mut FIRST), 1)
+        if FIRST != 0 {
+            FIRST = 0
+            std.x86.far_copy_to_seg(RES_SEG, RES_FIRST, std.ptr.addr_of_mut(mut FIRST), 1)
             print_msg(BANNER.as_mut_ptr())
-            // Keep the child PSP above the shell stack top at
-            // PSP:9000h (startup.asm).
-            TPA_SEG = std.x86.get_ds() + 0x900
-            const top = psp_word(2)
-            const paras = if top > TPA_SEG { top - TPA_SEG } else { 0 }
-            BYTCNT = if paras >= 0x1000 { 0xFFFE } else { paras << 4 }
-            std.x86.set_vector(0x27, tsr_handler)
-            std.x86.set_vector(0x23, ctrlc_handler)
-            std.x86.set_vector(0x24, crit24_handler)
             const _ = parse29(AUTOEXEC.as_mut_ptr(), CHILD_FCB.as_mut_ptr())
             if fcb_open(CHILD_FCB.as_mut_ptr()) == 0 {
                 start_batch(AUTOEXEC.as_mut_ptr(), 12)
@@ -2916,31 +2570,6 @@ fn main() {
                 prompt_current(false)
             }
         }
-        // A child that stayed resident through INT 27h has staged its
-        // keep; advance the launch area past the kept bytes before the
-        // next prompt, so the next launch does not overwrite them.
-        // This runs on every main_ re-entry, so a keep applied by a
-        // previous entry is not re-applied (tsr_release clears the
-        // flags), and a keep staged by the child that just returned
-        // is applied before the prompt loop launches the next one.
-        tsr_release()
-        // A Ctrl-C (INT 23h) re-enters here through resume_shell:
-        // restore the vectors, reset disks, and run the batch
-        // terminate prompt before the next prompt.
-        ctrlc_restore()
         prompt_loop()
     }
 }
-
-// The INT 23h handler (ctrlc_handler) far-jumps through the
-// INT 22h vector to startup.asm's resume_shell stub, which
-// restores SS:SP and DS before re-entering main_. The
-// ctrlc_shell label in startup.asm aliases the same stub so a
-// future direct jump has a named target.
-//
-// INT 24h is owned by the shell on first entry (crit24_handler,
-// installed above) and re-installed by ctrlc_restore; a child
-// that installs its own INT 24h handler through INT 21h AH=25h
-// replaces the shell's for its own run. The kernel's
-// critical_error dispatches the live vector, so the shell's
-// handler answers only when the child has not replaced it.
