@@ -26,6 +26,7 @@
 set -eu
 
 mkdir -p build/loader-test
+rm -f build/loader-test/{poll,screen}.bin
 
 docker run --rm -i --platform linux/amd64 \
     -e TEST_RDBLK="${TEST_RDBLK:-0}" \

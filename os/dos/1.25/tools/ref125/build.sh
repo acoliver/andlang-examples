@@ -3,10 +3,11 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 root=$(cd ../../../.. && pwd)
 src=${DOS125_SRC:-$root/msdos-ref/v1.25/source}
+OW=${OW:-$root/dos-port}
 out=$PWD/build/ref125
 mkdir -p "$out"
 docker run --rm --platform linux/amd64 \
-    -v "$root/dos-port:/ow:ro" \
+    -v "$OW:/ow:ro" \
     -v "$src:/src:ro" \
     -v "$PWD/tools/ref125:/adapter:ro" \
     -v "$PWD/tools/tests:/shared:ro" \

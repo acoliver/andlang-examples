@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build/batch-reopen-test
+rm -f build/batch-reopen-test/{poll,screen}.bin
 cp build/dos125.img build/batch-reopen-test/work.img
 image=build/batch-reopen-test/work.img
 entry=$((19*512 + 3*32))

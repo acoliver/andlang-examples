@@ -91,7 +91,7 @@ start:
         check je, 'B'
         cmp word [crit_ax], 0201h       ; FAT read on drive B:
         check je, 'C'
-        cmp word [crit_di], 10h
+        cmp word [crit_di], 4           ; data error
         check je, 'D'
 
         ; --- Ignore with A:'s FAT resident: the load must fail ---

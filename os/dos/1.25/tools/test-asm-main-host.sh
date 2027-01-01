@@ -231,6 +231,7 @@ static mut FATMEDIA2: u8 = 0
 static mut FATMEDIA3: u8 = 0
 const ERR_RETRY: u8 = 1
 
+fn bad_cluster(_drv: u8, _clus: u16) -> u8 { 0xFF }
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb {
     unsafe {
@@ -444,6 +445,7 @@ fn try_read_lba(drv: u8, lba: u16, count: u8, buf: *mut u8) -> (u8, u16) {
 fn date16() -> u32 { 0 }
 @unchecked
 fn write_device(_id: u8, _buf: *mut u8, _count: u16) -> u8 { 0 }
+fn drop_changed_disk(_drv: u8) {}
 @unchecked
 fn flush_dirty() -> u8 {
     unsafe {

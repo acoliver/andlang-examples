@@ -1,72 +1,77 @@
-; Standalone COMMAND.COM entry for MS-DOS 1.25.
+; Entry for the transient part of COMMAND.COM.
 ;
-; A plain .COM is loaded at PSP:0100 with CS=DS=ES=SS=PSP segment and
-; SP near the top of the conventional memory block. The C library
-; startup (clibs cstart) is not linked: it assumes an EXE-style image
-; and its segment relocations are invalid in a .COM (W1019), so this
-; entry replaces it. CS=DS=ES=SS is already the case at load, but it
-; is set explicitly so the invariant is local to this file rather
-; than inherited from the loader. The shell stack starts at PSP:9000h;
-; its transient child PSP is placed above that stack. Control goes to main_
-; (the andlang entry emitted by `int main(void)`) and
-; INT 20h terminates when main_ returns.
+; The resident part (resident.asm) far-jumps to offset 100h of the
+; transient segment at the end of memory. Offsets 0-FFh are a parameter
+; area laid out like a PSP: NEWBASE copies the command tail and the two
+; default FCBs from it.
 ;
-; _TEXT is grouped with DGROUP so code and data share one segment,
-; which is what the tiny (-0) model generated C assumes: every
-; near data reference in command.c resolves through DS, and DS
-; must equal CS for a .COM.
+; A loaded .COM does not have cleared BSS, and a program may have written
+; over it, so every entry clears BSS and the stack. State that has to
+; survive a program lives in the resident part.
 ;
-; wcc emits an undefined `_cstart_` reference for any translation
-; unit that defines `main` (command.c ends with `int main(void)`),
-; and that reference is what drags clibs.lib(cstart) into the link
-; when the library is named. Defining `_cstart_` here resolves it
-; locally and keeps the CRT startup out of the link; it aliases
-; `start`, so entry through either symbol reaches the same code.
-; `__acrtused` is the Watcom C-runtime marker symbol: if wcc emits
-; a reference to it, the linker would otherwise pull the CRT
-; startup object to satisfy it. Defining a one-byte marker here
-; resolves that reference locally too.
-        .286
+; _TEXT is grouped with DGROUP because the tiny (-0) model code generated
+; for main.and resolves near data through DS, which must equal CS.
+; Defining _cstart_ and __acrtused keeps the Watcom C startup out of the
+; link; its segment relocations are invalid in a .COM.
+;
+; link-command.sh defines TRANS_SIZE.
+        .8086
 _TEXT   segment byte public 'CODE'
-        assume  cs:_TEXT, ds:DGROUP
+        assume  cs:DGROUP, ds:DGROUP
         extrn   main_:near
-        public  start, _cstart_
+        public  start, _cstart_, bss_begin
         org     100h
 _cstart_:
 start:
-        mov     ax, cs
-        mov     ds, ax
-        mov     es, ax
-        mov     ss, ax
-        mov     sp, 9000h
-        mov     dx, offset resume_shell
-        mov     ax, 2522h
-        int     21h
-        jmp     short enter_shell
-resume_shell:
-; INT 23h (Ctrl-C) far-jumps here through INT 22h; both entry points
-; share this restore-and-reenter stub.
-ctrlc_shell:
+        jmp     near ptr init
+
+; main.and jumps here (LAUNCH, 103h) to start a program, with SS, SP, CS, IP
+; and AX stored at offset 40h of the parameter area. Compiled code cannot make
+; this switch: it keeps temporaries at [bp-n], which would be written into the
+; program once SS changes. DS and ES become the program segment, at offset 4.
+launch:
+        mov     dx, ds:[4]
+        mov     bx, ds:[44h]
+        mov     cx, ds:[46h]
+        mov     ax, ds:[48h]
+        cli
+        mov     ss, ds:[40h]
+        mov     sp, ds:[42h]
+        sti
+        push    bx
+        push    cx
+        mov     ds, dx
+        mov     es, dx
+        retf
+
+init:
         cli
         mov     ax, cs
         mov     ss, ax
-        mov     sp, 9000h
+        mov     sp, TRANS_SIZE
         mov     ds, ax
         mov     es, ax
         sti
-enter_shell:
         cld
+        mov     di, offset DGROUP:bss_begin
+        mov     cx, TRANS_SIZE
+        sub     cx, di
+        xor     ax, ax
+        rep     stosb
         call    main_
         int     20h
 _TEXT   ends
 
 _DATA   segment word public 'DATA'
-        assume  ds:DGROUP
         public  __acrtused
 __acrtused:
         db      0
 _DATA   ends
 
-DGROUP  group   _TEXT, _DATA
+_BSS    segment word public 'BSS'
+bss_begin label byte
+_BSS    ends
+
+DGROUP  group   _TEXT, _DATA, _BSS
 
         end     start

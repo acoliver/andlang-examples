@@ -20,6 +20,7 @@
 set -eu
 
 mkdir -p build/interrupt-test
+rm -f build/interrupt-test/{poll,screen}.bin
 
 docker run --rm -i --platform linux/amd64 \
     -v "$PWD/build/dos125_qemu.img:/source.img:ro" \

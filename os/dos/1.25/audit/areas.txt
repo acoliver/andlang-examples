@@ -98,16 +98,16 @@
 1929 I01 - - Absolute DOS offsets used by board layer
 [COMMAND command/src/main.and]
 1 C01 main startup Resident split, high placement, prompt options, constants and groups
-101 K02 crit24_text,critical_prompt shell-critical Error code strings and choices
-123 C01 main - Reload messages and resident state
+101 K02 resident/crit24_text,resident/critical_prompt shell-critical,disk-errors,message-bounds Error code strings and choices
+123 C01 resident/prompt_disk largest-program Reload messages and resident state
 154 C02 prompt_loop - Diagnostics, command table and transient lengths
 209 C02 prompt_loop,do_launch - FCB, switch, transfer and loader storage
-283 C01 main,ctrlc_handler interrupts Entry, batch interruption and return
-321 C01 - - Checksum and reload transient before return
-350 C01 tsr_handler,tsr_release tsr Retain memory and terminate
-359 K02 crit24_handler,critical_prompt critical,shell-critical Error selection, abort, retry, ignore and bad FAT
-431 C01 - - Reload disk prompt, read, checksum and wrong copy
-498 C01 main,tsr_handler,ctrlc_handler startup Vector setup, relocation, drive and AUTOEXEC startup
+283 C01 resident/main,resident/ctrlc_handler interrupts,batch Entry, batch interruption and return
+321 C01 resident/main largest-program Checksum and reload transient before return
+350 C01 resident/tsr_handler tsr Retain memory and terminate
+359 K02 resident/crit24_handler,resident/critical_prompt critical,shell-critical,disk-errors Error selection, abort, retry, ignore and bad FAT
+431 C01 resident/load_transient,resident/prompt_disk largest-program Reload disk prompt, read, checksum and wrong copy
+498 C01 resident/main,resident/tsr_handler,resident/ctrlc_handler startup Vector setup, relocation, drive and AUTOEXEC startup
 637 C02 prompt_loop,select_drive drive Prompt, drive, reset and command buffer
 661 C03 batch_line,batch_byte batch,batch-args Parameter expansion, reopen prompt, RR and EOF
 749 C02 prompt_loop,matches_word,parse29 dir,dir-switches,command-dir-host Command tail, switch errors, internal dispatch and drive check

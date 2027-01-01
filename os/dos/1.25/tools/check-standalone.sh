@@ -11,7 +11,8 @@ elif [[ $# == 0 ]]; then
     inputs+=(build/work.img)
     tests=(image-layout asm trans hex2bin boot startup hello loader interrupts
            absolute auxprn call5 clockset diskpt drive drive-geometry devices boundary rndwrt xfcb
-           critical crit-media shell-critical fat-recovery tsr exe batch batch-reopen batch-args datetime dir
+           critical crit-media shell-critical disk-errors fat-recovery message-bounds
+           tsr exe largest-program batch batch-reopen batch-args datetime dir
            dir-switches type mutate copy copy-concat copy-modes copy-omitted copy-wild
            copy-full copy-many copy-con reboot editor hex2bin-guest work scp-guest)
 else

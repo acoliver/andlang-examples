@@ -275,17 +275,17 @@ open; the status below records the checks run for this change, not full DOS
 
 ## Test status
 
-On 2026-12-24, `bash tools/check-standalone.sh` passed all 45 checks,
-including `copy`, `copy-concat`, `copy-modes`, `copy-omitted`, `copy-wild`,
-`copy-full`, `copy-many`, and `copy-con`. The run built the standalone media
-and verified its recorded output checksums. The generated standalone
-`COMMAND.COM` was 16,744 bytes, SHA-256
-`f2c2073cd59de3d2277dabd91abfba1e0675a5628f82d5e4d0ee5931bc1803fa`.
+On 2026-12-31, `bash tools/check-standalone.sh` passed all 50 checks,
+including `drive`, `disk-errors`, `crit-media`, `message-bounds` and
+`largest-program`. The run built the standalone media and verified its
+recorded output checksums. The generated `COMMAND.COM` was 18,816 bytes, of
+which 4,640 bytes of memory stay resident, SHA-256
+`2cd21f91af694039bbafd97da63e28731b677510c8261c2713937ce534c8852e`.
 
-`bash tools/ref125/compare.sh` also passed. It builds `COMMAND.ASM` from the
-pinned MSVER source, then compares source-built and AndLang kernels on shared
+`bash tools/ref125/compare.sh` passed on the same build. It assembles the
+kernel from the pinned MSVER source, then compares source-built and AndLang kernels on shared
 FCB boundary/reopen and AH=29h fixtures. A separate disposable-disk shell
-comparison ran the source-built COMMAND on the generated AndLang kernel. It
+comparison on 2026-12-24, before the COMMAND split, ran the source-built COMMAND on the generated AndLang kernel. It
 observed `ALPHA.BAK` (5 bytes) for a literal source and wildcard destination,
 `JOIN.TXT` (10 bytes) and `1 File(s) copied` for a two-source `+` command, and
 the first wildcard self-copy name followed by refusal and zero copies. The
@@ -309,10 +309,10 @@ for readback.
 
 | Area | Scripts in `tools/`, named `test-*.sh` |
 | --- | --- |
-| Boot and loading | `image-layout`, `boot`, `startup`, `hello`, `loader`, `exe`, `tsr` |
+| Boot and loading | `image-layout`, `boot`, `startup`, `hello`, `loader`, `exe`, `tsr`, `largest-program` |
 | Kernel interfaces | `interrupts`, `absolute`, `call5`, `clockset`, `diskpt`, `drive`, `devices`, `auxprn` |
 | File control blocks (FCBs) | `boundary`, `rndwrt`, `xfcb`, `mutate` |
-| Disk formats and errors | `drive-geometry`, `fat-recovery`, `critical`, `crit-media`, `shell-critical` |
+| Disk formats and errors | `drive-geometry`, `fat-recovery`, `critical`, `crit-media`, `shell-critical`, `disk-errors`, `message-bounds` |
 | COPY limits and failures | `copy-full`, `copy-many`, `copy-con` |
 | Shell | `batch`, `batch-args`, `datetime`, `dir`, `dir-switches`, `type`, `copy`, `copy-concat`, `copy-modes`, `copy-omitted`, `copy-wild` |
 | Guest programs | `editor`, `hex2bin-guest`, `work`, `scp-guest` |
@@ -371,7 +371,8 @@ ASCII and binary modes, and cancellation with Ctrl-C.
 
 - `DIR /P` with enough files to pause
 - A `/V` write whose read-back does not match
-- A dirty write followed by a same-format disk swap
+- A disk swap on a drive with no usable change line
+- Reloading `COMMAND` from a disk that holds a different `COMMAND.COM`
 
 ## Reference target
 
@@ -627,8 +628,21 @@ or runtime stack-fit evidence.
 | 1 | Retry |
 | 2 | Abort |
 
-The kernel passes region and read/write bits in `AH` and the drive in `AL`.
-Its default handler returns 2. The shell installs `crit24_handler`, which
+The kernel passes region and read/write bits in `AH`, the drive in `AL`, the
+failed sector in `DX` and the DOS error code in `DI`. The codes are the even
+numbers in the original BIOS's `ERRTAB`: 0 write protect, 2 not ready, 4 data,
+6 seek, 8 sector not found, 10 write fault and 12 any other error. When a
+multi-sector transfer fails, the kernel repeats it by sectors, so Retry
+resumes at the failed sector and Ignore skips only that one.
+
+A cluster link past the end of the disk raises INT 24h with `AH` bit 7 set.
+The shell prints `File allocation table bad, drive B` and aborts, as the
+reference does. INT 25h/26h do not raise INT 24h. They return the DOS code in
+`AL` and the BIOS status in `AH`. [disk-errors](tools/test-disk-errors.sh)
+injects INT 13h faults to check the codes, the failed sector, Retry, Ignore
+and the bad-FAT report.
+
+The default handler returns 2. The shell installs `crit24_handler`, which
 prompts through INT 10h and INT 16h so that it does not re-enter INT 21h. A
 program can install its own handler.
 
@@ -644,12 +658,15 @@ recovery still need separate tests.
 
 | Difference | How to address it |
 | --- | --- |
-| The PC status mapping is limited. `DI` carries the raw INT 13h status (write protect is 3). The reference's `COMMAND` expects even codes from 0 (write protect) to 12. INT 25h/26h also return BIOS codes. | Translate BIOS status to DOS codes in one place, used by `critical_error` and `abs_disk_work`. Update [critmedia.asm](tools/tests/critmedia.asm), which expects 3. |
-| The shell prompt omits the error type and uses its own wording (`Critical A: Data area write`). | After mapping codes, print the reference's type, operation and drive messages. |
-| Retry and ignore act on a whole multi-sector chunk. The reference resumes at the failed sector. | Transfer and report sector by sector, or use the count completed by the BIOS. Test a fault in the middle of a chunk. |
 | If every FAT read fails, Ignore fails the operation rather than using stale bytes as the reference can. | Keep the failed cache unowned and test callers that issue another operation after Ignore. |
-| The kernel never raises the bad-FAT flag (`AH` bit 7), although the shell has text for it. | Add the reference's `HURTFAT` check for out-of-range cluster numbers. |
-| A disk change is noticed only if the media byte differs. | Use the BIOS change line and discard cached FAT and sector data. Swap two same-format disks in [test-drive.sh](tools/test-drive.sh). |
+| Some drives have no usable change line. The kernel detects this when the signal stays active after a successful read, and then notices a new disk only if the media byte differs. | Compare the boot sector or directory before trusting cached data on such a drive. |
+
+The kernel reads the floppy controller's change line through a private INT
+2Bh, because SeaBIOS reports a change on every INT 13h AH=16h call. After a
+swap it rebuilds the drive's parameters, rereads the FAT and directory, and
+drops unwritten data that belonged to the old disk. [drive](tools/test-drive.sh)
+swaps two disks of the same format while a sector and FAT are waiting to be
+written, then checks that the new disk's files and FATs are intact.
 
 Data disks need 512-byte sectors and FATs of at most nine sectors. The only
 format accepted without a BIOS parameter block is 160 KiB (one head, 40
@@ -1334,6 +1351,22 @@ The durable QEMU checks are [test-copy-wild.sh](tools/test-copy-wild.sh) and
 [test-copy-concat.sh](tools/test-copy-concat.sh). They check screen messages,
 counts and destination bytes on disposable copies of the generated image.
 
+### COMMAND memory
+
+`COMMAND.COM` has a resident part and a transient part. The resident part is
+4,640 bytes, including its PSP and two 512-byte stacks. It holds the Ctrl-C,
+INT 24h and INT 27h handlers, the batch state and the reload code. The
+transient part holds the commands and program loader at the end of memory,
+where a program may overwrite it. When a program ends, the resident part sums
+the transient part and reads it again from `COMMAND.COM` if the sum changed.
+If the file cannot be read, it asks for the DOS disk.
+[build-command.sh](tools/build-command.sh) checks the size limit of 5,120 bytes.
+
+[largest-program](tools/test-largest-program.sh) runs the largest COM and EXE
+that fit from a batch file and has each check its own bytes. It confirms that
+a COM one byte larger and an EXE one paragraph larger are refused, then swaps
+the DOS disk for a blank one to check the reload prompt.
+
 ### Batch files and the rest of the shell
 
 | Difference | How to address it |
@@ -1343,7 +1376,6 @@ counts and destination bytes on disposable copies of the generated image.
 | `DIR`'s normal line did not follow the reference's fixed columns. | `SHONAME` (`COMMAND.ASM:1155-1164`) emits eight raw name bytes, one space and three extension bytes; `DISP32BITS` (`1178-1237`) shifts the 32-bit value MSB-first through eight packed-decimal positions. `CONVWRD` doubles each digit with decimal adjustment; after all eight positions, `ADC AL,0` adds only the outgoing carry to AL. The ninth output position is therefore the count of carries, not the ordinary decimal quotient: the independent Perl 32-iteration model gives `100000000` for 200000000, `299999999` for 999999999, `394967295` for FFFFFFFF, and blanked zero positions plus `0` for zero. The extracted production `do_dir` host test checks the 23-byte SHONAME/size layout and CRLF with DTA size `12345678h`, plus exact full date/time rows and `/W`. The date trace follows CATALOG (`1061-1125`) into OUT2 (`2007-2022`): `COMMAND.ASM:1082` and `1119-1120` set BH to `"0"-" "` before the month and hour OUT2 calls; OUT2 clears BH on return. Single-digit month and hour are space-padded, while day/year/minute are zero-padded. Exact row checks cover columns 24-31 date, 32-33 spaces and 34-39 time, including zero date, absent time, month 6/day 7/year 24, 1:05a, noon and 1:05p. Parent source `dea3c9c4f3cc83dc1b901a6af7b61046aca2a949` fails the updated formatter fixture at the `999999999` top digit. This is extracted host evidence, not guest COM or stack-fit verification. |
 
 `tools/test-command-dir-host.sh` asserts zero-, one- and two-result output through extracted production `do_dir`. Its adapter resets the result cursor at AH=11h and returns AH=12h success only while the configured result count remains; the successful runs terminate at `FFh`. Zero matches emit exactly `File not found` with no CR/LF: `CHKCNT` branches to `ERROR`, whose AH=09h print and jump back to `COMMAND` add no newline. `DISP32BITS` at C1003-1027 emits the count in nine right-aligned positions, then `MESSAGE` at C167 appends ` File(s)$` without a newline. The existing row already ends with CR/LF, so the one- and two-result outputs are 42 and 67 bytes (25-byte rows plus 17-byte count text), with no extra CR/LF after `File(s)`. `ENDDIR` adds CR/LF only for an incomplete wide row; `/W` keeps its tab before that line ending. The extracted production `do_dir` host harness now checks 4, 5 and 6 wide entries: the first two counts fit one row, while the sixth entry starts a second row; byte lengths, tab counts, CR/LF counts and final count text are asserted. For `/P`, normal output does not pause after 22 entries and pauses after 23 completed lines. Combined `/W /P` does not pause after 22 rows (110 entries), pauses after 23 completed rows (115 entries), prints the pinned `Strike a key when ready . . . ` text before the key boundary, then emits CR/LF and resumes through the next search, including a partial sixth entry after the first wide page. The reference flow is `COMMAND.ASM:26-28` (`LINPERPAG=23`, `WIDEPERLIN=5`), `1029-1059` (`CATALOG`/`SETSWT`), and `1128-1153` (`NEXENT`, `NEXLIN`, `FULLSCR`, `PAUSMES`, `SAMLIN`). No production source correction was indicated by these host checks. This is host evidence; guest COMMAND execution and runtime stack fit remain open.
-| `COMMAND` stays in memory whole. The reference lets a child overwrite its transient part and reloads it. | Split resident return code from reloadable commands, then test the largest fitting program. |
 | The EXE loader starts the image at the exact header size. `EXELOAD` rounds the header up to a 512-byte page. | Match the rounding and size arithmetic. Extend [testexe.asm](tools/tests/testexe.asm) with an unaligned header. |
 
 ### Guest tools

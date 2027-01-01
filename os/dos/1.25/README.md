@@ -30,18 +30,18 @@ The disk boots, runs `AUTOEXEC.BAT` (`REM AndLang DOS 1.25`, then `DIR`)
 and stops at the `A>` prompt. `DIR` lists these files:
 
 ```text
-DOS125.COM 52201
-COMMAND.COM 16862
+DOS125.COM 48726
+COMMAND.COM 18816
 AUTOEXEC.BAT 27
-EDLIN.COM 8896
-TRANS.COM 17558
-ASM.COM 19786
-HEX2BIN.COM 3368
+EDLIN.COM 9054
+TRANS.COM 17790
+ASM.COM 28418
+HEX2BIN.COM 3312
 7 File(s)
 ```
 
-The sizes come from the previous recorded build. They change when the
-source or toolchain changes.
+The sizes come from the 2026-12-31 build. They change when the source or
+toolchain changes.
 
 Keep `session.img` for your own files. To reopen it, quit QEMU at the DOS
 prompt and repeat only the `qemu-system-i386` command. Copying `work.img`
@@ -95,9 +95,7 @@ images. It cannot establish a 16-bit link, stack fit, interrupt ABI or boot.
 Historical host harnesses that refer to the old target/debug compiler or
 use mutable statics in ordinary hosted mode still need their original
 experimental compiler. The asm, trans and hex2bin host tools in
-tools/scp build with the pinned compiler. The recorded guest sizes and
-standalone results below predate this change. Re-run the target checks on
-fresh media.
+tools/scp build with the pinned compiler.
 
 Watcom can run natively or in Docker. For native use, put `wcc`, `wasm`
 and `wlink` on `PATH` and set `WATCOM` and `OW` to the same tree. Otherwise
@@ -246,21 +244,30 @@ There are no subdirectories, pipes or DOS 2.x file handles.
 
 ### Disk errors
 
-When a disk operation fails, the shell names the drive and the disk area:
+When a disk operation fails, the shell names the error, the operation and the
+drive:
 
 ```text
-Critical A: Data area write
+Write protect error writing drive A
 Abort, Retry, Ignore?
 ```
 
 | Key | Result |
 | --- | --- |
 | `A` | Abandons the operation and returns control through the abort path. |
-| `R` | Tries the transfer again. |
-| `I` | Continues past the failed transfer. Data may be wrong or missing. |
+| `R` | Tries again from the sector that failed. |
+| `I` | Skips the failed sector and continues. Data may be wrong or missing. |
 
-The prompt does not say why the disk failed. Check the write-protect
-setting and that the right disk is inserted before pressing `R`.
+A damaged file allocation table prints `File allocation table bad` with the
+drive, and the operation is abandoned without a prompt.
+
+You can change floppies at the `A>` prompt. If a program replaces the disk
+before its data is written, that data is dropped and the new disk is left
+alone.
+
+A large program can overwrite part of `COMMAND` in memory. The shell reads that
+part back when the program ends. If you see `Insert DOS disk in default drive`,
+put back the disk that holds `COMMAND.COM` and press a key.
 
 ## Guest programs
 

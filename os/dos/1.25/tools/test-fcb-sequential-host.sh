@@ -53,6 +53,7 @@ static mut BUFSECDRV: u8 = 0
 static mut BUFSECNUM: u16 = 0
 static mut OPEN_COUNT: u8 = 0
 static mut LOAD_COUNT: u8 = 0
+fn bad_cluster(_drv: u8, _clus: u16) -> u8 { 0xFF }
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
 @unchecked

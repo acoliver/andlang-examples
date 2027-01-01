@@ -55,6 +55,7 @@ const DEV_NUL: u8 = 0xFD
 const DEV_AUX: u8 = 0xFE
 const DEV_CON: u8 = 0xFF
 
+fn bad_cluster(_drv: u8, _clus: u16) -> u8 { 0xFF }
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
 fn off(_ptr: *mut u8) -> u16 { 1 }

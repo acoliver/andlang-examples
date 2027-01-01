@@ -70,6 +70,7 @@ static mut BLOCK28_ACTUAL: u16 = 0
 static mut DEVICE_BLOCK_WRITE: bool = false
 static mut DEVICE_BLOCK_STOPPED: bool = false
 
+fn bad_cluster(_drv: u8, _clus: u16) -> u8 { 0xFF }
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
 @unchecked

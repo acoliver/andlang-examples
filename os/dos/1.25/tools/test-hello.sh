@@ -30,13 +30,14 @@ fi
 
 # Sizes for the DIR *.COM assertions (strip wc padding).
 command_size=$(wc -c < build/command/COMMAND.COM | tr -d ' ')
+. build/command/command.layout
 kernel_size=$(wc -c < build/dos125.com | tr -d ' ')
 config_size=$(printf 'DEVICE=\r\nSHELL=A:\\COMMAND.COM\r\nFILES=20\r\nBUFFERS=20\r\n' | wc -c | tr -d ' ')
 startup_size=$(printf '%b' 'REM %0 %%\r\nHELLO\r\nDIR %1\r\nTYPE %2\r\n' | wc -c | tr -d ' ')
 
 mkdir -p build/hello-test
 docker run --rm -i --platform linux/amd64 \
-    -e COMMAND_SIZE="$command_size" -e KERNEL_SIZE="$kernel_size" \
+    -e COMMAND_SIZE="$command_size" -e KERNEL_SIZE="$kernel_size" -e RES_SIZE="$RES_SIZE" \
     -e CONFIG_SIZE="$config_size" -e STARTUP_SIZE="$startup_size" \
     -v "$PWD/tools/tests:/fixtures:ro" \
     -v "$PWD/build/dos125.img:/disk.img:ro" \
@@ -113,11 +114,11 @@ awk 'NR==2 && $0=="AndLang COMMAND" {banner=1}
 # Compare the current IVT with the vectors in the last child PSP.
 # The INT 22h vector (IVT offset 0x88) holds resume_shell in
 # the shell's segment; the child PSP for the last launch sits
-# 0x900 paragraphs above that shell segment (TPA_SEG =
-# shell DS + 0x900 on first entry, main.and).
+# directly above the resident part, RES_SIZE bytes from that
+# shell segment (resident.asm).
 read -r ip cs < <(od -An -tu2 -j136 -N4 conventional.bin)
-(( cs > 0x1000 && ip >= 0x100 && ip < 0x100 + COMMAND_SIZE ))
-child=$(( (cs + 0x900) * 16 ))
+(( cs > 0x1000 && ip >= 0x100 && ip < RES_SIZE ))
+child=$(( cs * 16 + RES_SIZE ))
 cmp -n 3071 /tmp/FRAG.COM frag.bin 0 "$((child + 256))"
 cmp -n 12 frag.bin conventional.bin "$((child + 10))" 136
 cmp -n 12 conventional.bin conventional.bin 136 "$((child + 10))"
