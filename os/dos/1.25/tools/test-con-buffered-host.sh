@@ -1687,8 +1687,10 @@ fn dispatch_buffered_check() {
         KEYBOARD_POS = 0; KEYBOARD_LEN = 5; OUTPUT_LEN = 0; CARPOS = 0; REARM_KEYBOARD = 1
         std.ptr.write(KEYBOARD.as_mut_ptr(), 65); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 66)
         std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 85); std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 13)
+        // A disk call interrupted by INT 24h still needs these.
+        BLOCK27_DS = 0x5A5A; BLOCK27_DX = 0xA5A5; USER_CHAR = 0x5A
         check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: CALLER_OFF, ax: 0x0C0A }) == 0x0C24, 60)
-        check(BLOCK27_DS == CALLER_DS && BLOCK27_DX == CALLER_OFF && USER_CHAR == 10, 61)
+        check(BLOCK27_DS == 0x5A5A && BLOCK27_DX == 0xA5A5 && USER_CHAR == 0x5A, 61)
         check(CALLER[0] == 8 && CALLER[1] == 3 && CALLER[2] == 65 && CALLER[3] == 66 && CALLER[4] == 67 && CALLER[5] == 13, 62)
         check(CALLER[6] == 0xA5 && CALLER[7] == 0xA5 && CALLER[8] == 0xA5, 63)
         check(KEYBOARD_POS == 3 && REARM_KEYBOARD == 0, 64)
@@ -1955,8 +1957,10 @@ fn string_output_checks() {
             while i < 12 { std.ptr.write(PRINTER_OUTPUT.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
             OUTPUT_LEN = 0; PRINTER_LEN = 0; CARPOS = 5
             PFLAG = pass
+            // A disk call interrupted by INT 24h still needs these.
+            BLOCK27_DS = 0x5A5A; BLOCK27_DX = 0xA5A5; USER_CHAR = 0x5A
             check(dispatch_buffered(Intpack { ds: CALLER_DS, dx: CALLER_OFF, ax: 0x09A7 }) == 0x0924, 150)
-            check(BLOCK27_DS == CALLER_DS && BLOCK27_DX == CALLER_OFF && USER_CHAR == 9, 151)
+            check(BLOCK27_DS == 0x5A5A && BLOCK27_DX == 0xA5A5 && USER_CHAR == 0x5A, 151)
             check(OUTPUT_LEN == 7, 152)
             check(OUTPUT[0] == 65 && OUTPUT[1] == 0 && OUTPUT[2] == 32 && OUTPUT[3] == 32 && OUTPUT[4] == 13 && OUTPUT[5] == 10 && OUTPUT[6] == 66 && OUTPUT[7] == 0xA5, 153)
             check(CARPOS == 1, 154)
