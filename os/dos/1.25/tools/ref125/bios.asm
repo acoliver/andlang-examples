@@ -19,8 +19,14 @@
         jmp near mapdev
 stat:   xor al,al
         retf
+%ifdef KEYBOARD
+cin:    mov ah,0
+        int 0x16
+        retf
+%else
 cin:    mov al,13
         retf
+%endif
 cout:   out 0xE9,al
 nop_:   retf
 ; Each drive has one I/O driver, so DSKCHG leaves AL alone. AH=0 says the

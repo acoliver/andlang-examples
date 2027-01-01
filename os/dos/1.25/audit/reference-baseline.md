@@ -107,7 +107,8 @@ Pinned source: `TRANBUF`/`READCON` at `MSDOS.ASM:1791-1857`, BUFIN text/CR at
 `2705-2790`, Ctrl-Z echo in BUFOUT at `2992-3014`, and OUT at `3017-3040`. The focused
 `test-con-buffered-host.sh` also compiles extracted production `buffered_input`
 and `read_con_record` with only BIOS input/output adapters. A four-byte request
-returns `ABC` without another keyboard read, then a one-byte request consumes
+returns `ABC
+` without another keyboard read, then a one-byte request consumes
 and emits the buffered LF while the keyboard sentinel remains untouched. Leading
 Ctrl-Z produces caret-Z, CR and LF plus a padded record. Added scripted
 backspace-at-start, ordinary `AB`/backspace/`C`, and Ctrl-Z/backspace/`X`
@@ -359,8 +360,9 @@ The fresh differential showed that the AndLang shell printed `File not found`
 before `0 File(s) copied`, while the source-built shell printed only the zero
 count. The port no longer emits that extra message. The direct comparison then
 matched all four commands. Original `READIN` returns directly when the INT 21h
-open fails (COMMAND.ASM 1608-1610), so the `COPY ALPHA.TXT+NONE.TXT` assertion
-in `test-copy-omitted.sh` now checks the zero count without a not-found message.
+open fails (COMMAND.ASM 1608-1610), and an append is already counted by then, so
+the `COPY ALPHA.TXT+NONE.TXT` assertion in `test-copy-omitted.sh` checks a count
+of one without a not-found message, and that `ALPHA.TXT` is unchanged.
 The independent [wildcard QEMU regression](../tools/test-copy-wild.sh) retains
 assertions for command echoes, copy counts, and destination data; each command
 echo is checked in its own uniquely named VGA poll capture, so later screen

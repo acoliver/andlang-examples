@@ -36,8 +36,8 @@
 #   6. COPY EMPTY.TXT+ONE.TXT EMPTYOUT.TXT -> "ONE\\x1a", size 4.
 #   7. COPY ZED.TXT /B ZED.TXT -> single self-copy refused; source unchanged.
 #   8. COPY ONE.TXT /A SINGLE.TXT -> "ONE\\x1a", size 4.
-#   9. COPY MISSING.TXT+ONE.TXT NOPE.TXT -> "File not found";
-#      NOPE.TXT is not created.
+#   9. COPY MISSING.TXT+ONE.TXT NOPE.TXT -> the missing source is
+#      skipped, as in COMMAND.ASM: "ONE\\x1a", size 4.
 #   10. COPY BIN.TXT /A /B OVERRIDE.TXT -> both /A and /B: SETASC
 #       leaves ASCII unchanged (binary), size 5.
 #   11. COPY BIN.TXT /B /A OVERRID2.TXT -> both /A and /B: SETASC
@@ -237,11 +237,8 @@ check_file 'OSRC    TXT' '79 78 69' 3
 check_file 'ZED     TXT' '65 66 26 67 68' 5
 check_file 'BIN     TXT' '66 26 88 89 90' 5
 
-# 10. Missing source created nothing.
-if entry_off 'NOPE    TXT' >/dev/null 2>&1; then
-    echo 'NOPE.TXT was created from a missing source' >&2
-    exit 1
-fi
+# 9. A missing first source is skipped.
+check_file 'NOPE    TXT' '79 78 69 26' 4
 
 # 13. CONCAT.TXT was replaced by this later two-source copy.
 check_file 'CONCAT  TXT' '79 78 69 84 87 79 26' 7
@@ -250,5 +247,5 @@ check_file 'CONCAT  TXT' '79 78 69 84 87 79 26' 7
 # 14. Keep self-append last: it modifies ONE.TXT.
 check_file 'ONE     TXT' '79 78 69 79 78 69 26' 7
 
-echo 'PASS: COPY concatenation (/A and /B byte semantics, distinct destinations overwritten, source-equals-destination append, empty first source, switch precedence, missing source protection)'
+echo 'PASS: COPY concatenation (/A and /B byte semantics, distinct destinations overwritten, source-equals-destination append, empty first source, switch precedence, missing source skipped)'
 EOF

@@ -31,11 +31,10 @@
 #   8. COPY ?ETA.TXT BETA.TXT: the first match is the fixed
 #      destination, so CETA is appended to BETA, nothing lost.
 #   9. COPY ALPHA.TXT+NONE.TXT: a missing source in an append
-#      leaves ALPHA untouched (the reference skips the source and
-#      reports one copy).
+#      is skipped. ALPHA is unchanged and counts as one copy.
 #
 # On 2027-01-01 COMMAND built from COMMAND.ASM gave the same
-# screens and files, except for the count in case 9.
+# screens and files.
 set -eu
 
 if [[ ! -f build/dos125.img ]]; then
@@ -133,7 +132,7 @@ check_case 6 'copy *.txt' 'ALPHA    TXT' "$self" '        0 File(s) copied'
 check_case 6b 'dir beta.txt' 'BETA     TXT        4' '        1 File(s)'
 check_case 7 'copy ce*.txt+beta.txt' 'CETA     TXT' '        1 File(s) copied'
 check_case 8 'copy ?eta.txt beta.txt' '        1 File(s) copied'
-check_case 9 'copy alpha.txt+none.txt' '        0 File(s) copied'
+check_case 9 'copy alpha.txt+none.txt' '        1 File(s) copied'
 
 entry_off() {
     local name=$1 i

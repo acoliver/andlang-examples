@@ -20,7 +20,7 @@ mkdir -p "$out"
 "$ANDLANG" run tools/mkboot.and build/dos125.com build/boot.bin "$out/port.img" build/command/COMMAND.COM
 "$ANDLANG" run tools/mkboot.and build/dos125.com build/boot.bin "$out/reference.img" build/reference/COMMAND.COM
 
-docker run --rm -i --platform linux/amd64 -v "$PWD/tools:/tools:ro" -v "$out:/results" \
+docker run --rm -i --platform linux/amd64 -v "$PWD/tools:/tools:ro" -v "$out:/results" -e CASES \
     -w /results qemutest:x86 bash -euo pipefail <<'EOF'
 . /tools/tests/copy-lib.sh
 disk() { perl /tools/tests/fatdisk.pl "$@"; }
@@ -43,6 +43,15 @@ cp blank.img append.img
 for name in ONE TWO; do add append.img $name.TXT "$name"; done
 add append.img X.DAT extra
 cp append.img binary.img
+# Names that do not exist are skipped, in any position.
+for case in later newfile first only self lost conjoin; do cp append.img $case.img; done
+add first.img OUT.TXT previous
+cp blank.img empty.img
+: >data
+disk add empty.img ZERO.TXT data
+cp blank.img typed.img
+cp blank.img typeda.img
+cp blank.img typedlong.img
 cp blank.img many.img
 for ((n = 100; n < 340; n++)); do add many.img P$n.TXT $n; done
 
@@ -53,10 +62,33 @@ declare -A command=(
     [append]='copy b:*.txt+b:x.dat b:c*.txt'
     [binary]='copy b:*.txt/b+b:x.dat b:c*.txt'
     [many]='copy b:*.txt b:*.bak'
+    [later]='copy b:one.txt+b:none.txt b:one.txt'
+    [newfile]='copy b:one.txt+b:none.txt+b:two.txt b:new.txt'
+    [first]='copy b:none.txt+b:two.txt b:out.txt'
+    [only]='copy b:none.txt+b:gone.txt b:new.txt'
+    [self]='copy b:none.txt+b:one.txt b:one.txt'
+    [lost]='copy b:none.txt+b:one.txt+b:two.txt b:one.txt'
+    [empty]='copy b:zero.txt b:new.txt'
+    [typed]='copy con b:typed.txt'
+    [typeda]='copy con/a b:typed.txt'
+    [typedlong]='copy con b:typed.txt'
+    [conjoin]='copy b:one.txt+con+b:two.txt b:new.txt'
 )
-cases='found replaced before append binary many'
+long=$(printf '%0127d' 7)
+# Lines typed after the command; the last one starts with Ctrl-Z.
+declare -A input=(
+    [typed]=$'first\n\nab\x1acd\n\x1arest'
+    [typeda]=$'first\nab\x1acd\nlast\n\x1a'
+    [typedlong]="$long"$'\n'"${long:1}"$'\nx\n\x1a'
+    [conjoin]=$'middle\n\x1a'
+)
+cases=${CASES:-found replaced before append binary many later newfile first only self lost empty typed typeda typedlong conjoin}
 only() {
+    local line
     type_keys "${command[$case]}"; enter
+    if [[ -n ${input[$case]-} ]]; then
+        while IFS= read -r line; do type_keys "$line"; enter; done <<<"${input[$case]}"
+    fi
     WAIT_POLLS=900 wait_text 'File(s) copied'
     wait_screen prompt 'NF {last=$0} END {exit !(last == "A:")}'
     cp screen.txt "$tag-$case.screen"
@@ -80,7 +112,7 @@ for case in $cases; do
     diff -u "reference-$case.out" "port-$case.out" || bad=$((bad + 1))
     diff -u "reference-$case.list" "port-$case.list" || bad=$((bad + 1))
 done
-[[ $(grep -c ' P[0-9]*  *BAK ' reference-many.list) -eq 240 ]] || die 'the reference did not copy all 240 files'
+[[ " $cases " != *' many '* || $(grep -c ' P[0-9]*  *BAK ' reference-many.list) -eq 240 ]] || die 'the reference did not copy all 240 files'
 [[ $bad -eq 0 ]] || die "$bad COPY results differ"
-echo 'PASS: wildcard COPY matches COMMAND.ASM when its output matches the source pattern and with 240 sources'
+echo "PASS: COPY gives the same screens and files as COMMAND.ASM for: $cases"
 EOF
