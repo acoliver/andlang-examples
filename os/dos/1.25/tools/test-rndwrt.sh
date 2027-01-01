@@ -47,7 +47,7 @@ rm -f poll-*.bin startup-*.bin screen.bin screen.txt monitor.log
     # Startup DATE/TIME prompts: the banner prints before the
     # prompts, so polling for the banner alone races the input.
     # Answer each prompt with an empty line, then wait for the
-    # first A> prompt before typing commands.
+    # first A: prompt before typing commands.
     answer_startup() {
         local phase=$1 prompt=$2 attempt
         for attempt in {1..30}; do
@@ -66,7 +66,7 @@ rm -f poll-*.bin startup-*.bin screen.bin screen.txt monitor.log
     for attempt in {1..30}; do
         echo "pmemsave 0xb8000 4000 startup-prompt-$attempt.bin"
         sleep .3
-        if [[ -s startup-prompt-$attempt.bin ]] && od -An -v -tu1 "startup-prompt-$attempt.bin" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' | grep -q '^A>$'; then break; fi
+        if [[ -s startup-prompt-$attempt.bin ]] && od -An -v -tu1 "startup-prompt-$attempt.bin" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' | grep -q '^A:$'; then break; fi
     done
 
     # A slow VM can still be echoing the command at a fixed deadline.
@@ -83,7 +83,7 @@ rm -f poll-*.bin startup-*.bin screen.bin screen.txt monitor.log
         exit 1
     }
     for key in r n d t e s t ret; do echo "sendkey $key"; sleep .35; done
-    wait_line return 'OWRBEDA>'
+    wait_line return 'OWRBED'
     for key in d i r ret; do echo "sendkey $key"; sleep .35; done
     wait_line listing '        7 File(s)'
     echo stop
@@ -96,8 +96,8 @@ cat screen.txt
 
 grep -Fq 'DOS 1.25 kernel (bare-metal)' screen.txt || { echo 'Missing kernel banner' >&2; exit 1; }
 grep -q '^AndLang COMMAND$' screen.txt || { echo 'Missing shell banner' >&2; exit 1; }
-grep -Fxq 'A>rndtest' screen.txt || { echo 'RNDTEST did not launch' >&2; exit 1; }
-grep -Fxq 'OWRBEDA>dir' screen.txt || { echo 'RNDTEST marker sequence wrong (expected OWRBE then D, then prompt)' >&2; exit 1; }
+grep -Fxq 'A:rndtest' screen.txt || { echo 'RNDTEST did not launch' >&2; exit 1; }
+awk '/^OWRBED$/ {mark=1} mark && /^A:dir$/ {found=1} END {exit !found}' screen.txt || { echo 'RNDTEST marker sequence wrong (expected OWRBE then D, then prompt)' >&2; exit 1; }
 grep -Fq 'X' screen.txt && { echo 'RNDTEST printed fail marker' >&2; exit 1; }
 grep -Eq '^RND      DAT     1088  (1[0-2]| [1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]| [1-9]):[0-5][0-9][ap]$' screen.txt || { echo 'RND.DAT size+timestamp line missing (expected 1088 with nonzero date/time)' >&2; exit 1; }
 

@@ -40,10 +40,10 @@ if [[ $TEST_HELLO == 1 ]]; then
          started && /int +\$0x0$/ {print "Unexpected INT 00h at",$1; exit 1}
          started && /int +\$0x20$/ {ended=1; exit}
          END {if (!ended) {print "HELLO did not reach INT 20h"; exit 1}}' trace.log
-    grep -Fxq 'A> DIR' screen.txt
+    grep -Fxq 'A> dir' screen.txt
     grep -Eq '^DOS125\.COM [1-9][0-9]*$' screen.txt
     grep -Fxq 'HELLO.COM 8' screen.txt
-    awk '/^!?A> HELLO$/ {runs++} /^!A>/ {returns++}
+    awk '/^!?A> hello$/ {runs++} /^!A>/ {returns++}
          END {exit !(runs == 2 && returns == 2 && $0 == "!A>")}' < <(sed '/^$/d' screen.txt)
     echo 'DIR listed the disk and HELLO returned twice'
 fi

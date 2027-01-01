@@ -419,8 +419,7 @@ static mut DTA: [u8; 64] = [0; 64]
 static mut DIR_FCB: [u8; 37] = [0; 37]
 
 // The 37-byte FCB for TYPE. do_type parses the first 16 bytes with
-// AH=29h before each open; the kernel's open fills the rest. The DTA
-// doubles as the 64-byte block read buffer (see do_type).
+// AH=29h before each open; the kernel's open fills the rest.
 static mut TYPE_FCB: [u8; 37] = [0; 37]
 
 // The 37-byte FCBs for COPY. do_copy parses the source into COPY_SRC
@@ -501,10 +500,10 @@ static mut BYTCNT: u16 = 0
 // Staging for the EXE loader: every value a far transfer needs is
 // copied here before SS:SP moves, because stack locals are addressed
 // through SS:BP after the switch and would read the child's stack.
-// EXE_HDR holds the 28 bytes of MZ header the loader reads (the
-// original's RUNVAR overlay, 28 bytes); the load-size, stack, entry,
+// EXE_HDR holds the 26 bytes of MZ header the loader reads (the
+// original's RUNVAR overlay); the load-size, stack, entry,
 // relocation-table and overlay fields are all inside it.
-static mut EXE_HDR: [u8; 28] = [0; 28]
+static mut EXE_HDR: [u8; 26] = [0; 26]
 static mut EXE_SS: u16 = 0
 static mut EXE_SP: u16 = 0
 static mut EXE_CS: u16 = 0
@@ -532,7 +531,7 @@ fn psp_word(off: u16) -> u16 {
 
 // Messages, '$'-terminated for AH=09h.
 static mut BANNER: [u8; 16] = [0x41, 0x6E, 0x64, 0x4C, 0x61, 0x6E, 0x67, 0x20, 0x43, 0x4F, 0x4D, 0x4D, 0x41, 0x4E, 0x44, 0x24] // "AndLang COMMAND$"
-static mut PROMPT_TAIL: [u8; 2] = [0x3E, 0x24] // ">$"
+static mut PROMPT_TAIL: [u8; 2] = [0x3A, 0x24] // ":$"
 static mut BAD_CMD: [u8; 30] = [0x42, 0x61, 0x64, 0x20, 0x63, 0x6F, 0x6D, 0x6D, 0x61, 0x6E, 0x64, 0x20, 0x6F, 0x72, 0x20, 0x66, 0x69, 0x6C, 0x65, 0x20, 0x6E, 0x61, 0x6D, 0x65, 0x0D, 0x0A, 0x24, 0, 0, 0]
 static mut NOT_FND: [u8; 16] = [0x46, 0x69, 0x6C, 0x65, 0x20, 0x6E, 0x6F, 0x74, 0x20, 0x66, 0x6F, 0x75, 0x6E, 0x64, 0x24, 0] // "File not found$"
 static mut FILE_COUNT_TAIL: [u8; 10] = [0x20, 0x46, 0x69, 0x6C, 0x65, 0x28, 0x73, 0x29, 0x24, 0] // " File(s)$"
@@ -726,7 +725,7 @@ fn do_dir(arg: *mut u8) {
         }
         const res = parse29_dir(parse_arg, fcb)
         if res.code == 0xFF {
-            print_msg(NOT_FND.as_mut_ptr())
+            print_str(BADDRV.as_mut_ptr())
             return
         }
         // The parse wrote only the first 16 bytes, so the
@@ -813,50 +812,41 @@ fn do_dir(arg: *mut u8) {
     }
 }
 
-// TYPE: parse the argument after "TYPE" into TYPE_FCB, open it, and
-// print its contents through AH=27h with a one-byte record length,
-// stopping at a Ctrl-Z (0x1A) or EOF. The original TYPEFIL sets the
-// DTA to TPA:0, the record length to 1, the random-record pointer
-// to zero, and reads blocks of BYTCNT records, printing each byte
-// until the returned CX is zero or a Ctrl-Z appears. Here the DTA
-// is the existing 64-byte DTA static, so each pass requests 64
-// records: a 64-record request fills the DTA exactly, the returned
-// CX is the authoritative count (a final short read reports fewer
-// than 64 and status 1, and those bytes are still printed before
-// the loop ends), and the FCB's RR advances by the returned count,
-// so consecutive passes continue from the next byte. A parse
-// failure or a failed open reports "File not found" (the reference
-// shell's NOTFND message) and returns.
+// Offset of the far routine in startup.asm that sets the DTA to TPA:0.
+const TPA_DTA: u16 = 0x106
+
+// TYPEFIL: read blocks of BYTCNT one-byte records into the TPA and print them
+// until a Ctrl-Z or an empty read.
 @unchecked
 fn do_type(arg: *mut u8) {
     unsafe {
         const res = parse29(arg, TYPE_FCB.as_mut_ptr())
         if res.code == 0xFF {
-            print_msg(NOT_FND.as_mut_ptr())
+            print_str(BADDRV.as_mut_ptr())
             return
         }
-        if fcb_open(TYPE_FCB.as_mut_ptr()) != 0 {
-            print_msg(NOT_FND.as_mut_ptr())
-            return
-        }
+        std.x86.far_call(std.x86.get_ds(), TPA_DTA)
         const fcb = TYPE_FCB.as_mut_ptr()
+        if fcb_open(fcb) != 0 {
+            print_str(NOT_FND.as_mut_ptr())
+            return
+        }
         reset_source(fcb, 1)
-        set_dta(DTA.as_mut_ptr())
-        var done: bool = false
-        while !done {
-            const (status, actual) = fcb_read_block(fcb, 64)
-            var i: u16 = 0
-            while i < actual {
-                const b = std.ptr.read(DTA.as_mut_ptr().offset(i as! isize))
-                if b == 0x1A {
-                    done = true
-                    break
+        loop {
+            const (_, actual) = fcb_read_block(fcb, BYTCNT)
+            if actual == 0 { return }
+            var done: u16 = 0
+            while done < actual {
+                const n: u16 = if actual - done > 64 { 64 } else { actual - done }
+                std.x86.far_copy_from_seg(TPA_SEG, done, DTA.as_mut_ptr(), n)
+                var i: u16 = 0
+                while i < n {
+                    const b = std.ptr.read(DTA.as_mut_ptr().offset(i as! isize))
+                    if b == 0x1A { return }
+                    con_out(b)
+                    i = i + 1
                 }
-                con_out(b)
-                i = i + 1
-            }
-            if actual == 0 || actual < 64 || status != 0 {
-                done = true
+                done = done + n
             }
         }
     }
@@ -931,39 +921,35 @@ fn batch_byte() -> u8 {
     }
 }
 
-static mut BATCH_INSERT_MSG: [u8; 65] = [73,110,115,101,114,116,32,100,105,115,107,32,119,105,116,104,32,98,97,116,99,104,32,102,105,108,101,13,10,97,110,100,32,115,116,114,105,107,101,32,97,110,121,32,107,101,121,32,119,104,101,110,32,114,101,97,100,121,13,10,36,0,0,0,0]
+static mut BATCH_INSERT_MSG: [u8; 63] = [13,10,73,110,115,101,114,116,32,100,105,115,107,32,119,105,116,104,32,98,97,116,99,104,32,102,105,108,101,13,10,97,110,100,32,115,116,114,105,107,101,32,97,110,121,32,107,101,121,32,119,104,101,110,32,114,101,97,100,121,13,10,36] // NEEDBAT and PROMPT
 
 @unchecked
-fn reopen_batch() {
+fn reopen_batch() -> bool {
     unsafe {
         const f = BAT_FCB.as_mut_ptr()
         const c0 = std.ptr.read(f.offset(33))
         const c1 = std.ptr.read(f.offset(34))
         const c2 = std.ptr.read(f.offset(35))
         const c3 = std.ptr.read(f.offset(36))
-        while fcb_open(f) != 0 {
-            print_str(BATCH_INSERT_MSG.as_mut_ptr())
-            read_flush();
-        }
+        const found = fcb_open(f) == 0
         std.ptr.write(f.offset(14), 1)
         std.ptr.write(f.offset(15), 0)
         std.ptr.write(f.offset(33), c0)
         std.ptr.write(f.offset(34), c1)
         std.ptr.write(f.offset(35), c2)
         std.ptr.write(f.offset(36), c3)
+        found
     }
 }
 
 @unchecked
 fn batch_line() -> u8 {
     unsafe {
-        reopen_batch()
         set_dta(DTA.as_mut_ptr())
         const out = LINE.as_mut_ptr().offset(2)
         var n: u8 = 0
         loop {
             var c = batch_byte()
-            if c == 10 { continue }
             if c == 37 {
                 c = batch_byte()
                 if c >= 48 && c <= 57 {
@@ -979,7 +965,9 @@ fn batch_line() -> u8 {
                         while delim(std.ptr.read(p)) { p = p.offset(1) }
                         while std.ptr.read(p) != 13 && !delim(std.ptr.read(p)) {
                             if index == c && n < 126 {
-                                std.ptr.write(out.offset(n as! isize), std.ptr.read(p))
+                                const b = std.ptr.read(p)
+                                std.ptr.write(out.offset(n as! isize), b)
+                                con_out(b)
                                 n = n + 1
                             }
                             p = p.offset(1)
@@ -991,6 +979,7 @@ fn batch_line() -> u8 {
                 }
                 if c != 37 && c != 13 { continue }
             }
+            con_out(c)
             if c == 13 { break }
             if n < 126 {
                 std.ptr.write(out.offset(n as! isize), c)
@@ -998,6 +987,7 @@ fn batch_line() -> u8 {
             }
         }
         std.ptr.write(out.offset(n as! isize), 13)
+        const _ = batch_byte() // the line feed
         save_batch()
         n
     }
@@ -1009,75 +999,62 @@ fn mz_word(i: usize) -> u16 {
     unsafe { (EXE_HDR[i] as! u16) | ((EXE_HDR[i+1] as! u16) << 8) }
 }
 
-// Pages describe file length, but the image starts on a paragraph boundary.
-// Use byte records so neither the header nor the last page needs padding.
-// Fit failures (image or stack past the top of memory) set EXE_TOO_BIG
-// so do_exe prints TOOBIG ("Program too big to fit in memory") rather
-// than EXE_BAD; structural failures leave it clear.
+// Load an EXE as EXELOAD does. The image starts at the first 512-byte page
+// after the header and is read in whole pages, so the last-page byte count
+// is not used. Segments wrap at 64K. Fit failures set EXE_TOO_BIG so do_exe
+// prints TOOBIG_MSG instead of EXE_BAD.
 static mut EXE_TOO_BIG: u8 = 0
 
 @unchecked
-fn load_mz(fcb: *mut u8, fsize: u32) -> bool {
+fn load_mz(fcb: *mut u8) -> bool {
     unsafe {
         EXE_TOO_BIG = 0
-        const last = mz_word(2) as! u32
         const pages = mz_word(4) as! u32
-        const count = mz_word(6) as! u32
-        const header = (mz_word(8) as! u32) << 4
-        const table = mz_word(24) as! u32
-        if last > 511 || pages == 0 || header < 28 { return false }
-        if count != 0 && (table < 28 || table + count * 4 > header) { return false }
-        var size = pages << 9
-        if last != 0 { size = size - 512 + last }
-        if size > fsize || size <= header { return false }
-        const body = size - header
-        const paras = (body + 15) >> 4
+        const header = ((mz_word(8) as! u32) + 31) >> 5
+        if pages <= header { return false }
+        var left = pages - header
+        const paras = left << 5
         const low = (TPA_SEG as! u32) + 16
         // This code is still running, so load below it. The program may use
         // the rest of memory once it has control.
         const top = std.x86.get_ds() as! u32
-        // Reference: program size must fit above the load base;
-        // the stack top must fit in paragraphs.
-        if low + paras > top { EXE_TOO_BIG = 1; return false }
-        const load = if mz_word(12) == 0xFFFF { low } else { top - paras }
-        const stack = load + (mz_word(14) as! u32)
         EXE_SP = mz_word(16)
         EXE_IP = mz_word(20)
-        const sp = if EXE_SP == 0 { 65536 as! u32 } else { EXE_SP as! u32 }
-        if sp < 4 { return false }
-        if stack + ((sp + 15) >> 4) > top { EXE_TOO_BIG = 1; return false }
-        if (mz_word(22) as! u32) * 16 + (EXE_IP as! u32) >= body { return false }
-        EXE_SS = stack as! u16
-        EXE_CS = (load as! u16) + mz_word(22)
+        // The stack is checked from the low address even for a high load.
+        const stack = ((((EXE_SP as! u32) + 15) & 0xFFFF) >> 4) + (mz_word(14) as! u32) + low
+        if low + paras > top || (stack & 0xFFFF) > top { EXE_TOO_BIG = 1; return false }
+        const load = if mz_word(12) == 0xFFFF { low } else { top - paras }
+        EXE_SS = ((load + (mz_word(14) as! u32)) & 0xFFFF) as! u16
+        EXE_CS = ((load + (mz_word(22) as! u32)) & 0xFFFF) as! u16
+        reset_source(fcb, 512)
         std.ptr.write(fcb.offset(33), header as! u8)
         std.ptr.write(fcb.offset(34), (header >> 8) as! u8)
-        std.ptr.write(fcb.offset(35), (header >> 16) as! u8)
         set_dta(LOAD_BUF.as_mut_ptr())
-        var done: u32 = 0
-        while done < body {
-            const n = if body - done > 1024 { 1024 as! u16 } else { (body - done) as! u16 }
-            const (st, got) = fcb_read_block(fcb, n)
-            if st != 0 || got != n { return false }
-            std.x86.far_copy_to_seg((load + (done >> 4)) as! u16, 0, LOAD_BUF.as_ptr(), n)
-            done = done + (n as! u32)
+        var seg = load as! u16
+        while left > 0 {
+            const n: u16 = if left > 1 { 2 } else { 1 }
+            // A short last page is zero-filled and still counted.
+            const (_, got) = fcb_read_block(fcb, n)
+            if got != n { return false }
+            std.x86.far_copy_to_seg(seg, 0, LOAD_BUF.as_ptr(), n << 9)
+            seg = seg + (n << 5)
+            left = left - (n as! u32)
         }
         set_dta(DTA.as_mut_ptr())
-        std.ptr.write(fcb.offset(33), table as! u8)
-        std.ptr.write(fcb.offset(34), (table >> 8) as! u8)
-        std.ptr.write(fcb.offset(35), 0)
-        var i: u32 = 0
-        while i < count {
-            const (rs, nr) = fcb_read_block(fcb, 4)
-            if rs != 0 || nr != 4 { return false }
-            const pos = (DTA[0] as! u32) + ((DTA[1] as! u32) << 8) + ((DTA[2] as! u32) << 4) + ((DTA[3] as! u32) << 12)
-            if pos + 2 > body { return false }
-            const seg = (load + (pos >> 4)) as! u16
-            const off = (pos & 15) as! u16
+        reset_source(fcb, 1)
+        std.ptr.write(fcb.offset(33), EXE_HDR[24])
+        std.ptr.write(fcb.offset(34), EXE_HDR[25])
+        var count = mz_word(6)
+        while count > 0 {
+            const (status, _) = fcb_read_block(fcb, 4)
+            if status != 0 { return false }
+            const off = (DTA[0] as! u16) | ((DTA[1] as! u16) << 8)
+            const at = (((DTA[2] as! u32) | ((DTA[3] as! u32) << 8)) + load) & 0xFFFF
             var word: u16 = 0
-            std.x86.far_copy_from_seg(seg, off, std.ptr.addr_of_mut(mut word), 2)
-            word = word + (load as! u16)
-            std.x86.far_copy_to_seg(seg, off, std.ptr.addr_of_mut(mut word), 2)
-            i = i + 1
+            std.x86.far_copy_from_seg(at as! u16, off, std.ptr.addr_of_mut(mut word), 2)
+            word = (((word as! u32) + load) & 0xFFFF) as! u16
+            std.x86.far_copy_to_seg(at as! u16, off, std.ptr.addr_of_mut(mut word), 2)
+            count = count - 1
         }
         true
     }
@@ -1105,30 +1082,12 @@ fn launch(ss: u16, sp: u16, cs: u16, ip: u16) {
 fn do_exe(line: *mut u8, len: u8, first_si: u16) {
     unsafe {
         const fcb = CHILD_FCB.as_mut_ptr()
-        const fsize = (std.ptr.read(fcb.offset(16)) as! u32)
-            | ((std.ptr.read(fcb.offset(17)) as! u32) << 8)
-            | ((std.ptr.read(fcb.offset(18)) as! u32) << 16)
-            | ((std.ptr.read(fcb.offset(19)) as! u32) << 24)
-        if fsize < 28 {
-            print_str(EXE_BAD.as_mut_ptr())
-            print_crlf()
-            return
-        }
         reset_source(fcb, 1)
         set_dta(EXE_HDR.as_mut_ptr())
-        const (hstat, hactual) = fcb_read_block(fcb, 28)
-        if hstat != 0 || hactual != 28 {
-            print_str(EXE_BAD.as_mut_ptr())
-            print_crlf()
-            return
-        }
-        if EXE_HDR[0] != 0x4D || EXE_HDR[1] != 0x5A {
-            print_str(EXE_BAD.as_mut_ptr())
-            print_crlf()
-            return
-        }
-        if !load_mz(fcb, fsize) {
-            if EXE_TOO_BIG != 0 { print_msg(TOOBIG_MSG.as_mut_ptr()) } else { print_msg(EXE_BAD.as_mut_ptr()) }
+        const (status, _) = fcb_read_block(fcb, 26)
+        // The signature is checked here; EXELOAD would run the file anyway.
+        if status != 0 || EXE_HDR[0] != 0x4D || EXE_HDR[1] != 0x5A || !load_mz(fcb) {
+            print_str(if status == 0 && EXE_TOO_BIG != 0 { TOOBIG_MSG.as_mut_ptr() } else { EXE_BAD.as_mut_ptr() })
             return
         }
         // SETUP: copy the command tail and default FCBs from the
@@ -1163,7 +1122,7 @@ fn do_launch(line: *mut u8, len: u8) {
         }
         const res = parse29(line, CHILD_FCB.as_mut_ptr())
         if res.code != 0 {
-            print_str(BAD_CMD.as_mut_ptr())
+            print_str(if res.code == 0xFF { BADDRV.as_mut_ptr() } else { BAD_CMD.as_mut_ptr() })
             return
         }
         const fcb = CHILD_FCB.as_mut_ptr()
@@ -1196,7 +1155,7 @@ fn do_launch(line: *mut u8, len: u8) {
                         return
                     }
                     if BYTCNT < 0x1100 || fsize >= ((BYTCNT - 0x100) as! u32) {
-                        print_msg(TOOBIG_MSG.as_mut_ptr())
+                        print_str(TOOBIG_MSG.as_mut_ptr())
                         return
                     }
                     // Reset RR (bytes 33..36) to zero and
@@ -1289,14 +1248,22 @@ fn do_file_op(arg: *mut u8, op: u16) {
     unsafe {
         const f = DIR_FCB.as_mut_ptr()
         const src = parse29(arg, f)
-        if src.code == 0xFF || std.ptr.read(f.offset(1)) == 32 {
-            print_msg(MISSING.as_mut_ptr())
+        if src.code == 0xFF {
+            print_str(BADDRV.as_mut_ptr())
+            return
+        }
+        if std.ptr.read(f.offset(1)) == 32 {
+            print_str(MISSING.as_mut_ptr())
             return
         }
         if op == 0x17 {
             const dst = parse29((src.si as usize) as *mut u8, f.offset(16))
-            if dst.code == 0xFF || std.ptr.read(f.offset(17)) == 32 {
-                print_msg(MISSING.as_mut_ptr())
+            if dst.code == 0xFF {
+                print_str(BADDRV.as_mut_ptr())
+                return
+            }
+            if std.ptr.read(f.offset(17)) == 32 {
+                print_str(MISSING.as_mut_ptr())
                 return
             }
         } else {
@@ -1306,15 +1273,15 @@ fn do_file_op(arg: *mut u8, op: u16) {
                 loop {
                     print_str(SURE.as_mut_ptr())
                     const a = read_flush()
-                    print_crlf()
                     if (a & 0x5F) == 78 { return }
+                    print_crlf()
                     if (a & 0x5F) == 89 { break }
                 }
             }
         }
         if find_call(op, f) != 0 {
             if op == 0x17 { print_str(DUPLICATE.as_mut_ptr()) }
-            print_msg(NOT_FND.as_mut_ptr())
+            print_str(NOT_FND.as_mut_ptr())
         }
     }
 }
@@ -1671,6 +1638,7 @@ fn each_source(matched: *mut u8) -> u8 {
         const sf = COPY_SRC.as_mut_ptr()
         loop {
             pos = next_operand(pos)
+            if !parse_any_name(COPY_SRC.as_mut_ptr()) { break }
             if !matched.is_null() {
                 if first_operand { load_name(sf, matched) } else { substitute(sf, matched) }
             }
@@ -1916,7 +1884,8 @@ fn copy_skip(p: *mut u8) -> u16 {
 // Parse the source operand at `pos` into COPY_SRC and leave its
 // /A /B mode in COPY_ASCII. Each operand starts from the
 // command-level switches (COMSW). Returns the position of the '+'
-// or destination that follows, or 0 when there is no usable name.
+// or destination that follows, or 0 for an invalid drive. The name
+// is blank when the operand is missing.
 // The command line is re-parsed for every pass over the sources,
 // as the original's SRCPT/PARSESRC does, so the number of operands
 // is bounded only by the line.
@@ -1928,7 +1897,7 @@ fn next_operand(pos: usize) -> usize {
         const f = COPY_SRC.as_mut_ptr()
         zero_fcb(f)
         const src = parse29((start as usize) as *mut u8, f)
-        if src.code == 0xFF || !parse_any_name(f) { return 0 }
+        if src.code == 0xFF { return 0 }
         if std.ptr.read(f) == 0 { std.ptr.write(f, current_drive() + 1) }
         copy_skip((src.si as usize) as *mut u8) as usize
     }
@@ -1937,8 +1906,8 @@ fn next_operand(pos: usize) -> usize {
 @unchecked
 fn report_copied(n: u32) {
     unsafe {
-        print_u32(n)
-        print_msg(COPIED_MSG.as_mut_ptr())
+        print_dir_size(n)
+        print_str(COPIED_MSG.as_mut_ptr())
     }
 }
 
@@ -2007,8 +1976,18 @@ fn do_copy(arg: *mut u8) {
         loop {
             pos = next_operand(pos)
             if pos == 0 {
-                print_msg(BAD_COPY.as_mut_ptr())
+                print_str(BADDRV.as_mut_ptr())
+                report_copied(0)
                 return
+            }
+            if !parse_any_name(COPY_SRC.as_mut_ptr()) {
+                if count == 0 {
+                    report_copied(0)
+                    return
+                }
+                // A trailing '+' still asks for concatenation.
+                count = count + 1
+                break
             }
             if parse_has_wildcard(COPY_SRC.as_mut_ptr()) { JOIN_WILD = true }
             count = count + 1
@@ -2017,25 +1996,19 @@ fn do_copy(arg: *mut u8) {
         }
         const df = COPY_DST.as_mut_ptr()
         zero_fcb(df)
-        const drive_only = parse_drive_only(pos as *mut u8)
-        const next = std.ptr.read(pos as *mut u8)
-        if drive_only >= 0 || next == 13 || next == 0 {
+        const dst = parse29(pos as *mut u8, df)
+        if dst.code == 0xFF {
+            print_str(BADDRV.as_mut_ptr())
+            report_copied(0)
+            return
+        }
+        pos = dst.si as usize
+        if !parse_any_name(df) {
             var i: u8 = 1
             while i < 12 {
                 std.ptr.write(df.offset(i as! isize), 0x3F)
                 i = i + 1
             }
-            if drive_only >= 0 {
-                std.ptr.write(df, (drive_only + 1) as! u8)
-                pos = pos + 2
-            }
-        } else {
-            const dst = parse29(pos as *mut u8, df)
-            if dst.code == 0xFF || !parse_any_name(df) {
-                print_msg(BAD_COPY.as_mut_ptr())
-                return
-            }
-            pos = dst.si as usize
         }
         const _ = copy_skip(pos as *mut u8)
         COPY_DST_ASCII = COPY_ASCII
@@ -2075,7 +2048,6 @@ static mut COPY_NAME: [u8; 4] = [67,79,80,89]
 static mut COPIED_MSG: [u8; 17] = [32,70,105,108,101,40,115,41,32,99,111,112,105,101,100,36,0] // " File(s) copied$"
 static mut SELF_MSG: [u8; 39] = [70,105,108,101,32,99,97,110,110,111,116,32,98,101,32,99,111,112,105,101,100,32,111,110,116,111,32,105,116,115,101,108,102,36,0,0,0,0,0] // "File cannot be copied onto itself$"
 static mut LOST_MSG: [u8; 40] = [67,111,110,116,101,110,116,32,111,102,32,100,101,115,116,105,110,97,116,105,111,110,32,108,111,115,116,32,98,101,102,111,114,101,32,99,111,112,121,36] // "Content of destination lost before copy$"
-static mut BAD_COPY: [u8; 30] = [66,97,100,32,99,111,112,121,32,99,111,109,109,97,110,100,32,111,114,32,102,105,108,101,32,110,97,109,101,36] // "Bad copy command or file name$"
 static mut NOSPACE_MSG: [u8; 24] = [73,110,115,117,102,102,105,99,105,101,110,116,32,100,105,115,107,32,115,112,97,99,101,36] // "Insufficient disk space$"
 static mut CREATE_MSG: [u8; 20] = [70,105,108,101,32,99,114,101,97,116,105,111,110,32,101,114,114,111,114,36] // "File creation error$"
 static mut NOMEM_MSG: [u8; 20] = [73,110,115,117,102,102,105,99,105,101,110,116,32,109,101,109,111,114,121,36] // "Insufficient memory$"
@@ -2100,13 +2072,14 @@ fn do_pause() {
     unsafe {
         print_str(PAUSE_MSG.as_mut_ptr())
         const _ = read_flush()
-        print_crlf()
     }
 }
 
 @unchecked
 fn prompt_loop() {
     unsafe {
+        // A null command goes back to GETCOM, past the verify reset and CR/LF.
+        var entry = true
         loop {
             // COMMAND entry: the reference turns write verify off
             // (AX=46*100h, DL=0) before reading the next line, so
@@ -2114,22 +2087,22 @@ fn prompt_loop() {
             // command or child. This is the reset point; do_copy
             // also resets after each COPY so a failed COPY does
             // not leave verify on either.
-            set_verify_reset()
+            if entry {
+                set_verify_reset()
+                print_crlf()
+            }
+            entry = true
             var len: u8 = 0
             const line = LINE.as_mut_ptr().offset(2)
-            const scripted = BATCH != 0
-            if scripted {
-                len = batch_line()
-                if len == 0 && BATCH == 0 { continue }
-            }
             con_out(0x41 + current_drive())
             print_str(PROMPT_TAIL.as_mut_ptr())
-            if scripted {
-                var j: u8 = 0
-                while j < len {
-                    con_out(std.ptr.read(line.offset(j as! isize)))
-                    j = j + 1
+            if BATCH != 0 {
+                if !reopen_batch() {
+                    print_str(BATCH_INSERT_MSG.as_mut_ptr())
+                    const _ = read_flush()
+                    continue
                 }
+                len = batch_line()
             } else {
                 std.ptr.write(LINE.as_mut_ptr(), 127)
                 std.ptr.write(LINE.as_mut_ptr().offset(1), 0)
@@ -2139,8 +2112,9 @@ fn prompt_loop() {
                 const _ = std.x86.interrupt(0x21, rp)
                 len = std.ptr.read(LINE.as_mut_ptr().offset(1))
             }
-            print_crlf()
-            if len == 0 || matches_word(line, len, REM_NAME.as_mut_ptr(), 3) {
+            con_out(0x0A)
+            if std.ptr.read(line.offset(skip_delims(line) as! isize)) == 13 {
+                entry = false
                 continue
             }
             // A bare drive letter + colon ("A:", "B:") selects the
@@ -2153,10 +2127,26 @@ fn prompt_loop() {
             const drv = parse_drive_only(line)
             if drv >= 0 {
                 if !select_drive(drv as! u8) {
-                    print_msg(BADDRV.as_mut_ptr())
+                    print_str(BADDRV.as_mut_ptr())
                 }
                 continue
             }
+            // COMTAB: every built-in but DATE and TIME has its drives checked.
+            const remark = matches_word(line, len, REM_NAME.as_mut_ptr(), 3)
+            const checked = remark
+                || matches_word(line, len, PAUSE_NAME.as_mut_ptr(), 5)
+                || matches_word(line, len, COPY_NAME.as_mut_ptr(), 4)
+                || matches_word(line, len, REN_NAME.as_mut_ptr(), 3)
+                || matches_word(line, len, REN_NAME.as_mut_ptr(), 6)
+                || matches_word(line, len, DEL_NAME.as_mut_ptr(), 3)
+                || matches_word(line, len, ERASE_NAME.as_mut_ptr(), 5)
+                || matches_word(line, len, DIR_NAME.as_mut_ptr(), 3)
+                || matches_word(line, len, TYPE_NAME.as_mut_ptr(), 4)
+            if checked && bad_operand_drive(line) {
+                print_str(BADDRV.as_mut_ptr())
+                continue
+            }
+            if remark { continue }
             if matches_word(line, len, PAUSE_NAME.as_mut_ptr(), 5) {
                 do_pause()
             } else if matches_word(line, len, DATE_NAME.as_mut_ptr(), 4) {
@@ -2175,7 +2165,6 @@ fn prompt_loop() {
                 do_file_op(line.offset(5), 0x13)
             } else if matches_word(line, len, DIR_NAME.as_mut_ptr(), 3) {
                 do_dir(LINE.as_mut_ptr().offset(5))
-                print_crlf()
             } else if matches_word(line, len, TYPE_NAME.as_mut_ptr(), 4) {
                 do_type(line.offset(4))
             } else {
@@ -2194,10 +2183,10 @@ static mut DATE_NAME: [u8; 4] = [68,65,84,69]
 static mut TIME_NAME: [u8; 4] = [84,73,77,69]
 static mut WEEKTAB: [u8; 21] = [83,117,110,77,111,110,84,117,101,87,101,100,84,104,117,70,114,105,83,97,116] // "SunMonTueWedThuFriSat"
 static mut CURDAT: [u8; 17] = [67,117,114,114,101,110,116,32,100,97,116,101,32,105,115,32,36] // "Current date is $"
-static mut NEWDAT: [u8; 18] = [13,10,69,110,116,101,114,32,110,101,119,32,100,97,116,101,58,36] // CR/LF "Enter new date:$"
+static mut NEWDAT: [u8; 19] = [13,10,69,110,116,101,114,32,110,101,119,32,100,97,116,101,58,32,36] // CR/LF "Enter new date: $"
 static mut BADDAT: [u8; 16] = [13,10,73,110,118,97,108,105,100,32,100,97,116,101,36,0] // CR/LF "Invalid date$"
 static mut CURTIM: [u8; 17] = [67,117,114,114,101,110,116,32,116,105,109,101,32,105,115,32,36] // "Current time is $"
-static mut NEWTIM: [u8; 18] = [13,10,69,110,116,101,114,32,110,101,119,32,116,105,109,101,58,36] // CR/LF "Enter new time:$"
+static mut NEWTIM: [u8; 19] = [13,10,69,110,116,101,114,32,110,101,119,32,116,105,109,101,58,32,36] // CR/LF "Enter new time: $"
 static mut BADTIM: [u8; 16] = [13,10,73,110,118,97,108,105,100,32,116,105,109,101,36,0] // CR/LF "Invalid time$"
 static mut SPACE_MSG: [u8; 2] = [32, 36] // " $"
 
@@ -2220,6 +2209,34 @@ static mut DT_AX: u16 = 0
 static mut DT_CX: u16 = 0
 static mut DT_DX: u16 = 0
 static mut DT_NEXT: u16 = 0
+
+// SWITCH: step over delimiters and any '/' switches.
+@unchecked
+fn skip_switches(p: *mut u8) -> *mut u8 {
+    unsafe {
+        var q = p
+        loop {
+            q = q.offset(skip_delims(q) as! isize)
+            if std.ptr.read(q) != 0x2F { return q }
+            q = q.offset(1)
+            q = q.offset(skip_delims(q) as! isize)
+            if std.ptr.read(q) == 13 { return q }
+            q = q.offset(1)
+        }
+    }
+}
+
+// The PARM1/PARM2 check made before a built-in command runs.
+@unchecked
+fn bad_operand_drive(line: *mut u8) -> bool {
+    unsafe {
+        const f = CHILD_FCB.as_mut_ptr()
+        const name = parse29(line, f)
+        const first = parse29(skip_switches((name.si as usize) as *mut u8), f)
+        const second = parse29(skip_switches((first.si as usize) as *mut u8), f)
+        first.code == 0xFF || second.code == 0xFF
+    }
+}
 
 // Skip delimiters (space, tab, '=', ',') from p, returning the
 // position of the first non-delimiter relative to p (0 when p
@@ -2352,7 +2369,7 @@ fn print_current_date() {
             i = i + 1
         }
         print_str(SPACE_MSG.as_mut_ptr())
-        print_2digit(DT_MONTH)
+        print_dir_num(DT_MONTH)
         con_out(45)
         print_2digit(DT_DAY)
         con_out(45)
@@ -2368,7 +2385,7 @@ fn print_current_date() {
 fn print_current_time() {
     unsafe {
         dt_call(0x2C, 0, 0)
-        print_2digit((DT_CX >> 8) as! u8)
+        print_dir_num((DT_CX >> 8) as! u8)
         con_out(58)
         print_2digit((DT_CX & 0xFF) as! u8)
         con_out(58)
@@ -2472,8 +2489,8 @@ fn dt_read_line(prompt: *mut u8) -> u8 {
         (*rp).dx = DTBUF.as_mut_ptr() as usize as! u16
         const _ = std.x86.interrupt(0x21, rp)
         // The kernel's AH=0Ah echoes CR itself (buffered_input
-        // ends with con_out(13)), so this prompt adds only LF.
-        con_out(0x0A)
+        // ends with con_out(13)); GETBUF then prints CR/LF.
+        print_crlf()
         if std.ptr.read(DTBUF.as_mut_ptr().offset(1)) == 0 { 1 } else { 0 }
     }
 }
@@ -2512,7 +2529,6 @@ fn prompt_current(is_date: bool) {
             print_str(CURTIM.as_mut_ptr())
             print_current_time()
         }
-        print_crlf()
         prompt_clock(is_date)
     }
 }
@@ -2561,6 +2577,7 @@ fn main() {
         if FIRST != 0 {
             FIRST = 0
             std.x86.far_copy_to_seg(RES_SEG, RES_FIRST, std.ptr.addr_of_mut(mut FIRST), 1)
+            print_crlf()
             print_msg(BANNER.as_mut_ptr())
             const _ = parse29(AUTOEXEC.as_mut_ptr(), CHILD_FCB.as_mut_ptr())
             if fcb_open(CHILD_FCB.as_mut_ptr()) == 0 {

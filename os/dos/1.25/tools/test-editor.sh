@@ -26,7 +26,7 @@
 #   3. EDLIN SEED.TXT again (now the rewritten file): search for
 #      "gamma" finds line 3, and Q with a "Y" answer aborts
 #      without saving.
-#   4. DIR *.TXT / DIR *.BAK after the edits, then a fresh A>
+#   4. DIR *.TXT / DIR *.BAK after the edits, then a fresh A:
 #      prompt.
 # A second boot on its own generated copy checks load safety:
 # over-long lines, too many lines or bytes and a broken FAT chain
@@ -123,7 +123,7 @@ wait_reply() {
     type_keys ret
     wait_for 'Enter new time:' 60 || exit 1
     type_keys ret
-    wait_for '^A>$' 60 || exit 1
+    wait_for '^A:$' 60 || exit 1
 
     # Scenario 1: edit SEED.TXT.
     type_keys e d l i n spc s e e d dot t x t ret
@@ -146,7 +146,7 @@ wait_reply() {
     wait_for '^\*e$' 60 || exit 1
     # E after a write: the buffer is unmodified, so E exits
     # without prompting.
-    wait_for '^A>$' 60 || exit 1
+    wait_for '^A:$' 60 || exit 1
 
     # Scenario 2: create NOTE.TXT from scratch.
     type_keys e d l i n spc n o t e dot t x t ret
@@ -183,7 +183,7 @@ wait_reply() {
     # E on a modified buffer prompts; answer Y to save.
     wait_for 'Save edit \(Y/N\)\?' 60 || exit 1
     type_keys y ret
-    wait_for '^A>$' 60 || exit 1
+    wait_for '^A:$' 60 || exit 1
 
     # Scenario 3: reload SEED.TXT, search, abort with Y.
     type_keys e d l i n spc s e e d dot t x t ret
@@ -194,13 +194,13 @@ wait_reply() {
     type_keys q ret
     wait_for '^\*q$' 60 || exit 1
     # Q on an unmodified buffer exits without prompting.
-    wait_for '^A>$' 60 || exit 1
+    wait_for '^A:$' 60 || exit 1
 
     # Scenario 4: directory listing after the edits.
     type_keys d i r spc shift-8 dot t x t ret
     wait_for 'SEED     TXT' 60 || exit 1
     wait_for 'NOTE     TXT' 60 || exit 1
-    wait_for '^A>$' 60 || exit 1
+    wait_for '^A:$' 60 || exit 1
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit
@@ -223,7 +223,7 @@ grep -Fq '3:gamma three' screen.txt || { echo 'search hit missing' >&2; exit 1; 
 grep -Fq 'Save edit (Y/N)?' screen.txt || { echo 'save prompt missing' >&2; exit 1; }
 grep -Fq 'SEED     TXT' screen.txt || { echo 'DIR SEED.TXT missing' >&2; exit 1; }
 grep -Fq 'NOTE     TXT' screen.txt || { echo 'DIR NOTE.TXT missing' >&2; exit 1; }
-awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
+awk 'NF {last=$0} END {exit !(last == "A:")}' screen.txt || { echo 'Final prompt is not A:' >&2; exit 1; }
 
 # Check the saved files byte-for-byte in the image. The root
 # directory starts at sector 19; scan the first 224 entries.
@@ -305,25 +305,25 @@ read_msg='Read error, file not loaded'
     type_keys ret
     wait_for 'Enter new time:' 60 || exit 1
     type_keys ret
-    wait_for '^A>$' 60 || exit 1
+    wait_for '^A:$' 60 || exit 1
 
     for case in "long:$long_msg" "many:$large_msg" "big:$large_msg" "broken:$read_msg"; do
         command="edlin ${case%%:*}.txt"
         type_line "$command"
-        wait_reply "A>$command" "${case#*:}" || exit 1
-        wait_reply "A>$command" 'A>' || exit 1
+        wait_reply "A:$command" "${case#*:}" || exit 1
+        wait_reply "A:$command" 'A:' || exit 1
     done
 
     # A file exactly at the line and byte limits still loads.
     type_line 'edlin max.txt'
-    wait_reply 'A>edlin max.txt' 'End of input file' || exit 1
+    wait_reply 'A:edlin max.txt' 'End of input file' || exit 1
     type_line 511
     wait_reply '*511' "511:$(printf '%63s' '' | tr ' ' z)" || exit 1
     type_line q
-    wait_reply '*q' 'A>' || exit 1
+    wait_reply '*q' 'A:' || exit 1
 
     type_line 'edlin keep.txt'
-    wait_reply 'A>edlin keep.txt' 'End of input file' || exit 1
+    wait_reply 'A:edlin keep.txt' 'End of input file' || exit 1
     # The longest line AH=0Ah accepts (capacity 255, CR included).
     type_line 1i
     wait_reply '*1i' '1:' || exit 1
@@ -346,7 +346,7 @@ read_msg='Read error, file not loaded'
     type_line w
     wait_reply '*w' '*' || exit 1
     type_line q
-    wait_reply '*q' 'A>' || exit 1
+    wait_reply '*q' 'A:' || exit 1
     echo stop
     echo quit
 } | timeout 1500 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \

@@ -29,7 +29,7 @@ screen() {
         [[ -s poll.bin ]] || continue
         screen poll.bin >screen.txt
         if grep -q '^FAIL' screen.txt; then break; fi
-        if grep -q 'table bad' screen.txt && tail -1 screen.txt | grep -q '^A>$'; then break; fi
+        if grep -q 'table bad' screen.txt && tail -1 screen.txt | grep -q '^A:$'; then break; fi
     done
     echo quit
 } | timeout 120 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
@@ -38,6 +38,6 @@ screen() {
 cat screen.txt
 grep -q '^ERRORS OK$' screen.txt || { echo 'FAIL: disk error probe did not pass' >&2; exit 1; }
 grep -q '^File allocation table bad, drive B$' screen.txt || { echo 'FAIL: shell did not report the bad FAT' >&2; exit 1; }
-tail -1 screen.txt | grep -q '^A>$' || { echo 'FAIL: no prompt after the bad FAT' >&2; exit 1; }
+tail -1 screen.txt | grep -q '^A:$' || { echo 'FAIL: no prompt after the bad FAT' >&2; exit 1; }
 GUEST
 echo 'PASS: DOS error codes, Retry and Ignore at the failed sector, and bad-FAT reporting'

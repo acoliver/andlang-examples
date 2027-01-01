@@ -35,6 +35,9 @@ extract_functions() {
 
 cat >"$work/harness.and" <<'EOF'
 struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
+static mut DIRDIRTY: u8 = 0
+static mut DIRDRV: u8 = 0
+static mut DIRSECNUM: u16 = 0
 static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 0, fatcnt: 2, maxent: 16, firrec: 20, maxclus: 20, fatsiz: 1, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 0 }
 static mut DIRSECT: [u8; 512] = [0; 512]
 static mut FATIMG: [u8; 64] = [0; 64]
@@ -55,7 +58,7 @@ const DEV_NUL: u8 = 0xFD
 const DEV_AUX: u8 = 0xFE
 const DEV_CON: u8 = 0xFF
 
-fn bad_cluster(_drv: u8, _clus: u16) -> u8 { 0xFF }
+fn fatal_error(_drv: u8, _class: u8, _lba: u16, _code: u16) -> u8 { 0xFF }
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
 fn off(_ptr: *mut u8) -> u16 { 1 }
@@ -166,7 +169,7 @@ fn main() {
         check(fcb_delete(0, wildcard.as_mut_ptr(), 6) == 0, 17)
         check(DIRSECT[5 * 32] == 0 && DIRSECT[6 * 32] == 0, 18)
         check(fat_get(FATIMG.as_mut_ptr(), 9) == 0 && fat_get(FATIMG.as_mut_ptr(), 10) == 0, 19)
-        check(DIR_WRITES == 7 && FAT_WRITES == 5, 12)
+        check(DIR_WRITES == 5 && FAT_WRITES == 5, 12)
         check(fat_get(FATIMG.as_mut_ptr(), 6) == 0xFFF, 13)
         check(LOADS == 6, 14)
 
@@ -220,7 +223,7 @@ fn main() {
         check(fcb_delete(0, attr_wild.as_mut_ptr(), 6) == 0, 29)
         check(DIRSECT[64] == 0xE5 && DIRSECT[96] == 0xE5, 30)
         check(fat_get(FATIMG.as_mut_ptr(), 13) == 0 && fat_get(FATIMG.as_mut_ptr(), 14) == 0, 31)
-        check(DIR_WRITES == 14 && FAT_WRITES == 9 && LOADS == 10, 32)
+        check(DIR_WRITES == 9 && FAT_WRITES == 9 && LOADS == 10, 32)
 
         // Exercise the production AH=13 dispatcher and mutation wrapper with
         // a 44-byte caller buffer; fcb_stage_in is the segment-copy adapter.
@@ -304,6 +307,6 @@ fn main() {
 }
 EOF
 
-extract_functions "$kernel_source" device_id fcb_search fcb_delete fat_get fat_set mutate_fcb dispatch_fcb_mutation | sed 's/const fat = FATIMG.as_mut_ptr()/const fat = FATIMG.as_mut_ptr()/g' >>"$work/harness.and"
+extract_functions "$kernel_source" device_id fcb_search release_chain flush_dir fcb_delete fat_get fat_set mutate_fcb dispatch_fcb_mutation | sed 's/const fat = FATIMG.as_mut_ptr()/const fat = FATIMG.as_mut_ptr()/g' >>"$work/harness.and"
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"

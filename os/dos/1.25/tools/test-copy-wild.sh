@@ -15,7 +15,7 @@
 #   ALPHA.TXT  5 bytes "ALPHA" at cluster 80
 #   BETA.TXT   4 bytes "BETA"  at cluster 82
 #
-#   - The final screen line is a fresh A> prompt.
+#   - The final screen line is a fresh A: prompt.
 set -eu
 
 if [[ ! -f build/dos125.img ]]; then
@@ -44,7 +44,7 @@ cp /tmp/test.img ./test.img
 # prompt: it prints the banner, then asks for a date, then a
 # time. The banner is visible while the date prompt is still
 # waiting, so polling for the banner alone is not enough: answer
-# each prompt with an empty line, then wait for the A> prompt
+# each prompt with an empty line, then wait for the A: prompt
 # before typing commands. The drive is writable (no snapshot=on)
 # so the copies persist in test.img for the byte comparison
 # below. QEMU key names: 'spc' for the space bar, 'dot' for '.',
@@ -72,30 +72,30 @@ cp /tmp/test.img ./test.img
     echo 'sendkey ret'
     wait_for_screen 'Enter new time:' time
     echo 'sendkey ret'
-    wait_for_screen 'A>' prompt
+    wait_for_screen 'A:' prompt
     for key in d i r spc shift-8 dot t x t ret; do echo "sendkey $key"; sleep .3; done
     wait_for_screen '        2 File(s)' poll-first
     sleep 2
     for key in c o p y spc shift-8 dot t x t spc c shift-8 dot t x t ret; do echo "sendkey $key"; sleep .3; done
-    wait_for_screen '2 File(s) copied' poll-copy
+    wait_for_screen '        2 File(s) copied' poll-copy
     sleep 2
     for key in c o p y spc a l p h a dot t x t spc shift-8 dot b a k ret; do echo "sendkey $key"; sleep .3; done
-    wait_for_screen '1 File(s) copied' poll-literal
+    wait_for_screen '        1 File(s) copied' poll-literal
     sleep 2
     for key in c o p y spc a l p h a dot t x t shift-equal b e t a dot t x t spc j o i n dot t x t ret; do echo "sendkey $key"; sleep .3; done
-    wait_for_screen '1 File(s) copied' poll-joined
+    wait_for_screen '        1 File(s) copied' poll-joined
     sleep 2
     for key in d i r ret; do echo "sendkey $key"; sleep .3; done
     wait_for_screen '       11 File(s)' poll-listed
     sleep 2
     for key in c o p y spc shift-8 dot t x t spc shift-8 dot t x t ret; do echo "sendkey $key"; sleep .3; done
-    wait_for_screen '0 File(s) copied' poll-self
+    wait_for_screen '        0 File(s) copied' poll-self
     sleep 2
     for key in c o p y spc shift-slash dot t x t spc shift-slash shift-slash dot t x t ret; do echo "sendkey $key"; sleep .3; done
-    wait_for_screen '0 File(s) copied' poll-missing
+    wait_for_screen '        0 File(s) copied' poll-missing
     sleep 2
     for key in c o p y spc g o n e dot t x t spc g o n e dot b a k ret; do echo "sendkey $key"; sleep .3; done
-    wait_for_screen '0 File(s) copied' poll-missing-literal
+    wait_for_screen '        0 File(s) copied' poll-missing-literal
     sleep 2
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
@@ -110,8 +110,8 @@ cat screen.txt
 # The wildcard copy count is asserted while it is visible by
 # wait_for_screen above. The final VGA scrape may have scrolled it
 # off, but retains the later literal and concatenated-copy counts.
-[[ $(grep -c '^1 File(s) copied$' screen.txt) -eq 2 ]] || { echo 'Expected one count each for literal copy and concatenated destination' >&2; exit 1; }
-[[ $(grep -c '^0 File(s) copied$' screen.txt) -eq 3 ]] || { echo 'Expected zero counts for self-copy, empty wildcard, and missing literal source' >&2; exit 1; }
+[[ $(grep -c '^        1 File(s) copied$' screen.txt) -eq 2 ]] || { echo 'Expected one count each for literal copy and concatenated destination' >&2; exit 1; }
+[[ $(grep -c '^        0 File(s) copied$' screen.txt) -eq 3 ]] || { echo 'Expected zero counts for self-copy, empty wildcard, and missing literal source' >&2; exit 1; }
 [[ $(grep -c '^File not found$' screen.txt) -eq 0 ]] || { echo 'A missing literal COPY source must match the reference zero-count output' >&2; exit 1; }
 [[ $(grep -Ec '^ALPHA    TXT        5  (1[0-2]| [1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]| [1-9]):[0-5][0-9][ap]$' screen.txt) -eq 0 ]] || { echo 'ALPHA.TXT must stay size-only (zero timestamp)' >&2; exit 1; }
 [[ $(grep -Ec '^BETA     TXT        4  (1[0-2]| [1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]| [1-9]):[0-5][0-9][ap]$' screen.txt) -eq 0 ]] || { echo 'BETA.TXT must stay size-only (zero timestamp)' >&2; exit 1; }
@@ -128,14 +128,14 @@ cat screen.txt
 [[ $(grep -c '^File not found$' screen.txt) -eq 0 ]] || { echo 'An empty wildcard must not report a literal-source error' >&2; exit 1; }
 
 # Echoes of the typed commands.
-grep -q '^A>copy alpha.txt \*.bak$' poll-literal.txt || { echo 'Literal-source wildcard-destination COPY echo missing' >&2; exit 1; }
-grep -q '^A>copy alpha.txt+beta.txt join.txt$' poll-joined.txt || { echo 'Multi-source destination-count COPY echo missing' >&2; exit 1; }
-grep -q '^A>dir$' poll-listed.txt || { echo 'DIR echo missing' >&2; exit 1; }
-grep -q '^A>copy \*.txt \*.txt$' poll-self.txt || { echo 'Self COPY echo missing' >&2; exit 1; }
-grep -q '^A>copy ?.txt ??.txt$' poll-missing.txt || { echo 'Empty COPY echo missing' >&2; exit 1; }
-grep -q '^A>copy gone.txt gone.bak$' poll-missing-literal.txt || { echo 'Missing-source COPY echo missing' >&2; exit 1; }
+grep -q '^A:copy alpha.txt \*.bak$' poll-literal.txt || { echo 'Literal-source wildcard-destination COPY echo missing' >&2; exit 1; }
+grep -q '^A:copy alpha.txt+beta.txt join.txt$' poll-joined.txt || { echo 'Multi-source destination-count COPY echo missing' >&2; exit 1; }
+grep -q '^A:dir$' poll-listed.txt || { echo 'DIR echo missing' >&2; exit 1; }
+grep -q '^A:copy \*.txt \*.txt$' poll-self.txt || { echo 'Self COPY echo missing' >&2; exit 1; }
+grep -q '^A:copy ?.txt ??.txt$' poll-missing.txt || { echo 'Empty COPY echo missing' >&2; exit 1; }
+grep -q '^A:copy gone.txt gone.bak$' poll-missing-literal.txt || { echo 'Missing-source COPY echo missing' >&2; exit 1; }
 
-awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
+awk 'NF {last=$0} END {exit !(last == "A:")}' screen.txt || { echo 'Final prompt is not A:' >&2; exit 1; }
 
 # Byte-level comparison on the disposable disk. The root
 # directory is sector 19; each entry's first cluster is at +26

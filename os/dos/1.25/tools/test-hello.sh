@@ -44,13 +44,14 @@ docker run --rm -i --platform linux/amd64 \
     -v "$PWD/build/hello-test:/results" -w /results qemutest:x86 bash -eu <<'EOF'
 # Never let a scrape from an earlier run stand in for this one.
 TEST_ARGS=1 bash /fixtures/inject-loader.sh /disk.img args.img
-rm -f frag.bin conventional.bin poll-*.bin screen.bin screen.txt monitor.log
+rm -f frag.bin conventional.bin poll-*.bin startup.bin screen.bin screen.txt monitor.log
 {
     found=0
     for attempt in {1..30}; do
         echo "pmemsave 0xb8000 4000 poll-$attempt.bin"
         sleep .3
         if [[ -s poll-$attempt.bin ]] && od -An -v -tu1 poll-$attempt.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | grep -q 'AndLang COMMAND'; then
+            cp "poll-$attempt.bin" startup.bin
             found=1
             break
         fi
@@ -66,7 +67,7 @@ rm -f frag.bin conventional.bin poll-*.bin screen.bin screen.txt monitor.log
     for attempt in {1..40}; do
         echo "pmemsave 0xb8000 4000 poll-frag-$attempt.bin"
         sleep .3
-        if [[ -s poll-frag-$attempt.bin ]] && od -An -v -tu1 poll-frag-$attempt.bin | awk '{for(i=1;i<=NF;i+=2)printf "%c",$i?$i:32}' | grep -q 'LQA>'; then
+        if [[ -s poll-frag-$attempt.bin ]] && od -An -v -tu1 poll-frag-$attempt.bin | awk '{for(i=1;i<=NF;i+=2)printf "%c",$i?$i:32}' | grep -Eq 'LQ +A:'; then
             found=1
             break
         fi
@@ -79,6 +80,9 @@ rm -f frag.bin conventional.bin poll-*.bin screen.bin screen.txt monitor.log
     sleep 1
     for key in d i r spc shift-8 dot c o m ret; do echo "sendkey $key"; sleep .2; done
     sleep 1
+    # TYPE reads the file over the child, so save memory first.
+    echo "pmemsave 0 655360 conventional.bin"
+    sleep .3
     for key in t y p e spc c o n f i g dot s y s ret; do echo "sendkey $key"; sleep .25; done
     found=0
     for attempt in {1..30}; do
@@ -86,14 +90,13 @@ rm -f frag.bin conventional.bin poll-*.bin screen.bin screen.txt monitor.log
         rm -f "$screen"
         echo "pmemsave 0xb8000 4000 $screen"
         sleep .3
-        if [[ -s $screen ]] && od -An -v -tu1 "$screen" | awk '{for(i=1;i<=NF;i+=2)printf "%c",$i?$i:32}' | grep -Eq 'BUFFERS=20 +A>'; then
+        if [[ -s $screen ]] && od -An -v -tu1 "$screen" | awk '{for(i=1;i<=NF;i+=2)printf "%c",$i?$i:32}' | grep -Eq 'BUFFERS=20 +A:'; then
             found=1
             break
         fi
     done
     [[ $found == 1 ]] || { echo 'TYPE did not return' >&2; exit 1; }
     echo stop
-    echo "pmemsave 0 655360 conventional.bin"
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit
 } | timeout 45 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
@@ -101,16 +104,18 @@ rm -f frag.bin conventional.bin poll-*.bin screen.bin screen.txt monitor.log
 od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' >screen.txt
 cat screen.txt
 
-grep -Fq 'DOS 1.25 kernel (bare-metal)' screen.txt || { echo 'Missing kernel banner' >&2; exit 1; }
-grep -q '^AndLang COMMAND$' screen.txt || { echo 'Missing shell banner' >&2; exit 1; }
+# The commands scroll the banners away, so check them in the startup capture.
+od -An -v -tu1 startup.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' >startup.txt
+grep -Fq 'DOS 1.25 kernel (bare-metal)' startup.txt || { echo 'Missing kernel banner' >&2; exit 1; }
+[[ $(sed -n 2,3p startup.txt) == $'\nAndLang COMMAND' ]] || { echo 'Missing shell banner' >&2; exit 1; }
 
-# HELLO emits no CRLF. Both exclamation marks precede the next prompt.
-awk 'NR==2 && $0=="AndLang COMMAND" {banner=1}
-     /^A>frag a.txt b.sys$/ {args=1}
-     /^LQA>hello$/ && args {first=1}
-     /^!A>hello$/ && first {second=1}
-     /^!A>dir \*\.com$/ && second {returned=1}
-     END {exit !(banner && args && first && second && returned)}' screen.txt
+# COMMAND starts a new line before each prompt.
+awk '/^A:frag a.txt b.sys$/ {args=1}
+     /^LQ$/ && args {loaded=1}
+     /^A:hello$/ && loaded {runs++}
+     /^!$/ && runs {returns++}
+     /^A:dir \*\.com$/ && runs == 2 && returns == 2 {returned=1}
+     END {exit !returned}' screen.txt
 # Compare the current IVT with the vectors in the last child PSP.
 # The INT 22h vector (IVT offset 0x88) holds resume_shell in
 # the shell's segment; the child PSP for the last launch sits
@@ -130,12 +135,12 @@ printf "\xb4\x02\xb2\x21\xcd\x21\xcd\x20" | cmp -n 8 - conventional.bin 0 "$((ch
 [[ $(grep -c '^        4 File(s)$' screen.txt) -eq 1 ]] || { echo 'Expected one 4 File(s) count' >&2; exit 1; }
 
 # TYPE CONFIG.SYS prints the file's own lines, exactly once.
-[[ $(grep -ci '^A>TYPE CONFIG\.SYS$' screen.txt) -eq 1 ]] || { echo 'TYPE CONFIG.SYS echo missing' >&2; exit 1; }
+[[ $(grep -ci '^A:TYPE CONFIG\.SYS$' screen.txt) -eq 1 ]] || { echo 'TYPE CONFIG.SYS echo missing' >&2; exit 1; }
 [[ $(grep -c '^DEVICE=$' screen.txt) -eq 1 ]] || { echo 'DEVICE= line missing' >&2; exit 1; }
 [[ $(grep -c '^SHELL=A:\\COMMAND.COM$' screen.txt) -eq 1 ]] || { echo 'SHELL= line missing' >&2; exit 1; }
 [[ $(grep -c '^FILES=20$' screen.txt) -eq 1 ]] || { echo 'FILES=20 line missing' >&2; exit 1; }
 [[ $(grep -c '^BUFFERS=20$' screen.txt) -eq 1 ]] || { echo 'BUFFERS=20 line missing' >&2; exit 1; }
 
-awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
+awk 'NF {last=$0} END {exit !(last == "A:")}' screen.txt || { echo 'Final prompt is not A:' >&2; exit 1; }
 echo 'PASS: fragmented FRAG.COM checked tail and both FCBs and exited via AH=00; HELLO.COM launched twice through AH=26h and returned to the standalone COMMAND each time; filtered DIR *.COM listed four files; TYPE CONFIG.SYS printed the file contents'
 EOF

@@ -47,7 +47,8 @@ line=$(grep -Eo '^[0-9A-F]{4} [0-9A-F]{4}' screen.txt) || { cat screen.txt; echo
 program=$((16#${line% *}))
 end=$((16#${line#* }))
 transient=$((end - TRANS_SIZE / 16))
-paras=$((transient - program - 16))
+# EXELOAD counts whole 512-byte pages.
+paras=$(((transient - program - 16) / 32 * 32))
 com=$((65534 - 256 - 1))
 echo "program segment $program, transient segment $transient, end $end; COM $com bytes, EXE $((paras * 16)) bytes"
 
@@ -77,7 +78,7 @@ nasm -f bin -DSPT=18 -DHEADS=2 -DTOTAL=2880 -DSPC=1 -DFATSIZ=9 -DROOT=224 -DMEDI
             echo 'change floppy0 a.img raw'
             sleep 1
             echo 'sendkey ret'
-            wait_for '^ALL DONE$' 120 && sleep 1 && wait_for '^A>$' 20 || true
+            wait_for '^ALL DONE$' 120 && sleep 1 && wait_for '^A:$' 20 || true
         fi
     fi
     echo quit
@@ -90,6 +91,6 @@ want '^Program too big to fit in memory$' 2
 want '^SWAP DISK$' 1
 want '^Insert DOS disk in default drive$' 1
 want '^ALL DONE$' 1
-tail -1 screen.txt | grep -q '^A>$' || { echo 'FAIL: no final prompt' >&2; exit 1; }
+tail -1 screen.txt | grep -q '^A:$' || { echo 'FAIL: no final prompt' >&2; exit 1; }
 GUEST
 echo "PASS: largest COM and EXE ran above a $RES_SIZE byte resident COMMAND, larger ones were refused, and the transient part reloaded"

@@ -33,6 +33,7 @@ extract_functions() {
         }
     ' "$source"
 }
+. "$script_dir/host-transfer.sh"
 
 cat >"$work/harness.and" <<'EOF'
 const DEV_AUX: u8 = 0xFE
@@ -65,7 +66,7 @@ static mut BLOCK27_ACTUAL: u16 = 0
 static mut READS: u16 = 0
 static mut LAST_LBA: u16 = 0
 static mut READ_LBAS: [u16; 64] = [0; 64]
-fn bad_cluster(_drv: u8, _clus: u16) -> u8 { 0xFF }
+fn fatal_error(_drv: u8, _class: u8, _lba: u16, _code: u16) -> u8 { 0xFF }
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
 @unchecked
@@ -93,7 +94,7 @@ fn far_copy_to_seg(_seg: u16, off: u16, src: *mut u8, len: u16) {
     unsafe { var i: u16 = 0; while i < len { std.ptr.write(MEMORY.as_mut_ptr().offset((off + i) as! isize), std.ptr.read(src.offset(i as! isize))); i = i + 1 } }
 }
 @unchecked
-fn read_device(_id: u8, _dta: *mut u8, _len: u16) -> u8 { 1 }
+fn read_device(_id: u8, _dta: *mut u8, _len: u16) -> (u16, bool) { (0, false) }
 @unchecked
 fn get_current_drive() -> u8 { 0 }
 @unchecked
@@ -130,7 +131,7 @@ fn fcb_init(fcb: *mut u8, rr: u32, size: u32, recsize: u16) {
         std.ptr.write(fcb.offset(14), recsize as! u8); std.ptr.write(fcb.offset(15), (recsize >> 8) as! u8)
         std.ptr.write(fcb.offset(16), size as! u8); std.ptr.write(fcb.offset(17), (size >> 8) as! u8)
         std.ptr.write(fcb.offset(18), (size >> 16) as! u8); std.ptr.write(fcb.offset(19), (size >> 24) as! u8)
-        std.ptr.write(fcb.offset(24), 0x40); std.ptr.write(fcb.offset(25), 2)
+        std.ptr.write(fcb.offset(24), 0x40); std.ptr.write(fcb.offset(25), 2); std.ptr.write(fcb.offset(27), 2)
         std.ptr.write(fcb.offset(33), rr as! u8); std.ptr.write(fcb.offset(34), (rr >> 8) as! u8)
         std.ptr.write(fcb.offset(35), (rr >> 16) as! u8); std.ptr.write(fcb.offset(36), (rr >> 24) as! u8)
     }
@@ -150,14 +151,14 @@ fn main() {
         check(fcb[33] == 1 && fcb[32] == 1 && fcb[12] == 0, 4)
         const before = READS
         check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0x8000) == 0, 5)
-        check(READS == before + 1 && fcb[33] == 1 && fcb[32] == 1, 6)
+        check(READS == before && fcb[33] == 1 && fcb[32] == 1, 6)
         i = 0
         while i < 128 { check(MEMORY[(0x8000 + i) as usize] == byte_at(128 + i as u32), 7); i = i + 1 }
         fcb_init(fcb.as_mut_ptr(), 4, 1300, 128)
         check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0x8000) == 0, 8)
         i = 0
         while i < 128 { check(MEMORY[(0x8000 + i) as usize] == byte_at(512 + i as u32), 9); i = i + 1 }
-        check(READS == 3 && READ_LBAS[0] == 20 && READ_LBAS[1] == 20 && READ_LBAS[2] == 23, 10)
+        check(READS == 2 && READ_LBAS[0] == 20 && READ_LBAS[1] == 23, 10)
         // Partial record is zero-padded; EOF returns 1 and leaves caller DTA.
         fcb_init(fcb.as_mut_ptr(), 10, 1300, 128)
         check(fcb_read_random_far(0, fcb.as_mut_ptr(), 0, 0x8000) == 3, 11)
@@ -336,7 +337,8 @@ fn main() {
 }
 EOF
 
-extract_functions "$kernel_source" fat_get fat_set cluster_sector fcb_fit_count fcb_fit_trims fcb_store_rr fcb_piece_out fcb_read_random_piece fcb_read_random_far fcb_read_random_block fcb_read_random_block27 fcb_trim_count fcb_read_seq_piece fcb_stage_in fcb_stage_out fcb_normalize fcb_drive rnd_work | \
+{ transfer_disk_runs read; transfer_functions load; } >>"$work/harness.and"
+extract_functions "$kernel_source" fat_get fat_set cluster_sector fcb_read_random_block27 fcb_stage_in fcb_stage_out fcb_normalize fcb_drive rnd_work | \
     sed -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' >>"$work/harness.and"
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"

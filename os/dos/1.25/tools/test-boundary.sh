@@ -30,7 +30,7 @@ docker run --rm -i --platform linux/amd64 \
     -v "$PWD/build/boundary-test:/results" -w /results qemutest:x86 bash -eu <<'EOF'
 bash /tools/tests/inject-boundary.sh /disk.img /tmp/test.img
 cp /tmp/test.img ./test.img
-rm -f poll-*.bin startup-*.bin done-*.bin screen.bin screen.txt monitor.log
+rm -f poll-*.bin startup-*.bin done-*.bin listing-*.bin screen.bin screen.txt monitor.log
 {
     found=0
     for attempt in {1..30}; do
@@ -45,7 +45,7 @@ rm -f poll-*.bin startup-*.bin done-*.bin screen.bin screen.txt monitor.log
     # Startup DATE/TIME prompts: the banner prints before the
     # prompts, so polling for the banner alone races the input.
     # Answer each prompt with an empty line, then wait for the
-    # first A> prompt before typing commands.
+    # first A: prompt before typing commands.
     answer_startup() {
         local phase=$1 prompt=$2 attempt
         for attempt in {1..30}; do
@@ -64,7 +64,7 @@ rm -f poll-*.bin startup-*.bin done-*.bin screen.bin screen.txt monitor.log
     for attempt in {1..30}; do
         echo "pmemsave 0xb8000 4000 startup-prompt-$attempt.bin"
         sleep .3
-        if [[ -s startup-prompt-$attempt.bin ]] && od -An -v -tu1 "startup-prompt-$attempt.bin" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' | grep -q '^A>$'; then break; fi
+        if [[ -s startup-prompt-$attempt.bin ]] && od -An -v -tu1 "startup-prompt-$attempt.bin" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' | grep -q '^A:$'; then break; fi
     done
 
     for key in b n d r y ret; do echo "sendkey $key"; sleep .2; done
@@ -73,10 +73,14 @@ rm -f poll-*.bin startup-*.bin done-*.bin screen.bin screen.txt monitor.log
     for attempt in {1..150}; do
         echo "pmemsave 0xb8000 4000 done-$attempt.bin"
         sleep .3
-        if [[ -s done-$attempt.bin ]] && od -An -v -tu1 "done-$attempt.bin" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' | grep -q '^ABCD.*A>$'; then break; fi
+        if [[ -s done-$attempt.bin ]] && od -An -v -tu1 "done-$attempt.bin" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' | grep -q 'KABCD.*0123$'; then break; fi
     done
     for key in d i r ret; do echo "sendkey $key"; sleep .2; done
-    sleep 1
+    for attempt in {1..60}; do
+        echo "pmemsave 0xb8000 4000 listing-$attempt.bin"
+        sleep .3
+        if [[ -s listing-$attempt.bin ]] && od -An -v -tu1 "listing-$attempt.bin" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | grep -Eq '^ +[0-9]+ File\(s\)'; then break; fi
+    done
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit
@@ -85,8 +89,8 @@ rm -f poll-*.bin startup-*.bin done-*.bin screen.bin screen.txt monitor.log
 od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' >screen.txt
 cat screen.txt
 
-grep -Fxq 'A>bndry' screen.txt || { echo 'BNDRY did not launch' >&2; exit 1; }
-grep -Eq '^[[:space:]]*KABCDEFGHIJKL MNOPQRSTUVWXYZ0123 A>dir$' screen.txt || { echo 'BNDRY marker sequence wrong (expected KABCDEFGHIJKL MNOPQRSTUVWXYZ0123 then prompt)' >&2; exit 1; }
+grep -Fxq 'A:bndry' screen.txt || { echo 'BNDRY did not launch' >&2; exit 1; }
+awk '/^[[:space:]]*KABCDEFGHIJKL MNOPQRSTUVWXYZ0123$/ {mark=1} mark && /^A:dir$/ {found=1} END {exit !found}' screen.txt || { echo 'BNDRY marker sequence wrong (expected KABCDEFGHIJKL MNOPQRSTUVWXYZ0123 then prompt)' >&2; exit 1; }
 for banner in 'DOS 1.25 kernel (bare-metal)' 'AndLang COMMAND'; do
     found=0
     for capture in poll-*.bin; do
@@ -123,7 +127,8 @@ for step in 1 2 3 4 5 6; do
 done
 [[ $cluster -ge 0xFF8 ]] || { echo "BND.DAT chain continues past six clusters: $cluster" >&2; exit 1; }
 cmp <(dd if=test.img bs=512 skip=1 count=9 status=none) <(dd if=test.img bs=512 skip=10 count=9 status=none) || { echo 'FAT copies differ' >&2; exit 1; }
-cmp -n 3072 <(tail -c +2049 bnd.dat) /dev/zero || { echo 'Gap 2048..5119 is not zero-filled' >&2; exit 1; }
+# STORE allocates the gap without writing it, so the earlier data stays.
+cmp <(tail -c +2049 bnd.dat | head -c 3072) <(head -c 3072 /dev/zero | tr '\0' O) || { echo 'Gap 2048..5119 was written' >&2; exit 1; }
 cmp <(dd if=bnd.dat bs=128 skip=40 count=2 status=none) <(head -c 128 /dev/zero | tr '\0' I; head -c 128 /dev/zero | tr '\0' J) || { echo 'Records 40/41 are not I/J' >&2; exit 1; }
 echo 'PASS: whole-record SETUP fit (status 2 at an exact segment end, NOROOM cursor reset, 511 records at offset zero), ordinary and extended FCBs, multi-piece records across EOF and cluster ends, zero-count WRTEOF, beyond-EOF gap write'
 EOF

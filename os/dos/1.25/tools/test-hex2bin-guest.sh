@@ -87,13 +87,13 @@ make_entry SAMPLE HEX "$hsize" 84 6
     sleep 1
     for key in h e x 2 b i n spc s a m p l e dot h e x spc o u t dot c o m ret; do echo "sendkey $key"; sleep .2; done
     # Wait for the fresh prompt on its own row: the child returning
-    # prints a bare 'A>' line, unlike the echo of the typed command.
+    # prints a bare 'A:' line, unlike the echo of the typed command.
     returned=0
     for attempt in {1..20}; do
         sleep .5
         echo "pmemsave 0xb8000 4000 poll-$attempt.bin"
         sleep .3
-        if [[ -s poll-$attempt.bin ]] && od -An -v -tu1 poll-$attempt.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' | grep -qx 'A>'; then
+        if [[ -s poll-$attempt.bin ]] && od -An -v -tu1 poll-$attempt.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' | grep -qx 'A:'; then
             returned=1
             break
         fi
@@ -105,7 +105,7 @@ make_entry SAMPLE HEX "$hsize" 84 6
     -drive file=test.img,if=floppy,format=raw -monitor stdio >monitor.log
 od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' >screen.txt
 cat screen.txt
-grep -qx 'A>' screen.txt || { echo 'fresh prompt missing' >&2; exit 1; }
+grep -qx 'A:' screen.txt || { echo 'fresh prompt missing' >&2; exit 1; }
 # Locate the OUT.COM directory entry and verify its first cluster
 # and size, then compare the file bytes in the data area.
 entry=$((19*512))

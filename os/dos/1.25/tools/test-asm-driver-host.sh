@@ -17,6 +17,8 @@ printf 'Guest ASM source-line host evidence: %s\n' "$work"
 source="${ASM_SOURCE:-$script_dir/../asm/src/main.and}"
 
 awk '
+    in_table { print; if ($0 == "]") in_table = 0; next }
+    /^static mut .*= \[$/ { in_table = 1 }
     /^static mut / { if (!in_fn && $3 != "ORIG_LEN:" && $3 != "LISTING_REPLAY:" && $3 != "Y_DATA_LINE:") print; next }
     /^@unchecked$/ { if (!in_fn) annotation = $0; next }
     /^fn [[:alnum:]_]+\(/ {
@@ -29,10 +31,10 @@ awk '
                    name == "hex_putc" || name == "prn_putc" || name == "hex_put_hex2" ||
                    name == "hex_put_hex4" || name == "prn_put_hex2" || name == "prn_put_hex4" ||
                    name == "write_prn_line" || name == "write_prn_chunk" ||
-                   name == "seed_fcb" || name == "set_ext" || name == "load_source" ||
+                   name == "seed_fcb" || name == "set_ext" || name == "load_source" || name == "src_byte" ||
                    name == "create_output" || name == "prepare_output_fcbs" || name == "run_output_passes"
         keep = !excluded
-        in_fn = 1
+        in_fn = $0 !~ /\}$/
         if (keep) { print annotation; print $0 }
         annotation = ""
         next
@@ -49,6 +51,28 @@ echo 'static mut LISTING_REPLAY: u8 = 0' >>"$work/harness.and"
 echo 'static mut Y_DATA_LINE: u8 = 0' >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
 
+static mut SRCBUF: [u8; 28672] = [0; 28672]
+@unchecked
+fn src_byte(pos: u16) -> u8 { unsafe { rd(SRCBUF.as_mut_ptr(), pos as! isize) } }
+// The guest keeps its source in the 64 KB above DS; the host keeps it in SRCBUF.
+// The one far read is of the PSP word holding the top of memory.
+@unchecked
+fn asm_far_from_seg(_seg: u16, _offset: u16, dst: *mut u8, _count: u16) {
+    unsafe {
+        std.ptr.write(dst, 0)
+        std.ptr.write(dst.offset(1), 0xA0)
+    }
+}
+@unchecked
+fn asm_far_to_seg(_seg: u16, offset: u16, src: *mut u8, count: u16) {
+    unsafe {
+        var i: u16 = 0
+        while i < count {
+            std.ptr.write(SRCBUF.as_mut_ptr().offset((offset + i) as! isize), std.ptr.read(src.offset(i as! isize)))
+            i = i + 1
+        }
+    }
+}
 static mut INPUT: [u8; 2048] = [0; 2048]
 static mut INPUT_LEN: u16 = 0
 static mut INPUT_POS: u16 = 0
@@ -96,7 +120,8 @@ awk '
     /^fn load_source\(\) -> bool \{/ { copying=1 }
     copying { print; opens += gsub(/\{/, "{"); closes += gsub(/\}/, "}") }
     copying && opens > 0 && opens == closes { exit }
-' "$source" >>"$work/harness.and"
+' "$source" | sed -e 's/std.x86.get_ds()/(0 as u16)/g' -e 's/std.x86.far_copy_from_seg(/asm_far_from_seg(/g' \
+    -e 's/std.x86.far_copy_to_seg(/asm_far_to_seg(/g' >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
 
 static mut CON_CAPTURE_ACTIVE: u8 = 0

@@ -11,10 +11,10 @@ for my $n (length($image) / 16 .. int(($bytes + 15) / 16) - 1) {
 }
 $image = substr $image, 0, $bytes;
 if ($kind eq 'exe') {
-    # Two-paragraph header, no relocations, SS:SP at the end of the code block.
-    my $size = 32 + $bytes;
-    $image = pack('a2 v13 x4', 'MZ', $size % 512, int(($size + 511) / 512), 0, 2, 0, 0xFFFF,
-        0, 1024, 0, 0, 0, 28, 0) . $image;
+    # One-page header, no relocations, SS:SP at the end of the code block.
+    my $size = 512 + $bytes;
+    $image = pack('a2 v13 x4', 'MZ', $size % 512, int(($size + 511) / 512), 0, 32, 0, 0xFFFF,
+        0, 1024, 0, 0, 0, 28, 0) . ("\0" x 480) . $image;
 }
 open my $out, '>:raw', $output or die "$output: $!\n";
 print {$out} $image;

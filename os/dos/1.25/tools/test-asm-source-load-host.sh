@@ -21,6 +21,7 @@ static mut SRCBUF: [u8; 28672] = [0; 28672]
 static mut DTA: [u8; 1024] = [0; 1024]
 static mut IN_FCB: [u8; 37] = [0; 37]
 static mut SRC_LEN: u16 = 0
+static mut SRC_CACHE_BASE: u16 = 0xFFFF
 static mut LOAD_ERROR: u8 = 0
 static mut INPUT: [u8; 28673] = [0; 28673]
 static mut INPUT_LEN: u16 = 0
@@ -37,6 +38,25 @@ static mut CLOSE_STATUS: u8 = 0
 fn rd(p: *mut u8, index: isize) -> u8 { unsafe { std.ptr.read(p.offset(index)) } }
 @unchecked
 fn wr(p: *mut u8, index: isize, value: u8) { unsafe { std.ptr.write(p.offset(index), value) } }
+// The guest keeps its source in the 64 KB above DS; the host keeps it in SRCBUF.
+// The one far read is of the PSP word holding the top of memory.
+@unchecked
+fn asm_far_from_seg(_seg: u16, _offset: u16, dst: *mut u8, _count: u16) {
+    unsafe {
+        std.ptr.write(dst, 0)
+        std.ptr.write(dst.offset(1), 0xA0)
+    }
+}
+@unchecked
+fn asm_far_to_seg(_seg: u16, offset: u16, src: *mut u8, count: u16) {
+    unsafe {
+        var i: u16 = 0
+        while i < count {
+            std.ptr.write(SRCBUF.as_mut_ptr().offset((offset + i) as! isize), std.ptr.read(src.offset(i as! isize)))
+            i = i + 1
+        }
+    }
+}
 fn reset_source(_fcb: *mut u8, _reclen: u16) {}
 fn fcb_open(_fcb: *mut u8) -> u8 { unsafe { OPENS = OPENS + 1; OPEN_STATUS } }
 fn set_dta(_p: *mut u8) {}
@@ -71,7 +91,8 @@ awk '
     /^fn load_source\(\) -> bool \{/ { copying=1 }
     copying { print; opens += gsub(/\{/, "{"); closes += gsub(/\}/, "}") }
     copying && opens > 0 && opens == closes { exit }
-' "$source" >>"$work/harness.and"
+' "$source" | sed -e 's/std.x86.get_ds()/(0 as u16)/g' -e 's/std.x86.far_copy_from_seg(/asm_far_from_seg(/g' \
+    -e 's/std.x86.far_copy_to_seg(/asm_far_to_seg(/g' >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
 
 fn reset_input(len: u16, fail_at: u16) {

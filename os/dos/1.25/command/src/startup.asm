@@ -24,6 +24,23 @@ _TEXT   segment byte public 'CODE'
 _cstart_:
 start:
         jmp     near ptr init
+        jmp     near ptr launch
+
+; main.and far-calls this (TPA_DTA, 106h) to set the disk transfer address to
+; offset 0 of the program segment, which the compiled INT 21h call cannot do
+; because it always passes its own DS. Every register is preserved.
+tpa_dta:
+        push    ax
+        push    dx
+        push    ds
+        mov     ds, ds:[4]
+        xor     dx, dx
+        mov     ah, 1ah
+        int     21h
+        pop     ds
+        pop     dx
+        pop     ax
+        retf
 
 ; main.and jumps here (LAUNCH, 103h) to start a program, with SS, SP, CS, IP
 ; and AX stored at offset 40h of the parameter area. Compiled code cannot make

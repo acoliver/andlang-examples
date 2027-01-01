@@ -49,7 +49,7 @@ docker run --rm -i --platform linux/amd64 \
         send_command "$@"
         for attempt in {1..60}; do
             snapshot "$attempt"
-            if awk -v needle="$expected" 'BEGIN { needle=tolower(needle) } { line=tolower($0); if (index(line, needle)) seen=1; else if (seen && $0 == "A>") found=1 } END { exit !found }' poll.txt; then return 0; fi
+            if awk -v needle="$expected" 'BEGIN { needle=tolower(needle) } { line=tolower($0); if (index(line, needle)) seen=1; else if (seen && $0 == "A:") found=1 } END { exit !found }' poll.txt; then return 0; fi
             sleep .25
         done
         echo "timed out waiting for command to return: $expected" >&2
@@ -74,17 +74,19 @@ docker run --rm -i --platform linux/amd64 \
     run_command 'TYPE JP.HEX' t y p e spc j p dot h e x
     echo 'pmemsave 0xb8000 4000 jphex.bin'
     run_command 'ASM BAD' a s m spc b a d
+    echo 'pmemsave 0xb8000 4000 asmbad.bin'
     run_command 'TYPE GUEST.ASM' t y p e spc g u e s t dot a s m
     run_command 'TYPE UNKNOWN.ASM' t y p e spc u n k n o w n dot a s m
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit
 } | timeout 120 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
     -drive file=/test/scp.img,if=floppy,format=raw -monitor stdio >monitor.log
-for capture in screen jphex; do
+for capture in screen jphex asmbad; do
     od -An -v -tu1 "$capture.bin" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' >"$capture.txt"
 done
 cat screen.txt
 cat jphex.txt
+cat asmbad.txt
 # :05 address 0100, EB 02, 7A 00, C3, checksum D0.
 grep -F ':05010000EB027A00C3D0' jphex.txt >/dev/null || { echo 'JP/JPE Intel HEX bytes differ' >&2; exit 1; }
 grep -E 'TEST[[:space:]]+B,\[BX\],08H' screen.txt >/dev/null || { echo 'BIT did not translate to TEST B,[BX],08H' >&2; exit 1; }
@@ -94,7 +96,7 @@ grep -E 'OR[[:space:]]+B,\[BX\],20H' screen.txt >/dev/null || { echo 'SET did no
 grep -E 'JNS[[:space:]]+POS' screen.txt >/dev/null || { echo 'JP P did not translate to JNS POS' >&2; exit 1; }
 grep -E 'JS[[:space:]]+NEG' screen.txt >/dev/null || { echo 'JP M did not translate to JS NEG' >&2; exit 1; }
 grep -F 'Opcode Error' screen.txt >/dev/null || { echo 'unknown TRANS opcode diagnostic missing' >&2; exit 1; }
-grep -F 'Assembly errors' screen.txt >/dev/null || { echo 'ASM error diagnostic missing' >&2; exit 1; }
+grep -F 'Assembly errors' asmbad.txt >/dev/null || { echo 'ASM error diagnostic missing' >&2; exit 1; }
 EOF
 
 echo 'PASS: existing-built SCP JP/JPE and TRANS BIT/DJNZ/SET/JP P/M guest checks under QEMU'

@@ -81,11 +81,15 @@ extract_functions() {
         }
     ' "$source"
 }
+. "$script_dir/host-transfer.sh"
 
 cat >>"$work/harness.and" <<'EOF'
 
 const DEV_AUX: u8 = 0xFE
 const DEV_CON: u8 = 0xFF
+static mut DIRDIRTY: u8 = 0
+static mut DIRDRV: u8 = 0
+static mut DIRSECNUM: u16 = 0
 static mut PSP: [u8; 65536] = [0; 65536]
 static mut HEX_OUT: [u8; 4096] = [0; 4096]
 static mut HEX_LEN: u16 = 0
@@ -231,13 +235,13 @@ static mut FATMEDIA2: u8 = 0
 static mut FATMEDIA3: u8 = 0
 const ERR_RETRY: u8 = 1
 
-fn bad_cluster(_drv: u8, _clus: u16) -> u8 { 0xFF }
+fn fatal_error(_drv: u8, _class: u8, _lba: u16, _code: u16) -> u8 { 0xFF }
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb {
     unsafe {
         const dpb = if drv == 0 { std.ptr.addr_of_mut(mut TEST_DPB0) } else if drv == 1 { std.ptr.addr_of_mut(mut TEST_DPB1) } else if drv == 2 { std.ptr.addr_of_mut(mut TEST_DPB2) } else if drv == 3 { std.ptr.addr_of_mut(mut TEST_DPB3) } else { return 0 as *mut Dpb }
         if (*dpb).secsize == 0 {
-            (*dpb).devnum = 0
+            (*dpb).devnum = drv
             (*dpb).drvnum = drv
             (*dpb).secsize = 512
             (*dpb).clumask = 0
@@ -268,6 +272,9 @@ fn off(p: *mut u8) -> u16 {
 fn read_dir_sector(drv: u8, sec: u16) -> u8 {
     if sec != 4 { return 1 }
     unsafe {
+        if DIRDIRTY != 0 && DIRDRV == drv && DIRSECNUM == sec { return 0 }
+        const flush_status = flush_dir()
+        if flush_status != 0 { return flush_status }
         var i: u16 = 0
         while i < 512 {
             const byte = if MULTI_VOLUME != 0 { DRIVE_DIRMEDIA[(drv as! usize * 512 + i as! usize) as usize] } else { DIRMEDIA[i as usize] }
@@ -323,7 +330,7 @@ fn device_id(_name: *mut u8) -> u8 { 0 }
 @unchecked
 fn open_device(_fcb: *mut u8, _id: u8) {}
 @unchecked
-fn read_device(_id: u8, _dta: *mut u8, _len: u16) -> u8 { 1 }
+fn read_device(_id: u8, _dta: *mut u8, _len: u16) -> (u16, bool) { (0, false) }
 @unchecked
 fn open_ent(drv: u8, fcb: *mut u8, ent: u16) -> u8 {
     unsafe {
@@ -353,8 +360,12 @@ fn open_ent(drv: u8, fcb: *mut u8, ent: u16) -> u8 {
         while i < 256 { std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         i = 0
         while i < 40960 { std.ptr.write(DISK.as_mut_ptr().offset(i as! isize), 0xA5); i = i + 1 }
+        BUFSECDRV = 0xFF
         // Synthetic FAT12 chain: 2 -> 5 -> 7 -> EOC. Packed entries 2 and 5
         // exercise both parity paths; intervening sectors remain decoys.
+        std.ptr.write(FATIMG.as_mut_ptr(), 0xF0)
+        std.ptr.write(FATIMG.as_mut_ptr().offset(1), 0xFF)
+        std.ptr.write(FATIMG.as_mut_ptr().offset(2), 0xFF)
         std.ptr.write(FATIMG.as_mut_ptr().offset(3), 5)
         std.ptr.write(FATIMG.as_mut_ptr().offset(4), 0)
         std.ptr.write(FATIMG.as_mut_ptr().offset(7), 0x70)
@@ -414,6 +425,7 @@ fn open_ent(drv: u8, fcb: *mut u8, ent: u16) -> u8 {
         std.ptr.write(fcb.offset(18), 0)
         std.ptr.write(fcb.offset(19), 0)
         std.ptr.write(fcb.offset(25), 2)
+        std.ptr.write(fcb.offset(27), 2)
         std.ptr.write(fcb.offset(26), 0)
         FATDRV = 0
     }
@@ -732,7 +744,7 @@ fn far_copy_from_seg(_seg: u16, off: u16, dst: *mut u8, len: u16) {
     var i: u16 = 0
     while i < len {
         unsafe {
-            const byte = if off == 0 { DTA[(off + i) as usize] } else { PSP[(off + i) as usize] }
+            const byte = if off < 1024 { DTA[(off + i) as usize] } else { PSP[(off + i) as usize] }
             std.ptr.write(dst.offset(i as! isize), byte)
         }
         i = i + 1
@@ -743,8 +755,8 @@ fn far_copy_to_seg(_seg: u16, off: u16, src: *mut u8, len: u16) {
     var i: u16 = 0
     while i < len {
         unsafe {
-            if off == 0 {
-                std.ptr.write(DTA.as_mut_ptr().offset(i as! isize), std.ptr.read(src.offset(i as! isize)))
+            if off < 1024 {
+                std.ptr.write(DTA.as_mut_ptr().offset((off + i) as! isize), std.ptr.read(src.offset(i as! isize)))
             } else {
                 std.ptr.write(PSP.as_mut_ptr().offset((off + i) as! isize), std.ptr.read(src.offset(i as! isize)))
             }
@@ -797,7 +809,7 @@ fn reset() {
         var dpb_index: u8 = 0
         while dpb_index < 4 {
             const dpb = get_dpb(dpb_index)
-            (*dpb).devnum = 0
+            (*dpb).devnum = dpb_index
             (*dpb).drvnum = dpb_index
             (*dpb).secsize = 512
             (*dpb).clushft = 0
@@ -853,6 +865,7 @@ fn reset() {
         WRITE_ERROR_SEEN = 0
         OUTPUT_WRITE_ACTIVE = 0
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         OPEN_COUNT = 0
         OPEN_DRIVE = 0
         FAIL_CLOSE = 0
@@ -989,7 +1002,7 @@ fn main() {
         while i < 32 { std.ptr.write(OPEN_ENT.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         FATDRV = 0xFF
         FATDIRTY0 = 0
-        BUFDIRTY = 0
+        BUFDIRTY = 0; BUFSECDRV = 0xFF
         FAT_READ_COUNT = 0
         i = 0
         while i < 37 { std.ptr.write(HEX_FCB.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
@@ -1227,6 +1240,7 @@ fn main() {
         }
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         READBACK_OPEN = 1
         var clear_cache: u16 = 0
         while clear_cache < 512 {
@@ -1289,6 +1303,7 @@ fn main() {
         DRIVE_WRITE0 = 0; DRIVE_WRITE1 = 0; DRIVE_WRITE2 = 0; DRIVE_WRITE3 = 0; DRIVE_WRITE4 = 0
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         KEEP_VOLUME = 1
         MULTI_VOLUME = 1
         guest_main()
@@ -1317,6 +1332,7 @@ fn main() {
         }
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         var cache_byte: u16 = 0
         while cache_byte < 512 {
             std.ptr.write(FATIMG.as_mut_ptr().offset(cache_byte as! isize), 0)
@@ -1391,6 +1407,7 @@ fn main() {
         DRIVE_WRITE0 = 0; DRIVE_WRITE1 = 0; DRIVE_WRITE2 = 0; DRIVE_WRITE3 = 0; DRIVE_WRITE4 = 0
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         KEEP_VOLUME = 1
         MULTI_VOLUME = 1
         BCD_PREDELETE_PRN_DATA_OK = 0
@@ -1425,6 +1442,7 @@ fn main() {
         }
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         var bcd_cache: u16 = 0
         while bcd_cache < 512 {
             std.ptr.write(FATIMG.as_mut_ptr().offset(bcd_cache as! isize), 0)
@@ -1553,6 +1571,7 @@ fn main() {
         DRIVE_WRITE0 = 0; DRIVE_WRITE1 = 0; DRIVE_WRITE2 = 0; DRIVE_WRITE3 = 0; DRIVE_WRITE4 = 0
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         KEEP_VOLUME = 1
         SOURCE_OVERRIDE = 1
         MULTI_VOLUME = 1
@@ -1625,7 +1644,7 @@ fn main() {
                 OUTPUT_WRITE_CALLS = 0
                 CONSOLE_LEN = 0
                 FATDRV = 0xFF
-                BUFDIRTY = 0
+                BUFDIRTY = 0; BUFSECDRV = 0xFF
                 KEEP_VOLUME = 1
                 SOURCE_OVERRIDE = 1
                 guest_main()
@@ -1662,6 +1681,7 @@ fn main() {
         std.ptr.write(DRIVE_DIRMEDIA.as_mut_ptr().offset(1024 + 5 * 32 + 11), 0)
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         READBACK_OPEN = 1
         replace_sector = 0
         while replace_sector < 512 {
@@ -1740,6 +1760,7 @@ fn main() {
         DRIVE_WRITE0 = 0; DRIVE_WRITE1 = 0; DRIVE_WRITE2 = 0; DRIVE_WRITE3 = 0; DRIVE_WRITE4 = 0
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         KEEP_VOLUME = 1
         std.ptr.write(CREATE_DRIVES.as_mut_ptr().offset(1), 0)
         MULTI_VOLUME = 1
@@ -1811,6 +1832,7 @@ fn main() {
         DRIVE_WRITE0 = 0; DRIVE_WRITE1 = 0; DRIVE_WRITE2 = 0; DRIVE_WRITE3 = 0; DRIVE_WRITE4 = 0
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         FCB_OP_TRACE_LEN = 0
         FCB_OP_TRACE_ACTIVE = 1
         KEEP_VOLUME = 1
@@ -1847,6 +1869,7 @@ fn main() {
         }
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         var full_d_cache: u16 = 0
         while full_d_cache < 512 {
             std.ptr.write(FATIMG.as_mut_ptr().offset(full_d_cache as! isize), 0)
@@ -2023,7 +2046,7 @@ fn main() {
         }
         FATDRV = 0xFF
         FATDIRTY0 = 0
-        BUFDIRTY = 0
+        BUFDIRTY = 0; BUFSECDRV = 0xFF
         var reopened_fcb: [u8; 37] = [0; 37]
         reopened_fcb[1] = 84; reopened_fcb[2] = 69; reopened_fcb[3] = 83; reopened_fcb[4] = 84
         reopened_fcb[5] = 32; reopened_fcb[6] = 32; reopened_fcb[7] = 32; reopened_fcb[8] = 32
@@ -2075,7 +2098,7 @@ fn main() {
         }
         FATDRV = 0xFF
         FATDIRTY0 = 0
-        BUFDIRTY = 0
+        BUFDIRTY = 0; BUFSECDRV = 0xFF
         var boundary_fcb: [u8; 37] = [0; 37]
         boundary_fcb[1] = 84; boundary_fcb[2] = 69; boundary_fcb[3] = 83; boundary_fcb[4] = 84
         boundary_fcb[5] = 32; boundary_fcb[6] = 32; boundary_fcb[7] = 32; boundary_fcb[8] = 32
@@ -2130,7 +2153,7 @@ fn main() {
         }
         FATDRV = 0xFF
         FATDIRTY0 = 0
-        BUFDIRTY = 0
+        BUFDIRTY = 0; BUFSECDRV = 0xFF
         var boundary_reopen: [u8; 37] = [0; 37]
         boundary_reopen[1] = 84; boundary_reopen[2] = 69; boundary_reopen[3] = 83; boundary_reopen[4] = 84
         boundary_reopen[5] = 32; boundary_reopen[6] = 32; boundary_reopen[7] = 32; boundary_reopen[8] = 32
@@ -2222,7 +2245,7 @@ fn main() {
         while eof_cache < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
         FATDRV = 0xFF
         FATDIRTY0 = 0
-        BUFDIRTY = 0
+        BUFDIRTY = 0; BUFSECDRV = 0xFF
         var zero_reopen: [u8; 37] = [0; 37]
         zero_reopen[1] = 84; zero_reopen[2] = 69; zero_reopen[3] = 83; zero_reopen[4] = 84
         zero_reopen[5] = 32; zero_reopen[6] = 32; zero_reopen[7] = 32; zero_reopen[8] = 32
@@ -2246,7 +2269,7 @@ fn main() {
             while eof_cache < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
             eof_cache = 0
             while eof_cache < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
-            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0; BUFSECDRV = 0xFF
             var extension_fcb: [u8; 37] = [0; 37]
             extension_fcb[1] = 84; extension_fcb[2] = 69; extension_fcb[3] = 83; extension_fcb[4] = 84
             extension_fcb[5] = 32; extension_fcb[6] = 32; extension_fcb[7] = 32; extension_fcb[8] = 32
@@ -2281,7 +2304,7 @@ fn main() {
             READ_COUNT = 0
             eof_cache = 0
             while eof_cache < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
-            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0; BUFSECDRV = 0xFF
             var extension_reopen: [u8; 37] = [0; 37]
             extension_reopen[1] = 84; extension_reopen[2] = 69; extension_reopen[3] = 83; extension_reopen[4] = 84
             extension_reopen[5] = 32; extension_reopen[6] = 32; extension_reopen[7] = 32; extension_reopen[8] = 32
@@ -2366,7 +2389,7 @@ fn main() {
         while eof_cache < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
         eof_cache = 0
         while eof_cache < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
-        FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+        FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0; BUFSECDRV = 0xFF
         var empty_reopen: [u8; 37] = [0; 37]
         empty_reopen[1] = 84; empty_reopen[2] = 69; empty_reopen[3] = 83; empty_reopen[4] = 84
         empty_reopen[5] = 32; empty_reopen[6] = 32; empty_reopen[7] = 32; empty_reopen[8] = 32
@@ -2405,7 +2428,7 @@ fn main() {
         std.ptr.write(DIRMEDIA.as_mut_ptr().offset(62), 0); std.ptr.write(DIRMEDIA.as_mut_ptr().offset(63), 0)
         eof_cache = 0
         while eof_cache < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
-        FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+        FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0; BUFSECDRV = 0xFF
         var empty_full_fcb: [u8; 37] = [0; 37]
         empty_full_fcb[1] = 84; empty_full_fcb[2] = 69; empty_full_fcb[3] = 83; empty_full_fcb[4] = 84
         empty_full_fcb[5] = 32; empty_full_fcb[6] = 32; empty_full_fcb[7] = 32; empty_full_fcb[8] = 32
@@ -2460,7 +2483,7 @@ fn main() {
             while eof_cache < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
             eof_cache = 0
             while eof_cache < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
-            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0; BUFSECDRV = 0xFF
             var failed_extension_fcb: [u8; 37] = [0; 37]
             failed_extension_fcb[1] = 84; failed_extension_fcb[2] = 69; failed_extension_fcb[3] = 83; failed_extension_fcb[4] = 84
             failed_extension_fcb[5] = 32; failed_extension_fcb[6] = 32; failed_extension_fcb[7] = 32; failed_extension_fcb[8] = 32
@@ -2496,7 +2519,7 @@ fn main() {
             while eof_cache < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
             eof_cache = 0
             while eof_cache < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
-            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0; BUFSECDRV = 0xFF
             var failed_extension_reopen: [u8; 37] = [0; 37]
             failed_extension_reopen[1] = 84; failed_extension_reopen[2] = 69; failed_extension_reopen[3] = 83; failed_extension_reopen[4] = 84
             failed_extension_reopen[5] = 32; failed_extension_reopen[6] = 32; failed_extension_reopen[7] = 32; failed_extension_reopen[8] = 32
@@ -2569,7 +2592,7 @@ fn main() {
                 while eof_cache < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
                 eof_cache = 0
                 while eof_cache < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(eof_cache as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(eof_cache as! isize), 0); eof_cache = eof_cache + 1 }
-                FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+                FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0; BUFSECDRV = 0xFF
                 var retry_reopen: [u8; 37] = [0; 37]
                 retry_reopen[1] = 84; retry_reopen[2] = 69; retry_reopen[3] = 83; retry_reopen[4] = 84
                 retry_reopen[5] = 32; retry_reopen[6] = 32; retry_reopen[7] = 32; retry_reopen[8] = 32
@@ -2726,6 +2749,7 @@ fn main() {
         while large_i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(large_i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(large_i as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(large_i as! isize), 0); large_i = large_i + 1 }
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         large_i = 0
         while large_i < 37 { std.ptr.write(HEX_FCB.as_mut_ptr().offset(large_i as! isize), 0); large_i = large_i + 1 }
         std.ptr.write(HEX_FCB.as_mut_ptr().offset(1), 84); std.ptr.write(HEX_FCB.as_mut_ptr().offset(2), 69); std.ptr.write(HEX_FCB.as_mut_ptr().offset(3), 83); std.ptr.write(HEX_FCB.as_mut_ptr().offset(4), 84)
@@ -2754,6 +2778,7 @@ fn main() {
         while large_i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(large_i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(large_i as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(large_i as! isize), 0); large_i = large_i + 1 }
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         large_i = 0
         while large_i < 37 { std.ptr.write(PRN_FCB.as_mut_ptr().offset(large_i as! isize), 0); large_i = large_i + 1 }
         std.ptr.write(PRN_FCB.as_mut_ptr().offset(1), 84); std.ptr.write(PRN_FCB.as_mut_ptr().offset(2), 69); std.ptr.write(PRN_FCB.as_mut_ptr().offset(3), 83); std.ptr.write(PRN_FCB.as_mut_ptr().offset(4), 84)
@@ -2876,6 +2901,7 @@ fn main() {
         while full_i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(full_i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(full_i as! isize), 0); full_i = full_i + 1 }
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         FAT_READ_COUNT = 0
         check(load_fat(0) == 0 && FAT_READ_COUNT == 1 && FAT_READ_SECTORS[0] == 10, 142)
         check(fat_get(FATIMG.as_mut_ptr(), 2) == 5 && fat_get(FATIMG.as_mut_ptr(), 5) == 7 && fat_get(FATIMG.as_mut_ptr(), 7) == 0xFFF, 143)
@@ -2929,7 +2955,7 @@ fn main() {
         SOURCE_OVERRIDE = 1
         FATDRV = 0xFF
         FATDIRTY0 = 0
-        BUFDIRTY = 0
+        BUFDIRTY = 0; BUFSECDRV = 0xFF
         READ_COUNT = 0
         FAT_READ_COUNT = 0
         FAT_WRITE_COUNT = 0
@@ -2982,6 +3008,7 @@ fn main() {
         while full_i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(full_i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(full_i as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(full_i as! isize), 0); full_i = full_i + 1 }
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         READBACK_OPEN = 1
         full_i = 0
         while full_i < 37 { std.ptr.write(HEX_FCB.as_mut_ptr().offset(full_i as! isize), 0); full_i = full_i + 1 }
@@ -3068,6 +3095,7 @@ fn main() {
         while full_i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(full_i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(full_i as! isize), 0); full_i = full_i + 1 }
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         check(load_fat(0) == 0 && fat_get(FATIMG.as_mut_ptr(), 2) == 5 && fat_get(FATIMG.as_mut_ptr(), 5) == 7 && fat_get(FATIMG.as_mut_ptr(), 7) == 0xFFF, 206)
         check(fat_get(FATIMG.as_mut_ptr(), 3) == 0 && fat_get(FATIMG.as_mut_ptr(), 4) == 0, 207)
         check(fat_get(FATMEDIA.as_mut_ptr(), 2) == 5 && fat_get(FATMEDIA.as_mut_ptr(), 5) == 7 && fat_get(FATMEDIA.as_mut_ptr(), 7) == 0xFFF && fat_get(FATMEDIA.as_mut_ptr(), 3) == 0 && fat_get(FATMEDIA.as_mut_ptr(), 4) == 0, 208)
@@ -3111,7 +3139,7 @@ fn main() {
             while record_cache < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(record_cache as! isize), 0); record_cache = record_cache + 1 }
             record_cache = 0
             while record_cache < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(record_cache as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(record_cache as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(record_cache as! isize), 0); record_cache = record_cache + 1 }
-            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0; BUFSECDRV = 0xFF
             var record_fcb: [u8; 37] = [0; 37]
             record_fcb[1] = 84; record_fcb[2] = 69; record_fcb[3] = 83; record_fcb[4] = 84
             record_fcb[5] = 32; record_fcb[6] = 32; record_fcb[7] = 32; record_fcb[8] = 32
@@ -3147,7 +3175,7 @@ fn main() {
             while record_cache < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(record_cache as! isize), 0); record_cache = record_cache + 1 }
             record_cache = 0
             while record_cache < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(record_cache as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(record_cache as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(record_cache as! isize), 0); record_cache = record_cache + 1 }
-            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0; BUFSECDRV = 0xFF
             var record_reopen: [u8; 37] = [0; 37]
             record_reopen[1] = 84; record_reopen[2] = 69; record_reopen[3] = 83; record_reopen[4] = 84
             record_reopen[5] = 32; record_reopen[6] = 32; record_reopen[7] = 32; record_reopen[8] = 32
@@ -3181,7 +3209,7 @@ fn main() {
             std.ptr.write(DIRMEDIA.as_mut_ptr().offset(62), 0); std.ptr.write(DIRMEDIA.as_mut_ptr().offset(63), 0)
             var wi: u16 = 0
             while wi < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(wi as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(wi as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(wi as! isize), 0); wi = wi + 1 }
-            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0; BUFSECDRV = 0xFF
             var wf: [u8; 37] = [0; 37]
             wf[1] = 84; wf[2] = 69; wf[3] = 83; wf[4] = 84; wf[5] = 32; wf[6] = 32; wf[7] = 32; wf[8] = 32; wf[9] = 65; wf[10] = 83; wf[11] = 77
             check(kernel_fcb_open_prod(0, wf.as_mut_ptr(), 0) == 0, 421)
@@ -3205,7 +3233,7 @@ fn main() {
             wi = 2; while wi <= 8 { check(fat_get(FATIMG.as_mut_ptr(), wi) == fat_get(FATMEDIA.as_mut_ptr(), wi) && fat_get(FATIMG.as_mut_ptr(), wi) == fat_get(FATMEDIA.as_mut_ptr().offset(512), wi), 427); wi = wi + 1 }
             wi = 0; while wi < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(wi as! isize), 0); wi = wi + 1 }
             wi = 0; while wi < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(wi as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(wi as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(wi as! isize), 0); wi = wi + 1 }
-            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0; BUFSECDRV = 0xFF
             var wr: [u8; 37] = [0; 37]
             wr[1] = 84; wr[2] = 69; wr[3] = 83; wr[4] = 84; wr[5] = 32; wr[6] = 32; wr[7] = 32; wr[8] = 32; wr[9] = 65; wr[10] = 83; wr[11] = 77
             check(kernel_fcb_open_prod(0, wr.as_mut_ptr(), 0) == 0, 428)
@@ -3225,6 +3253,10 @@ fn main() {
             while init < 66048 { std.ptr.write(DISK.as_mut_ptr().offset(init as! isize), 0); init = init + 1 }
             init = 0
             while init < 512 { std.ptr.write(DIRMEDIA.as_mut_ptr().offset(init as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(init as! isize), 0); std.ptr.write(FATMEDIA.as_mut_ptr().offset(init as! isize), 0); std.ptr.write(FATMEDIA.as_mut_ptr().offset((512 + init) as! isize), 0); init = init + 1 }
+            // Keep the media descriptor, or the kernel sees a changed disk.
+            fat_set(FATIMG.as_mut_ptr(), 0, 0xFF0); fat_set(FATIMG.as_mut_ptr(), 1, 0xFFF)
+            fat_set(FATMEDIA.as_mut_ptr(), 0, 0xFF0); fat_set(FATMEDIA.as_mut_ptr(), 1, 0xFFF)
+            fat_set(FATMEDIA.as_mut_ptr().offset(512), 0, 0xFF0); fat_set(FATMEDIA.as_mut_ptr().offset(512), 1, 0xFFF)
             std.ptr.write(DIRMEDIA.as_mut_ptr(), 0xE5)
             const large_entry = DIRMEDIA.as_mut_ptr().offset(32)
             std.ptr.write(large_entry, 84); std.ptr.write(large_entry.offset(1), 69); std.ptr.write(large_entry.offset(2), 83); std.ptr.write(large_entry.offset(3), 84)
@@ -3261,7 +3293,7 @@ fn main() {
                 else { std.ptr.write(DISK.as_mut_ptr().offset((2560 + (prefix_i - 1024)) as! isize), value) }
                 prefix_i = prefix_i + 1
             }
-            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0; BUFSECDRV = 0xFF
             var block_fcb: [u8; 37] = [0; 37]
             block_fcb[1] = 84; block_fcb[2] = 69; block_fcb[3] = 83; block_fcb[4] = 84
             block_fcb[5] = 32; block_fcb[6] = 32; block_fcb[7] = 32; block_fcb[8] = 32
@@ -3292,7 +3324,7 @@ fn main() {
             while block_i <= 130 { check(fat_get(FATIMG.as_mut_ptr(), block_i) == fat_get(FATMEDIA.as_mut_ptr(), block_i) && fat_get(FATIMG.as_mut_ptr(), block_i) == fat_get(FATMEDIA.as_mut_ptr().offset(512), block_i), 482); block_i = block_i + 1 }
             init = 0; while init < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(init as! isize), 0); init = init + 1 }
             init = 0; while init < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(init as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(init as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(init as! isize), 0); init = init + 1 }
-            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0; BUFSECDRV = 0xFF
             var block_reopen: [u8; 37] = [0; 37]
             block_reopen[1] = 84; block_reopen[2] = 69; block_reopen[3] = 83; block_reopen[4] = 84
             block_reopen[5] = 32; block_reopen[6] = 32; block_reopen[7] = 32; block_reopen[8] = 32
@@ -3348,7 +3380,7 @@ fn main() {
             while init < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(init as! isize), 0); init = init + 1 }
             init = 0
             while init < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(init as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(init as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(init as! isize), 0); init = init + 1 }
-            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0; BUFSECDRV = 0xFF
             var large_reopen: [u8; 37] = [0; 37]
             large_reopen[1] = 84; large_reopen[2] = 69; large_reopen[3] = 83; large_reopen[4] = 84
             large_reopen[5] = 32; large_reopen[6] = 32; large_reopen[7] = 32; large_reopen[8] = 32
@@ -3419,7 +3451,7 @@ fn main() {
                 std.ptr.write(DIRSECT.as_mut_ptr().offset(init as! isize), 0)
                 init = init + 1
             }
-            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0; BUFSECDRV = 0xFF
             var boundary_fcb: [u8; 37] = [0; 37]
             boundary_fcb[1] = 84; boundary_fcb[2] = 69; boundary_fcb[3] = 83; boundary_fcb[4] = 84
             boundary_fcb[5] = 32; boundary_fcb[6] = 32; boundary_fcb[7] = 32; boundary_fcb[8] = 32
@@ -3462,7 +3494,7 @@ fn main() {
                 std.ptr.write(DIRSECT.as_mut_ptr().offset(init as! isize), 0)
                 init = init + 1
             }
-            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+            FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0; BUFSECDRV = 0xFF
             var boundary_reopen: [u8; 37] = [0; 37]
             boundary_reopen[1] = 84; boundary_reopen[2] = 69; boundary_reopen[3] = 83; boundary_reopen[4] = 84
             boundary_reopen[5] = 32; boundary_reopen[6] = 32; boundary_reopen[7] = 32; boundary_reopen[8] = 32
@@ -3517,7 +3549,7 @@ fn main() {
                     std.ptr.write(DIRSECT.as_mut_ptr().offset(init as! isize), 0)
                     init = init + 1
                 }
-                FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+                FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0; BUFSECDRV = 0xFF
                 var truncate_fcb: [u8; 37] = [0; 37]
                 truncate_fcb[1] = 84; truncate_fcb[2] = 69; truncate_fcb[3] = 83; truncate_fcb[4] = 84
                 truncate_fcb[5] = 32; truncate_fcb[6] = 32; truncate_fcb[7] = 32; truncate_fcb[8] = 32
@@ -3573,7 +3605,7 @@ fn main() {
                     std.ptr.write(DIRSECT.as_mut_ptr().offset(init as! isize), 0)
                     init = init + 1
                 }
-                FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+                FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0; BUFSECDRV = 0xFF
                 var truncate_reopen: [u8; 37] = [0; 37]
                 truncate_reopen[1] = 84; truncate_reopen[2] = 69; truncate_reopen[3] = 83; truncate_reopen[4] = 84
                 truncate_reopen[5] = 32; truncate_reopen[6] = 32; truncate_reopen[7] = 32; truncate_reopen[8] = 32
@@ -3661,7 +3693,7 @@ EOF
 cat >>"$work/harness.and" <<'EOF'
 fn test_default_drive_open_sequential_read() {
     unsafe {
-        MULTI_VOLUME = 1; CURRENT_DRIVE = 0; FATDRV = 0xFF; BUFDIRTY = 0; KEEP_VOLUME = 1
+        MULTI_VOLUME = 1; CURRENT_DRIVE = 0; FATDRV = 0xFF; BUFDIRTY = 0; BUFSECDRV = 0xFF; KEEP_VOLUME = 1
         const fats_ptr = DRIVE_FATMEDIA.as_mut_ptr()
         const dirs_ptr = DRIVE_DIRMEDIA.as_mut_ptr()
         const data_ptr = DRIVE_DISK.as_mut_ptr()
@@ -3669,6 +3701,9 @@ fn test_default_drive_open_sequential_read() {
         const psp = PSP.as_mut_ptr()
         var i: u16 = 0
         while i < 4096 { std.ptr.write(fats_ptr.offset(i as! isize), 0); i = i + 1 }
+        // Entries 0 and 1 are reserved; blank ones would look free to ALLOCATE.
+        i = 0
+        while i < 8 { fat_set(fats_ptr.offset((i * 512) as! isize), 0, 0xFF8); fat_set(fats_ptr.offset((i * 512) as! isize), 1, 0xFFF); i = i + 1 }
         i = 0
         while i < 1536 { std.ptr.write(dirs_ptr.offset(i as! isize), 0); i = i + 1 }
         const name = [83,65,77,69,32,32,32,32,68,65,84]
@@ -3707,7 +3742,8 @@ fn test_default_drive_open_sequential_read() {
         i = 0
         while i < 128 { std.ptr.write(psp.offset((0x6000 + i) as! isize), 0xD6); i = i + 1 }
         check(dispatch21_open_seq(Intpack { ax: 0x1400, ..regs }) == 3, 716)
-        check(READ_COUNT == 2 && READ_DRIVES[1] == 0 && READ_SECTORS[1] == 20, 727)
+        // The sector is still buffered, so BUFSEC does not read it again.
+        check(READ_COUNT == 1, 727)
         i = 0
         while i < 3 { check(std.ptr.read(psp.offset((0x6000 + i) as! isize)) == (0x90 + i) as! u8, 717); i = i + 1 }
         i = 3
@@ -3716,7 +3752,7 @@ fn test_default_drive_open_sequential_read() {
         i = 0
         while i < 128 { std.ptr.write(psp.offset((0x6000 + i) as! isize), 0xD6); i = i + 1 }
         check(dispatch21_open_seq(Intpack { ax: 0x1400, ..regs }) == 1, 720)
-        check(READ_COUNT == 2 && READ_COUNT > 0 && DRIVE_WRITE0 == 0 && DRIVE_WRITE1 == 0 && DRIVE_WRITE2 == 0 && DRIVE_WRITE3 == 0, 728)
+        check(READ_COUNT == 1 && DRIVE_WRITE0 == 0 && DRIVE_WRITE1 == 0 && DRIVE_WRITE2 == 0 && DRIVE_WRITE3 == 0, 728)
         i = 0
         while i < 128 { check(std.ptr.read(psp.offset((0x6000 + i) as! isize)) == 0xD6, 721); i = i + 1 }
         check(std.ptr.read(mem.offset(0x5020)) == 2 && std.ptr.read(mem.offset(0x5021)) == 0 && std.ptr.read(psp.offset(0x5FFF)) == 0xD6 && std.ptr.read(psp.offset(0x6080)) == 0xD6, 722)
@@ -3729,15 +3765,16 @@ fn test_default_drive_open_sequential_read() {
     }
 }
 EOF
-extract_functions "$kernel_source" fat_get fat_set cluster_sector alloc_cluster >>"$work/harness.and"
+{ transfer_disk_runs read write; transfer_functions both; } >>"$work/harness.and"
+extract_functions "$kernel_source" fat_get fat_set cluster_sector >>"$work/harness.and"
 extract_functions "$kernel_source" find_file find_file_matching fcb_open fcb_open_matching | sed 's/^fn fcb_open(/fn kernel_fcb_open(/' >>"$work/harness.and"
 extract_functions "$kernel_source" fcb_open_matching | sed -e 's/^fn fcb_open_matching(/fn kernel_fcb_open_prod(/' -e 's/open_ent(drv, fcb, ent)/kernel_open_ent(drv, fcb, ent)/' >>"$work/harness.and"
 extract_functions "$kernel_source" open_ent | sed 's/^fn open_ent(/fn kernel_open_ent(/' >>"$work/harness.and"
-extract_functions "$kernel_source" read_fat load_fat write_fat fcb_close fcb_close_matching fcb_search fcb_delete fcb_create \
+extract_functions "$kernel_source" read_fat load_fat write_fat flush_dir fcb_close fcb_close_matching fcb_search fcb_delete fcb_create \
     | sed -e 's/disk_write_lba(drv, lba, fatsiz, img)/disk_write_lba(drv, lba, fatsiz as! u16, img)/' -e 's/^fn fcb_delete(/fn kernel_fcb_delete(/' -e 's/^fn fcb_create(/fn kernel_fcb_create(/' -e 's/open_ent(drv, fcb, target)/kernel_open_ent(drv, fcb, target)/' >>"$work/harness.and"
-extract_functions "$kernel_source" fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_in fcb_write_seq_far fcb_write_seq_piece fcb_piece_out fcb_read_seq_far fcb_read_seq_piece \
+extract_functions "$kernel_source"  \
     | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
-extract_functions "$kernel_source" fcb_normalize fcb_drive fcb_trim_count fcb_write_random_piece fcb_write_block_eof fcb_write_random_block fcb_write_random_block28 fcb_store_rr fcb_set_random_record \
+extract_functions "$kernel_source" fcb_normalize fcb_drive fcb_write_random_block28 fcb_set_random_record \
     | sed -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' -e 's/fcb_stage_in(/block28_stage_in(/g' -e 's/fcb_stage_out(/block28_stage_out(/g' >>"$work/harness.and"
 extract_functions "$kernel_source" fcb_open15 fcb_seq_work \
     | sed -e 's/fcb_stage_in(/dispatch_stage_in(/g' -e 's/fcb_stage_out(/dispatch_stage_out(/g' -e 's/fcb_open(0, fcb)/kernel_fcb_open(0, fcb)/g' -e 's/fcb_create(drv, fcb,/kernel_fcb_create(drv, fcb,/g' >>"$work/harness.and"
@@ -3765,9 +3802,9 @@ fn block28_stage_out(r: Intpack) {
     unsafe { if BLOCK28_MEMORY_CALLER != 0 { dispatch_stage_out(r) } else { fcb_stage_out(r) } }
 }
 EOF
-extract_functions "$kernel_source" fcb_read_random_piece fcb_read_random_block fcb_read_random_block27 \
+extract_functions "$kernel_source" fcb_read_random_block27 \
     | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/fcb_stage_in(/block27_stage_in(/g' -e 's/fcb_stage_out(/block27_stage_out(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
-extract_functions "$kernel_source" fcb_read_random_far fcb_write_random_far rnd_work \
+extract_functions "$kernel_source" rnd_work \
     | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' \
           -e 's/fcb_stage_in(/dispatch_stage_in(/g' -e 's/fcb_stage_out(/dispatch_stage_out(/g' \
           -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
@@ -3929,7 +3966,7 @@ fn test_default_drive_create_extend_close() {
         std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(512), 0xF8); std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(513), 0xFF); std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(514), 0xFF)
         std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1024), 0xF8); std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1025), 0xFF); std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1026), 0xFF)
         std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1536), 0xF8); std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1537), 0xFF); std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1538), 0xFF)
-        FATDRV = 0xFF; BUFDIRTY = 0; FATDIRTY0 = 0; FATDIRTY1 = 0
+        FATDRV = 0xFF; BUFDIRTY = 0; BUFSECDRV = 0xFF; FATDIRTY0 = 0; FATDIRTY1 = 0
         var b_dir_before: [u8; 32] = [0; 32]
         i = 0
         while i < 32 { b_dir_before[i as usize] = std.ptr.read(b_root.offset(i as! isize)); i = i + 1 }
@@ -3970,7 +4007,7 @@ fn test_default_drive_create_extend_close() {
         check(std.ptr.read(a_root.offset(28)) == 1 && std.ptr.read(a_root.offset(29)) == 0, 612)
         check(DRIVE_FATMEDIA[3] == 0xFF && DRIVE_FATMEDIA[4] == 0x0F, 619)
         check(DRIVE_FATMEDIA[515] == 0xFF && DRIVE_FATMEDIA[516] == 0x0F, 620)
-        FATDRV = 0xFF; BUFDIRTY = 0
+        FATDRV = 0xFF; BUFDIRTY = 0; BUFSECDRV = 0xFF
         var reopen_a: [u8; 37] = [0; 37]
         i = 0
         while i < 12 { reopen_a[i as usize] = MEMORY[(0x5400 + i) as usize]; i = i + 1 }
@@ -4000,7 +4037,7 @@ fn test_default_drive_create_sequential_write_close() {
         std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1536), 0xF8)
         std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1537), 0xFF)
         std.ptr.write(DRIVE_FATMEDIA.as_mut_ptr().offset(1538), 0xFF)
-        FATDRV = 0xFF; BUFDIRTY = 0; FATDIRTY0 = 0; FATDIRTY1 = 0
+        FATDRV = 0xFF; BUFDIRTY = 0; BUFSECDRV = 0xFF; FATDIRTY0 = 0; FATDIRTY1 = 0
         const b_root = DRIVE_DIRMEDIA.as_mut_ptr().offset(512)
         const name = [83,69,81,87,82,32,32,32,68,65,84]
         i = 0
@@ -4049,7 +4086,7 @@ fn test_default_drive_create_sequential_write_close() {
         while i < 1024 { check(DRIVE_FATMEDIA[(1024 + i as usize) as usize] == b_fat_before[i as usize], 653); i = i + 1 }
         check(DRIVE_FATMEDIA[3] == 0xFF && DRIVE_FATMEDIA[4] == 0x0F, 660)
         check(DRIVE_FATMEDIA[515] == 0xFF && DRIVE_FATMEDIA[516] == 0x0F, 661)
-        FATDRV = 0xFF; BUFDIRTY = 0; FATDIRTY0 = 0; FATDIRTY1 = 0
+        FATDRV = 0xFF; BUFDIRTY = 0; BUFSECDRV = 0xFF; FATDIRTY0 = 0; FATDIRTY1 = 0
         READBACK_OPEN = 1
         var reopen: [u8; 37] = [0; 37]
         i = 0
@@ -4113,7 +4150,7 @@ fn run_extended_default_drive_create_mask(mask: u8, name: [u8; 11], base: u16, c
         const regs = Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: base, cx: 0, ax: 0x1600, ip: 0, cs: 0, flags: 0 }
         i = 0
         while i < 44 { std.ptr.write(psp.offset((base + i) as! isize), MEMORY[(base + i) as usize]); i = i + 1 }
-        FATDRV = 0xFF; BUFDIRTY = 0; FATDIRTY0 = 0; FATDIRTY1 = 0
+        FATDRV = 0xFF; BUFDIRTY = 0; BUFSECDRV = 0xFF; FATDIRTY0 = 0; FATDIRTY1 = 0
         check(dispatch21_open(regs) == 0, code)
         check(MEMORY[base as usize] == 0xFF && MEMORY[(base + 6) as usize] == mask, code + 1)
         check(MEMORY[(base + 7) as usize] == 1, code + 2)
@@ -4148,7 +4185,7 @@ fn run_extended_default_drive_create_mask(mask: u8, name: [u8; 11], base: u16, c
         while i < 32 { check(DRIVE_DIRMEDIA[(512 + i as usize)] == b_dir_before[i as usize], code + 17); i = i + 1 }
         i = 0
         while i < 1024 { check(DRIVE_FATMEDIA[(1024 + i as usize)] == b_fat_before[i as usize], code + 18); i = i + 1 }
-        FATDRV = 0xFF; BUFDIRTY = 0; FATDIRTY0 = 0
+        FATDRV = 0xFF; BUFDIRTY = 0; BUFSECDRV = 0xFF; FATDIRTY0 = 0
         i = 0
         while i < 3002 { std.ptr.write(fcbdata.offset(i as! isize), 0); i = i + 1 }
         i = 0
@@ -4190,7 +4227,7 @@ fn test_default_drive_close() {
         std.ptr.write(a_root.offset(28), 0x11); std.ptr.write(a_root.offset(29), 0x11)
         std.ptr.write(b_root.offset(11), 0x20); std.ptr.write(b_root.offset(26), 3)
         std.ptr.write(b_root.offset(28), 0x22); std.ptr.write(b_root.offset(29), 0x22)
-        FATDRV = 0xFF; BUFDIRTY = 0
+        FATDRV = 0xFF; BUFDIRTY = 0; BUFSECDRV = 0xFF
         var i: u16 = 0
         while i < 44 { std.ptr.write(MEMORY.as_mut_ptr().offset((0x5000 + i) as! isize), 0xA5); i = i + 1 }
         std.ptr.write(MEMORY.as_mut_ptr().offset(0x5000), 0)
@@ -4207,7 +4244,7 @@ fn test_default_drive_close() {
         check(dispatch21_open(Intpack { ax: 0x1000, ..open_regs }) == 0, 580)
         check(std.ptr.read(a_root.offset(28)) == 0xA5 && std.ptr.read(a_root.offset(29)) == 0x5A, 581)
         check(std.ptr.read(b_root.offset(28)) == 0x22 && std.ptr.read(b_root.offset(29)) == 0x22, 582)
-        FATDRV = 0xFF; BUFDIRTY = 0
+        FATDRV = 0xFF; BUFDIRTY = 0; BUFSECDRV = 0xFF
         var reopen_a: [u8; 37] = [0; 37]
         var reopen_b: [u8; 37] = [0; 37]
         name_i = 1
@@ -4239,7 +4276,7 @@ fn test_default_drive_close() {
         check(std.ptr.read(b_root.offset(28)) == 0x22 && std.ptr.read(b_root.offset(29)) == 0x22, 595)
         i = 0
         while i < 7 { check(MEMORY[(0x5100 + i) as usize] == [0xFF,0x31,0x42,0x53,0x64,0x75,0][i as usize], 596); i = i + 1 }
-        FATDRV = 0xFF; BUFDIRTY = 0
+        FATDRV = 0xFF; BUFDIRTY = 0; BUFSECDRV = 0xFF
         var extended_reopen_a: [u8; 44] = [0; 44]
         name_i = 0
         while name_i < 44 { extended_reopen_a[name_i as usize] = MEMORY[(0x5100 + name_i) as usize]; name_i = name_i + 1 }
@@ -4258,7 +4295,7 @@ fn verify_filesize(width: u16, records: u32, code: u16) {
         while i < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         i = 0
         while i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
-        FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+        FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0; BUFSECDRV = 0xFF
         i = 0
         while i < 37 { std.ptr.write(p.offset((off + i) as! isize), 0xA6); i = i + 1 }
         std.ptr.write(p.offset(off as! isize), 0)
@@ -4581,7 +4618,7 @@ cat "$work/prn-oracle.and" >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
 fn test_default_drive_random_read_write() {
     unsafe {
-        MULTI_VOLUME = 1; CURRENT_DRIVE = 0; FATDRV = 0xFF; BUFDIRTY = 0; KEEP_VOLUME = 1
+        MULTI_VOLUME = 1; CURRENT_DRIVE = 0; FATDRV = 0xFF; BUFDIRTY = 0; BUFSECDRV = 0xFF; KEEP_VOLUME = 1
         const fats_ptr = DRIVE_FATMEDIA.as_mut_ptr()
         const dirs_ptr = DRIVE_DIRMEDIA.as_mut_ptr()
         const data_ptr = DRIVE_DISK.as_mut_ptr()
@@ -4590,6 +4627,9 @@ fn test_default_drive_random_read_write() {
         const name = [83,65,77,69,32,32,32,32,68,65,84]
         var i: u16 = 0
         while i < 4096 { std.ptr.write(fats_ptr.offset(i as! isize), 0); i = i + 1 }
+        // Entries 0 and 1 are reserved; blank ones would look free to ALLOCATE.
+        i = 0
+        while i < 8 { fat_set(fats_ptr.offset((i * 512) as! isize), 0, 0xFF8); fat_set(fats_ptr.offset((i * 512) as! isize), 1, 0xFFF); i = i + 1 }
         i = 0
         while i < 1536 { std.ptr.write(dirs_ptr.offset(i as! isize), 0); i = i + 1 }
         i = 0
@@ -4628,14 +4668,14 @@ fn test_default_drive_random_read_write() {
         while i < 16 { check(std.ptr.read(psp.offset((0x6000 + i as! u16) as! isize)) == (0x30 + i) as! u8, 732); i = i + 1 }
         check(std.ptr.read(mem.offset(0x5020)) == 1 && std.ptr.read(mem.offset(0x5021)) == 1 && std.ptr.read(mem.offset(0x5022)) == 0 && std.ptr.read(psp.offset(0x5FFF)) == 0xD6 && std.ptr.read(psp.offset(0x6010)) == 0xD6, 733)
         check(dispatch21_random(Intpack { ax: 0x2100, ..regs }) == 0 && READ_DRIVES[(READ_COUNT - 1) as! usize] == 0, 734)
-        check(READ_COUNT == 2 && READ_SECTORS[1] == 20 && std.ptr.read(mem.offset(0x5021)) == 1, 744)
+        check(READ_COUNT == 1 && std.ptr.read(mem.offset(0x5021)) == 1, 744)
         std.ptr.write(mem.offset(0x500E), 128); std.ptr.write(mem.offset(0x500F), 0)
         i = 0
         while i < 128 { std.ptr.write(psp.offset((0x6000 + i as! u16) as! isize), (0xE0 + i) as! u8); i = i + 1 }
         check(dispatch21_random(Intpack { ax: 0x2200, ..regs }) == 0, 735)
         check(std.ptr.read(mem.offset(0x5020)) == 1 && std.ptr.read(mem.offset(0x5021)) == 1, 737)
         check(dispatch21_open_seq(Intpack { ax: 0x1000, ..regs }) == 0, 738)
-        FATDRV = 0xFF; BUFDIRTY = 0
+        FATDRV = 0xFF; BUFDIRTY = 0; BUFSECDRV = 0xFF
         check(dispatch21_open_seq(Intpack { ax: 0x0F00, ..regs }) == 0, 739)
         std.ptr.write(mem.offset(0x500E), 128); std.ptr.write(mem.offset(0x500F), 0)
         std.ptr.write(mem.offset(0x5021), 1); std.ptr.write(mem.offset(0x5022), 0); std.ptr.write(mem.offset(0x5023), 0); std.ptr.write(mem.offset(0x5024), 0)
@@ -4657,7 +4697,7 @@ EOF
 cat >>"$work/harness.and" <<'EOF'
 fn test_default_drive_random_block_cross_volume() {
     unsafe {
-        MULTI_VOLUME = 1; CURRENT_DRIVE = 0; FATDRV = 0xFF; BUFDIRTY = 0; KEEP_VOLUME = 1
+        MULTI_VOLUME = 1; CURRENT_DRIVE = 0; FATDRV = 0xFF; BUFDIRTY = 0; BUFSECDRV = 0xFF; KEEP_VOLUME = 1
         const fats_ptr = DRIVE_FATMEDIA.as_mut_ptr()
         const dirs_ptr = DRIVE_DIRMEDIA.as_mut_ptr()
         const data_ptr = DRIVE_DISK.as_mut_ptr()
@@ -4666,6 +4706,9 @@ fn test_default_drive_random_block_cross_volume() {
         const name = [83,65,77,69,32,32,32,32,68,65,84]
         var i: u16 = 0
         while i < 4096 { std.ptr.write(fats_ptr.offset(i as! isize), 0); i = i + 1 }
+        // Entries 0 and 1 are reserved; blank ones would look free to ALLOCATE.
+        i = 0
+        while i < 8 { fat_set(fats_ptr.offset((i * 512) as! isize), 0, 0xFF8); fat_set(fats_ptr.offset((i * 512) as! isize), 1, 0xFFF); i = i + 1 }
         i = 0
         while i < 1536 { std.ptr.write(dirs_ptr.offset(i as! isize), 0); i = i + 1 }
         i = 0
@@ -4718,7 +4761,7 @@ fn test_default_drive_random_block_cross_volume() {
         check(std.ptr.read(data_ptr.offset(512)) == 0xF2, 786)
         i = 0; while i < 768 { check(std.ptr.read(data_ptr.offset(i as! isize)) == if i >= 384 && i < 640 { (0xE3 + ((i - 384) % 113)) as! u8 } else { (0x21 + (i % 191)) as! u8 }, 767); i = i + 1 }
         i = 0; while i < 768 { check(std.ptr.read(data_ptr.offset((40960 + i) as! isize)) == (0x91 + (i % 97)) as! u8, 768); i = i + 1 }
-        FATDRV = 0xFF; BUFDIRTY = 0
+        FATDRV = 0xFF; BUFDIRTY = 0; BUFSECDRV = 0xFF
         check(dispatch21_open_seq(Intpack { ax: 0x0F00, ..regs }) == 0, 770)
         i = 0; while i < 37 { std.ptr.write(psp.offset((0x4000 + i) as! isize), std.ptr.read(mem.offset((0x5000 + i) as! isize))); i = i + 1 }
         std.ptr.write(psp.offset(0x4000 + 14), 128); std.ptr.write(psp.offset(0x4000 + 15), 0)
@@ -4746,7 +4789,9 @@ fn test_default_drive_random_block_cross_volume() {
         i = 0
         while i < 80 {
             check(fat_get(fats_ptr.offset(1024), i) == fat_get(fats_ptr.offset(1536), i), 792)
-            if i == 2 { check(fat_get(fats_ptr.offset(1024), i) == 3, 793) }
+            if i == 0 { check(fat_get(fats_ptr.offset(1024), i) == 0xFF8, 795) }
+            else if i == 1 { check(fat_get(fats_ptr.offset(1024), i) == 0xFFF, 795) }
+            else if i == 2 { check(fat_get(fats_ptr.offset(1024), i) == 3, 793) }
             else if i == 3 { check(fat_get(fats_ptr.offset(1024), i) == 0xFFF, 794) }
             else { check(fat_get(fats_ptr.offset(1024), i) == 0, 795) }
             i = i + 1
@@ -4770,12 +4815,16 @@ fn run_rename_dispatch_fixture() {
         CURRENT_DRIVE = 0
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         const fat_media = DRIVE_FATMEDIA.as_mut_ptr()
         const directories = DRIVE_DIRMEDIA.as_mut_ptr()
         const data_media = DRIVE_DISK.as_mut_ptr()
         const caller_memory = PSP.as_mut_ptr()
         var i: u16 = 0
         while i < 2048 { std.ptr.write(fat_media.offset(i as! isize), 0); i = i + 1 }
+        // Entries 0 and 1 are reserved; blank ones would look free to ALLOCATE.
+        i = 0
+        while i < 4 { fat_set(fat_media.offset((i * 512) as! isize), 0, 0xFF8); fat_set(fat_media.offset((i * 512) as! isize), 1, 0xFFF); i = i + 1 }
         var source_name: [u8; 11] = [83,79,85,82,67,69,32,32,68,65,84]
         var destination_name: [u8; 11] = [82,69,78,65,77,69,68,32,68,65,84]
         var neighbor_name: [u8; 11] = [78,69,73,71,72,66,79,82,68,65,84]
@@ -4853,6 +4902,7 @@ fn run_rename_dispatch_fixture() {
         READBACK_OPEN = 1
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         i = 0
         while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         var reopened: [u8; 37] = [0; 37]
@@ -4891,6 +4941,7 @@ fn run_rename_dispatch_fixture() {
         std.ptr.write(caller_memory.offset(0x5125), 0x6B)
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         i = 0
         while i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         const delete_ax = dispatch_fcb_mutation(Intpack { gs: 0, fs: 0, es: 0, ds: 0, di: 0, si: 0, bp: 0, sp: 0, bx: 0, dx: 0x5100, cx: 0, ax: 0x1300, ip: 0, cs: 0, flags: 0 })
@@ -4927,6 +4978,7 @@ fn run_rename_dispatch_fixture() {
         READBACK_OPEN = 1
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         i = 0
         while i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         var deleted_open: [u8; 37] = [0; 37]
@@ -5012,6 +5064,7 @@ fn run_rename_dispatch_fixture() {
         READBACK_OPEN = 1
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         i = 0
         while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         var created_reopen: [u8; 37] = [0; 37]
@@ -5094,6 +5147,7 @@ fn run_rename_dispatch_fixture() {
         READBACK_OPEN = 1
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         i = 0
         while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         var empty_reopen: [u8; 37] = [0; 37]
@@ -5186,6 +5240,7 @@ fn run_rename_dispatch_fixture() {
         READBACK_OPEN = 1
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         i = 0
         while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         var record_reopen: [u8; 37] = [0; 37]
@@ -5228,6 +5283,7 @@ fn run_rename_dispatch_fixture() {
 
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         i = 0
         while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         var random_fcb: [u8; 37] = [0; 37]
@@ -5587,7 +5643,7 @@ fn run_rename_dispatch_fixture() {
                 i = i + 1
             }
             FATDRV = 0xFF
-            BUFDIRTY = 0
+            BUFDIRTY = 0; BUFSECDRV = 0xFF
             i = 0
             while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
             i = 0
@@ -5654,6 +5710,7 @@ fn run_rename_dispatch_fixture() {
         check(fat_get(fat_media, 2) == 0xFFF && fat_get(fat_media.offset(512), 2) == 0xFFF, 1206)
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         i = 0
         while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         i = 0
@@ -5698,6 +5755,7 @@ fn run_rename_dispatch_fixture() {
         check(fat_get(fat_media, 2) == 0xFFF && fat_get(fat_media.offset(512), 2) == 0xFFF, 1213)
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         i = 0
         while i < 512 { std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         i = 0
@@ -5800,6 +5858,7 @@ fn run_rename_dispatch_fixture() {
         check(fat_get(fat_media.offset(512), 1) == packed_before_1 && fat_get(fat_media.offset(512), 4) == packed_before_4 && fat_get(fat_media.offset(512), 5) == packed_before_5 && fat_get(fat_media.offset(512), 6) == packed_before_6, 1322)
         FATDRV = 0xFF
         BUFDIRTY = 0
+        BUFSECDRV = 0xFF
         i = 0
         while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         i = 0
@@ -5858,7 +5917,7 @@ fn run_rename_dispatch_fixture() {
         check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x1000, ..record_regs }) == 0, 1350)
         check(std.ptr.read(directories.offset(28)) == 2 && std.ptr.read(directories.offset(29)) == 2 && fat_get(fat_media, 2) == 3 && fat_get(fat_media, 3) == 0xFFF, 1351)
 
-        FATDRV = 0xFF; BUFDIRTY = 0
+        FATDRV = 0xFF; BUFDIRTY = 0; BUFSECDRV = 0xFF
         i = 0
         while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         i = 0
@@ -5881,7 +5940,7 @@ fn run_rename_dispatch_fixture() {
         check(fat_get(fat_media, 1) == packed_before_1 && fat_get(fat_media, 4) == packed_before_4 && fat_get(fat_media, 5) == packed_before_5 && fat_get(fat_media, 6) == packed_before_6, 1358)
         check(fat_get(fat_media.offset(512), 1) == packed_before_1 && fat_get(fat_media.offset(512), 4) == packed_before_4 && fat_get(fat_media.offset(512), 5) == packed_before_5 && fat_get(fat_media.offset(512), 6) == packed_before_6, 1359)
 
-        FATDRV = 0xFF; BUFDIRTY = 0
+        FATDRV = 0xFF; BUFDIRTY = 0; BUFSECDRV = 0xFF
         i = 0
         while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         i = 0
@@ -5954,7 +6013,7 @@ fn run_rename_dispatch_fixture() {
         check(fat_get(fat_media, 1) == packed_before_1 && fat_get(fat_media, 4) == packed_before_4 && fat_get(fat_media, 5) == packed_before_5 && fat_get(fat_media, 6) == packed_before_6, 1385)
         check(fat_get(fat_media.offset(512), 1) == packed_before_1 && fat_get(fat_media.offset(512), 4) == packed_before_4 && fat_get(fat_media.offset(512), 5) == packed_before_5 && fat_get(fat_media.offset(512), 6) == packed_before_6, 1386)
 
-        FATDRV = 0xFF; BUFDIRTY = 0
+        FATDRV = 0xFF; BUFDIRTY = 0; BUFSECDRV = 0xFF
         i = 0
         while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         i = 0
@@ -6062,7 +6121,7 @@ fn run_rename_dispatch_fixture() {
         check(fat_get(fat_media, 2) == 3 && fat_get(fat_media, 3) == 0xFFF && fat_get(fat_media.offset(512), 2) == 3 && fat_get(fat_media.offset(512), 3) == 0xFFF, 1432)
         check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x1000, ..record_regs }) == 0, 1433)
         read_writes = WRITE_COUNT
-        FATDRV = 0xFF; BUFDIRTY = 0
+        FATDRV = 0xFF; BUFDIRTY = 0; BUFSECDRV = 0xFF
         i = 0
         while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         i = 0
@@ -6117,7 +6176,7 @@ fn run_rename_dispatch_fixture() {
         check(PSP[0x72FF] == 0xE9 && PSP[0x7304] == 0xFA && WRITE_COUNT == read_writes, 1399)
         println("Persisted 516-byte RENAMED.DAT AH=27h RR=256 RECSIZ=2: FFFDh trim returned AL=2/CX=1, A1 B2, RR=257/NR=1/EXTENT=2; safe-DMA retry used returned cursor for C3 D4, RR=258/NR=2/EXTENT=2; following EOF preserved cursor/DTA and reads made no writes")
         check(dispatch21_open(Intpack { ds: 0, dx: 0x5900, ax: 0x1000, ..record_regs }) == 0, 1399)
-        FATDRV = 0xFF; BUFDIRTY = 0
+        FATDRV = 0xFF; BUFDIRTY = 0; BUFSECDRV = 0xFF
         i = 0
         while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         i = 0
@@ -6148,7 +6207,9 @@ fn run_rename_dispatch_fixture() {
         const five_write_status = dispatch21_random(Intpack { ds: 0, dx: 0x5900, es: 0, di: 0x7200, ax: 0x2200, ..record_regs })
         check(five_write_status == 0 && RND_STATUS == 0, 1461)
         i = 0
-        while i < 37 { if i != 12 && i != 13 && (i < 16 || i > 19) && i != 24 && i != 32 { check(MEMORY[(0x5900 + i) as usize] == five_record_fcb[i as usize], 1462) }; i = i + 1 }
+        while i < 37 { if i != 12 && i != 13 && (i < 16 || i > 19) && i != 24 && (i < 27 || i > 30) && i != 32 { check(MEMORY[(0x5900 + i) as usize] == five_record_fcb[i as usize], 1462) }; i = i + 1 }
+        // The record lies in the file's second cluster, now the last one accessed.
+        check(MEMORY[0x591B] == 3 && MEMORY[0x591C] == 0 && MEMORY[0x591D] == 1 && MEMORY[0x591E] == 0, 1462)
         check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5910] == 13 && MEMORY[0x5911] == 2 && MEMORY[0x5912] == 0 && MEMORY[0x5913] == 0 && MEMORY[0x5918] == 0 && MEMORY[0x5920] == 104 && MEMORY[0x5921] == 104 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1485)
         check((MEMORY[0x5918] & 0x40) == 0 && MEMORY[0x5919] == five_record_fcb[25], 1486)
         check(MEMORY[0x590C] == 0 && MEMORY[0x590D] == 0 && MEMORY[0x5920] == 104 && MEMORY[0x5921] == 104 && MEMORY[0x5922] == 0 && MEMORY[0x5923] == 0 && MEMORY[0x5924] == 0, 1484)
@@ -6160,7 +6221,7 @@ fn run_rename_dispatch_fixture() {
         check(std.ptr.read(directories.offset(28)) == 13 && std.ptr.read(directories.offset(29)) == 2 && std.ptr.read(directories.offset(30)) == 0 && std.ptr.read(directories.offset(31)) == 0 && std.ptr.read(directories.offset(26)) == 2, 1466)
         check(fat_get(fat_media, 2) == 3 && fat_get(fat_media, 3) == 0xFFF && fat_get(fat_media.offset(512), 2) == 3 && fat_get(fat_media.offset(512), 3) == 0xFFF, 1467)
         check(std.ptr.read(DRIVE_DIRMEDIA.as_mut_ptr().offset(512 + 28)) == 7 && std.ptr.read(DRIVE_DIRMEDIA.as_mut_ptr().offset(512 + 29)) == 0 && std.ptr.read(DRIVE_DIRMEDIA.as_mut_ptr().offset(512 + 30)) == 0 && std.ptr.read(DRIVE_DIRMEDIA.as_mut_ptr().offset(512 + 31)) == 0 && std.ptr.read(DRIVE_DIRMEDIA.as_mut_ptr().offset(512 + 26)) == 3 && std.ptr.read(DRIVE_DIRMEDIA.as_mut_ptr().offset(512 + 27)) == 0 && fat_get(DRIVE_FATMEDIA.as_mut_ptr().offset(3072), 3) == 0xFFF, 1468)
-        FATDRV = 0xFF; BUFDIRTY = 0
+        FATDRV = 0xFF; BUFDIRTY = 0; BUFSECDRV = 0xFF
         i = 0
         while i < 512 { std.ptr.write(DIRSECT.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(FATIMG.as_mut_ptr().offset(i as! isize), 0); std.ptr.write(SECTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         i = 0
@@ -6242,7 +6303,7 @@ fn run_rename_dispatch_fixture() {
         check(std.ptr.read(directories.offset(28)) == 16 && std.ptr.read(directories.offset(29)) == 2 && std.ptr.read(directories.offset(30)) == 0 && std.ptr.read(directories.offset(31)) == 0, 1497)
         check(fat_get(fat_media, 2) == 3 && fat_get(fat_media, 3) == 0xFFF && fat_get(fat_media.offset(512), 2) == 3 && fat_get(fat_media.offset(512), 3) == 0xFFF, 1498)
         check(WRITE_COUNT > extend_before_writes && FAT_WRITE_COUNT > extend_before_fat_writes, 1499)
-        FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+        FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0; BUFSECDRV = 0xFF
         i = 0
         while i < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         i = 0
@@ -6290,7 +6351,7 @@ fn run_rename_dispatch_fixture() {
         check(std.ptr.read(directories.offset(28)) == 12 && std.ptr.read(directories.offset(29)) == 2 && std.ptr.read(directories.offset(30)) == 0 && std.ptr.read(directories.offset(31)) == 0, 1509)
         check(fat_get(fat_media, 2) == 3 && fat_get(fat_media, 3) == 0xFFF && fat_get(fat_media.offset(512), 2) == 3 && fat_get(fat_media.offset(512), 3) == 0xFFF, 1510)
         check(WRITE_COUNT > truncate_before_writes && FAT_WRITE_COUNT > truncate_before_fat_writes, 1511)
-        FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0
+        FATDRV = 0xFF; FATDIRTY0 = 0; BUFDIRTY = 0; BUFSECDRV = 0xFF
         i = 0
         while i < 3002 { std.ptr.write(FCBDATA.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         i = 0

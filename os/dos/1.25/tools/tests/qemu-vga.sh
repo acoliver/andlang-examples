@@ -37,7 +37,7 @@ vga_wait() {
 vga_wait_prompt() {
     local label=$1 timeout=${2:-20} deadline file flush text old_count new_count
     deadline=$((SECONDS + timeout))
-    old_count=$(grep -xc 'A>' <<<"$VGA_LAST_TEXT" || true)
+    old_count=$(grep -xc 'A:' <<<"$VGA_LAST_TEXT" || true)
     while (( SECONDS < deadline )); do
         VGA_POLL_ID=$((VGA_POLL_ID + 1))
         file="vga-$label-$VGA_POLL_ID.bin"
@@ -48,19 +48,19 @@ vga_wait_prompt() {
         sleep .15
         [[ -s $flush && -s $file ]] || continue
         text=$(vga_text "$file")
-        new_count=$(grep -xc 'A>' <<<"$text" || true)
-        if [[ $new_count -gt $old_count ]] || [[ $(awk 'NF { last=$0 } END { print last }' <<<"$text") == 'A>' ]]; then
+        new_count=$(grep -xc 'A:' <<<"$text" || true)
+        if [[ $new_count -gt $old_count ]] || [[ $(awk 'NF { last=$0 } END { print last }' <<<"$text") == 'A:' ]]; then
             VGA_LAST_TEXT=$text
             VGA_LAST_FILE=$file
             return 0
         fi
     done
-    echo "timed out after ${timeout}s waiting for the A> prompt" >&2
+    echo "timed out after ${timeout}s waiting for the A: prompt" >&2
     [[ -s ${file:-} ]] && vga_text "$file" >&2
     return 1
 }
 vga_wait_typed() {
-    local label=$1 timeout=$2 key expected='A>'
+    local label=$1 timeout=$2 key expected='A:'
     shift 2
     for key in "$@"; do
         case $key in
@@ -77,7 +77,7 @@ vga_wait_typed() {
     vga_wait "$expected" "$label" "$timeout"
 }
 vga_capture_last_command() {
-    local output=$1 key expected='A>'
+    local output=$1 key expected='A:'
     shift
     for key in "$@"; do
         case $key in

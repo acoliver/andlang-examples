@@ -57,17 +57,17 @@ printf '\032' >>all.exp
 (( count > 200 )) || die "only $count root slots for the full-root case"
 
 some_cases() {
-    run 'copy *.seq all.txt' '1 File(s) copied'
-    run 'copy a+b+c+d+e+f+g+h+i+j+k+l+m+n+o+p+q+r+s+t plus.txt' '1 File(s) copied'
-    run 'copy s00.seq+*.seq' '1 File(s) copied'
+    run 'copy *.seq all.txt' '        1 File(s) copied'
+    run 'copy a+b+c+d+e+f+g+h+i+j+k+l+m+n+o+p+q+r+s+t plus.txt' '        1 File(s) copied'
+    run 'copy s00.seq+*.seq' '        1 File(s) copied'
     local names=() i
     for i in {0..19}; do names+=("$(printf 'S%02d      SEQ' "$i")"); done
-    run 'copy *.seq+t.end *.two' "${names[@]}" '20 File(s) copied'
+    run 'copy *.seq+t.end *.two' "${names[@]}" '       20 File(s) copied'
 }
 full_cases() {
-    run 'copy /b *.src /b all.txt' '1 File(s) copied'
-    run 'copy *.src+*.src twice.txt' 'File creation error' '0 File(s) copied'
-    run 'copy /b *.src+*.src /b all.txt' '1 File(s) copied'
+    run 'copy /b *.src /b all.txt' '        1 File(s) copied'
+    run 'copy *.src+*.src twice.txt' 'File creation error' '        0 File(s) copied'
+    run 'copy /b *.src+*.src /b all.txt' '        1 File(s) copied'
 }
 session some.img some_cases
 session full.img full_cases

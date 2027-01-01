@@ -204,11 +204,11 @@ fn main() {
         std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 0xA5)
         KEYBOARD_LEN = 5
         var record: [u8; 4] = [0; 4]
-        check(read_con_record(record.as_mut_ptr(), 4) == 0, 1)
+        check(read_con_record(record.as_mut_ptr(), 4) == 4, 1)
         check(record[0] == 65 && record[1] == 66 && record[2] == 67 && record[3] == 13, 2)
         check(KEYBOARD_POS == 4, 4)
         var lf: [u8; 1] = [0; 1]
-        check(read_con_record(lf.as_mut_ptr(), 1) == 0 && lf[0] == 10 && KEYBOARD_POS == 4 && KEYBOARD[4] == 0xA5, 3)
+        check(read_con_record(lf.as_mut_ptr(), 1) == 1 && lf[0] == 10 && KEYBOARD_POS == 4 && KEYBOARD[4] == 0xA5, 3)
         check(OUTPUT_LEN == 5, 5)
         check(OUTPUT[0] == 65 && OUTPUT[1] == 66 && OUTPUT[2] == 67 && OUTPUT[3] == 13 && OUTPUT[4] == 10, 6)
         check(OUTPUT[5] == 0xA5, 11)
@@ -217,8 +217,8 @@ fn main() {
         std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(1), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(2), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(3), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(4), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(5), 0xA5)
         std.ptr.write(KEYBOARD.as_mut_ptr(), 0x1A); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 13); KEYBOARD_LEN = 2
         var eof_record: [u8; 4] = [9; 4]
-        check(read_con_record(eof_record.as_mut_ptr(), 4) == 3, 7)
-        check(eof_record[0] == 0x1A && eof_record[1] == 0 && eof_record[2] == 0 && eof_record[3] == 0, 8)
+        check(read_con_record(eof_record.as_mut_ptr(), 4) == 1, 7)
+        check(eof_record[0] == 0x1A && eof_record[1] == 9 && eof_record[2] == 9 && eof_record[3] == 9, 8)
         check(CON_CTRLZ && OUTPUT_LEN == 4, 9)
         check(OUTPUT[0] == 94 && OUTPUT[1] == 90 && OUTPUT[2] == 13 && OUTPUT[3] == 10, 10)
         check(KEYBOARD_POS == 2 && OUTPUT[4] == 0xA5 && OUTPUT[5] == 0xA5, 12)
@@ -226,7 +226,7 @@ fn main() {
         std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(1), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(2), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(3), 0xA5)
         std.ptr.write(KEYBOARD.as_mut_ptr(), 8); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 65); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 0xA5); KEYBOARD_LEN = 4
         var start_backspace: [u8; 4] = [9; 4]
-        check(read_con_record(start_backspace.as_mut_ptr(), 3) == 0, 13)
+        check(read_con_record(start_backspace.as_mut_ptr(), 3) == 3, 13)
         check(start_backspace[0] == 65 && start_backspace[1] == 13 && start_backspace[2] == 10 && start_backspace[3] == 9, 14)
         check(KEYBOARD_POS == 3 && OUTPUT_LEN == 3 && CON_LINE_LEN == 1 && !CON_CTRLZ, 15)
         check(OUTPUT[0] == 65 && OUTPUT[1] == 13 && OUTPUT[2] == 10 && OUTPUT[3] == 0xA5, 16)
@@ -235,7 +235,7 @@ fn main() {
         std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(1), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(2), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(3), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(4), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(5), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(6), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(7), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(8), 0xA5)
         std.ptr.write(KEYBOARD.as_mut_ptr(), 65); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 66); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 8); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 67); std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(5), 0xA5); KEYBOARD_LEN = 6
         var corrected: [u8; 4] = [9; 4]
-        check(read_con_record(corrected.as_mut_ptr(), 4) == 0, 17)
+        check(read_con_record(corrected.as_mut_ptr(), 4) == 4, 17)
         check(corrected[0] == 65 && corrected[1] == 67 && corrected[2] == 13 && corrected[3] == 10, 18)
         check(KEYBOARD_POS == 5 && OUTPUT_LEN == 8 && CON_LINE_LEN == 2 && !CON_CTRLZ, 19)
         check(OUTPUT[0] == 65 && OUTPUT[1] == 66 && OUTPUT[2] == 8 && OUTPUT[3] == 32 && OUTPUT[4] == 8 && OUTPUT[5] == 67 && OUTPUT[6] == 13 && OUTPUT[7] == 10 && OUTPUT[8] == 0xA5, 20)
@@ -244,7 +244,7 @@ fn main() {
         std.ptr.write(OUTPUT.as_mut_ptr(), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(1), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(2), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(3), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(4), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(5), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(6), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(7), 0xA5); std.ptr.write(OUTPUT.as_mut_ptr().offset(8), 0xA5)
         std.ptr.write(KEYBOARD.as_mut_ptr(), 0x1A); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 8); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 88); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 0xA5); KEYBOARD_LEN = 5
         var control_corrected: [u8; 4] = [9; 4]
-        check(read_con_record(control_corrected.as_mut_ptr(), 3) == 0, 21)
+        check(read_con_record(control_corrected.as_mut_ptr(), 3) == 3, 21)
         check(control_corrected[0] == 88 && control_corrected[1] == 13 && control_corrected[2] == 10 && control_corrected[3] == 9, 22)
         check(KEYBOARD_POS == 4 && OUTPUT_LEN == 11 && CON_LINE_LEN == 1 && !CON_CTRLZ, 23)
         check(OUTPUT[0] == 94 && OUTPUT[1] == 90 && OUTPUT[2] == 8 && OUTPUT[3] == 32 && OUTPUT[4] == 8 && OUTPUT[5] == 8 && OUTPUT[6] == 32 && OUTPUT[7] == 8 && OUTPUT[8] == 88 && OUTPUT[9] == 13 && OUTPUT[10] == 10 && OUTPUT[11] == 0xA5, 24)
@@ -254,7 +254,7 @@ fn main() {
         while tab_i < 16 { std.ptr.write(OUTPUT.as_mut_ptr().offset(tab_i as! isize), 0xA5); tab_i = tab_i + 1 }
         std.ptr.write(KEYBOARD.as_mut_ptr(), 9); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 8); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 88); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 0xA5); KEYBOARD_LEN = 5
         var tab_removed: [u8; 4] = [9; 4]
-        check(read_con_record(tab_removed.as_mut_ptr(), 3) == 0, 25)
+        check(read_con_record(tab_removed.as_mut_ptr(), 3) == 3, 25)
         check(tab_removed[0] == 88 && tab_removed[1] == 13 && tab_removed[2] == 10 && tab_removed[3] == 9, 26)
         check(KEYBOARD_POS == 4 && KEYBOARD[4] == 0xA5 && CON_LINE_LEN == 1 && CARPOS == 0, 27)
         check(OUTPUT_LEN == 35 && OUTPUT[0] == 32 && OUTPUT[7] == 32 && OUTPUT[8] == 8 && OUTPUT[9] == 32 && OUTPUT[10] == 8 && OUTPUT[11] == 8 && OUTPUT[12] == 32 && OUTPUT[13] == 8 && OUTPUT[31] == 8 && OUTPUT[32] == 88 && OUTPUT[33] == 13 && OUTPUT[34] == 10 && OUTPUT[35] == 0xA5, 28)
@@ -266,7 +266,7 @@ fn main() {
             while oi < 40 { std.ptr.write(OUTPUT.as_mut_ptr().offset(oi as! isize), 0xA5); oi = oi + 1 }
             std.ptr.write(KEYBOARD.as_mut_ptr(), 9); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 8); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 88); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 13); KEYBOARD_LEN = 4
             var col_record: [u8; 3] = [0; 3]
-            check(read_con_record(col_record.as_mut_ptr(), 3) == 0, 29)
+            check(read_con_record(col_record.as_mut_ptr(), 3) == 3, 29)
             check(col_record[0] == 88 && col_record[1] == 13 && col_record[2] == 10, 30)
             const width = (8 - col_case) as! u16
             check(KEYBOARD_POS == 4 && KEYBOARD[4] == 0xA5 && OUTPUT_LEN == width * 4 + 3 && CARPOS == 0, 31)
@@ -286,7 +286,7 @@ fn main() {
         while oi2 < 48 { std.ptr.write(OUTPUT.as_mut_ptr().offset(oi2 as! isize), 0xA5); oi2 = oi2 + 1 }
         std.ptr.write(KEYBOARD.as_mut_ptr(), 9); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 9); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 8); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 88); std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(5), 0xA5); KEYBOARD_LEN = 5
         var prior_tab_record: [u8; 4] = [0; 4]
-        check(read_con_record(prior_tab_record.as_mut_ptr(), 4) == 0, 35)
+        check(read_con_record(prior_tab_record.as_mut_ptr(), 4) == 4, 35)
         check(prior_tab_record[0] == 9 && prior_tab_record[1] == 88 && prior_tab_record[2] == 13 && prior_tab_record[3] == 10, 36)
         check(KEYBOARD_POS == 5 && KEYBOARD[5] == 0xA5 && OUTPUT_LEN == 43 && CARPOS == 0, 37)
         oi2 = 0
@@ -303,7 +303,7 @@ fn main() {
         while oi2 < 40 { std.ptr.write(OUTPUT.as_mut_ptr().offset(oi2 as! isize), 0xA5); oi2 = oi2 + 1 }
         std.ptr.write(KEYBOARD.as_mut_ptr(), 1); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 9); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 8); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 88); std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(5), 0xA5); KEYBOARD_LEN = 6
         var control_tab_record: [u8; 4] = [0; 4]
-        check(read_con_record(control_tab_record.as_mut_ptr(), 4) == 0, 41)
+        check(read_con_record(control_tab_record.as_mut_ptr(), 4) == 4, 41)
         check(control_tab_record[0] == 1, 55)
         check(control_tab_record[1] == 88, 56)
         check(control_tab_record[2] == 13, 57)
@@ -324,12 +324,12 @@ fn main() {
         while oi2 < 40 { std.ptr.write(OUTPUT.as_mut_ptr().offset(oi2 as! isize), 0xA5); oi2 = oi2 + 1 }
         std.ptr.write(KEYBOARD.as_mut_ptr(), 65); std.ptr.write(KEYBOARD.as_mut_ptr().offset(1), 0x1A); std.ptr.write(KEYBOARD.as_mut_ptr().offset(2), 9); std.ptr.write(KEYBOARD.as_mut_ptr().offset(3), 8); std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 88); std.ptr.write(KEYBOARD.as_mut_ptr().offset(5), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(6), 0xA5); KEYBOARD_LEN = 7
         var embedded_control_tab: [u8; 4] = [0; 4]
-        check(read_con_record(embedded_control_tab.as_mut_ptr(), 4) == 0, 48)
+        check(read_con_record(embedded_control_tab.as_mut_ptr(), 4) == 4, 48)
         check(embedded_control_tab[0] == 65 && embedded_control_tab[1] == 0x1A && embedded_control_tab[2] == 88 && embedded_control_tab[3] == 13, 49)
         check(KEYBOARD_POS == 6 && KEYBOARD[6] == 0xA5, 55)
         check(OUTPUT_LEN == 25, 56)
         var embedded_lf: [u8; 1] = [0; 1]
-        check(read_con_record(embedded_lf.as_mut_ptr(), 1) == 0 && embedded_lf[0] == 10, 57)
+        check(read_con_record(embedded_lf.as_mut_ptr(), 1) == 1 && embedded_lf[0] == 10, 57)
         check(KEYBOARD_POS == 6 && OUTPUT_LEN == 26 && CARPOS == 0, 58)
         check(OUTPUT[0] == 65 && OUTPUT[1] == 94 && OUTPUT[2] == 90, 51)
         oi2 = 3
@@ -1207,22 +1207,22 @@ fn main() {
         std.ptr.write(KEYBOARD.as_mut_ptr().offset(4), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(5), 85); std.ptr.write(KEYBOARD.as_mut_ptr().offset(6), 68); std.ptr.write(KEYBOARD.as_mut_ptr().offset(7), 13)
         std.ptr.write(KEYBOARD.as_mut_ptr().offset(8), 27); std.ptr.write(KEYBOARD.as_mut_ptr().offset(9), 85); std.ptr.write(KEYBOARD.as_mut_ptr().offset(10), 13); std.ptr.write(KEYBOARD.as_mut_ptr().offset(11), 0xA5); KEYBOARD_LEN = 11
         var first_record: [u8; 6] = [0xA5; 6]
-        check(read_con_record(first_record.as_mut_ptr(), 4) == 0, 242)
+        check(read_con_record(first_record.as_mut_ptr(), 4) == 4, 242)
         check(first_record[0] == 65 && first_record[1] == 66 && first_record[2] == 67 && first_record[3] == 13 && first_record[4] == 0xA5 && first_record[5] == 0xA5, 243)
         check(KEYBOARD_POS == 4 && CON_LINE_LEN == 3 && CON_LINE_POS == 4 && OUTPUT_LEN == 4, 244)
         var split_lf: [u8; 3] = [0xA5; 3]
-        check(read_con_record(split_lf.as_mut_ptr(), 1) == 0 && split_lf[0] == 10 && split_lf[1] == 0xA5 && split_lf[2] == 0xA5, 245)
+        check(read_con_record(split_lf.as_mut_ptr(), 1) == 1 && split_lf[0] == 10 && split_lf[1] == 0xA5 && split_lf[2] == 0xA5, 245)
         check(KEYBOARD_POS == 4 && CON_LINE_POS == 5 && OUTPUT_LEN == 5 && OUTPUT[4] == 10, 246)
         OBSERVE_AT = 4; OBSERVED_TEMPLATE = false
         var edited_record: [u8; 6] = [0xA5; 6]
-        check(read_con_record(edited_record.as_mut_ptr(), 5) == 0, 247)
+        check(read_con_record(edited_record.as_mut_ptr(), 5) == 5, 247)
         check(OBSERVED_TEMPLATE && OBSERVED_LENGTH == 3 && OBSERVED_FIRST == 65 && OBSERVED_SECOND == 66 && OBSERVED_THIRD == 67, 248)
         check(edited_record[0] == 65 && edited_record[1] == 66 && edited_record[2] == 67 && edited_record[3] == 68 && edited_record[4] == 13 && edited_record[5] == 0xA5, 249)
         check(KEYBOARD_POS == 8 && CON_LINE_LEN == 4 && CON_LINE_POS == 5 && OUTPUT_LEN == 10, 250)
-        check(read_con_record(split_lf.as_mut_ptr(), 1) == 0 && split_lf[0] == 10 && KEYBOARD_POS == 8 && CON_LINE_POS == 6 && OUTPUT_LEN == 11, 251)
+        check(read_con_record(split_lf.as_mut_ptr(), 1) == 1 && split_lf[0] == 10 && KEYBOARD_POS == 8 && CON_LINE_POS == 6 && OUTPUT_LEN == 11, 251)
         OBSERVE_AT = 8; OBSERVED_TEMPLATE = false
         var recalled_record: [u8; 6] = [0xA5; 6]
-        check(read_con_record(recalled_record.as_mut_ptr(), 5) == 0, 252)
+        check(read_con_record(recalled_record.as_mut_ptr(), 5) == 5, 252)
         check(OBSERVED_TEMPLATE && OBSERVED_LENGTH == 4 && OBSERVED_FIRST == 65 && OBSERVED_SECOND == 66 && OBSERVED_THIRD == 67, 253)
         check(recalled_record[0] == 65 && recalled_record[1] == 66 && recalled_record[2] == 67 && recalled_record[3] == 68 && recalled_record[4] == 13 && recalled_record[5] == 0xA5, 254)
         check(KEYBOARD_POS == 11 && CON_LINE_LEN == 4 && CON_LINE_POS == 5 && OUTPUT_LEN == 16 && KEYBOARD[11] == 0xA5, 255)

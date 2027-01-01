@@ -33,6 +33,7 @@ extract_functions() {
         }
     ' "$source"
 }
+. "$script_dir/host-transfer.sh"
 
 cat >"$work/harness.and" <<'EOF'
 const DEV_PRN: u8 = 0xFB
@@ -97,7 +98,7 @@ static mut DMA_OFF: u16 = 0
 static mut FCBDATA: [u8; 44] = [0; 44]
 struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
 static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 16, firrec: 4, maxclus: 40, fatsiz: 1, firdir: 2, fat: 0, spt: 0, heads: 0, sectors: 40 }
-fn bad_cluster(_drv: u8, _clus: u16) -> u8 { 0xFF }
+fn fatal_error(_drv: u8, _class: u8, _lba: u16, _code: u16) -> u8 { 0xFF }
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
 @unchecked
@@ -188,7 +189,6 @@ fn cluster_sector(_dpb: *mut Dpb, _cluster: u16) -> u16 { 4 }
 @unchecked
 fn find_file(_drv: u8, _name: *mut u8) -> u16 { 0xFFFF }
 @unchecked
-fn alloc_cluster(_drv: u8) -> u16 { 0 }
 @unchecked
 fn fat_set(_fat: *mut u8, _cluster: u16, _value: u16) {}
 @unchecked
@@ -232,7 +232,8 @@ fn check_block(value: bool, code: u16, status: u8, cx: u16) { if !value { print(
 
 EOF
 
-extract_functions "$kernel_source" statchk con_out device_id open_device aux_in read_device read_con_record write_device fcb_open fcb_open_matching fcb_close_matching fcb_close fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_out fcb_piece_in fcb_advance_cursor fcb_read_seq_far fcb_read_seq_piece fcb_write_seq_far fcb_write_seq_piece fcb_read_random_piece fcb_read_random_far fcb_write_random_piece fcb_write_random_far fcb_read_random_block fcb_write_random_block fcb_write_block_eof fcb_read_random_block27 fcb_write_random_block28 fcb_store_rr fcb_stage_in fcb_stage_out fcb_normalize fcb_drive fcb_trim_count rnd_work | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' -e 's/std.x86.get_ds()/0/g' -e 's/std.x86.interrupt(0x14, rp)/bios_aux_interrupt(rp)/g' >>"$work/harness.and"
+{ transfer_disk_runs read write; transfer_functions both; } >>"$work/harness.and"
+extract_functions "$kernel_source" statchk con_out device_id open_device aux_in read_device read_con_record write_device fcb_open fcb_open_matching fcb_close_matching fcb_close fcb_read_random_block27 fcb_write_random_block28 fcb_stage_in fcb_stage_out fcb_normalize fcb_drive rnd_work | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' -e 's/std.x86.get_ds()/0/g' -e 's/std.x86.interrupt(0x14, rp)/bios_aux_interrupt(rp)/g' >>"$work/harness.and"
 
 cat >>"$work/harness.and" <<'EOF'
 fn main() {
@@ -524,7 +525,7 @@ fn main() {
             check_block(fcb[24] == DEV_NUL && fcb[12] == 0 && fcb[13] == 0 && fcb[32] == 127, 68, BLOCK28_STATUS, BLOCK28_ACTUAL)
             check_block(fcb[33] == 127 && fcb[34] == 0 && fcb[35] == 0 && fcb[36] == 0, 69, BLOCK28_STATUS, BLOCK28_ACTUAL)
             check_block(fcb[16] == 0x34 && fcb[17] == 0x12 && fcb[18] == 0x78 && fcb[19] == 0x56, 70, BLOCK28_STATUS, BLOCK28_ACTUAL)
-            check_block(fcb[20] == 0x78 && fcb[21] == 0x56 && fcb[22] == 0x34 && fcb[23] == 0x12, 71, BLOCK28_STATUS, BLOCK28_ACTUAL)
+            check_block(fcb[20] == 0x34 && fcb[21] == 0x12 && fcb[22] == 0x78 && fcb[23] == 0x56, 71, BLOCK28_STATUS, BLOCK28_ACTUAL)
             check_block(fcb[25] == 0 && fcb[26] == 0 && fcb[14] == 128 && fcb[15] == 0, 72, BLOCK28_STATUS, BLOCK28_ACTUAL)
             dma_index = 0
             while dma_index < 256 {
@@ -1645,11 +1646,11 @@ fn main() {
         // a disk, console, AUX, or printer endpoint.
         i = 0
         while i < 130 { std.ptr.write(FAR_MEMORY.as_mut_ptr().offset((0x6F00 + i) as! isize), 0xCC); i = i + 1 }
-        prn_fcb[12] = 0x34; prn_fcb[13] = 0x12; prn_fcb[32] = 0x7E
+        prn_fcb[12] = 0x34; prn_fcb[13] = 0x02; prn_fcb[32] = 0x7E
         var prn_read: u8 = 0
         while prn_read < 3 {
             check(fcb_read_seq_far(0, prn_fcb.as_mut_ptr(), 0, 0x6F01) == 1, 333)
-            check(prn_fcb[24] == DEV_PRN && prn_fcb[12] == 0x34 && prn_fcb[13] == 0x12 && prn_fcb[32] == 0x7E, 334)
+            check(prn_fcb[24] == DEV_PRN && prn_fcb[12] == 0x34 && prn_fcb[13] == 0x02 && prn_fcb[32] == 0x7E, 334)
             check(FAR_MEMORY[0x6F00] == 0xCC && FAR_MEMORY[0x6F81] == 0xCC, 335)
             i = 0
             while i < 128 { check(FAR_MEMORY[(0x6F01 + i) as usize] == 0xCC, 336); i = i + 1 }

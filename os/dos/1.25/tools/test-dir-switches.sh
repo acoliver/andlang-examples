@@ -159,10 +159,10 @@ run_boot wide \
 screen=build/dir-switch-test/wide.txt
 
 expect_count "${screen%.txt}-startup.txt" '^AndLang COMMAND$' 1 'shell banner'
-expect_count_i "$screen" '^A>DIR /W$' 2 'DIR /W echoes'
-expect_count_i "$screen" '^A>DIR /W \*\.COM$' 1 'DIR /W *.COM echo'
-expect_count_i "$screen" '^A>DIR \*\.COM /W /P$' 1 'DIR *.COM /W /P echo'
-expect_count_i "$screen" '^A>DIR$' 1 'bare DIR echo'
+expect_count_i "$screen" '^A:DIR /W$' 2 'DIR /W echoes'
+expect_count_i "$screen" '^A:DIR /W \*\.COM$' 1 'DIR /W *.COM echo'
+expect_count_i "$screen" '^A:DIR \*\.COM /W /P$' 1 'DIR *.COM /W /P echo'
+expect_count_i "$screen" '^A:DIR$' 1 'bare DIR echo'
 expect_count "$screen" '^        5 File(s)$' 3 '5 File(s) counts'
 expect_count "$screen" '^        3 File(s)$' 2 '3 File(s) counts (leading and trailing /W)'
 expect_count "$screen" 'Strike a key when ready' 0 'trailing /P must not pause under 23 lines'
@@ -192,7 +192,7 @@ expect_count "$screen" '^DOS125   COM    COMMAND  COM    HELLO    COM$' 2 '/W *.
 expect_count "$screen" '^        3 File(s)$' 2 '3 File(s) counts'
 expect_count "$screen" '^File not found$' 0 'no File not found in wide scenario'
 
-awk 'NF {last=$0} END {exit !(last == "A>")}' "$screen" || { echo 'Final prompt is not A>' >&2; exit 1; }
+awk 'NF {last=$0} END {exit !(last == "A:")}' "$screen" || { echo 'Final prompt is not A:' >&2; exit 1; }
 echo 'PASS: wide: DIR /W lists five tab-separated raw names per row, *.COM /W lists three, lowercase /w works, trailing /W /P after the pattern works, plain DIR unchanged'
 
 # --- Scenario 2: /P under the page limit ---
@@ -204,8 +204,8 @@ run_boot filtered 'd i r spc shift-8 dot c o m spc slash p ret;d i r ret'
 screen=build/dir-switch-test/filtered.txt
 
 expect_count "${screen%.txt}-startup.txt" '^AndLang COMMAND$' 1 'shell banner'
-expect_count_i "$screen" '^A>DIR \*\.COM /P$' 1 'DIR *.COM /P echo'
-expect_count_i "$screen" '^A>DIR$' 1 'bare DIR echo'
+expect_count_i "$screen" '^A:DIR \*\.COM /P$' 1 'DIR *.COM /P echo'
+expect_count_i "$screen" '^A:DIR$' 1 'bare DIR echo'
 expect_count "$screen" 'Strike a key when ready' 0 '/P must not pause under 23 lines'
 expect_count "$screen" '^        3 File(s)$' 1 '3 File(s) count'
 expect_count "$screen" '^        5 File(s)$' 1 '5 File(s) count'
@@ -213,7 +213,7 @@ expect_count "$screen" "^$(printf 'DOS125   COM%9d' "$kernel_size")\$" 2 'DOS125
 expect_count "$screen" "^$(printf 'COMMAND  COM%9d' "$command_size")\$" 2 'COMMAND.COM lines'
 expect_count "$screen" '^HELLO    COM        8$' 2 'HELLO.COM lines'
 
-awk 'NF {last=$0} END {exit !(last == "A>")}' "$screen" || { echo 'Final prompt is not A>' >&2; exit 1; }
+awk 'NF {last=$0} END {exit !(last == "A:")}' "$screen" || { echo 'Final prompt is not A:' >&2; exit 1; }
 echo 'PASS: filtered: DIR *.COM /P prints three files without pausing and bare DIR lists all five'
 
 # --- Scenario 3: dated fixture vs zero timestamps ---
@@ -227,9 +227,9 @@ run_boot dated 'd i r ret;d i r spc h e l l o ret;d i r spc slash w ret;d i r re
 screen=build/dir-switch-test/dated.txt
 
 expect_count "${screen%.txt}-startup.txt" '^AndLang COMMAND$' 1 'shell banner'
-expect_count_i "$screen" '^A>DIR$' 2 'bare DIR echoes'
-expect_count_i "$screen" '^A>DIR HELLO$' 1 'DIR HELLO echo'
-expect_count_i "$screen" '^A>DIR /W$' 1 'DIR /W echo'
+expect_count_i "$screen" '^A:DIR$' 2 'bare DIR echoes'
+expect_count_i "$screen" '^A:DIR HELLO$' 1 'DIR HELLO echo'
+expect_count_i "$screen" '^A:DIR /W$' 1 'DIR /W echo'
 expect_count "$screen" '^        6 File(s)$' 3 '6 File(s) counts'
 expect_count "$screen" '^        1 File(s)$' 1 '1 File(s) count'
 # The dated fixture: size, then "  12-25-69  3:07p" in both
@@ -254,5 +254,5 @@ expect_count "$screen" '^File not found$' 0 'no File not found in dated scenario
 # (sixth entry, after the five-entry first row).
 expect_count "$screen" '^DATEFIX  TXT$' 1 '/W fixture row'
 
-awk 'NF {last=$0} END {exit !(last == "A>")}' "$screen" || { echo 'Final prompt is not A>' >&2; exit 1; }
+awk 'NF {last=$0} END {exit !(last == "A:")}' "$screen" || { echo 'Final prompt is not A:' >&2; exit 1; }
 echo 'PASS: dated: non-zero date/time print after the size, zero timestamps stay size-only, /W shows no date or time'

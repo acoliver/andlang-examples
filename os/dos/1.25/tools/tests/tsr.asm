@@ -10,7 +10,7 @@
 ;      launch area past the kept block and the kernel's ABORT path
 ;      returns control to the prompt loop.
 ;
-; Observable result: 'R' on the prompt line, then a fresh "A> "
+; Observable result: 'R' on the prompt line, then a fresh "A:"
 ; prompt. The kept bytes at PSP:200h must still read 'TSRK' after
 ; the next program runs, which the harness proves with pmemsave:
 ; the magic is at the same linear address after CHECK.COM runs

@@ -167,19 +167,19 @@ awk -F '\t' '$3 == "8086" && $6 == "-"' audit/tables.tsv
 
 ## Interrupts and build boundaries
 
-The kernel installs vectors at [main](../src/main.and#L6749). The [startup assembly](../src/kernel_startup.asm) supplies the absolute disk and CALL 5 entry stubs. The 00h and 20h through 27h vector numbers below are hexadecimal. AH service numbers in [services.txt](services.txt) are a separate namespace.
+The kernel installs vectors at [main](../src/main.and). The [startup assembly](../src/kernel_startup.asm) supplies the absolute disk and CALL 5 entry stubs. The 00h and 20h through 27h vector numbers below are hexadecimal. AH service numbers in [services.txt](services.txt) are a separate namespace.
 
 | Entry | Original | Guest and test lead | Still open |
 | --- | --- | --- | --- |
-| 00 | MSDOS:3619-3637 | `divov_handler` 5435, interrupts | Message, stack and abort |
-| 20 | MSDOS:266-269,1356-1395 | `int20_handler` 5425, loader | Return with restored vectors |
-| 21 | MSDOS:270-276,288-405 | `int21_handler` 4434, `dispatch21` 4490 | All rows, invalid AH, preservation |
-| CALL 5 | MSDOS:63,277-287,3363-3411 | `setmem` 4273, startup:46-62, call5 | CL 00h through 24h, reject above, flags and return order |
-| 22 | MSDOS:1356-1395, COMMAND:321-358 | `int22_handler` 5516, interrupts | Child to resident handoff |
-| 23 | MSDOS:3040-3075, COMMAND:298-320 | `int23_handler` 5531, resident `ctrlc_handler` 163, interrupts | Resume versus abort and batch prompt |
-| 24 | MSDOS:1239-1289, COMMAND:359-430 | `int24_handler` 5538, resident `crit24_handler` 267, critical, crit-media, shell-critical, disk-errors | Code, region, retry, ignore and unwind |
-| 25, 26 | IO:895-954, MSDOS initial vector setup | startup:63-75, `abs_disk_work` 5473, absolute | Read and write, count, CF and stacked FLAGS |
-| 27 | COMMAND:321-358,498-636 | `int27_handler` 5633, resident `tsr_handler` 146, tsr, largest-program | Retained size, next PSP and reload |
+| 00 | MSDOS:3619-3637 | `divov_handler`, interrupts | Message, stack and abort |
+| 20 | MSDOS:266-269,1356-1395 | `int20_handler`, loader | Return with restored vectors |
+| 21 | MSDOS:270-276,288-405 | `int21_handler`, `dispatch21` | All rows, invalid AH, preservation |
+| CALL 5 | MSDOS:63,277-287,3363-3411 | `setmem`, startup:46-62, call5 | CL 00h through 24h, reject above, flags and return order |
+| 22 | MSDOS:1356-1395, COMMAND:321-358 | `int22_handler`, interrupts | Child to resident handoff |
+| 23 | MSDOS:3040-3075, COMMAND:298-320 | `int23_handler`, resident `ctrlc_handler`, interrupts | Resume versus abort and batch prompt |
+| 24 | MSDOS:1239-1289, COMMAND:359-430 | `int24_handler`, resident `crit24_handler`, critical, crit-media, shell-critical, disk-errors | Code, region, retry, ignore and unwind |
+| 25, 26 | IO:895-954, MSDOS initial vector setup | startup:63-75, `abs_disk_work`, absolute | Read and write, count, CF and stacked FLAGS |
+| 27 | COMMAND:321-358,498-636 | `int27_handler`, resident `tsr_handler`, tsr, largest-program | Retained size, next PSP and reload |
 
 [build.sh](../build.sh#L29) removes HOSTED sections before emitting the bare kernel, links [kernel startup](../src/kernel_startup.asm) first, and compiles the hosted EXE separately. The hosted FCB probes are excluded from guest candidates. The [boot sector](../boot/boot.asm) loads a relocatable kernel. [mkboot.and](../tools/mkboot.and) builds the empty-COMMAND fallback image and the standalone image using [build-command.sh](../tools/build-command.sh). [build-work.sh](../tools/build-work.sh) builds and installs four guest tools. EDLIN is an addition with no original listing here. The binary distribution and utilities without assembly listings are outside this seven-file inventory.
 
@@ -202,7 +202,7 @@ tracks lookup presence separately from its 16-bit value because `FFFFh` is a
 valid symbol value. These checks do not run ASM.COM.
 
 `test-asm-main-host.sh` exercises the production kernel AH=29h parser,
-`find_file`, `fcb_open`, `alloc_cluster`, `read_fat`/`load_fat`, `write_fat`,
+`find_file`, `fcb_open`, `allocate`, `read_fat`/`load_fat`, `write_fat`,
 `fcb_close` and sequential FCB read/write routines with ASM's production
 `load_source`, both passes and output formatting. Synthetic source sectors
 back sequential DTA reads; directory metadata, sector I/O and DOS device
@@ -645,7 +645,7 @@ physical media behavior, fresh linking and runtime stack fit remain open.
 
 
 `tools/test-fcb-sequential-host.sh` extracts production `fcb_open`,
-`fcb_read_seq_far` and `fcb_read_seq_piece` into a host harness before
+`fcb_read_seq_far` and `fcb_load` into a host harness before
 compilation. Synthetic sectors form a sequential cluster chain. It verifies
 129 full 128-byte records, a five-byte partial final record with zero padding,
 physical EOF, cursor advancement and extent rollover from record 127 to 128.
@@ -716,7 +716,7 @@ trace is `DOOPEN` (`MSDOS.ASM:867-906`), `SEQRD`/`FINSEQ` (`1396-1451`),
 for detailed results and limits.
 
 `tools/test-fcb-sequential-write-host.sh` extracts the production
-`fcb_write_seq_far`, `fcb_write_seq_piece`, FAT12 allocation and cluster
+`fcb_write_seq_far`, `fcb_store`, FAT12 allocation and cluster
 mapping code before compilation. Synthetic in-memory sector reads/writes,
 directory lookup, FAT loading and date/time are adapters. Starting at byte 511
 of a 511-byte file, three one-byte records cross the sector boundary. The
@@ -925,7 +925,8 @@ to 0300H; records are `:03010000E90D0006` and `:02030000334484`. The prior
 fixture checks PUT 0300H then ORG 0102H and PUT 0201H, including its backward
 JMP and all three checksums. These behaviors follow pass-2 DORG/DPUT at
 ASM.ASM:2501-08, relative fixups at 2388-2416 and output initialization at
-2375. Guest ORG and PUT dispatch to `parse_expr` (`asm/src/main.and:2950-2956`);
+2375. Guest ORG and PUT reach `parse_expr` through `do_location` in
+`asm/src/main.and`;
 missing operands and malformed numeric operands are checked in both passes at
 `tools/test-asm-driver-host.sh:1233-1275`. The harness runs the guest source
 line driver and record formatter on the host; it does not run ASM.COM.
@@ -1252,7 +1253,7 @@ and stack fit remain open.
 Pinned `ASM.ASM` declares `BUFSIZ=1024` at line 31. `NEXTCHR` sets the DMA
 address to `SRCBUF`, calls FCB sequential read at lines 224-253, and substitutes
 Ctrl-Z only when DOS returns status 1 (no record read). The kernel's
-`fcb_read_seq_far` at `../src/main.and:2973-3022` returns 0 for a complete
+`fcb_read_seq_far` in `../src/main.and` returns 0 for a complete
 record, 1 when already at EOF, 3 for a partially read final record (zero-fills
 the rest of the DTA), 2 when the record cannot fit the DTA segment, and `FFh`
 for a disk read failure. The ASM guest accepts 0 and 3, scans the padded
@@ -1295,7 +1296,7 @@ not run the guest COM.
 
 
 `tools/test-asm-main-host.sh` extracts the production ASM `main`, kernel AH=29h
-parser and parser state, `find_file`, `fcb_open`, `alloc_cluster`,
+parser and parser state, `find_file`, `fcb_open`, `allocate`,
 `read_fat`/`load_fat`, `write_fat`, `fcb_close`, and sequential FCB read/write
 routines. Segmented-memory operations, directory metadata, synthetic sector
 I/O and output/device endpoints are in-memory adapters. Production output
@@ -1392,7 +1393,7 @@ open.
 The FCB-open fixture also exercises reserved `NUL.TXT` with disk files of the same name and `NUL1.TXT` in the synthetic root. Normal and extended OPEN call extracted `device_id` and `open_device`; the fixture checks NUL's device id, zero size, record size 128, date/time adapter values, preserved FCB cursor/guard fields, and zero directory/FAT reads and writes. Normal CLOSE and extended AH=10h CLOSE return success without sector I/O. `NU?.TXT` and `NUL1.TXT` open disk entries, proving that wildcard and near-name lookups do not take the exact-device route. Disabling only extracted `device_id` in a scratch source makes the fixture fail at the device-field assertion. Pinned source evidence: `DEVNAME` (`MSDOS.ASM:516-543`), `FINDNAME` (`580-606`), `DOOPEN`/`OPENDEV` (`867-929`) and `CLOSE` (`1013-1041`). This is host-extracted code with synthetic storage, not guest execution, physical I/O, linking or runtime stack-fit evidence.
 
 
-The dispatch at `src/main.and:4394-4399,4957-5029` resolves an AH=12h call's
+The dispatch through `fcb_search1112` in `src/main.and` resolves an AH=12h call's
 saved `DRVBP` by comparing it with initialized DPB offsets before selecting
 the drive. A default-drive FCB resumes on the volume where AH=11h began even
 after the current drive changes. The saved numeric offset is compared without
@@ -1436,7 +1437,7 @@ synthetic I/O, not guest execution, physical media or stack-fit evidence.
 
 `tools/test-asm-main-host.sh` now extracts the kernel `fat_get` and
 `cluster_sector` functions along with `fcb_read_seq_far` and
-`fcb_read_seq_piece`; FAT loading, directory metadata and sector storage remain
+`fcb_load`; FAT loading, directory metadata and sector storage remain
 synthetic adapters. The fragmented 1,052-byte ASM source uses FAT12 entries
 2 -> 5 -> 7 -> EOC and must read LBA sectors 20, 23 and 25. Intervening data
 sectors contain `A5` decoys. The test checks every loaded source byte, the FCB
@@ -1485,7 +1486,7 @@ all 1,619 bytes against the independent HEX oracle. The original full-root
 new-file rejection fixture still passes. This follows pinned `MSDOS.ASM`
 `EXISTENT` at lines 1148-1160: an existing regular file releases
 its chain before `FREESPOT`, then `DOOPEN` initializes the FCB; `RELEASE` is
-at 2452-2473. Guest `fcb_create` begins at `src/main.and:2495` and releases
+at 2452-2473. Guest `fcb_create` in `src/main.and` releases
 its chain before rewriting the same directory entry. The run uses synthetic
 in-memory sectors and does not establish physical-media behavior, linked COM
 execution or runtime stack fit.
@@ -1572,8 +1573,8 @@ and unchanged directory/FAT write counters. This is synthetic host evidence,
 not physical I/O, guest execution, linking or runtime stack-fit evidence.
 
 `tools/test-fcb-random-read-host.sh` extracts production `rnd_work`,
-`fcb_read_random_far`, `fcb_read_random_piece`, `fcb_read_random_block27`,
-`fcb_read_random_block`, `fcb_read_seq_piece`, `fat_get`, `fat_set`,
+`fcb_read_random_far`, `fcb_read_random_block27`,
+`fcb_read_block_far`, `fcb_load`, `fat_get`, `fat_set`,
 `cluster_sector`, and the FCB/DTA staging helpers before compilation. The
 harness exercises the single-record AH=21h route and the AH=27h block
 workhorse over fragmented FAT12 sectors. Checks cover exact bytes and LBAs,
@@ -1594,8 +1595,8 @@ kernel or stack-fit behavior. The reference traces and limits are in
 
 
 `tools/test-fcb-random-write-host.sh` extracts production `rnd_work`,
-`fcb_write_random_far`, `fcb_write_random_piece`, `fcb_write_seq_piece`,
-`alloc_cluster`, FAT12 accessors, `cluster_sector` and FCB/DTA staging helpers.
+`fcb_write_random_far`, `fcb_store`, `allocate`,
+FAT12 accessors, `cluster_sector` and FCB/DTA staging helpers.
 It runs the actual AH=22h workhorse and write path against synthetic sectors
 and checks first allocation, exact flushed bytes, repeated overwrite without
 size growth, RR 127/128 cursor and file-size transitions, and a full-FAT
@@ -1637,7 +1638,7 @@ It checks EOC at the retained cluster, release of the tail, FIRCLUS clearing
 for zero, and preservation of adjacent packed entry 3. This maps to pinned
 `MSDOS.ASM` `BLKWRT`/`FINBLK` (`1425-1451`), `WRTEOF` (`2189-2225`) and
 `RELEASE` (`2452-2474`). The harness calls extracted production
-`fcb_write_random_block28`, `fcb_write_random_block`, `fcb_write_block_eof`
+`fcb_write_random_block28`, `fcb_write_block_far`, `store_eof`
 and FAT12 accessors with synthetic memory. It does not yet exercise CLOSE,
 write both persistent FAT mirrors or clear caches and reopen the truncated
 file; those remain unverified.

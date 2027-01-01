@@ -15,12 +15,13 @@ source /fixtures/qemu-vga.sh
     vga_line ret
     vga_wait 'Enter new time:' time-prompt 20 present
     vga_line ret
-    vga_wait 'A>' startup-prompt 20 present
+    vga_wait 'A:' startup-prompt 20 present
     vga_line s t a r t u p spc h e l l o spc c o n f i g dot s y s
-    vga_wait 'A>' batch-eof
+    vga_wait 'BUFFERS=20' batch-eof
+    vga_wait_prompt batch-prompt
     vga_line d i r spc c o n f i g
     vga_wait 'CONFIG   SYS       53' dir-output
-    vga_wait 'A>' dir-return 20 present
+    vga_wait 'A:' dir-return 20 present
     echo stop
     echo 'pmemsave 0xb8000 4000 screen.bin'
     echo quit
@@ -30,23 +31,25 @@ od -An -v -tu1 screen.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++
 cp screen.txt /results/
 cat screen.txt
 # Ignore the date/time banner preceding the command stream; values depend on the RTC.
-sed -n '/^A>startup /,$p' screen.txt >shell.txt
+sed -n '/^A:startup /,$p' screen.txt >shell.txt
 cat >expected <<'OUT'
-A>startup hello config.sys
-A>REM startup %
-A>HELLO
-!A>DIR hello
+A:startup hello config.sys
+A:REM startup %
+A:HELLO
+!
+A:DIR hello
 HELLO    COM        8
         1 File(s)
-A>TYPE config.sys
+A:TYPE config.sys
 DEVICE=
 SHELL=A:\COMMAND.COM
 FILES=20
 BUFFERS=20
-A>dir config
+A:
+A:dir config
 CONFIG   SYS       53
         1 File(s)
-A>
+A:
 OUT
 diff -u expected shell.txt
 echo 'PASS: no-AUTOEXEC DATE/TIME startup; batch arguments, literal percent, REM, child return, DIR, TYPE and interactive input after EOF'
@@ -62,8 +65,10 @@ printf 'HELLO\r\nPAUSE\r\nDIR HELLO\r\n\x1aBAD\r\n' | dd of=auto.img bs=1 seek=$
     vga_wait 'Strike a key when ready' auto-pause 40
     echo 'pmemsave 0xb8000 4000 paused.bin'
     vga_keys x
-    vga_wait 'A>DIR HELLO' auto-dir 30
-    vga_wait 'A>' auto-return 30 present
+    vga_wait 'A:DIR HELLO' auto-dir 30
+    vga_wait '1 File(s)' auto-listing 30 present
+    vga_wait_prompt auto-return 30
+    sleep 1
     echo 'pmemsave 0xb8000 4000 auto.bin'
     echo quit
 } | timeout 90 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
@@ -75,13 +80,15 @@ od -An -v -tu1 paused.bin | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++
 diff -u - auto.txt <<'OUT'
 DOS 1.25 kernel (bare-metal)
 AndLang COMMAND
-A>HELLO
-!A>PAUSE
+A:HELLO
+!
+A:PAUSE
 Strike a key when ready . . . x
-A>DIR HELLO
+A:DIR HELLO
 HELLO    COM        8
         1 File(s)
-A>
+A:
+A:
 OUT
 echo 'PASS: AUTOEXEC.BAT ran once, resumed after HELLO and stopped at Ctrl-Z'
 EOF

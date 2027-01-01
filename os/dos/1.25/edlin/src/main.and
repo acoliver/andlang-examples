@@ -636,6 +636,17 @@ fn stage_line(n: u16, start: u16) -> bool {
     }
 }
 
+// The 32-bit FCB field at `at`: 16 is the file size, 33 the random record.
+@unchecked
+fn fcb_u32(fcb: *mut u8, at: isize) -> u32 {
+    unsafe {
+        (std.ptr.read(fcb.offset(at)) as! u32)
+            | ((std.ptr.read(fcb.offset(at + 1)) as! u32) << 8)
+            | ((std.ptr.read(fcb.offset(at + 2)) as! u32) << 16)
+            | ((std.ptr.read(fcb.offset(at + 3)) as! u32) << 24)
+    }
+}
+
 // Load the file named by the parsed FCB into the buffer and return
 // a LOAD_* status. The buffer changes only on LOAD_OK.
 @unchecked
@@ -672,7 +683,11 @@ fn load_file(fcb: *mut u8) -> u8 {
                 }
                 i = i + 1
             }
-            if status == 1 { done = true }
+            // DOS also returns 1 when the cluster chain ends before the file does.
+            if status == 1 && !done {
+                if fcb_u32(fcb, 33) < fcb_u32(fcb, 16) { return LOAD_READ_ERROR }
+                done = true
+            }
         }
         if n > 0 {
             if !stage_line(lines + 1, used) { return LOAD_TOO_LARGE }

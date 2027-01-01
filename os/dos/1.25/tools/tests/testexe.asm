@@ -1,3 +1,5 @@
+; The header is two paragraphs, so the image starts at the next 512-byte page.
+; The gap is filled with INT 3, and the last page of the file is short.
 bits 16
 org 0
         db 'MZ'
@@ -5,6 +7,7 @@ org 0
         dw 1, 2, 16, 0xffff
         dw 0x20, 0x100, 0, start-image, 0, 28, 0
         dw target-image, 0
+        times 512-($-$$) db 0xcc
 image:
 target: dw 0x1234
 start:
@@ -39,5 +42,5 @@ fail:   mov dl, 'F'
 done:   mov ah, 2
         int 21h
         int 20h
-        times 512-($-image) db 0
+        times 488-($-image) db 0
 endfile equ $-$$

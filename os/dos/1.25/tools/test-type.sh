@@ -1,5 +1,5 @@
 #!/bin/bash
-# Focused QEMU regression test for TYPE's 64-byte FCB block reads.
+# Focused QEMU regression test for TYPE's FCB block reads.
 # Run from os/dos/1.25.
 #
 # The test builds a temporary copy of build/dos125.img (the image
@@ -12,8 +12,8 @@
 # a stale scrape: poll files and screen files are removed first.
 #
 # Fixtures:
-#   LONG.TXT  151 bytes: 141 readable bytes (two full 64-byte DTA
-#             blocks, then a 13-byte final short read), a Ctrl-Z
+#   LONG.TXT  151 bytes: 141 readable bytes (TYPE copies them out of
+#             the TPA 64 at a time, so this spans three pieces), a Ctrl-Z
 #             byte, and a 9-byte forbidden suffix. Only the first
 #             141 bytes may print, in order, ending in
 #             BLOCK-THREE-END. A reader that prints the whole
@@ -28,7 +28,7 @@
 #   - TYPE SHORT.TXT prints SHORT-TXT and returns to the prompt.
 #   - TYPE NOPE.TXT reports "File not found" and the shell
 #     re-prompts.
-#   - The final screen line is a fresh A> prompt.
+#   - The final screen line is a fresh A: prompt.
 set -eu
 
 if [[ ! -f build/dos125.img ]]; then
@@ -72,7 +72,7 @@ cp /tmp/test.img ./test.img
     # Startup DATE/TIME prompts: the banner prints before the
     # prompts, so polling for the banner alone races the input.
     # Answer each prompt with an empty line, then wait for the
-    # first A> prompt before typing commands.
+    # first A: prompt before typing commands.
     answer_startup() {
         local phase=$1 prompt=$2 attempt
         for attempt in {1..30}; do
@@ -91,7 +91,7 @@ cp /tmp/test.img ./test.img
     for attempt in {1..30}; do
         echo "pmemsave 0xb8000 4000 startup-prompt-$attempt.bin"
         sleep .3
-        if [[ -s startup-prompt-$attempt.bin ]] && od -An -v -tu1 "startup-prompt-$attempt.bin" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' | grep -q '^A>$'; then break; fi
+        if [[ -s startup-prompt-$attempt.bin ]] && od -An -v -tu1 "startup-prompt-$attempt.bin" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//' | grep -q '^A:$'; then break; fi
     done
 
     for key in t y p e spc l o n g dot t x t ret; do echo "sendkey $key"; sleep .3; done
@@ -129,24 +129,19 @@ awk '/^BLOCK-ONE-BEGIN$/ {a=NR} /^BLOCK-ONE-CONTINUES$/ {b=NR} /^BLOCK-ONE-END$/
     || { echo 'LONG.TXT lines out of order' >&2; exit 1; }
 
 # SHORT.TXT: the 9-byte short read prints in full, exactly once.
-# The file has no trailing CRLF, so the next prompt is glued to its
-# last byte on the same row ('SHORT-TXTA>type nope.txt'); match the
-# file text at the start of a row, not the whole row.
-[[ $(grep -c '^SHORT-TXT' screen.txt) -eq 1 ]] || { echo 'SHORT-TXT line missing or repeated' >&2; exit 1; }
+# The file has no trailing CRLF; COMMAND starts a new line for the prompt.
+[[ $(grep -c '^SHORT-TXT$' screen.txt) -eq 1 ]] || { echo 'SHORT-TXT line missing or repeated' >&2; exit 1; }
 
 # Missing file: the NOTFND message prints, and the shell re-prompts.
 [[ $(grep -c '^File not found$' screen.txt) -eq 1 ]] || { echo 'File not found missing or repeated' >&2; exit 1; }
 
 # Prompt return: after the missing-file TYPE, the next command echo
 # (TYPE NOPE.TXT) was typed at a fresh prompt, and the final line
-# of the screen is the next A> prompt.
-# The TYPE NOPE.TXT echo is glued to the end of the SHORT-TXT row
-# (no trailing CRLF in SHORT.TXT), so match it mid-row; the other
-# two echoes stand on their own rows.
-grep -q 'A>type nope.txt$' screen.txt || { echo 'TYPE NOPE.TXT echo missing' >&2; exit 1; }
-grep -q '^A>type long.txt$' screen.txt || { echo 'TYPE LONG.TXT echo missing' >&2; exit 1; }
-grep -q '^A>type short.txt$' screen.txt || { echo 'TYPE SHORT.TXT echo missing' >&2; exit 1; }
-awk 'NF {last=$0} END {exit !(last == "A>")}' screen.txt || { echo 'Final prompt is not A>' >&2; exit 1; }
+# of the screen is the next A: prompt.
+grep -q '^A:type nope.txt$' screen.txt || { echo 'TYPE NOPE.TXT echo missing' >&2; exit 1; }
+grep -q '^A:type long.txt$' screen.txt || { echo 'TYPE LONG.TXT echo missing' >&2; exit 1; }
+grep -q '^A:type short.txt$' screen.txt || { echo 'TYPE SHORT.TXT echo missing' >&2; exit 1; }
+awk 'NF {last=$0} END {exit !(last == "A:")}' screen.txt || { echo 'Final prompt is not A:' >&2; exit 1; }
 
-echo 'PASS: TYPE LONG.TXT printed all 141 readable bytes in 64-byte blocks and stopped at Ctrl-Z; SHORT.TXT short read printed; missing file reported and prompt returned'
+echo 'PASS: TYPE LONG.TXT printed all 141 readable bytes and stopped at Ctrl-Z; SHORT.TXT short read printed; missing file reported and prompt returned'
 EOF

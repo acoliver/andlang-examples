@@ -78,7 +78,7 @@ cp /tmp/test.img ./test.img
     echo 'sendkey ret'
     wait_for_screen 'Enter new time:' time
     echo 'sendkey ret'
-    wait_for_screen 'A>' prompt
+    wait_for_screen 'A:' prompt
     run_case() {
         local number=$1 command=$2 i char key
         for ((i = 0; i < ${#command}; i++)); do
@@ -119,24 +119,24 @@ check_case() {
     local number=$1 command=$2 got want
     shift 2
     od -An -v -tu1 "case-$number.bin" | awk '{for(i=1;i<=NF;i+=2){printf "%c",$i?$i:32;if(++n%80==0)print ""}}' | sed 's/ *$//; /^$/d' >"case-$number.txt"
-    got=$(awk -v echo_line="A>$command" '$0 == echo_line {seen=1; out=""; next} seen {out = out $0 "\n"} END {printf "%s", out}' "case-$number.txt")
-    want=$(printf '%s\n' "$@" 'A>')
+    got=$(awk -v echo_line="A:$command" '$0 == echo_line {seen=1; out=""; next} seen {out = out $0 "\n"} END {printf "%s", out}' "case-$number.txt")
+    want=$(printf '%s\n' "$@" 'A:')
     echo "== case $number: $command"
     echo "$got"
     [[ $got == "$want" ]] || { echo "case $number ($command): expected:" >&2; echo "$want" >&2; cat "case-$number.txt" >&2; exit 1; }
 }
 
 self='File cannot be copied onto itself'
-check_case 1 'copy alpha.txt' "$self" '0 File(s) copied'
-check_case 2 'copy *.txt fixed.txt' '1 File(s) copied'
-check_case 3 'copy *.txt fixed.txt' 'Content of destination lost before copy' '1 File(s) copied'
-check_case 4 'copy alpha.txt+beta.txt' '1 File(s) copied'
-check_case 5 'copy *.txt+alpha.txt c*.txt' 'ALPHA    TXT' 'BETA     TXT' 'FIXED    TXT' '3 File(s) copied'
-check_case 6 'copy *.txt' 'ALPHA    TXT' "$self" '0 File(s) copied'
+check_case 1 'copy alpha.txt' "$self" '        0 File(s) copied'
+check_case 2 'copy *.txt fixed.txt' '        1 File(s) copied'
+check_case 3 'copy *.txt fixed.txt' 'Content of destination lost before copy' '        1 File(s) copied'
+check_case 4 'copy alpha.txt+beta.txt' '        1 File(s) copied'
+check_case 5 'copy *.txt+alpha.txt c*.txt' 'ALPHA    TXT' 'BETA     TXT' 'FIXED    TXT' '        3 File(s) copied'
+check_case 6 'copy *.txt' 'ALPHA    TXT' "$self" '        0 File(s) copied'
 check_case 6b 'dir beta.txt' 'BETA     TXT        4' '        1 File(s)'
-check_case 7 'copy ce*.txt+beta.txt' 'CETA     TXT' '1 File(s) copied'
-check_case 8 'copy ?eta.txt beta.txt' '1 File(s) copied'
-check_case 9 'copy alpha.txt+none.txt' '0 File(s) copied'
+check_case 7 'copy ce*.txt+beta.txt' 'CETA     TXT' '        1 File(s) copied'
+check_case 8 'copy ?eta.txt beta.txt' '        1 File(s) copied'
+check_case 9 'copy alpha.txt+none.txt' '        0 File(s) copied'
 
 entry_off() {
     local name=$1 i

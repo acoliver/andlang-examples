@@ -33,6 +33,7 @@ extract_functions() {
         }
     ' "$source"
 }
+. "$script_dir/host-transfer.sh"
 
 cat >"$work/harness.and" <<'EOF'
 const DEV_AUX: u8 = 0xFE
@@ -53,7 +54,7 @@ static mut BUFSECDRV: u8 = 0
 static mut BUFSECNUM: u16 = 0
 static mut OPEN_COUNT: u8 = 0
 static mut LOAD_COUNT: u8 = 0
-fn bad_cluster(_drv: u8, _clus: u16) -> u8 { 0xFF }
+fn fatal_error(_drv: u8, _class: u8, _lba: u16, _code: u16) -> u8 { 0xFF }
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
 @unchecked
@@ -61,7 +62,7 @@ fn device_id(_name: *mut u8) -> u8 { 0 }
 @unchecked
 fn open_device(_fcb: *mut u8, _id: u8) {}
 @unchecked
-fn read_device(_id: u8, _dta: *mut u8, _len: u16) -> u8 { 1 }
+fn read_device(_id: u8, _dta: *mut u8, _len: u16) -> (u16, bool) { (0, false) }
 @unchecked
 fn find_file_matching(_drv: u8, _name: *mut u8, _attr: u8) -> u16 { 3 }
 @unchecked
@@ -80,6 +81,10 @@ fn open_ent(_drv: u8, fcb: *mut u8, ent: u16) -> u8 {
         std.ptr.write(fcb.offset(24), 0x40)
         std.ptr.write(fcb.offset(25), 2)
         std.ptr.write(fcb.offset(26), 0)
+        std.ptr.write(fcb.offset(27), 2)
+        std.ptr.write(fcb.offset(28), 0)
+        std.ptr.write(fcb.offset(29), 0)
+        std.ptr.write(fcb.offset(30), 0)
     }
     0
 }
@@ -166,7 +171,7 @@ fn main() {
         check(fcb_read_seq_far(0, fcb.as_mut_ptr(), 0, 0) == 1, 12)
         check(fcb[32] == 2 && fcb[12] == 1, 13)
         check(fcb_open(0, fcb.as_mut_ptr()) == 0, 14)
-        fcb_reset_cursor(fcb.as_mut_ptr())
+        fcb_set_sequential(fcb.as_mut_ptr(), 0)
         var offsets: [u16; 3] = [0xFF7F, 0xFF80, 0xFF81]
         var boundary: u16 = 0
         while boundary < 3 {
@@ -176,7 +181,7 @@ fn main() {
             while i < init_len { std.ptr.write(MEMORY.as_mut_ptr().offset((off + i) as! isize), 0xCC); i = i + 1 }
             if boundary == 0 { std.ptr.write(MEMORY.as_mut_ptr().offset(0xFF7E), 0xCC) }
             if boundary == 2 { std.ptr.write(MEMORY.as_mut_ptr(), 0xCC) }
-            fcb_reset_cursor(fcb.as_mut_ptr())
+            fcb_set_sequential(fcb.as_mut_ptr(), 0)
             const status = fcb_read_seq_far(0, fcb.as_mut_ptr(), 0x1234, off)
             if boundary < 2 {
                 check(status == if boundary == 0 { 0 } else { 2 }, 15)
@@ -196,6 +201,7 @@ fn main() {
 }
 EOF
 
-extract_functions "$kernel_source" fcb_open fcb_open_matching fcb_fit_count fcb_fit_trims fcb_reset_cursor fcb_piece_out fcb_advance_cursor fcb_read_seq_far fcb_read_seq_piece | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
+{ transfer_disk_runs read; transfer_functions load; } >>"$work/harness.and"
+extract_functions "$kernel_source" fcb_open fcb_open_matching | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' >>"$work/harness.and"
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"

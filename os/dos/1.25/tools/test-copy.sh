@@ -26,10 +26,10 @@ cp screen.txt work.img /out/
 cat screen.txt
 grep -Fx 'File cannot be copied onto itself' screen.txt
 ! grep -Fxq 'File not found' screen.txt
-grep -Fx '!A>COPY AUTOEXEC.BAT JOB.TXT' screen.txt
+awk '/^!$/ {mark=1} mark && /^A:COPY AUTOEXEC\.BAT JOB\.TXT$/ {found=1} END {exit !found}' screen.txt
 grep -Eq "^$(printf 'JOB      TXT%9d' "$size")  (1[0-2]| [1-9])-(3[01]|[12][0-9]|0[1-9])-[0-9][0-9]  (1[0-2]| [1-9]):[0-5][0-9][ap]$" screen.txt
-[[ $(grep -Fxc '1 File(s) copied' screen.txt) == 2 ]]
-[[ $(tail -1 screen.txt) == 'A>' ]]
+[[ $(grep -Fxc '        1 File(s) copied' screen.txt) == 2 ]]
+[[ $(tail -1 screen.txt) == 'A:' ]]
 read -r run < <(od -An -tu2 -j$((entry+90)) -N2 work.img)
 read -r txt < <(od -An -tu2 -j$((entry+122)) -N2 work.img)
 printf '\xb4\x02\xb2\x21\xcd\x21\xcd\x20' | cmp -n 8 - work.img 0 "$(((33+(run-2)*2)*512))"

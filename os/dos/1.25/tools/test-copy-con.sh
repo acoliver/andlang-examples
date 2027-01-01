@@ -38,14 +38,14 @@ console() {
     local cmd=$1 count=$2 line shown=()
     shift 2
     type_keys "$cmd"; enter
-    wait_screen "input for $cmd" '$0 == ENVIRON["CMD"] {f=1} END {exit !f}' "A>$cmd"
+    wait_screen "input for $cmd" '$0 == ENVIRON["CMD"] {f=1} END {exit !f}' "A:$cmd"
     for line in "$@"; do
         type_keys "$line"; enter
         shown+=("${line//$'\x1a'/^Z}")
     done
     type_keys $'\x1a'; enter
     wait_prompt_after "$cmd"
-    expect_output "$cmd" "${shown[@]}" '^Z' "$count File(s) copied"
+    expect_output "$cmd" "${shown[@]}" '^Z' "$(printf '%9d File(s) copied' "$count")"
 }
 
 cases() {
@@ -57,7 +57,7 @@ cases() {
         type_keys "$line"; enter
     done
     wait_prompt_after 'copy con plain.txt'
-    [[ $(output_of 'copy con plain.txt' | tail -1) == '1 File(s) copied' ]] || die 'plain.txt was not copied'
+    [[ $(output_of 'copy con plain.txt' | tail -1) == '        1 File(s) copied' ]] || die 'plain.txt was not copied'
     console 'copy con /a asc.txt' 1 'one'
     console 'copy con nomark.txt /a /b' 1 'one'
     console 'copy con /a two.txt /b' 1 'two'
@@ -71,13 +71,13 @@ cases() {
         type_keys "copy con $name"; enter
         type_keys 'discard'; enter
         type_keys $'\x03'
-        wait_screen 'Ctrl-C' 'NF {last=$0} END {exit !(last == "A>")}'
+        wait_screen 'Ctrl-C' 'NF {last=$0} END {exit !(last == "A:")}'
     done
     run 'dir abort.txt' 'File not found'
     console 'copy con keep2.txt' 1 'one'
     # Devices as destinations, and a successful overwrite.
-    run 'copy keep.txt con' 'kept' '1 File(s) copied'
-    run 'copy keep.txt nul' '1 File(s) copied'
+    run 'copy keep.txt con' 'kept' '        1 File(s) copied'
+    run 'copy keep.txt nul' '        1 File(s) copied'
     console 'copy con keep2.txt' 1 'one'
 }
 session test.img cases

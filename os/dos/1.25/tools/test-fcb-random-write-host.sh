@@ -33,6 +33,7 @@ extract_functions() {
         }
     ' "$source"
 }
+. "$script_dir/host-transfer.sh"
 
 cat >"$work/harness.and" <<'EOF'
 const DEV_CON: u8 = 0xFF
@@ -70,7 +71,7 @@ static mut BLOCK28_ACTUAL: u16 = 0
 static mut DEVICE_BLOCK_WRITE: bool = false
 static mut DEVICE_BLOCK_STOPPED: bool = false
 
-fn bad_cluster(_drv: u8, _clus: u16) -> u8 { 0xFF }
+fn fatal_error(_drv: u8, _class: u8, _lba: u16, _code: u16) -> u8 { 0xFF }
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb { if drv == 0 { unsafe { std.ptr.addr_of_mut(mut DPB) } } else { unsafe { 0 as *mut Dpb } } }
 @unchecked
@@ -141,6 +142,7 @@ fn init_fcb(fcb: *mut u8, rr: u32, size: u32, first: u16) {
         std.ptr.write(fcb.offset(14), 4); std.ptr.write(fcb.offset(15), 0)
         put32(fcb, 16, size)
         std.ptr.write(fcb.offset(25), first as! u8); std.ptr.write(fcb.offset(26), (first >> 8) as! u8)
+        std.ptr.write(fcb.offset(27), first as! u8); std.ptr.write(fcb.offset(28), (first >> 8) as! u8)
         put32(fcb, 33, rr)
         std.ptr.write(fcb.offset(1), 70); std.ptr.write(fcb.offset(2), 73); std.ptr.write(fcb.offset(3), 76); std.ptr.write(fcb.offset(4), 69)
     }
@@ -150,6 +152,9 @@ fn main() {
     unsafe {
         var i: u16 = 0
         while i < 65535 { std.ptr.write(DISK.as_mut_ptr().offset(i as! isize), 0xEE); i = i + 1 }
+        std.ptr.write(FATIMG.as_mut_ptr(), 0xFE)
+        std.ptr.write(FATIMG.as_mut_ptr().offset(1), 0xFF)
+        std.ptr.write(FATIMG.as_mut_ptr().offset(2), 0xFF)
         // Start with an empty file. Random writes at RR 0, 127 and 128
         // exercise allocation, repeated positioning, and extent rollover.
         var fcb: [u8; 37] = [0; 37]
@@ -232,6 +237,7 @@ fn main() {
         i = 0
         while i < 128 { check(DISK[(256 + i) as usize] == (0x40 + i) as! u8, 76); i = i + 1 }
         const writes_before_no_fit = FLUSHES
+        const byte_before_no_fit = DISK[384]
         put32(MEMORY.as_mut_ptr().offset(0x4000), 33, 3)
         i = 0
         while i < 127 { std.ptr.write(MEMORY.as_mut_ptr().offset((0xFF81 + i) as! isize), 0x66); i = i + 1 }
@@ -241,7 +247,7 @@ fn main() {
         check(RND_STATUS == 2 && get32(MEMORY.as_mut_ptr().offset(0x4000), 16) == 384, 77)
         check(get32(MEMORY.as_mut_ptr().offset(0x4000), 33) == 0 && MEMORY[0x4000 + 12] == 0 && MEMORY[0x4000 + 13] == 0 && MEMORY[0x4000 + 32] == 0 && MEMORY[0] == 0xCC, 78)
         check(FLUSHES == writes_before_no_fit && BUFDIRTY == 0, 79)
-        check(fat_get(FATIMG.as_mut_ptr(), 2) == 0x0FFF && DISK[384] == 0xEE, 80)
+        check(fat_get(FATIMG.as_mut_ptr(), 2) == 0x0FFF && DISK[384] == byte_before_no_fit, 80)
         check(MEMORY[0xFF81] == 0xCC, 81)
         // A nonzero AH=28h request with no complete record fitting the DTA
         // reports CX=0, resets RR to zero, and does not touch disk or DTA.
@@ -305,8 +311,9 @@ fn main() {
         check(flush_dirty() == 0, 56)
         i = 0
         while i < 1536 { check(DISK[i as usize] == (i & 0xFF) as! u8, 57); i = i + 1 }
-        // AH=28h writes as many records as fit before disk exhaustion. CX
-        // returns one, AL is disk-full, and FINBLK advances RR by that count.
+        // ALLOCATE runs before any transfer, so a full disk writes nothing.
+        // CX returns the one record that would fit, AL is disk-full, and
+        // FINBLK advances RR by one.
         init_fcb(MEMORY.as_mut_ptr().offset(0x4000), 0, 0, 0)
         std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 14), 0)
         std.ptr.write(MEMORY.as_mut_ptr().offset(0x4000 + 15), 2)
@@ -324,15 +331,15 @@ fn main() {
         fcb_write_random_block28()
         check(BLOCK28_STATUS == 1, 39)
         check(BLOCK28_ACTUAL == 1, 45)
-        check(get32(MEMORY.as_mut_ptr().offset(0x4000), 16) == 512, 40)
+        check(get32(MEMORY.as_mut_ptr().offset(0x4000), 16) == 0, 40)
         check(get32(MEMORY.as_mut_ptr().offset(0x4000), 33) == 1, 41)
         check(MEMORY[0x4000 + 12] == 0 && MEMORY[0x4000 + 13] == 0 && MEMORY[0x4000 + 32] == 1, 42)
-        check(fat_get(FATIMG.as_mut_ptr(), 2) == 0x0FFF, 43)
+        check(fat_get(FATIMG.as_mut_ptr(), 2) == 0, 43)
         check(fat_get(FATIMG.as_mut_ptr(), 3) == 0x0FFF && fat_get(FATIMG.as_mut_ptr(), 40) == 0x0FFF, 48)
         check(flush_dirty() == 0, 44)
-        check(DISK[0] == 0x5A && DISK[1] == 0xA5, 49)
+        check(DISK[0] == 0 && DISK[1] == 1, 49)
         i = 2
-        while i < 512 { check(DISK[i as usize] == 0, 50); i = i + 1 }
+        while i < 512 { check(DISK[i as usize] == (i & 0xFF) as! u8, 50); i = i + 1 }
         // With no free cluster, STORE reports disk full without extending
         // FILSIZ or advancing the random cursor.
         init_fcb(MEMORY.as_mut_ptr().offset(0x4000), 0, 0, 0)
@@ -442,7 +449,8 @@ fn main() {
 }
 EOF
 
-extract_functions "$kernel_source" fcb_fit_count fcb_fit_trims fcb_trim_count fcb_reset_cursor fcb_store_rr fcb_piece_in fcb_write_seq_piece fcb_write_block_eof fcb_write_random_block fcb_write_random_block28 fcb_write_random_far fcb_write_random_piece fcb_stage_in fcb_stage_out fcb_normalize fcb_drive rnd_work fat_get fat_set cluster_sector alloc_cluster | \
+{ transfer_disk_runs write; transfer_functions store; } >>"$work/harness.and"
+extract_functions "$kernel_source" fcb_write_random_block28 fcb_stage_in fcb_stage_out fcb_normalize fcb_drive rnd_work fat_get fat_set cluster_sector | \
     sed -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' >>"$work/harness.and"
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"

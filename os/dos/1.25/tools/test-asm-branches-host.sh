@@ -48,6 +48,11 @@ fn rd(p: *mut u8, index: isize) -> u8 {
 }
 
 @unchecked
+fn wr(p: *mut u8, index: isize, value: u8) {
+    unsafe { std.ptr.write(p.offset(index), value) }
+}
+
+@unchecked
 fn emit_byte(value: u8) {
     unsafe {
         std.ptr.write(OUTPUT.as_mut_ptr().offset(OUT_POS as! isize), value)
@@ -64,9 +69,13 @@ fn report_error(_message: *mut u8) {
 @unchecked
 fn parse_one() -> bool { unsafe { PARSE_OK } }
 
+@unchecked
+fn report_op_error() { unsafe { report_error(ERR_OP.as_mut_ptr()) } }
+
 EOF
 
-for name in tok_eq2 tok_eq3 tok_eq4 tok_eq5 tok_eq6 tok_eq7 tok_eq8 mnemonic_id emit_rel8 do_jp; do
+awk '/^static mut MNEMONIC_TABLE:/ { copying=1 } copying { print } copying && /^\]$/ { exit }' "$source" >>"$work/harness.and"
+for name in tok_eq2 tok_eq3 tok_eq4 tok_eq5 tok_eq6 tok_eq7 tok_eq8 mnemonic_id emit_rel8 do_rel8; do
     extract_function "$name"
 done
 
@@ -103,7 +112,7 @@ fn check_jp(target: u16, lc: u16, displacement: u8, expected_errors: u16, failur
         OP1_VAL = target
         ERROR_COUNT = 0
         OUT_POS = 0
-        do_jp()
+        do_rel8(0xEB)
         if OUT_POS != 2 || std.ptr.read(OUTPUT.as_mut_ptr()) != 0xEB ||
             std.ptr.read(OUTPUT.as_mut_ptr().offset(1)) != displacement || ERROR_COUNT != expected_errors {
             std.process.exit(failure as! i32)
