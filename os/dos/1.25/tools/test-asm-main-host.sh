@@ -1986,7 +1986,8 @@ fn main() {
         }
         check(READ_COUNT == 3 && READ_SECTORS[0] == 20 && READ_SECTORS[1] == 23 && READ_SECTORS[2] == 25, 58)
         println("Fragmented source final FCB record cursor: {LAST_RECORD}")
-        check(LAST_RECORD == 2, 59)
+        // 1052 bytes take two full 512-byte records and a short one.
+        check(LAST_RECORD == 3, 59)
         // Exercise production WRTEOF on the fragmented 1052-byte source.
         var eof_fcb: [u8; 37] = [0; 37]
         eof_fcb[1] = 84; eof_fcb[2] = 69; eof_fcb[3] = 83; eof_fcb[4] = 84

@@ -189,7 +189,7 @@ while ($pos<@packed) {
 }
 die 'mnemonic count' unless $records==313;
 my $end_if_start=0;
-for my $n (344..409,503..508) {
+for my $n (345..410,504..509) {
     my $s=$input{$port{TRANS}}[$n];
     while ($s =~ /word_is\(a, b, 0x([A-F0-9]+), (\d+)\)/g) {
         my $word=pack('H*',$1);

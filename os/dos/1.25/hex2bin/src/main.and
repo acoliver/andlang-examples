@@ -222,7 +222,6 @@ static mut TAIL: [u8; 132] = [0; 132]
 // Conversion state.
 static mut SRC_LEN: u16 = 0
 static mut SRC_POS: u16 = 0
-static mut SRC_PARTIAL: u8 = 0
 static mut ADJUSTMENT: i16 = -256
 static mut MAX_WRITTEN: u16 = 0
 static mut ERR_FLAG: u8 = 0
@@ -233,9 +232,10 @@ static mut MSG_NOFILE: [u8; 17] = [70,105,108,101,32,110,111,116,32,102,111,117,
 static mut MSG_DIRFUL: [u8; 21] = [68,105,115,107,32,100,105,114,101,99,116,111,114,121,32,102,117,108,108,36,0] // "Disk directory full$"
 
 // Next input byte from the current record buffer, refilling
-// with AH=14h when exhausted. Returns 0x1A at end of file and
-// sets ERR_FLAG when a read fails; a partial record (status
-// 3) still supplies its bytes before the next refill.
+// with AH=14h when exhausted. Like GETCH in HEX2BIN.ASM, a
+// refill that finds no more data is an error: a complete file
+// ends conversion with a zero count or a Ctrl-Z first. DOS
+// returns the same status when the cluster chain is short.
 @unchecked
 fn getch() -> u8 {
     unsafe {
@@ -247,28 +247,15 @@ fn getch() -> u8 {
             // Refill: sequential read of one 1024-byte record.
             set_dta(DTA.as_mut_ptr())
             const status = fcb_call(0x14, IN_FCB.as_mut_ptr())
-            if status == 1 {
-                return 0x1A
-            }
-            if status == 0xFF {
+            if status != 0 && status != 3 {
                 ERR_FLAG = 1
                 return 0x1A
             }
-            // A partial (status 3) record is the last one: the
-            // kernel zero-pads the remainder of the DTA, so the
-            // first zero byte after real data marks the end of
-            // the file. Keep scanning through the record, but
-            // report EOF once a zero byte appears so stale
-            // padding is never decoded as digits.
             SRC_POS = 0
             SRC_LEN = 1024
-            SRC_PARTIAL = if status == 3 { 1 } else { 0 }
         }
         const b = std.ptr.read(DTA.as_mut_ptr().offset(SRC_POS as! isize))
         SRC_POS = SRC_POS + 1
-        if SRC_PARTIAL != 0 && b == 0 {
-            return 0x1A
-        }
         b
     }
 }

@@ -23,7 +23,7 @@ fi
 # Keep the guest parser and conversion loop verbatim. Only DOS FCB/DTA
 # operations and console output are replaced by this deterministic host shim.
 awk '
-    /^static mut (OUTBUF|DTA|IN_FCB|OUT_FCB|SRC_LEN|SRC_POS|SRC_PARTIAL|ADJUSTMENT|MAX_WRITTEN|ERR_FLAG|MSG_ERR|MSG_ADDR|MSG_NOFILE|MSG_DIRFUL):/ { print; next }
+    /^static mut (OUTBUF|DTA|IN_FCB|OUT_FCB|SRC_LEN|SRC_POS|ADJUSTMENT|MAX_WRITTEN|ERR_FLAG|MSG_ERR|MSG_ADDR|MSG_NOFILE|MSG_DIRFUL):/ { print; next }
     /^@unchecked$/ { if (!in_fn) annotation = $0; next }
     /^fn (hexchk|getch|getbyt|reset_source|convert)\(/ {
         name=$2; sub(/\(.*/, "", name)
@@ -93,7 +93,6 @@ fn main() {
         i = 0
         SRC_POS = 0
         SRC_LEN = 0
-        SRC_PARTIAL = 0
         ADJUSTMENT = 16
         ERR_FLAG = 0
         std.ptr.write(DTA.as_mut_ptr(), ASM_STREAM[0])
@@ -122,7 +121,6 @@ fn main() {
         while i < 32768 { std.ptr.write(OUTBUF.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
         SRC_POS = 0
         SRC_LEN = 0
-        SRC_PARTIAL = 0
         ADJUSTMENT = -256
         ERR_FLAG = 0
         std.ptr.write(DTA.as_mut_ptr(), ASM_STREAM[0])
@@ -142,7 +140,6 @@ fn main() {
         MAX_WRITTEN = 0
         SRC_POS = 0
         SRC_LEN = 0
-        SRC_PARTIAL = 0
         ERR_FLAG = 0
         std.ptr.write(DTA.as_mut_ptr(), ASM_STREAM[0])
         convert()

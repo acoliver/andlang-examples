@@ -82,7 +82,7 @@ static mut FAIL_AT: u16 = 0xFFFF
 @unchecked
 fn reset_source(_fcb: *mut u8, _reclen: u16) {}
 @unchecked
-fn fcb_open(_fcb: *mut u8) -> u8 { 0 }
+fn fcb_open(_fcb: *mut u8) -> u8 { unsafe { std.ptr.write(IN_FCB.as_mut_ptr().offset(16) as *mut u32, INPUT_LEN as u32) }; 0 }
 @unchecked
 fn set_dta(_p: *mut u8) {}
 @unchecked
@@ -97,7 +97,7 @@ fn fcb_call(ah: u16, _fcb: *mut u8) -> u8 {
         READS = READS + 1
         if INPUT_POS >= INPUT_LEN { return 1 }
         var count: u16 = 0
-        while count < 1024 {
+        while count < 512 {
             if INPUT_POS + count < INPUT_LEN {
                 std.ptr.write(DTA.as_mut_ptr().offset(count as! isize), INPUT[(INPUT_POS + count) as usize])
             } else {
@@ -106,8 +106,8 @@ fn fcb_call(ah: u16, _fcb: *mut u8) -> u8 {
             count = count + 1
         }
         const remaining = INPUT_LEN - INPUT_POS
-        if remaining >= 1024 {
-            INPUT_POS = INPUT_POS + 1024
+        if remaining >= 512 {
+            INPUT_POS = INPUT_POS + 512
             0
         } else {
             INPUT_POS = INPUT_LEN
@@ -5146,7 +5146,7 @@ fn main() {
         FAIL_AT = 1
         HEX_CAPTURE_LEN = 0
         PASS = 0
-        if !load_source() || LOAD_ERROR != 2 || SRC_LEN != 1024 || READS != 2 || CLOSES != 1 { fail(240) }
+        if !load_source() || LOAD_ERROR != 2 || SRC_LEN != 512 || READS != 2 || CLOSES != 1 { fail(240) }
         if HEX_CAPTURE_LEN != 0 || PASS != 0 { fail(241) }
     }
     std.process.exit(0)
