@@ -31,7 +31,7 @@ and stops at the `A:` prompt. `DIR` lists these files:
 
 ```text
 DOS125.COM 36874
-COMMAND.COM 17792
+COMMAND.COM 17536
 AUTOEXEC.BAT 27
 EDLIN.COM 9180
 TRANS.COM 8262
