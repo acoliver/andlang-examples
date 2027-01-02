@@ -25,7 +25,8 @@ extract_function() {
     ' "$source" >>"$work/harness.and"
 }
 
-cat >"$work/harness.and" <<'EOF'
+sed -n '/^copy struct Operand {/,/^}/p; /^static mut OP1: Operand/p' "$source" >"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
 static mut TOKBUF: [u8; 32] = [0; 32]
 static mut TLEN: u16 = 0
 static mut LC: u16 = 0
@@ -37,8 +38,6 @@ static mut ERR_RANGE_FORWARD: [u8; 32] = [0; 32]
 static mut ERROR_COUNT: u16 = 0
 static mut OUTPUT: [u8; 8] = [0; 8]
 static mut OUT_POS: u16 = 0
-static mut OP1_KIND: u16 = 4
-static mut OP1_VAL: u16 = 0
 static mut ERR_OP: [u8; 16] = [0; 16]
 static mut PARSE_OK: bool = true
 
@@ -75,7 +74,7 @@ fn report_op_error() { unsafe { report_error(ERR_OP.as_mut_ptr()) } }
 EOF
 
 awk '/^static mut MNEMONIC_TABLE:/ { copying=1 } copying { print } copying && /^\]$/ { exit }' "$source" >>"$work/harness.and"
-for name in tok_eq2 tok_eq3 tok_eq4 tok_eq5 tok_eq6 tok_eq7 tok_eq8 mnemonic_id emit_rel8 do_rel8; do
+for name in token_is mnemonic_id emit_rel8 do_rel8; do
     extract_function "$name"
 done
 
@@ -108,8 +107,10 @@ fn check_rel8(target: u16, lc: u16, expected: u8, expected_errors: u16, failure:
 fn check_jp(target: u16, lc: u16, displacement: u8, expected_errors: u16, failure: u8) {
     unsafe {
         LC = lc
-        OP1_KIND = 4
-        OP1_VAL = target
+        var operand = OP1
+        operand.kind = 4
+        operand.value = target
+        OP1 = operand
         ERROR_COUNT = 0
         OUT_POS = 0
         do_rel8(0xEB)
@@ -135,6 +136,8 @@ fn main() {
     check_rel8(0x0080, 0x0100, 0x7f, 1, 12)
     check_jp(0x0105, 0x0100, 3, 0, 13)
     check_jp(0x0182, 0x0100, 0x80, 1, 14)
+    check_jp(0x0000, 0xFFFE, 0, 0, 15)
+    check_jp(0xFFFF, 0x0000, 0xFD, 0, 16)
     std.process.exit(0)
 }
 EOF

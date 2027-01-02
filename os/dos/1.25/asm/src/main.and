@@ -7,6 +7,11 @@
 //   write a '$'-terminated string, 02 write one character.
 // Entry is src/startup.asm; no binary patches, no Python.
 //
+// The remaining @unchecked functions share the linked-size constraint in
+// PARITY.md: enabling all checks exceeds the 28,672-byte image cap by 2,590.
+// The parser works in 16-bit words, including relative addresses. Table
+// indexing still checks bounds. The emitter wraps location counters explicitly.
+//
 // Usage: ASM name.ASM or ASM name. The input gains a .ASM
 // extension when it has none; outputs are the same stem with
 // .HEX (Intel HEX) and .PRN (listing). TAB or space
@@ -74,7 +79,6 @@ struct Parse29Result {
     si: u16
 }
 
-@unchecked
 fn interrupt21(ax: u16, bx: u16, cx: u16, dx: u16, si: u16, di: u16) -> u16 {
     unsafe {
         var r: Regs = Regs { ax: ax, bx: bx, cx: cx, dx: dx, si: si, di: di, bp: 0, sp: 0 }
@@ -83,23 +87,19 @@ fn interrupt21(ax: u16, bx: u16, cx: u16, dx: u16, si: u16, di: u16) -> u16 {
     }
 }
 
-@unchecked
 fn con_out(c: u8) {
     const _ = interrupt21(0x0200, 0, 0, c as! u16, 0, 0)
 }
 
-@unchecked
 fn print_str(p: *mut u8) {
     unsafe { const _ = interrupt21(0x0900, 0, 0, p as usize as! u16, 0, 0) }
 }
 
-@unchecked
 fn print_crlf() {
     con_out(0x0D)
     con_out(0x0A)
 }
 
-@unchecked
 fn set_dta(p: *mut u8) {
     unsafe { const _ = interrupt21(0x1A00, 0, 0, p as usize as! u16, 0, 0) }
 }
@@ -115,12 +115,10 @@ fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
     }
 }
 
-@unchecked
 fn fcb_open(fcb: *mut u8) -> u8 {
     fcb_call(0x0F, fcb)
 }
 
-@unchecked
 fn parse29(input: *mut u8, fcb: *mut u8) -> Parse29Result {
     unsafe {
         std.x86.set_es(std.x86.get_ds())
@@ -148,32 +146,26 @@ fn reset_source(fcb: *mut u8, reclen: u16) {
     }
 }
 
-@unchecked
 fn rd(p: *mut u8, off: isize) -> u8 {
     unsafe { std.ptr.read(p.offset(off)) }
 }
 
-@unchecked
 fn wr(p: *mut u8, off: isize, v: u8) {
     unsafe { std.ptr.write(p.offset(off), v) }
 }
 
-@unchecked
 fn upper(c: u8) -> u8 {
-    if c >= 97 && c <= 122 { c - 32 } else { c }
+    if c >= b'a' && c <= b'z' { c & 0xDF } else { c }
 }
 
-@unchecked
 fn is_ws(c: u8) -> bool {
     c == 32 || c == 9
 }
 
-@unchecked
 fn is_alpha(c: u8) -> bool {
     (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 || c == 64 || c == 63
 }
 
-@unchecked
 fn is_digit(c: u8) -> bool {
     c >= 48 && c <= 57
 }
@@ -193,8 +185,7 @@ fn div16(a: u16, b: u16) -> u16 {
     a / b
 }
 
-@unchecked
-fn mul16(a: u16, b: u16) -> u16 { a * b }
+fn mul16(a: u16, b: u16) -> u16 { a.wrapping_mul(b) }
 
 @unchecked
 fn print_dec(n: u16) {
@@ -217,7 +208,6 @@ fn print_dec(n: u16) {
     }
 }
 
-@unchecked
 fn final_count_char(c: u8) {
     con_out(c)
     const mode = unsafe { PRN_MODE }
@@ -256,6 +246,8 @@ fn hex_char(n: u16) -> u8 {
 }
 
 // Buffers and FCBs.
+// Their fixed capacities are part of the DOS format limits: source 28 KiB,
+// line 255 bytes, symbol table 512 entries, and output records 26 bytes.
 static mut SRC_CACHE: [u8; 1024] = [0; 1024]
 static mut SRC_CACHE_BASE: u16 = 0xFFFF
 static mut DTA: [u8; 1024] = [0; 1024]
@@ -326,57 +318,53 @@ static mut LISTING_REPLAY: u8 = 0
 static mut Y_DATA_LINE: u8 = 0
 static mut DATA_ERR_KIND: u8 = 0
 
-// Operand globals: kind 1=reg8 2=reg16 3=seg 4=expr 5=mem.
-static mut OP_KIND: u16 = 0
-static mut OP_REG: u16 = 0
-static mut OP_VAL: u16 = 0
-static mut OP_RM: u16 = 0
-static mut OP_DISP: u16 = 0
-static mut OP_HAS_DISP: u8 = 0
-static mut OP_DIRECT: u8 = 0
-static mut EXPR_HAS_IDENT: u8 = 0
-static mut OP1_KIND: u16 = 0
-static mut OP1_REG: u16 = 0
-static mut OP1_VAL: u16 = 0
-static mut OP1_RM: u16 = 0
-static mut OP1_DISP: u16 = 0
-static mut OP1_HAS_DISP: u8 = 0
-static mut OP1_DIRECT: u8 = 0
-static mut INC_DEC_BYTE: u8 = 0
-static mut OP2_KIND: u16 = 0
-static mut OP2_REG: u16 = 0
-static mut OP2_VAL: u16 = 0
-static mut OP2_RM: u16 = 0
-static mut OP2_DISP: u16 = 0
-static mut OP2_HAS_DISP: u8 = 0
-static mut OP2_DIRECT: u8 = 0
+// parse_operand publishes a completed local value through OP. The encoders
+// read snapshots OP1 and OP2: passing Operand by value at each memory call
+// linked 28,682 bytes, ten over the fixture cap. Kinds: 1 reg8, 2 reg16,
+// 3 segment, 4 expression, 5 memory.
+copy struct Operand {
+    kind: u16
+    reg: u16
+    value: u16
+    rm: u16
+    disp: u16
+    has_disp: u8
+    direct: u8
+}
 
-static mut MSG_BANNER: [u8; 33] = [65,110,100,76,97,110,103,32,65,83,77,32,56,48,56,54,32,65,115,115,101,109,98,108,101,114,36,0,0,0,0,0,0] // "AndLang ASM 8086 Assembler$"
-static mut MSG_NOFILE: [u8; 17] = [70,105,108,101,32,110,111,116,32,102,111,117,110,100,36,0,0] // "File not found$"
-static mut MSG_USAGE: [u8; 15] = [65,83,77,32,102,105,108,101,110,97,109,101,36,0,0] // "ASM filename$"
-static mut MSG_COMPLETE: [u8; 20] = [65,115,115,101,109,98,108,121,32,99,111,109,112,108,101,116,101,36,0,0] // "Assembly complete$"
-static mut MSG_ERRORS: [u8; 17] = [65,115,115,101,109,98,108,121,32,101,114,114,111,114,115,36,0] // "Assembly errors$"
-static mut MSG_CREATE: [u8; 28] = [67,97,110,110,111,116,32,99,114,101,97,116,101,32,111,117,116,112,117,116,32,102,105,108,101,36,0,0] // "Cannot create output file$"
+static mut OP: Operand = Operand { kind: 0, reg: 0, value: 0, rm: 0, disp: 0, has_disp: 0, direct: 0 }
+static mut OP1: Operand = Operand { kind: 0, reg: 0, value: 0, rm: 0, disp: 0, has_disp: 0, direct: 0 }
+static mut OP2: Operand = Operand { kind: 0, reg: 0, value: 0, rm: 0, disp: 0, has_disp: 0, direct: 0 }
+static mut EXPR_HAS_IDENT: u8 = 0
+static mut INC_DEC_BYTE: u8 = 0
+
+// DOS AH=09h stops at $, so no zero padding is required.
+static mut MSG_BANNER: [u8; 27] = [65,110,100,76,97,110,103,32,65,83,77,32,56,48,56,54,32,65,115,115,101,109,98,108,101,114,36] // "AndLang ASM 8086 Assembler$"
+static mut MSG_NOFILE: [u8; 15] = [70, 105, 108, 101, 32, 110, 111, 116, 32, 102, 111, 117, 110, 100, 36] // "File not found$"
+static mut MSG_USAGE: [u8; 13] = [65, 83, 77, 32, 102, 105, 108, 101, 110, 97, 109, 101, 36] // "ASM filename$"
+static mut MSG_COMPLETE: [u8; 18] = [65, 115, 115, 101, 109, 98, 108, 121, 32, 99, 111, 109, 112, 108, 101, 116, 101, 36] // "Assembly complete$"
+static mut MSG_ERRORS: [u8; 16] = [65, 115, 115, 101, 109, 98, 108, 121, 32, 101, 114, 114, 111, 114, 115, 36] // "Assembly errors$"
+static mut MSG_CREATE: [u8; 26] = [67, 97, 110, 110, 111, 116, 32, 99, 114, 101, 97, 116, 101, 32, 111, 117, 116, 112, 117, 116, 32, 102, 105, 108, 101, 36] // "Cannot create output file$"
 static mut MSG_REPERR: [u8; 15] = [42,42,42,42,42,32,69,82,82,79,82,58,32,32,0] // "***** ERROR:  "
-static mut ERR_BAD: [u8; 15] = [66,97,100,32,115,116,97,116,101,109,101,110,116,36,0] // "Bad statement$"
-static mut ERR_UNDEF: [u8; 19] = [85,110,100,101,102,105,110,101,100,32,108,97,98,101,108,36,0,0,0] // "Undefined label$"
-static mut ERR_OP: [u8; 18] = [73,110,118,97,108,105,100,32,111,112,101,114,97,110,100,115,36,0] // "Invalid operands$"
-static mut ERR_SIZE: [u8; 38] = [77,105,115,115,105,110,103,32,111,114,32,105,108,108,101,103,97,108,32,111,112,101,114,97,110,100,32,115,105,122,101,32,102,108,97,103,36,0] // "Missing or illegal operand size flag$"
-static mut ERR_NUM: [u8; 13] = [66,97,100,32,110,117,109,98,101,114,36,0,0] // "Bad number$"
+static mut ERR_BAD: [u8; 14] = [66, 97, 100, 32, 115, 116, 97, 116, 101, 109, 101, 110, 116, 36] // "Bad statement$"
+static mut ERR_UNDEF: [u8; 16] = [85, 110, 100, 101, 102, 105, 110, 101, 100, 32, 108, 97, 98, 101, 108, 36] // "Undefined label$"
+static mut ERR_OP: [u8; 17] = [73, 110, 118, 97, 108, 105, 100, 32, 111, 112, 101, 114, 97, 110, 100, 115, 36] // "Invalid operands$"
+static mut ERR_SIZE: [u8; 37] = [77, 105, 115, 115, 105, 110, 103, 32, 111, 114, 32, 105, 108, 108, 101, 103, 97, 108, 32, 111, 112, 101, 114, 97, 110, 100, 32, 115, 105, 122, 101, 32, 102, 108, 97, 103, 36] // "Missing or illegal operand size flag$"
+static mut ERR_NUM: [u8; 11] = [66, 97, 100, 32, 110, 117, 109, 98, 101, 114, 36] // "Bad number$"
 static mut ERR_RANGE: [u8; 19] = [86,97,108,117,101,32,111,117,116,32,111,102,32,114,97,110,103,101,36] // "Value out of range$"
 static mut ERR_ZERO_STRING: [u8; 27] = [90,101,114,111,45,108,101,110,103,116,104,32,115,116,114,105,110,103,32,105,108,108,101,103,97,108,36] // "Zero-length string illegal$"
-static mut ERR_END_STRING: [u8; 27] = [69,110,100,32,111,102,32,115,116,114,105,110,103,32,110,111,116,32,102,111,117,110,100,36,0,0,0] // "End of string not found$"
+static mut ERR_END_STRING: [u8; 24] = [69, 110, 100, 32, 111, 102, 32, 115, 116, 114, 105, 110, 103, 32, 110, 111, 116, 32, 102, 111, 117, 110, 100, 36] // "End of string not found$"
 static mut ERR_RANGE_FORWARD: [u8; 29] = [86,97,108,117,101,32,111,117,116,32,111,102,32,114,97,110,103,101,32,40,102,111,114,119,97,114,100,41,36] // "Value out of range (forward)$"
-static mut ERR_DUP: [u8; 19] = [68,117,112,108,105,99,97,116,101,32,115,121,109,98,111,108,36,0,0] // "Duplicate symbol$"
-static mut ERR_SYNTAX: [u8; 15] = [83,121,110,116,97,120,32,101,114,114,111,114,36,0,0] // "Syntax error$"
-static mut ERR_DIVZERO: [u8; 16] = [68,105,118,105,100,101,32,98,121,32,122,101,114,111,36,0] // "Divide by zero$"
-static mut ERR_SHIFT: [u8; 24] = [83,104,105,102,116,32,99,111,117,110,116,32,109,117,115,116,32,98,101,32,49,36,0,0] // "Shift count must be 1$"
-static mut ERR_UNSUP: [u8; 23] = [85,110,115,117,112,112,111,114,116,101,100,32,100,105,114,101,99,116,105,118,101,36,0] // "Unsupported directive$"
-static mut ERR_COND: [u8; 21] = [67,111,110,100,105,116,105,111,110,97,108,32,101,114,114,111,114,36,0,0,0] // "Conditional error$"
-static mut ERR_LONG: [u8; 17] = [76,105,110,101,32,116,111,111,32,108,111,110,103,36,0,0,0] // "Line too long$"
-static mut ERR_TOOBIG: [u8; 19] = [83,111,117,114,99,101,32,116,111,111,32,108,97,114,103,101,36,0,0] // "Source too large$"
+static mut ERR_DUP: [u8; 17] = [68, 117, 112, 108, 105, 99, 97, 116, 101, 32, 115, 121, 109, 98, 111, 108, 36] // "Duplicate symbol$"
+static mut ERR_SYNTAX: [u8; 13] = [83, 121, 110, 116, 97, 120, 32, 101, 114, 114, 111, 114, 36] // "Syntax error$"
+static mut ERR_DIVZERO: [u8; 15] = [68, 105, 118, 105, 100, 101, 32, 98, 121, 32, 122, 101, 114, 111, 36] // "Divide by zero$"
+static mut ERR_SHIFT: [u8; 22] = [83, 104, 105, 102, 116, 32, 99, 111, 117, 110, 116, 32, 109, 117, 115, 116, 32, 98, 101, 32, 49, 36] // "Shift count must be 1$"
+static mut ERR_UNSUP: [u8; 22] = [85, 110, 115, 117, 112, 112, 111, 114, 116, 101, 100, 32, 100, 105, 114, 101, 99, 116, 105, 118, 101, 36] // "Unsupported directive$"
+static mut ERR_COND: [u8; 18] = [67, 111, 110, 100, 105, 116, 105, 111, 110, 97, 108, 32, 101, 114, 114, 111, 114, 36] // "Conditional error$"
+static mut ERR_LONG: [u8; 14] = [76, 105, 110, 101, 32, 116, 111, 111, 32, 108, 111, 110, 103, 36] // "Line too long$"
+static mut ERR_TOOBIG: [u8; 17] = [83, 111, 117, 114, 99, 101, 32, 116, 111, 111, 32, 108, 97, 114, 103, 101, 36] // "Source too large$"
 static mut ERR_READ: [u8; 18] = [83,111,117,114,99,101,32,114,101,97,100,32,101,114,114,111,114,36] // "Source read error$"
-static mut MSG_WRITE: [u8; 24] = [69,114,114,111,114,32,119,114,105,116,105,110,103,32,111,117,116,112,117,116,36,0,0,0] // "Error writing output$"
+static mut MSG_WRITE: [u8; 21] = [69, 114, 114, 111, 114, 32, 119, 114, 105, 116, 105, 110, 103, 32, 111, 117, 116, 112, 117, 116, 36] // "Error writing output$"
 
 @unchecked
 fn report_error(msg: *mut u8) {
@@ -415,17 +403,14 @@ fn report_error(msg: *mut u8) {
     }
 }
 
-@unchecked
 fn report_op_error() {
     unsafe { report_error(ERR_OP.as_mut_ptr()) }
 }
 
-@unchecked
 fn report_syntax_error() {
     unsafe { report_error(ERR_SYNTAX.as_mut_ptr()) }
 }
 
-@unchecked
 fn report_data_error() {
     unsafe {
         if DATA_ERR_KIND != 0 {
@@ -450,12 +435,10 @@ fn skip_ws() {
     }
 }
 
-@unchecked
 fn at_eol() -> bool {
     unsafe { P >= LINE_LEN }
 }
 
-@unchecked
 fn peek_ch() -> u8 {
     unsafe {
         if P >= LINE_LEN { return 0 }
@@ -486,52 +469,15 @@ fn read_ident() -> u16 {
     }
 }
 
-@unchecked
-fn tok_eq3(a: u8, b: u8, c: u8) -> bool {
+fn token_is(word: str) -> bool {
     unsafe {
-        TLEN == 3 && rd(TOKBUF.as_mut_ptr(), 0) == a && rd(TOKBUF.as_mut_ptr(), 1) == b && rd(TOKBUF.as_mut_ptr(), 2) == c
-    }
-}
-
-@unchecked
-fn tok_eq2(a: u8, b: u8) -> bool {
-    unsafe {
-        TLEN == 2 && rd(TOKBUF.as_mut_ptr(), 0) == a && rd(TOKBUF.as_mut_ptr(), 1) == b
-    }
-}
-
-@unchecked
-fn tok_eq4(a: u8, b: u8, c: u8, d: u8) -> bool {
-    unsafe {
-        TLEN == 4 && rd(TOKBUF.as_mut_ptr(), 0) == a && rd(TOKBUF.as_mut_ptr(), 1) == b && rd(TOKBUF.as_mut_ptr(), 2) == c && rd(TOKBUF.as_mut_ptr(), 3) == d
-    }
-}
-
-@unchecked
-fn tok_eq5(a: u8, b: u8, c: u8, d: u8, e: u8) -> bool {
-    unsafe {
-        TLEN == 5 && rd(TOKBUF.as_mut_ptr(), 0) == a && rd(TOKBUF.as_mut_ptr(), 1) == b && rd(TOKBUF.as_mut_ptr(), 2) == c && rd(TOKBUF.as_mut_ptr(), 3) == d && rd(TOKBUF.as_mut_ptr(), 4) == e
-    }
-}
-
-@unchecked
-fn tok_eq6(a: u8, b: u8, c: u8, d: u8, e: u8, f: u8) -> bool {
-    unsafe {
-        TLEN == 6 && rd(TOKBUF.as_mut_ptr(), 0) == a && rd(TOKBUF.as_mut_ptr(), 1) == b && rd(TOKBUF.as_mut_ptr(), 2) == c && rd(TOKBUF.as_mut_ptr(), 3) == d && rd(TOKBUF.as_mut_ptr(), 4) == e && rd(TOKBUF.as_mut_ptr(), 5) == f
-    }
-}
-
-@unchecked
-fn tok_eq7(a: u8, b: u8, c: u8, d: u8, e: u8, f: u8, g: u8) -> bool {
-    unsafe {
-        TLEN == 7 && rd(TOKBUF.as_mut_ptr(), 0) == a && rd(TOKBUF.as_mut_ptr(), 1) == b && rd(TOKBUF.as_mut_ptr(), 2) == c && rd(TOKBUF.as_mut_ptr(), 3) == d && rd(TOKBUF.as_mut_ptr(), 4) == e && rd(TOKBUF.as_mut_ptr(), 5) == f && rd(TOKBUF.as_mut_ptr(), 6) == g
-    }
-}
-
-@unchecked
-fn tok_eq8(a: u8, b: u8, c: u8, d: u8, e: u8, f: u8, g: u8, h: u8) -> bool {
-    unsafe {
-        TLEN == 8 && rd(TOKBUF.as_mut_ptr(), 0) == a && rd(TOKBUF.as_mut_ptr(), 1) == b && rd(TOKBUF.as_mut_ptr(), 2) == c && rd(TOKBUF.as_mut_ptr(), 3) == d && rd(TOKBUF.as_mut_ptr(), 4) == e && rd(TOKBUF.as_mut_ptr(), 5) == f && rd(TOKBUF.as_mut_ptr(), 6) == g && rd(TOKBUF.as_mut_ptr(), 7) == h
+        if TLEN as usize != word.len() { return false }
+        var i: usize = 0
+        for c in word.bytes() {
+            if TOKBUF[i] != c { return false }
+            i += 1
+        }
+        true
     }
 }
 
@@ -687,16 +633,12 @@ fn register_id(kind: u16) -> i16 {
     }
 }
 
-@unchecked
 fn reg8_id() -> i16 { register_id(1) }
 
-@unchecked
 fn reg16_id() -> i16 { register_id(2) }
 
-@unchecked
 fn seg_id() -> i16 { register_id(3) }
 
-@unchecked
 fn base_reg_id() -> i16 { register_id(4) }
 
 static mut SYM_FOUND: u8 = 0
@@ -822,7 +764,6 @@ fn add_sym(p: *mut u8, len: u16, value: u16) {
     }
 }
 
-@unchecked
 fn add_equ(p: *mut u8, len: u16, value: u16) {
     unsafe {
         add_sym(p, len, value)
@@ -844,7 +785,6 @@ fn copy_first() {
     }
 }
 
-@unchecked
 fn define_label_at(value: u16) {
     unsafe {
         if PASS == 1 {
@@ -1000,7 +940,7 @@ fn parse_factor(allow_sign: bool) -> u16 {
                 EXPR_OK = 0
                 return 0
             }
-            if tok_eq6(79, 70, 70, 83, 69, 84) {
+            if token_is("OFFSET") {
                 return parse_factor(allow_sign)
             }
             if reg8_id() >= 0 || reg16_id() >= 0 || seg_id() >= 0 {
@@ -1151,50 +1091,24 @@ fn expect_comma() -> bool {
     }
 }
 
-@unchecked
 fn copy_op1() {
-    // Snapshot the parser operand before parsing can overwrite it.
-    unsafe {
-        OP1_KIND = OP_KIND
-        OP1_REG = OP_REG
-        OP1_VAL = OP_VAL
-        OP1_RM = OP_RM
-        OP1_DISP = OP_DISP
-        OP1_HAS_DISP = OP_HAS_DISP
-        OP1_DIRECT = OP_DIRECT
-    }
+    unsafe { OP1 = OP }
 }
 
-@unchecked
 fn copy_op2() {
-    // Snapshot the parser operand before parsing can overwrite it.
-    unsafe {
-        OP2_KIND = OP_KIND
-        OP2_REG = OP_REG
-        OP2_VAL = OP_VAL
-        OP2_RM = OP_RM
-        OP2_DISP = OP_DISP
-        OP2_HAS_DISP = OP_HAS_DISP
-        OP2_DIRECT = OP_DIRECT
-    }
+    unsafe { OP2 = OP }
 }
 
 @unchecked
 fn parse_operand() -> bool {
     unsafe {
-        OP_KIND = 0
-        OP_REG = 0
-        OP_VAL = 0
-        OP_RM = 0
-        OP_DISP = 0
-        OP_HAS_DISP = 0
-        OP_DIRECT = 0
+        var parsed = Operand { kind: 0, reg: 0, value: 0, rm: 0, disp: 0, has_disp: 0, direct: 0 }
         skip_ws()
         EXPR_UNDEFINED = 0
         if at_eol() { return false }
         if peek_ch() == 91 {
             P = P + 1
-            OP_KIND = 5
+            parsed.kind = 5
             var has_base = false
             var has_index = false
             var base_code: u16 = 0
@@ -1275,28 +1189,30 @@ fn parse_operand() -> bool {
                     report_syntax_error()
                     return false
                 }
-                OP_DIRECT = 1
-                OP_RM = 6
-                OP_DISP = disp
-                OP_HAS_DISP = 1
+                parsed.direct = 1
+                parsed.rm = 6
+                parsed.disp = disp
+                parsed.has_disp = 1
+                OP = parsed
                 return true
             }
             if has_base && has_index {
-                if base_code == 7 && index_code == 4 { OP_RM = 0 }
-                else if base_code == 7 && index_code == 5 { OP_RM = 1 }
-                else if base_code == 6 && index_code == 4 { OP_RM = 2 }
-                else if base_code == 6 && index_code == 5 { OP_RM = 3 }
+                if base_code == 7 && index_code == 4 { parsed.rm = 0 }
+                else if base_code == 7 && index_code == 5 { parsed.rm = 1 }
+                else if base_code == 6 && index_code == 4 { parsed.rm = 2 }
+                else if base_code == 6 && index_code == 5 { parsed.rm = 3 }
                 else {
                     report_op_error()
                     return false
                 }
             } else if has_base {
-                OP_RM = base_code
+                parsed.rm = base_code
             } else {
-                OP_RM = index_code
+                parsed.rm = index_code
             }
-            OP_DISP = disp
-            OP_HAS_DISP = if force_disp16 { 2 } else if disp_seen { 1 } else { 0 }
+            parsed.disp = disp
+            parsed.has_disp = if force_disp16 { 2 } else if disp_seen { 1 } else { 0 }
+            OP = parsed
             return true
         }
         if is_alpha(peek_ch()) {
@@ -1305,20 +1221,23 @@ fn parse_operand() -> bool {
             if n > 0 {
                 const r8 = reg8_id()
                 if r8 >= 0 {
-                    OP_KIND = 1
-                    OP_REG = r8 as! u16
+                    parsed.kind = 1
+                    parsed.reg = r8 as! u16
+                    OP = parsed
                     return true
                 }
                 const r16 = reg16_id()
                 if r16 >= 0 {
-                    OP_KIND = 2
-                    OP_REG = r16 as! u16
+                    parsed.kind = 2
+                    parsed.reg = r16 as! u16
+                    OP = parsed
                     return true
                 }
                 const sg = seg_id()
                 if sg >= 0 {
-                    OP_KIND = 3
-                    OP_REG = sg as! u16
+                    parsed.kind = 3
+                    parsed.reg = sg as! u16
+                    OP = parsed
                     return true
                 }
                 const mid = mnemonic_id()
@@ -1329,29 +1248,32 @@ fn parse_operand() -> bool {
                         if peek_ch() == 91 {
                             return parse_operand()
                         }
-                        OP_KIND = 4
-                        OP_VAL = parse_expr()
-                        OP_DIRECT = 1
-                        OP_KIND = 5
-                        OP_RM = 6
-                        OP_DISP = OP_VAL
-                        OP_HAS_DISP = 1
+                        parsed.kind = 4
+                        parsed.value = parse_expr()
+                        parsed.direct = 1
+                        parsed.kind = 5
+                        parsed.rm = 6
+                        parsed.disp = parsed.value
+                        parsed.has_disp = 1
+                        OP = parsed
                         return true
                     }
                     report_syntax_error()
                     return false
                 }
                 P = save
-                OP_KIND = 4
-                OP_VAL = parse_expr()
+                parsed.kind = 4
+                parsed.value = parse_expr()
+                OP = parsed
                 return true
             }
             report_syntax_error()
             return false
         }
         if is_digit(peek_ch()) || peek_ch() == 36 || peek_ch() == 40 || peek_ch() == 45 || peek_ch() == 43 || peek_ch() == 39 {
-            OP_KIND = 4
-            OP_VAL = parse_expr()
+            parsed.kind = 4
+            parsed.value = parse_expr()
+            OP = parsed
             return true
         }
         report_syntax_error()
@@ -1359,7 +1281,6 @@ fn parse_operand() -> bool {
     }
 }
 
-@unchecked
 fn parse_two() -> bool {
     unsafe {
         if !parse_operand() { return false }
@@ -1374,7 +1295,6 @@ fn parse_two() -> bool {
     }
 }
 
-@unchecked
 fn parse_one() -> bool {
     unsafe {
         EXPR_FORWARD = 0
@@ -1386,7 +1306,6 @@ fn parse_one() -> bool {
 }
 
 // Output: Intel HEX and PRN streaming.
-@unchecked
 fn hex_putc(c: u8) {
     unsafe {
         if HEX_ENABLED == 0 || OUT_ERROR != 0 { return }
@@ -1396,7 +1315,6 @@ fn hex_putc(c: u8) {
     }
 }
 
-@unchecked
 fn prn_putc(c: u8) {
     unsafe {
         if OUT_ERROR != 0 { return }
@@ -1554,8 +1472,8 @@ fn emit_byte(b: u8) {
             wr(REC.as_mut_ptr(), REC_LEN as! isize, b)
             REC_LEN = REC_LEN + 1
         }
-        LC = LC + 1
-        OUT_LC = OUT_LC + 1
+        LC = LC.wrapping_add(1)
+        OUT_LC = OUT_LC.wrapping_add(1)
     }
 }
 
@@ -1570,7 +1488,6 @@ fn emit_modrm(modv: u16, regv: u16, rmv: u16) {
     emit_byte((((modv & 3) << 6) | ((regv & 7) << 3) | (rmv & 7)) as! u8)
 }
 
-@unchecked
 fn emit_mem_op(reg_field: u16, rm: u16, has_disp: u8, disp: u16, direct: u8) {
     var m: u16 = 0
     if direct != 0 {
@@ -1597,20 +1514,17 @@ fn emit_mem_op(reg_field: u16, rm: u16, has_disp: u8, disp: u16, direct: u8) {
     }
 }
 
-@unchecked
 fn emit_op1_mem(reg_field: u16) {
-    unsafe { emit_mem_op(reg_field, OP1_RM, OP1_HAS_DISP, OP1_DISP, OP1_DIRECT) }
+    unsafe { emit_mem_op(reg_field, OP1.rm, OP1.has_disp, OP1.disp, OP1.direct) }
 }
 
-@unchecked
 fn emit_op2_mem(reg_field: u16) {
-    unsafe { emit_mem_op(reg_field, OP2_RM, OP2_HAS_DISP, OP2_DISP, OP2_DIRECT) }
+    unsafe { emit_mem_op(reg_field, OP2.rm, OP2.has_disp, OP2.disp, OP2.direct) }
 }
 
-@unchecked
 fn emit_rel8(target: u16, opcode: u8) {
     const (pc, pass, forward) = unsafe { (LC, PASS, EXPR_FORWARD) }
-    const disp = (target as! i32 - (pc as! i32 + 1)) as! i16
+    const disp = target.wrapping_sub(pc.wrapping_add(1)) as! i16
     if disp < -128 || disp > 127 {
         if pass == 2 {
             if forward != 0 {
@@ -1633,7 +1547,6 @@ fn emit_rel8(target: u16, opcode: u8) {
     emit_byte((disp & 0xFF) as! u8)
 }
 
-@unchecked
 fn emit_rel16(target: u16, unresolved: u8) {
     // Called after the opcode byte was emitted, so LC points at
     // the first displacement byte; the next instruction is LC+2.
@@ -1642,14 +1555,14 @@ fn emit_rel16(target: u16, unresolved: u8) {
     if unresolved != 0 {
         emit_word(0)
     } else {
-        emit_word((target - (unsafe { LC } + 2)) as! u16)
+        const pc = unsafe { LC }
+        emit_word(target.wrapping_sub(pc.wrapping_add(2)))
     }
 }
 
 // Resolve an operand that may be a bare expression used as
 // direct memory when paired with a register. Returns true
 // when the operand should be treated as memory.
-@unchecked
 fn emit_mov_byte_immediate(value: u16) -> bool {
     unsafe {
         if EXPR_UNDEFINED != 0 {
@@ -1691,79 +1604,79 @@ fn do_mov() {
     unsafe {
         const forced_width = parse_width_prefix()
         if !parse_two() { return }
-        if OP1_KIND == 3 && OP1_REG == 1 {
+        if OP1.kind == 3 && OP1.reg == 1 {
             report_op_error()
             return
         }
         if forced_width != 0 {
-            if (OP1_KIND == 1 || OP2_KIND == 1) && forced_width != 1 {
+            if (OP1.kind == 1 || OP2.kind == 1) && forced_width != 1 {
                 report_op_error()
                 return
             }
-            if (OP1_KIND == 2 || OP2_KIND == 2 || OP1_KIND == 3 || OP2_KIND == 3) && forced_width != 2 {
+            if (OP1.kind == 2 || OP2.kind == 2 || OP1.kind == 3 || OP2.kind == 3) && forced_width != 2 {
                 report_op_error()
                 return
             }
         }
-        if (OP1_KIND == 1 || OP1_KIND == 2) && OP1_KIND == OP2_KIND {
-            emit_byte(if OP1_KIND == 1 { 0x88 } else { 0x89 })
-            emit_modrm(3, OP2_REG, OP1_REG)
+        if (OP1.kind == 1 || OP1.kind == 2) && OP1.kind == OP2.kind {
+            emit_byte(if OP1.kind == 1 { 0x88 } else { 0x89 })
+            emit_modrm(3, OP2.reg, OP1.reg)
             return
         }
-        if (OP1_KIND == 1 || OP1_KIND == 2) && OP2_KIND == 4 {
-            emit_byte(((if OP1_KIND == 1 { 0xB0 } else { 0xB8 }) + OP1_REG) as! u8)
-            if OP1_KIND == 1 {
-                if !emit_mov_byte_immediate(OP2_VAL) { return }
-            } else { emit_word(OP2_VAL) }
+        if (OP1.kind == 1 || OP1.kind == 2) && OP2.kind == 4 {
+            emit_byte(((if OP1.kind == 1 { 0xB0 } else { 0xB8 }) + OP1.reg) as! u8)
+            if OP1.kind == 1 {
+                if !emit_mov_byte_immediate(OP2.value) { return }
+            } else { emit_word(OP2.value) }
             return
         }
-        if (OP1_KIND == 1 || OP1_KIND == 2) && OP2_KIND == 5 {
-            if OP2_DIRECT != 0 && OP1_REG == 0 {
-                emit_byte(if OP1_KIND == 1 { 0xA0 } else { 0xA1 })
-                emit_word(OP2_DISP)
+        if (OP1.kind == 1 || OP1.kind == 2) && OP2.kind == 5 {
+            if OP2.direct != 0 && OP1.reg == 0 {
+                emit_byte(if OP1.kind == 1 { 0xA0 } else { 0xA1 })
+                emit_word(OP2.disp)
             } else {
-                emit_byte(if OP1_KIND == 1 { 0x8A } else { 0x8B })
-                emit_op2_mem(OP1_REG)
+                emit_byte(if OP1.kind == 1 { 0x8A } else { 0x8B })
+                emit_op2_mem(OP1.reg)
             }
             return
         }
-        if OP1_KIND == 5 && (OP2_KIND == 1 || OP2_KIND == 2) {
-            if OP1_DIRECT != 0 && OP2_REG == 0 {
-                emit_byte(if OP2_KIND == 1 { 0xA2 } else { 0xA3 })
-                emit_word(OP1_DISP)
+        if OP1.kind == 5 && (OP2.kind == 1 || OP2.kind == 2) {
+            if OP1.direct != 0 && OP2.reg == 0 {
+                emit_byte(if OP2.kind == 1 { 0xA2 } else { 0xA3 })
+                emit_word(OP1.disp)
             } else {
-                emit_byte(if OP2_KIND == 1 { 0x88 } else { 0x89 })
-                emit_op1_mem(OP2_REG)
+                emit_byte(if OP2.kind == 1 { 0x88 } else { 0x89 })
+                emit_op1_mem(OP2.reg)
             }
             return
         }
-        if OP1_KIND == 5 && OP2_KIND == 4 {
+        if OP1.kind == 5 && OP2.kind == 4 {
             const width = if forced_width == 1 { 1 } else { 2 }
             emit_byte(if width == 1 { 0xC6 } else { 0xC7 })
             emit_op1_mem(0)
             if width == 1 {
-                if !emit_mov_byte_immediate(OP2_VAL) { return }
+                if !emit_mov_byte_immediate(OP2.value) { return }
             } else {
-                emit_word(if EXPR_UNDEFINED != 0 { 0 } else { OP2_VAL })
+                emit_word(if EXPR_UNDEFINED != 0 { 0 } else { OP2.value })
             }
             return
         }
-        if OP1_KIND == 3 && (OP2_KIND == 2 || OP2_KIND == 5) {
+        if OP1.kind == 3 && (OP2.kind == 2 || OP2.kind == 5) {
             emit_byte(0x8E)
-            if OP2_KIND == 2 { emit_modrm(3, OP1_REG, OP2_REG) }
-            else { emit_op2_mem(OP1_REG) }
+            if OP2.kind == 2 { emit_modrm(3, OP1.reg, OP2.reg) }
+            else { emit_op2_mem(OP1.reg) }
             return
         }
-        if (OP1_KIND == 2 || OP1_KIND == 5) && OP2_KIND == 3 {
+        if (OP1.kind == 2 || OP1.kind == 5) && OP2.kind == 3 {
             emit_byte(0x8C)
-            if OP1_KIND == 2 { emit_modrm(3, OP2_REG, OP1_REG) }
-            else { emit_op1_mem(OP2_REG) }
+            if OP1.kind == 2 { emit_modrm(3, OP2.reg, OP1.reg) }
+            else { emit_op1_mem(OP2.reg) }
             return
         }
         // Bare expression as direct memory paired with a register.
-        if OP1_KIND == 4 && (OP2_KIND == 1 || OP2_KIND == 2) {
-            emit_byte(if OP2_KIND == 1 { 0x88 } else { 0x89 })
-            emit_mem_op(OP2_REG, 6, 1, OP1_VAL, 1)
+        if OP1.kind == 4 && (OP2.kind == 1 || OP2.kind == 2) {
+            emit_byte(if OP2.kind == 1 { 0x88 } else { 0x89 })
+            emit_mem_op(OP2.reg, 6, 1, OP1.value, 1)
             return
         }
         report_op_error()
@@ -1777,7 +1690,7 @@ fn do_esc() {
         copy_op1()
         const selector_undefined = EXPR_UNDEFINED
         const selector_forward = EXPR_FORWARD
-        if OP1_KIND != 4 {
+        if OP1.kind != 4 {
             report_op_error()
             return
         }
@@ -1788,36 +1701,37 @@ fn do_esc() {
             }
             return
         }
-        if OP1_VAL >= 64 {
+        if OP1.value >= 64 {
             report_error(ERR_RANGE.as_mut_ptr())
             return
         }
-        const reg = OP1_VAL & 7
-        emit_byte((0xD8 | (OP1_VAL >> 3)) as! u8)
+        const reg = OP1.value & 7
+        emit_byte((0xD8 | (OP1.value >> 3)) as! u8)
         if !expect_comma() { return }
         if !parse_operand() { return }
         copy_op2()
-        if OP2_KIND == 5 {
+        if OP2.kind == 5 {
             emit_op2_mem(reg)
-        } else if OP2_KIND != 4 {
+        } else if OP2.kind != 4 {
             report_op_error()
         } else if EXPR_UNDEFINED != 0 || EXPR_FORWARD != 0 {
             if UNDEF_REPORTED == 0 {
                 report_error(ERR_UNDEF.as_mut_ptr())
                 UNDEF_REPORTED = 1
             }
-        } else if OP2_VAL >= 8 {
+        } else if OP2.value >= 8 {
             report_error(ERR_RANGE.as_mut_ptr())
         } else {
-            emit_modrm(3, reg, OP2_VAL)
+            emit_modrm(3, reg, OP2.value)
         }
     }
 }
-@unchecked
 fn parse_x87_register() -> bool {
     unsafe {
         if !parse_x87_index() { return false }
-        OP1_VAL = OP_VAL
+        var first = OP1
+        first.value = OP.value
+        OP1 = first
         skip_ws()
         if !at_eol() { report_op_error(); return false }
         true
@@ -1847,7 +1761,7 @@ fn parse_x87_memory(legal: u16) -> u16 {
             P = save
         }
         if peek_ch() != 91 { P = save; return 255 }
-        if !parse_operand() || OP_KIND != 5 || !at_eol() {
+        if !parse_operand() || OP.kind != 5 || !at_eol() {
             report_op_error()
             return 254
         }
@@ -1859,12 +1773,11 @@ fn parse_x87_memory(legal: u16) -> u16 {
     }
 }
 
-@unchecked
 fn emit_x87_memory(no_wait: bool, opcode: u16, reg_field: u16) {
     unsafe {
         if !no_wait { emit_byte(0x9B) }
         emit_byte(opcode as! u8)
-        emit_mem_op(reg_field, OP_RM, OP_HAS_DISP, OP_DISP, OP_DIRECT)
+        emit_mem_op(reg_field, OP.rm, OP.has_disp, OP.disp, OP.direct)
     }
 }
 
@@ -1892,19 +1805,19 @@ fn do_x87_stack(id: u16) {
         if !no_wait { emit_byte(0x9B) }
         if op_id == 201 {
             emit_byte(0xD9)
-            emit_byte((0xC8 + OP1_VAL) as! u8)
+            emit_byte((0xC8 + OP1.value) as! u8)
         } else if op_id == 202 {
             emit_byte(0xDD)
-            emit_byte((0xC0 + OP1_VAL) as! u8)
+            emit_byte((0xC0 + OP1.value) as! u8)
         } else if op_id == 203 {
             emit_byte(0xD9)
-            emit_byte((0xC0 + OP1_VAL) as! u8)
+            emit_byte((0xC0 + OP1.value) as! u8)
         } else if op_id == 204 {
             emit_byte(0xDD)
-            emit_byte((0xD0 + OP1_VAL) as! u8)
+            emit_byte((0xD0 + OP1.value) as! u8)
         } else if op_id == 205 {
             emit_byte(0xDD)
-            emit_byte((0xD8 + OP1_VAL) as! u8)
+            emit_byte((0xD8 + OP1.value) as! u8)
         }
     }
 }
@@ -1914,22 +1827,24 @@ fn do_x87_stack(id: u16) {
 fn parse_x87_index() -> bool {
     unsafe {
         skip_ws()
-        if read_ident() != 2 || !tok_eq2(83, 84) {
+        if read_ident() != 2 || !token_is("ST") {
             report_op_error()
             return false
         }
-        OP_VAL = 0
+        var index = OP
+        index.value = 0
         skip_ws()
         if peek_ch() == 40 {
             P = P + 1
             skip_ws()
-            OP_VAL = parse_expr()
-            if EXPR_OK == 0 || peek_ch() != 41 || OP_VAL > 7 {
+            index.value = parse_expr()
+            if EXPR_OK == 0 || peek_ch() != 41 || index.value > 7 {
                 report_op_error()
                 return false
             }
             P = P + 1
         }
+        OP = index
         true
     }
 }
@@ -1965,12 +1880,12 @@ fn do_x87_arith(id: u16) {
             return
         }
         if !parse_x87_index() { return }
-        const first = OP_VAL
+        const first = OP.value
         if !expect_comma() || !parse_x87_index() {
             report_op_error()
             return
         }
-        const second = OP_VAL
+        const second = OP.value
         skip_ws()
         if !at_eol() || (first != 0 && second != 0) || (op_id >= 212 && first == 0) {
             report_op_error()
@@ -2088,11 +2003,11 @@ fn do_seg() {
             return
         }
         if !parse_one_size() { return }
-        if OP1_KIND != 3 {
+        if OP1.kind != 3 {
             report_op_error()
             return
         }
-        emit_byte((0x26 + (OP1_REG << 3)) as! u8)
+        emit_byte((0x26 + (OP1.reg << 3)) as! u8)
     }
 }
 
@@ -2126,24 +2041,26 @@ fn do_x87_compare(id: u16) {
         P = P + 1
         if peek_ch() != 84 { report_op_error(); return }
         P = P + 1
-        OP_VAL = 0
+        var index = OP
+        index.value = 0
         skip_ws()
         if peek_ch() == 40 {
             P = P + 1
             skip_ws()
             EXPR_OK = 1
-            OP_VAL = parse_expr()
-            if EXPR_OK == 0 || peek_ch() != 41 || OP_VAL > 7 {
+            index.value = parse_expr()
+            if EXPR_OK == 0 || peek_ch() != 41 || index.value > 7 {
                 report_op_error()
                 return
             }
             P = P + 1
         }
         skip_ws()
+        OP = index
         if !at_eol() { report_op_error(); return }
         if !no_wait { emit_byte(0x9B) }
         emit_byte(0xD8)
-        emit_byte(((if op_id == 255 { 0xD0 } else { 0xD8 }) | OP_VAL) as! u8)
+        emit_byte(((if op_id == 255 { 0xD0 } else { 0xD8 }) | OP.value) as! u8)
     }
 }
 
@@ -2176,7 +2093,6 @@ fn do_8087_control(id: u16) {
     }
 }
 
-@unchecked
 fn alu_base(id: u16) -> u16 {
     if id == 2 { return 0 }
     if id == 8 { return 1 }
@@ -2202,69 +2118,68 @@ fn do_alu(id: u16) {
         copy_op2()
         const base = alu_base(id)
         // reg,reg
-        if (OP1_KIND == 1 || OP1_KIND == 2) && ((OP2_KIND == 1 || OP2_KIND == 2) || OP2_KIND == 5) {
-            if OP2_KIND != 5 && OP1_KIND != OP2_KIND {
+        if (OP1.kind == 1 || OP1.kind == 2) && ((OP2.kind == 1 || OP2.kind == 2) || OP2.kind == 5) {
+            if OP2.kind != 5 && OP1.kind != OP2.kind {
                 report_op_error()
                 return
             }
-            const opcode = (base << 3) | (if OP1_KIND == 1 { 2 } else { 3 })
+            const opcode = (base << 3) | (if OP1.kind == 1 { 2 } else { 3 })
             emit_byte(opcode as! u8)
-            if OP2_KIND == 5 { emit_op2_mem(OP1_REG) }
-            else { emit_modrm(3, OP1_REG, OP2_REG) }
+            if OP2.kind == 5 { emit_op2_mem(OP1.reg) }
+            else { emit_modrm(3, OP1.reg, OP2.reg) }
             return
         }
-        if OP1_KIND == 5 && (OP2_KIND == 1 || OP2_KIND == 2) {
-            const opcode = (base << 3) | (if OP2_KIND == 1 { 0 } else { 1 })
+        if OP1.kind == 5 && (OP2.kind == 1 || OP2.kind == 2) {
+            const opcode = (base << 3) | (if OP2.kind == 1 { 0 } else { 1 })
             emit_byte(opcode as! u8)
-            emit_op1_mem(OP2_REG)
+            emit_op1_mem(OP2.reg)
             return
         }
         // reg,imm
-        if ((OP1_KIND == 1 || OP1_KIND == 2 || OP1_KIND == 5) && OP2_KIND == 4) {
-            const reg_operand = OP1_KIND == 1 || OP1_KIND == 2
-            const width = if reg_operand { OP1_KIND } else { forced_width }
+        if ((OP1.kind == 1 || OP1.kind == 2 || OP1.kind == 5) && OP2.kind == 4) {
+            const reg_operand = OP1.kind == 1 || OP1.kind == 2
+            const width = if reg_operand { OP1.kind } else { forced_width }
             if width == 0 || (reg_operand && forced_width != 0 && forced_width != width) {
                 report_op_error()
                 return
             }
             // The accumulator form has no sign-extended immediate.
-            const accumulator = reg_operand && OP1_REG == 0
-            const short_word = width == 2 && !accumulator && id >= 2 && id <= 6 && EXPR_FORWARD == 0 && EXPR_UNDEFINED == 0 && (OP2_VAL >= 0xFF80 || OP2_VAL <= 0x7F)
+            const accumulator = reg_operand && OP1.reg == 0
+            const short_word = width == 2 && !accumulator && id >= 2 && id <= 6 && EXPR_FORWARD == 0 && EXPR_UNDEFINED == 0 && (OP2.value >= 0xFF80 || OP2.value <= 0x7F)
             if width == 1 {
                 if accumulator { emit_byte((0x04 + (base << 3)) as! u8) }
                 else {
-                    emit_byte(if EXPR_FORWARD == 0 && EXPR_UNDEFINED == 0 && (OP2_VAL >= 0xFF80 || OP2_VAL <= 0x7F) { 0x82 } else { 0x80 })
-                    if reg_operand { emit_modrm(3, base, OP1_REG) }
+                    emit_byte(if EXPR_FORWARD == 0 && EXPR_UNDEFINED == 0 && (OP2.value >= 0xFF80 || OP2.value <= 0x7F) { 0x82 } else { 0x80 })
+                    if reg_operand { emit_modrm(3, base, OP1.reg) }
                     else { emit_op1_mem(base) }
                 }
-                if !emit_mov_byte_immediate(OP2_VAL) { return }
+                if !emit_mov_byte_immediate(OP2.value) { return }
             } else {
                 if accumulator { emit_byte((0x05 + (base << 3)) as! u8) }
                 else {
                     emit_byte(if short_word { 0x83 } else { 0x81 })
-                    if reg_operand { emit_modrm(3, base, OP1_REG) }
+                    if reg_operand { emit_modrm(3, base, OP1.reg) }
                     else { emit_op1_mem(base) }
                 }
-                if short_word { emit_byte((OP2_VAL & 0xFF) as! u8) }
-                else { emit_word(OP2_VAL) }
+                if short_word { emit_byte((OP2.value & 0xFF) as! u8) }
+                else { emit_word(OP2.value) }
             }
             return
         }
         // Bare expression as direct memory with a register.
-        if OP1_KIND == 4 && (OP2_KIND == 1 || OP2_KIND == 2) {
-            if OP2_KIND == 1 {
+        if OP1.kind == 4 && (OP2.kind == 1 || OP2.kind == 2) {
+            if OP2.kind == 1 {
                 emit_byte(((base << 3) | 0) as! u8)
             } else {
                 emit_byte(((base << 3) | 1) as! u8)
             }
-            emit_mem_op(OP2_REG, 6, 1, OP1_VAL, 1)
+            emit_mem_op(OP2.reg, 6, 1, OP1.value, 1)
             return
         }
         report_op_error()
     }
 }
 
-@unchecked
 fn do_test() {
     unsafe {
         const forced_width = parse_width_prefix()
@@ -2275,56 +2190,56 @@ fn do_test() {
         EXPR_UNDEFINED = 0
         if !parse_operand() { return }
         copy_op2()
-        if (OP1_KIND == 1 || OP1_KIND == 2) && ((OP2_KIND == 1 || OP2_KIND == 2) || OP2_KIND == 5) {
-            if (OP2_KIND != 5 && OP1_KIND != OP2_KIND) || (forced_width != 0 && forced_width != OP1_KIND) {
+        if (OP1.kind == 1 || OP1.kind == 2) && ((OP2.kind == 1 || OP2.kind == 2) || OP2.kind == 5) {
+            if (OP2.kind != 5 && OP1.kind != OP2.kind) || (forced_width != 0 && forced_width != OP1.kind) {
                 report_op_error()
                 return
             }
-            emit_byte(if OP1_KIND == 1 { 0x84 } else { 0x85 })
-            if OP2_KIND == 5 { emit_op2_mem(OP1_REG) }
-            else { emit_modrm(3, OP2_REG, OP1_REG) }
+            emit_byte(if OP1.kind == 1 { 0x84 } else { 0x85 })
+            if OP2.kind == 5 { emit_op2_mem(OP1.reg) }
+            else { emit_modrm(3, OP2.reg, OP1.reg) }
             return
         }
-        if OP1_KIND == 5 && (OP2_KIND == 1 || OP2_KIND == 2) {
-            if forced_width != 0 && forced_width != OP2_KIND {
+        if OP1.kind == 5 && (OP2.kind == 1 || OP2.kind == 2) {
+            if forced_width != 0 && forced_width != OP2.kind {
                 report_op_error()
                 return
             }
-            emit_byte(if OP2_KIND == 1 { 0x84 } else { 0x85 })
-            emit_op1_mem(OP2_REG)
+            emit_byte(if OP2.kind == 1 { 0x84 } else { 0x85 })
+            emit_op1_mem(OP2.reg)
             return
         }
-        if (OP1_KIND == 1 || OP1_KIND == 2) && OP2_KIND == 4 {
-            if forced_width != 0 && forced_width != OP1_KIND {
+        if (OP1.kind == 1 || OP1.kind == 2) && OP2.kind == 4 {
+            if forced_width != 0 && forced_width != OP1.kind {
                 report_op_error()
                 return
             }
-            if OP1_KIND == 1 {
-                if OP1_REG == 0 {
+            if OP1.kind == 1 {
+                if OP1.reg == 0 {
                     emit_byte(0xA8)
                 } else {
                     emit_byte(0xF6)
-                    emit_modrm(3, 0, OP1_REG)
+                    emit_modrm(3, 0, OP1.reg)
                 }
-                if OP1_KIND == 1 && !emit_mov_byte_immediate(OP2_VAL) { return }
+                if OP1.kind == 1 && !emit_mov_byte_immediate(OP2.value) { return }
             } else {
-                if OP1_REG == 0 {
+                if OP1.reg == 0 {
                     emit_byte(0xA9)
                 } else {
                     emit_byte(0xF7)
-                    emit_modrm(3, 0, OP1_REG)
+                    emit_modrm(3, 0, OP1.reg)
                 }
-                emit_word(OP2_VAL)
+                emit_word(OP2.value)
             }
             return
         }
-        if OP1_KIND == 5 && OP2_KIND == 4 {
+        if OP1.kind == 5 && OP2.kind == 4 {
             emit_byte(if forced_width == 1 { 0xF6 } else { 0xF7 })
             emit_op1_mem(0)
             if forced_width == 1 {
-                if !emit_mov_byte_immediate(OP2_VAL) { return }
+                if !emit_mov_byte_immediate(OP2.value) { return }
             } else {
-                emit_word(OP2_VAL)
+                emit_word(OP2.value)
             }
             return
         }
@@ -2332,7 +2247,6 @@ fn do_test() {
     }
 }
 
-@unchecked
 fn parse_inc_dec_operand() -> bool {
     unsafe {
         const width = parse_width_prefix()
@@ -2351,12 +2265,12 @@ fn do_inc_dec(id: u16) {
     unsafe {
         if !parse_inc_dec_operand() { return }
         const digit: u16 = if id == 11 { 0 } else { 1 }
-        if OP1_KIND == 1 {
+        if OP1.kind == 1 {
             emit_byte(0xFE)
-            emit_modrm(3, digit, OP1_REG)
-        } else if OP1_KIND == 2 {
-            emit_byte(((if id == 11 { 0x40 } else { 0x48 }) + OP1_REG) as! u8)
-        } else if OP1_KIND == 5 {
+            emit_modrm(3, digit, OP1.reg)
+        } else if OP1.kind == 2 {
+            emit_byte(((if id == 11 { 0x40 } else { 0x48 }) + OP1.reg) as! u8)
+        } else if OP1.kind == 5 {
             emit_byte(if INC_DEC_BYTE != 0 { 0xFE } else { 0xFF })
             emit_op1_mem(digit)
         } else {
@@ -2365,7 +2279,6 @@ fn do_inc_dec(id: u16) {
     }
 }
 
-@unchecked
 fn parse_one_size() -> bool {
     unsafe {
         INC_DEC_BYTE = if parse_width_prefix() == 1 { 1 } else { 0 }
@@ -2373,17 +2286,15 @@ fn parse_one_size() -> bool {
     }
 }
 
-@unchecked
 fn emit_group_unary(digit: u16, byte_op: u8, word_op: u8) {
     unsafe {
-        if OP1_KIND == 1 { emit_byte(byte_op); emit_modrm(3, digit, OP1_REG) }
-        else if OP1_KIND == 2 { emit_byte(word_op); emit_modrm(3, digit, OP1_REG) }
-        else if OP1_KIND == 5 { emit_byte(if INC_DEC_BYTE != 0 { byte_op } else { word_op }); emit_op1_mem(digit) }
+        if OP1.kind == 1 { emit_byte(byte_op); emit_modrm(3, digit, OP1.reg) }
+        else if OP1.kind == 2 { emit_byte(word_op); emit_modrm(3, digit, OP1.reg) }
+        else if OP1.kind == 5 { emit_byte(if INC_DEC_BYTE != 0 { byte_op } else { word_op }); emit_op1_mem(digit) }
         else { report_op_error() }
     }
 }
 
-@unchecked
 fn do_neg_not(id: u16) {
     unsafe {
         if !parse_one_size() { return }
@@ -2407,10 +2318,10 @@ fn do_mul_div(id: u16) {
             if id == 66 { digit = 5 }
             if id == 67 { digit = 6 }
             if id == 68 { digit = 7 }
-            if OP1_KIND == 1 && OP1_REG == 0 && OP2_KIND == 1 { emit_byte(0xF6); emit_modrm(3, digit, OP2_REG) }
-            else if OP1_KIND == 2 && OP1_REG == 0 && OP2_KIND == 2 { emit_byte(0xF7); emit_modrm(3, digit, OP2_REG) }
-            else if OP1_KIND == 1 && OP1_REG == 0 && OP2_KIND == 5 { emit_byte(0xF6); emit_op2_mem(digit) }
-            else if OP1_KIND == 2 && OP1_REG == 0 && OP2_KIND == 5 { emit_byte(0xF7); emit_op2_mem(digit) }
+            if OP1.kind == 1 && OP1.reg == 0 && OP2.kind == 1 { emit_byte(0xF6); emit_modrm(3, digit, OP2.reg) }
+            else if OP1.kind == 2 && OP1.reg == 0 && OP2.kind == 2 { emit_byte(0xF7); emit_modrm(3, digit, OP2.reg) }
+            else if OP1.kind == 1 && OP1.reg == 0 && OP2.kind == 5 { emit_byte(0xF6); emit_op2_mem(digit) }
+            else if OP1.kind == 2 && OP1.reg == 0 && OP2.kind == 5 { emit_byte(0xF7); emit_op2_mem(digit) }
             else { report_op_error() }
             return
         }
@@ -2424,7 +2335,6 @@ fn do_mul_div(id: u16) {
     }
 }
 
-@unchecked
 fn shift_digit(id: u16) -> u16 {
     if id == 15 { return 4 }
     if id == 17 { return 5 }
@@ -2436,7 +2346,6 @@ fn shift_digit(id: u16) -> u16 {
     4
 }
 
-@unchecked
 fn do_shift(id: u16) {
     unsafe {
         if !parse_one_size() { return }
@@ -2445,39 +2354,38 @@ fn do_shift(id: u16) {
             if !parse_operand() { return }
             copy_op2()
         } else {
-            OP2_KIND = 0
-            OP2_VAL = 1
+            OP2 = Operand { kind: 0, reg: 0, value: 1, rm: 0, disp: 0, has_disp: 0, direct: 0 }
         }
         const digit = shift_digit(id)
-        if (OP2_KIND == 0 || OP2_KIND == 4) && OP2_VAL == 1 {
-            if OP1_KIND == 1 || (OP1_KIND == 5 && INC_DEC_BYTE != 0) {
+        if (OP2.kind == 0 || OP2.kind == 4) && OP2.value == 1 {
+            if OP1.kind == 1 || (OP1.kind == 5 && INC_DEC_BYTE != 0) {
                 emit_byte(0xD0)
-                if OP1_KIND == 1 { emit_modrm(3, digit, OP1_REG) }
+                if OP1.kind == 1 { emit_modrm(3, digit, OP1.reg) }
                 else { emit_op1_mem(digit) }
-            } else if OP1_KIND == 2 || OP1_KIND == 5 {
+            } else if OP1.kind == 2 || OP1.kind == 5 {
                 emit_byte(0xD1)
-                if OP1_KIND == 2 { emit_modrm(3, digit, OP1_REG) }
+                if OP1.kind == 2 { emit_modrm(3, digit, OP1.reg) }
                 else { emit_op1_mem(digit) }
             } else {
                 report_op_error()
             }
             return
         }
-        if OP2_KIND == 1 && OP2_REG == 1 {
-            if OP1_KIND == 1 || (OP1_KIND == 5 && INC_DEC_BYTE != 0) {
+        if OP2.kind == 1 && OP2.reg == 1 {
+            if OP1.kind == 1 || (OP1.kind == 5 && INC_DEC_BYTE != 0) {
                 emit_byte(0xD2)
-                if OP1_KIND == 1 { emit_modrm(3, digit, OP1_REG) }
+                if OP1.kind == 1 { emit_modrm(3, digit, OP1.reg) }
                 else { emit_op1_mem(digit) }
-            } else if OP1_KIND == 2 || OP1_KIND == 5 {
+            } else if OP1.kind == 2 || OP1.kind == 5 {
                 emit_byte(0xD3)
-                if OP1_KIND == 2 { emit_modrm(3, digit, OP1_REG) }
+                if OP1.kind == 2 { emit_modrm(3, digit, OP1.reg) }
                 else { emit_op1_mem(digit) }
             } else {
                 report_op_error()
             }
             return
         }
-        if OP2_KIND == 4 {
+        if OP2.kind == 4 {
             report_error(ERR_SHIFT.as_mut_ptr())
             return
         }
@@ -2494,21 +2402,19 @@ fn do_stack_op(is_pop: bool) {
             skip_ws()
         }
         if !parse_one() { return }
-        if OP1_KIND == 2 {
-            emit_byte(((if is_pop { 0x58 } else { 0x50 }) + OP1_REG) as! u8)
-        } else if OP1_KIND == 3 {
-            emit_byte(((if is_pop { 7 } else { 6 }) + (OP1_REG << 3)) as! u8)
-        } else if OP1_KIND == 5 {
+        if OP1.kind == 2 {
+            emit_byte(((if is_pop { 0x58 } else { 0x50 }) + OP1.reg) as! u8)
+        } else if OP1.kind == 3 {
+            emit_byte(((if is_pop { 7 } else { 6 }) + (OP1.reg << 3)) as! u8)
+        } else if OP1.kind == 5 {
             emit_byte(if is_pop { 0x8F } else { 0xFF })
             emit_op1_mem(if is_pop { 0 } else { 6 })
         } else { report_op_error() }
     }
 }
 
-@unchecked
 fn do_push() { do_stack_op(false) }
 
-@unchecked
 fn do_pop() { do_stack_op(true) }
 
 @unchecked
@@ -2521,15 +2427,15 @@ fn do_transfer(call_op: bool) {
             far_indirect = true
         }
         if !parse_one() { return }
-        if OP1_KIND == 4 && far_indirect {
+        if OP1.kind == 4 && far_indirect {
             report_op_error()
-        } else if OP1_KIND == 4 {
-            const target = OP1_VAL
+        } else if OP1.kind == 4 {
+            const target = OP1.value
             const target_undefined = EXPR_UNDEFINED
             if expect_comma() {
                 if !parse_operand() { return }
-                if OP_KIND != 4 { report_op_error(); return }
-                const segment = OP_VAL
+                if OP.kind != 4 { report_op_error(); return }
+                const segment = OP.value
                 const segment_undefined = EXPR_UNDEFINED
                 emit_byte(if call_op { 0x9A } else { 0xEA })
                 emit_word(if target_undefined != 0 { 0 } else { target })
@@ -2538,35 +2444,32 @@ fn do_transfer(call_op: bool) {
             }
             emit_byte(if call_op { 0xE8 } else { 0xE9 })
             emit_rel16(target, target_undefined)
-        } else if OP1_KIND == 5 {
+        } else if OP1.kind == 5 {
             emit_byte(0xFF)
             emit_op1_mem(if far_indirect { if call_op { 3 } else { 5 } } else { if call_op { 2 } else { 4 } })
-        } else if OP1_KIND == 2 {
+        } else if OP1.kind == 2 {
             if far_indirect { report_op_error() } else {
                 emit_byte(0xFF)
-                emit_modrm(3, if call_op { 2 } else { 4 }, OP1_REG)
+                emit_modrm(3, if call_op { 2 } else { 4 }, OP1.reg)
             }
         } else { report_op_error() }
     }
 }
 
-@unchecked
 fn do_jmp() { do_transfer(false) }
 
-@unchecked
 fn do_call() { do_transfer(true) }
 
 @unchecked
 fn do_rel8(opcode: u8) {
     unsafe {
         if !parse_one() { return }
-        if OP1_KIND != 4 { report_op_error(); return }
+        if OP1.kind != 4 { report_op_error(); return }
         emit_byte(opcode)
-        if EXPR_UNDEFINED != 0 { emit_byte(0) } else { emit_rel8(OP1_VAL, opcode) }
+        if EXPR_UNDEFINED != 0 { emit_byte(0) } else { emit_rel8(OP1.value, opcode) }
     }
 }
 
-@unchecked
 fn do_lea_lds_les(id: u16) {
     unsafe {
         skip_ws()
@@ -2577,15 +2480,15 @@ fn do_lea_lds_les(id: u16) {
             P = operand_start
         }
         if !parse_two() { return }
-        if OP1_KIND != 2 {
+        if OP1.kind != 2 {
             report_op_error()
             return
         }
-        if OP2_KIND == 5 {
+        if OP2.kind == 5 {
             if id == 34 { emit_byte(0x8D) }
             if id == 35 { emit_byte(0xC5) }
             if id == 36 { emit_byte(0xC4) }
-            emit_op2_mem(OP1_REG)
+            emit_op2_mem(OP1.reg)
         } else {
             report_op_error()
         }
@@ -2602,56 +2505,55 @@ fn do_xchg() {
             P = operand_start
         }
         if !parse_two() { return }
-        if OP1_KIND == 2 && OP2_KIND == 2 {
-            if OP1_REG == 0 {
-                emit_byte((0x90 + OP2_REG) as! u8)
+        if OP1.kind == 2 && OP2.kind == 2 {
+            if OP1.reg == 0 {
+                emit_byte((0x90 + OP2.reg) as! u8)
                 return
             }
-            if OP2_REG == 0 {
-                emit_byte((0x90 + OP1_REG) as! u8)
+            if OP2.reg == 0 {
+                emit_byte((0x90 + OP1.reg) as! u8)
                 return
             }
             emit_byte(0x87)
-            emit_modrm(3, OP1_REG, OP2_REG)
+            emit_modrm(3, OP1.reg, OP2.reg)
             return
         }
-        if OP1_KIND == 1 && OP2_KIND == 1 {
+        if OP1.kind == 1 && OP2.kind == 1 {
             emit_byte(0x86)
-            emit_modrm(3, OP1_REG, OP2_REG)
+            emit_modrm(3, OP1.reg, OP2.reg)
             return
         }
-        if OP1_KIND == 5 && OP2_KIND == 2 {
+        if OP1.kind == 5 && OP2.kind == 2 {
             emit_byte(0x87)
-            emit_op1_mem(OP2_REG)
+            emit_op1_mem(OP2.reg)
             return
         }
-        if OP1_KIND == 2 && OP2_KIND == 5 {
+        if OP1.kind == 2 && OP2.kind == 5 {
             emit_byte(0x87)
-            emit_op2_mem(OP1_REG)
+            emit_op2_mem(OP1.reg)
             return
         }
-        if OP1_KIND == 5 && OP2_KIND == 1 {
+        if OP1.kind == 5 && OP2.kind == 1 {
             emit_byte(0x86)
-            emit_op1_mem(OP2_REG)
+            emit_op1_mem(OP2.reg)
             return
         }
-        if OP1_KIND == 1 && OP2_KIND == 5 {
+        if OP1.kind == 1 && OP2.kind == 5 {
             emit_byte(0x86)
-            emit_op2_mem(OP1_REG)
+            emit_op2_mem(OP1.reg)
             return
         }
         report_op_error()
     }
 }
 
-@unchecked
 fn do_int() {
     unsafe {
         if !parse_one() {
             report_op_error()
             return
         }
-        if OP1_KIND != 4 {
+        if OP1.kind != 4 {
             report_op_error()
             return
         }
@@ -2660,11 +2562,11 @@ fn do_int() {
             report_op_error()
             return
         }
-        if EXPR_UNDEFINED == 0 && EXPR_FORWARD == 0 && OP1_VAL == 3 {
+        if EXPR_UNDEFINED == 0 && EXPR_FORWARD == 0 && OP1.value == 3 {
             emit_byte(0xCC)
             return
         }
-        if EXPR_UNDEFINED == 0 && (OP1_VAL & 0xFF00) != 0 && (OP1_VAL & 0xFF00) != 0xFF00 {
+        if EXPR_UNDEFINED == 0 && (OP1.value & 0xFF00) != 0 && (OP1.value & 0xFF00) != 0xFF00 {
             if EXPR_FORWARD != 0 {
                 report_error(ERR_RANGE_FORWARD.as_mut_ptr())
             } else {
@@ -2672,12 +2574,12 @@ fn do_int() {
             }
             emit_byte(0xCD)
             if EXPR_FORWARD != 0 {
-                emit_byte((OP1_VAL & 0xFF) as! u8)
+                emit_byte((OP1.value & 0xFF) as! u8)
             }
             return
         }
         emit_byte(0xCD)
-        emit_byte(if EXPR_UNDEFINED != 0 { 0 } else { (OP1_VAL & 0xFF) as! u8 })
+        emit_byte(if EXPR_UNDEFINED != 0 { 0 } else { (OP1.value & 0xFF) as! u8 })
     }
 }
 
@@ -2700,7 +2602,7 @@ fn do_return(is_far: bool) {
             emit_byte(if far_return { 0xCB } else { 0xC3 })
             return
         }
-        if !parse_one() || OP1_KIND != 4 {
+        if !parse_one() || OP1.kind != 4 {
             report_op_error()
             return
         }
@@ -2710,29 +2612,28 @@ fn do_return(is_far: bool) {
             return
         }
         emit_byte(if far_return { 0xCA } else { 0xC2 })
-        emit_word(if EXPR_UNDEFINED != 0 { 0 } else { OP1_VAL })
+        emit_word(if EXPR_UNDEFINED != 0 { 0 } else { OP1.value })
     }
 }
 
-@unchecked
 fn do_in_out(is_in: bool) {
     unsafe {
         if !parse_two() { return }
-        if OP1_KIND == 1 && OP1_REG == 0 && OP2_KIND == 4 {
+        if OP1.kind == 1 && OP1.reg == 0 && OP2.kind == 4 {
             emit_byte(if is_in { 0xE4 } else { 0xE6 })
-            const _ = emit_mov_byte_immediate(OP2_VAL)
+            const _ = emit_mov_byte_immediate(OP2.value)
             return
         }
-        if OP1_KIND == 2 && OP1_REG == 0 && OP2_KIND == 4 {
+        if OP1.kind == 2 && OP1.reg == 0 && OP2.kind == 4 {
             emit_byte(if is_in { 0xE5 } else { 0xE7 })
-            const _ = emit_mov_byte_immediate(OP2_VAL)
+            const _ = emit_mov_byte_immediate(OP2.value)
             return
         }
-        if OP1_KIND == 1 && OP1_REG == 0 && OP2_KIND == 2 && OP2_REG == 2 {
+        if OP1.kind == 1 && OP1.reg == 0 && OP2.kind == 2 && OP2.reg == 2 {
             emit_byte(if is_in { 0xEC } else { 0xEE })
             return
         }
-        if OP1_KIND == 2 && OP1_REG == 0 && OP2_KIND == 2 && OP2_REG == 2 {
+        if OP1.kind == 2 && OP1.reg == 0 && OP2.kind == 2 && OP2.reg == 2 {
             emit_byte(if is_in { 0xED } else { 0xEF })
             return
         }
@@ -2740,17 +2641,16 @@ fn do_in_out(is_in: bool) {
     }
 }
 
-@unchecked
 fn do_port_alias(id: u16) {
     unsafe {
         if !parse_one() { return }
         const opcode = if id == 139 { 0xE4 } else if id == 140 { 0xE5 } else if id == 141 { 0xE6 } else { 0xE7 }
-        if OP1_KIND == 4 {
+        if OP1.kind == 4 {
             emit_byte(opcode)
-            const _ = emit_mov_byte_immediate(OP1_VAL)
+            const _ = emit_mov_byte_immediate(OP1.value)
             return
         }
-        if OP1_KIND == 2 && OP1_REG == 2 {
+        if OP1.kind == 2 && OP1.reg == 2 {
             emit_byte(opcode | 8)
             return
         }
@@ -2758,12 +2658,10 @@ fn do_port_alias(id: u16) {
     }
 }
 
-@unchecked
 fn do_single(opcode: u8) {
     unsafe { emit_byte(opcode) }
 }
 
-@unchecked
 fn do_align() {
     unsafe {
         skip_ws()
@@ -2771,7 +2669,7 @@ fn do_align() {
             report_op_error()
             return
         }
-        if (LC & 1) != 0 { LC = LC + 1 }
+        if (LC & 1) != 0 { LC = LC.wrapping_add(1) }
     }
 }
 
@@ -2948,7 +2846,7 @@ fn do_data(width: u16) {
             } else if is_alpha(peek_ch()) {
                 const save = P
                 const n = read_ident()
-                if n > 0 && tok_eq3(68, 85, 80) {
+                if n > 0 && token_is("DUP") {
                     // DUP(count) DUP(value) form.
                     skip_ws()
                     if peek_ch() != 40 {
@@ -2960,7 +2858,7 @@ fn do_data(width: u16) {
                     skip_ws()
                     if peek_ch() == 41 { P = P + 1 }
                     skip_ws()
-                    if read_ident() == 0 || !tok_eq3(68, 85, 80) {
+                    if read_ident() == 0 || !token_is("DUP") {
                         report_syntax_error()
                         return
                     }
@@ -2988,7 +2886,7 @@ fn do_data(width: u16) {
                     skip_ws()
                     if is_alpha(peek_ch()) {
                         const save2 = P
-                        if read_ident() > 0 && tok_eq3(68, 85, 80) {
+                        if read_ident() > 0 && token_is("DUP") {
                             skip_ws()
                             if peek_ch() == 40 {
                                 P = P + 1
@@ -3020,7 +2918,7 @@ fn do_data(width: u16) {
                 skip_ws()
                 if is_alpha(peek_ch()) {
                     const save2 = P
-                    if read_ident() > 0 && tok_eq3(68, 85, 80) {
+                    if read_ident() > 0 && token_is("DUP") {
                         skip_ws()
                         if peek_ch() == 40 {
                             P = P + 1
@@ -3065,7 +2963,6 @@ fn do_data(width: u16) {
     }
 }
 
-@unchecked
 fn do_ds() {
     unsafe {
         EXPR_OK = 1
@@ -3081,12 +2978,12 @@ fn do_ds() {
             return
         }
         if EXPR_OK == 0 || EXPR_UNDEFINED != 0 { return }
-        LC = LC + count
-        OUT_LC = OUT_LC + count
+        // Location counters are 16-bit 8086 addresses and wrap at 10000h.
+        LC = LC.wrapping_add(count)
+        OUT_LC = OUT_LC.wrapping_add(count)
     }
 }
 
-@unchecked
 fn do_location(output: bool) {
     unsafe {
         EXPR_OK = 1
@@ -3163,66 +3060,68 @@ static mut DISPATCH_CLASS: [u8; 296] = [
 @unchecked
 fn dispatch(id: u16) {
     unsafe {
-        const class = if id < 296 { rd(DISPATCH_CLASS.as_mut_ptr(), id as! isize) } else { 0 }
-        if class == 1 { do_mov() }
-        else if class == 2 { do_alu(id) }
-        else if class == 3 { do_test() }
-        else if class == 4 { do_inc_dec(id) }
-        else if class == 5 { do_8087_fixed(id) }
-        else if class == 6 { do_x87_memory_control(id) }
-        else if class == 7 { do_x87_compare(id) }
-        else if class == 8 { do_8087_control(id) }
-        else if class == 9 { report_error(ERR_UNSUP.as_mut_ptr()) }
-        else if class == 10 { do_x87_integer(id) }
-        else if class == 11 { do_x87_stack(id) }
-        else if class == 12 { do_x87_arith(id) }
-        else if class == 13 { do_neg_not(id) }
-        else if class == 14 { do_shift(id) }
-        else if class == 15 { do_push() }
-        else if class == 16 { do_pop() }
-        else if class == 17 { do_jmp() }
-        else if class == 18 {
-            if id == 116 { do_rel8(0xEB) }
-            else if id == 38 { do_rel8(0xE2) }
-            else if id == 39 { do_rel8(0xE1) }
-            else if id == 41 { do_rel8(0xE0) }
-            else if id == 43 { do_rel8(0xE3) }
-            else { do_rel8((0x70 + (id - 100)) as! u8) }
+        const class = if id < 296 { DISPATCH_CLASS[id as usize] } else { 0 }
+        match class {
+            1 => do_mov(),
+            2 => do_alu(id),
+            3 => do_test(),
+            4 => do_inc_dec(id),
+            5 => do_8087_fixed(id),
+            6 => do_x87_memory_control(id),
+            7 => do_x87_compare(id),
+            8 => do_8087_control(id),
+            9 => report_error(ERR_UNSUP.as_mut_ptr()),
+            10 => do_x87_integer(id),
+            11 => do_x87_stack(id),
+            12 => do_x87_arith(id),
+            13 => do_neg_not(id),
+            14 => do_shift(id),
+            15 => do_push(),
+            16 => do_pop(),
+            17 => do_jmp(),
+            18 => {
+                match id {
+                    116 => do_rel8(0xEB),
+                    38 => do_rel8(0xE2),
+                    39 => do_rel8(0xE1),
+                    41 => do_rel8(0xE0),
+                    43 => do_rel8(0xE3),
+                    _ => do_rel8((0x70 + (id - 100)) as! u8),
+                }
+            },
+            19 => do_call(),
+            20 => do_return(id == 28),
+            21 => do_int(),
+            22 => do_in_out(true),
+            23 => do_in_out(false),
+            24 => do_lea_lds_les(id),
+            25 => do_port_alias(id),
+            26 => do_seg(),
+            27 => do_esc(),
+            28 => {
+                const opcode = FIXED_A[(id - 29) as usize]
+                if opcode != 0 {
+                    emit_byte(opcode)
+                    if id == 61 || id == 62 { emit_byte(10) }
+                } else { report_error(ERR_UNSUP.as_mut_ptr()) }
+            },
+            29 => emit_byte(FIXED_B[(id - 117) as usize]),
+            30 => do_mul_div(id),
+            31 => do_xchg(),
+            32 => do_data(if id == 70 { 1 } else if id == 71 { 0 } else if id == 72 { 4 } else { 2 }),
+            33 => do_align(),
+            34 => do_ds(),
+            35 => do_location(false),
+            36 => do_location(true),
+            37 => { DONE_FLAG = 1 },
+            38 => { if (LC & 1) != 0 { emit_byte(0) } },
+            39 => { if id == 89 { do_if() } else { do_endif() } },
+            40 => {},
+            _ => report_error(ERR_UNSUP.as_mut_ptr()),
         }
-        else if class == 19 { do_call() }
-        else if class == 20 { do_return(id == 28) }
-        else if class == 21 { do_int() }
-        else if class == 22 { do_in_out(true) }
-        else if class == 23 { do_in_out(false) }
-        else if class == 24 { do_lea_lds_les(id) }
-        else if class == 25 { do_port_alias(id) }
-        else if class == 26 { do_seg() }
-        else if class == 27 { do_esc() }
-        else if class == 28 {
-            const opcode = FIXED_A[(id - 29) as usize]
-            if opcode != 0 {
-                emit_byte(opcode)
-                if id == 61 || id == 62 { emit_byte(10) }
-            } else { report_error(ERR_UNSUP.as_mut_ptr()) }
-        }
-        else if class == 29 { emit_byte(FIXED_B[(id - 117) as usize]) }
-        else if class == 30 { do_mul_div(id) }
-        else if class == 31 { do_xchg() }
-        else if class == 32 { do_data(if id == 70 { 1 } else if id == 71 { 0 } else if id == 72 { 4 } else { 2 }) }
-        else if class == 33 { do_align() }
-        else if class == 34 { do_ds() }
-        else if class == 35 { do_location(false) }
-        else if class == 36 { do_location(true) }
-        else if class == 37 { DONE_FLAG = 1 }
-        else if class == 38 { if (LC & 1) != 0 { emit_byte(0) } }
-        else if class == 39 { if id == 89 { do_if() } else { do_endif() } }
-        else if class == 40 {
-            // Harmless no-op directives: SEGMENT, ENDS, ASSUME,
-            // PUBLIC, EXTRN, PROC, ENDP, TITLE, PAGE.
-        }
-        else { report_error(ERR_UNSUP.as_mut_ptr()) }
     }
 }
+
 @unchecked
 fn strip_comment() {
     unsafe {
@@ -3278,7 +3177,7 @@ fn process_line() {
         copy_first()
         // IF and ENDIF are recognized in skipped blocks so nested
         // source is counted without evaluating skipped expressions.
-        if tok_eq2(73, 70) || tok_eq5(69, 78, 68, 73, 70) {
+        if token_is("IF") || token_is("ENDIF") {
             const mid = mnemonic_id()
             if mid == 89 || mid == 90 {
                 dispatch(mid)
@@ -3529,7 +3428,6 @@ fn seed_fcb(fcb: *mut u8) {
     }
 }
 
-@unchecked
 fn set_ext(fcb: *mut u8, a: u8, b: u8, c: u8) {
     unsafe {
         std.ptr.write(fcb.offset(9), a)
@@ -3615,7 +3513,6 @@ fn load_source() -> bool {
     }
 }
 
-@unchecked
 fn create_output(fcb: *mut u8) -> bool {
     unsafe {
         reset_source(fcb, 1)
@@ -3628,7 +3525,6 @@ fn create_output(fcb: *mut u8) -> bool {
     }
 }
 
-@unchecked
 fn run_pass(pass: u16) {
     unsafe {
         PASS = pass
@@ -3696,7 +3592,6 @@ fn drive_selector(c: u8) -> u8 {
     0
 }
 
-@unchecked
 fn select_io(fcb: *mut u8) -> bool {
     unsafe {
         const ext0 = upper(rd(fcb, 9))
@@ -3762,7 +3657,6 @@ fn prepare_output_fcbs(source: *mut u8) {
 
 
 
-@unchecked
 fn finalize_outputs() {
     unsafe {
         if OUT_ERROR == 0 {
@@ -3789,7 +3683,6 @@ fn finalize_outputs() {
     }
 }
 
-@unchecked
 fn run_output_passes() {
     unsafe {
         if ERR_COUNT > 0 {
