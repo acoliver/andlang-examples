@@ -123,7 +123,7 @@
 1420 C04 join,visit_source,write_source copy-concat,copy-many First source, binary append, close and continuation
 1495 C04 next_operand,copy_scan_switch,copy_run_setasc copy-modes Parse source list, search and ASCII defaults
 1563 C04 substitute,match_names,copy_matches copy-wild,copy-live Build and compare name, read errors
-1599 C04 read_console,write_source,logical_eof copy-con,copy-modes,command-screen-compare Buffer fill, Ctrl-Z and binary reads
+1599 C04 write_source,logical_eof copy-con,copy-con-large,copy-modes,command-screen-compare Buffer fill, Ctrl-Z and binary reads
 1651 C04 join,set_size,flush_buffer copy-full,command-screen-compare Final Ctrl-Z, timestamp, flush, create, existing, error and seek end
 1743 C03 batch_byte,batch_line batch EOF, refill and resume
 1762 C02 delim,do_pause batch Delimiters and PAUSE
@@ -185,9 +185,9 @@
 3898 A01 report_error - Error text, counts and file messages
 3942 A01 main,run_pass - Extensions, counters, flags, buffers, stack and heap boundary
 [HEX2BIN hex2bin/src/main.and]
-1 H01 main,third_word,parse_adjustment hex2bin-guest FCB, default extension, adjustment sign and load segment
+1 H01 main,read_adjustment,prepare_output hex2bin-guest FCB, default extension, adjustment sign and load segment
 73 H01 convert,getch hex2bin-guest Open, DMA, scan colon, zero count, address, ignored type, high water
-112 H01 getch,print_msg - No file, bounds, refill error and Ctrl-Z
+112 H01 getch,print_str - No file, bounds, refill error and Ctrl-Z
 136 H01 getbyt,hexchk - Nibble acceptance and error fall-through
-168 H01 convert work COM naming, create, RR, block write, close and full directory
-201 H01 main,convert - Messages, sign, buffer and segment sizing
+168 H01 main work COM naming, create, RR, block write, close and full directory
+201 H01 main,prepare_output - Messages, sign, buffer and segment sizing

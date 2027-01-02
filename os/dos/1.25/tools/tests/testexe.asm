@@ -41,6 +41,10 @@ start:
 fail:   mov dl, 'F'
 done:   mov ah, 2
         int 21h
-        int 20h
+        ; INT 20h needs CS at the PSP, so return to the one at PSP:0.
+        push ds
+        xor ax, ax
+        push ax
+        retf
         times 488-($-image) db 0
 endfile equ $-$$

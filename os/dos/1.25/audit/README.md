@@ -993,6 +993,7 @@ stream from that source-line driver and compiles the actual guest
 `hex2bin/src/main.and` conversion functions for the host. The harness replaces
 only FCB/DTA and console operations. It checks the 27 original bytes, the
 0100h-to-zero default adjustment, a +0010h adjustment with zero-filled prefix,
+a segment limit that ends the output,
 a zero-count type-02 record followed by data, and a malformed data nibble.
 The data after zero count is ignored and the malformed digit is rejected,
 matching the read-only reference's `READHEX`/`HEXCHK` routes in

@@ -21,11 +21,8 @@
 # pulls the CRT startup object to satisfy them. No binary
 # patches and no Python are involved.
 #
-# Budget: the converter's DGROUP (code, the 32 KiB output
-# buffer and the 1024-byte record buffer) fits in 72 KiB, so
-# the link is held to 73728 bytes. startup.asm sets SP=6000h;
-# the buffers sit below that, so the stack grows down from
-# 0x6000 without reaching the statics.
+# The output segment starts after the program and its stack, so a larger
+# program leaves less room for output on a machine with little memory.
 set -eu
 cd "$(dirname "$0")"
 root=$(cd ../../../../.. && pwd)
@@ -54,9 +51,5 @@ else
 fi
 size=$(wc -c < ../build/hex2bin/HEX2BIN.COM)
 echo "HEX2BIN.COM: $size bytes"
-if [ "$size" -gt 73728 ]; then
-    echo "error: HEX2BIN.COM exceeds the 73728 byte budget" >&2
-    exit 1
-fi
 sha256sum ../build/hex2bin/HEX2BIN.COM
 grep -E 'Entry point|Warning!|W1019' ../build/hex2bin/HEX2BIN.map || true

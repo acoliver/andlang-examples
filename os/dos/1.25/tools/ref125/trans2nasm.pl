@@ -1,6 +1,6 @@
 #!/usr/bin/perl
-# Rewrite TRANS.ASM or ASM.ASM, which are in Seattle Computer Products syntax,
-# for NASM.
+# Rewrite TRANS.ASM, ASM.ASM or HEX2BIN.ASM, which are in Seattle Computer
+# Products syntax, for NASM.
 #   trans2nasm.pl TRANS.ASM >trans.nasm
 # Labels get an L_ prefix because many are also mnemonics or registers.
 use strict;
@@ -47,7 +47,13 @@ for my $line (@lines) {
     my ($op, $rest) = split ' ', $code, 2;
     $op //= '';
     my @arg = defined $rest ? fields($rest) : ();
-    if ($op eq 'EQU') { push @out, "L_$name equ " . operand($rest); next }
+    if ($op eq 'EQU') {
+        my $value = operand($rest);
+        # NASM divides only plain numbers, not addresses.
+        $value =~ s/\b(L_\w+)/($1-\$\$+100H)/g if $value =~ m{/};
+        push @out, "L_$name equ $value";
+        next;
+    }
     if ($op eq 'ORG' && $rest eq '1') { $equates = 1; next }
     if (defined $equates) {
         push @out, "L_$name equ $equates" if defined $name;
@@ -62,6 +68,8 @@ for my $line (@lines) {
         push @out, 'db ' . join ',', @b;
     } elsif ($op eq 'DS') {
         push @out, 'times ' . operand($arg[0]) . ' db 0';
+    } elsif ($op eq 'SEG') {
+        push @out, lc $rest;    # a segment prefix for the next line
     } elsif ($plain{$op}) {
         push @out, $plain{$op};
     } elsif ($op eq 'RET') {

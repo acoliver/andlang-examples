@@ -325,7 +325,7 @@ for readback.
 | Kernel interfaces | `interrupts`, `absolute`, `call5`, `clockset`, `diskpt`, `drive`, `devices`, `auxprn` |
 | File control blocks (FCBs) | `boundary`, `rndwrt`, `xfcb`, `mutate` |
 | Disk formats and errors | `drive-geometry`, `fat-recovery`, `critical`, `crit-media`, `shell-critical`, `disk-errors`, `message-bounds` |
-| COPY limits and failures | `copy-full`, `copy-many`, `copy-con` |
+| COPY limits and failures | `copy-full`, `copy-many`, `copy-con`, `copy-con-large` |
 | Shell | `batch`, `batch-args`, `datetime`, `dir`, `dir-switches`, `type`, `copy`, `copy-concat`, `copy-modes`, `copy-omitted`, `copy-wild`, `copy-live` |
 | Guest programs | `editor`, `hex2bin-guest`, `work`, `scp-guest` |
 | Host builds of `tools/scp/` | `asm`, `trans`, `hex2bin` |
@@ -333,8 +333,9 @@ for readback.
 The last row compiles separate host programs. It says nothing about the
 guest `ASM.COM`, `TRANS.COM` or `HEX2BIN.COM`. In this list, guest `ASM`
 and `TRANS` run on the small example in `work` and on the focused probes in
-`scp-guest`. [compare-trans](tools/ref125/compare-trans.sh) compares guest
-`TRANS` with the original.
+`scp-guest`. [compare-trans](tools/ref125/compare-trans.sh) and
+[compare-hex2bin](tools/ref125/compare-hex2bin.sh) compare guest `TRANS` and
+`HEX2BIN` with the originals.
 
 ### Cold boot proof
 
@@ -1391,7 +1392,8 @@ removed after the differential exposed it.
 
 | Remaining difference | Evidence needed |
 | --- | --- |
-| `COPY CON` holds all typed text in memory until input ends, and stops with an error if it does not fit. The reference writes the text out when its buffer fills and keeps reading. | Type more than the free memory holds in both shells, or write the text out in parts. |
+| When the disk fills while text typed at `CON` is being appended to a file, the reference deletes that file. The port keeps its original bytes. | None. The difference is intended, and [copy-con-large](tools/test-copy-con-large.sh) checks it. |
+| After INT 27h the port's COMMAND returns straight to its prompt code. The reference jumps to INT 20h, so the exit addresses in the segment that CS holds are used. A program that changes them and stays resident returns to a different place. | End INT 27h through INT 20h in [resident.and](command/src/resident.and), then run [exitseg.asm](tools/tests/exitseg.asm) with `CASE=2` under both shells. |
 
 A source that does not exist is skipped wherever it appears in a `+` list, so
 `COPY ALPHA.TXT+NONE.TXT` leaves `ALPHA.TXT` unchanged and counts one copy, and
@@ -1420,6 +1422,14 @@ bytes and directory entry unchanged. Ignore continues, and the destination gets
 the full length. After the failed sector it holds what the buffer had from the
 previous read. [command-screen-compare](tools/test-command-screen-compare.sh)
 checks that all 101,000 bytes match the reference.
+
+`COPY CON` uses the same buffer, so typed text can be larger than memory.
+[copy-con-large](tools/test-copy-con-large.sh) types up to 71,400 bytes into
+COMMAND built from `COMMAND.ASM` and into this one. Screens and files match
+with and without `/A`, when the text and its final Ctrl-Z fill the buffer
+exactly, in a `+` list, in an append, with Ctrl-Z inside a line, after Ctrl-C
+and on a full disk. Ctrl-C after the first part has been written leaves an
+empty file in both.
 
 The durable QEMU checks are [test-copy-wild.sh](tools/test-copy-wild.sh) and
 [test-copy-concat.sh](tools/test-copy-concat.sh). They check screen messages,
@@ -1501,7 +1511,7 @@ before the recorded size. `ASM` prints `Source read error`, `TRANS` prints
 | `ASM` | The guest accepts `/S` to append the symbol table to PRN. Symbols are kept in case-sensitive alphabetical order and emitted after the second pass; the existing 512-symbol ceiling remains. Host source-line coverage checks label and EQU values, selected and suppressed output, the empty table heading, exact CRLF PRN bytes, and unchanged HEX bytes. This does not execute ASM.COM or verify the DOS command-tail/Fcb path. | Compare `/S` command-tail behavior and full table wrapping with the pinned SCP executable in a guest. |
 | `ASM` | Direct near `JMP` and `CALL` fixups use rel16 bytes for resolved targets; for an undefined target, the reference sets error 100 and clears both displacement bytes, including the relative adjustment and literal addends. Indirect register forms remain `FF /4` and `FF /2`; indirect memory uses `FF /4` and `FF /2` for near transfers, and `FF /5` and `FF /3` with the `L` flag for far transfers. | The real two-pass host driver checks exact addresses and bytes for resolved forward/backward near targets and register-indirect forms, then checks zeroed unresolved `JMP`/`CALL` displacements, including `MISSING+3` and `CALL 3+MISSING`, one pass-2 diagnostic per line and exact Y-listing rows. New cases check direct far pointers and near/far indirect memory, including BP-indexed and forward/backward symbolic displacements, plus rejection of byte and segment-register operands. Guest COM execution remains unverified. |
 | `ASM` | `INT 3` uses the one-byte `CC` form only for the literal constant 3; symbolic operands use `CD ib`, and values are emitted as an 8-bit vector. `INTO` and `IRET` are fixed `CE` and `CF`. `RET` accepts an optional 16-bit stack adjustment; reference far return uses the `L` flag form, while the guest also accepts `RETF`. | The two-pass CRLF host driver checks exact locations, bytes and lengths for `INT 3`, `INT 4`, `INT 256`, INTO, IRET, omitted and explicit zero/nonzero near/far return adjustments, including reference `RET L` syntax. A forward symbol resolving to 3 remains `CD 03`; undefined INT and RET operands emit zero fields and exact `Undefined label` diagnostics. Missing operands, register operands and extra return operands are rejected without bytes with exact `Invalid operands` diagnostics. Reference routes are GRP18/GRP16 at `ASM.ASM:2068-2170`, with `INT`/`INTO`/`IRET` table entries at `3138-3154`. This is host evidence; ASM.COM linking and guest execution remain open. |
-| `HEX2BIN` | The second word names the output and the third is the adjustment. The reference's second word is the adjustment, and output is always `NAME.COM`. Output positions stop at 32,766. | Restore the reference syntax and use the available segment as the limit. |
+| `HEX2BIN` | No difference is known in the compared cases. The output segment starts after the program, so on a machine with little memory the output limit depends on the size of the program, which is not the same as the original's. The original's stack lies inside its output segment and can change output that reaches it. The port's stack does not. | [compare-hex2bin](tools/ref125/compare-hex2bin.sh) runs 70 commands with `HEX2BIN.ASM` and the port on the same kernel. Every screen and output file matches, over adjustments, malformed records, names, positions up to the end of the segment, a full directory and a full disk. For this the original's stack is moved below the segment. The unchanged original also runs, and its files differ only where output reaches its stack. Machines with little memory are not compared. |
 The pass-two data-fixup path keeps one pending DB/DW/DM fixup diagnostic per source line, matching the pinned intermediate-code reader: `FIXLINE` clears `ERR` at `ASM.ASM:2370-2375`, unresolved `FIXUP` writes 100 at `2391-2402`, and `RNGERR` overwrites it with 101 at `2428-2429`. `REPERR` at `2810-2840` prints `***** ERROR:  ` followed by the selected message and CRLF; error 100 is `Undefined label` at `3929-3933`. The final fixup determines whether the pass-two text is `Undefined label` or `Value out of range (forward)`. The guest now uses that message, the reference prefix and two spaces, with no line number in the diagnostic. The CRLF host driver checks `DB MISSING,FWD` and the reversed order with `FWD EQU 257`, repeated unresolved/range fields, a valid following DB, one pass-two diagnostic, exact console bytes, Y-listing bytes and unchanged HEX bytes. The driver executes extracted guest code on the host. ASM.COM linking, runtime stack fit and guest execution remain open.
 
 
