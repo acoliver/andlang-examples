@@ -147,14 +147,15 @@ fn build(kernel_path: str, boot_path: str, out_path: str, command: [u8]) {
             panic("error: cannot read kernel file")
         }
     }
-    if kernel.len() == 0 || kernel.len() > 65536 {
+    // The boot engine reads whole clusters from linear 600h and runs at C000h.
+    if kernel.len() == 0 || kernel.len() > 46 * SECTOR * SECTORS_PER_CLUSTER {
         panic("invalid kernel size")
     }
 
     // --- FATs: start all-free, then write one end-of-chain-terminated
     // chain per file below. (A single global chain was a bug: the boot
     // engine walked it past the kernel's real end, loading garbage into
-    // 0x1000:0 and never reaching .load_done.) ---
+    // 0x60:0 and never reaching .load_done.) ---
     var fat = List[u8].new()
     fat12_set(mut fat, 0, 0xFF0)   // media descriptor
     fat12_set(mut fat, 1, 0xFFF)   // reserved, EOF

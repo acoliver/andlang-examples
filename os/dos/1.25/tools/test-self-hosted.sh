@@ -18,7 +18,7 @@ if (ANDLANG_WATCOM="$out/fail"; emit_dos_c "$out/empty.and" "$out/prior"); then
     exit 1
 fi
 grep -qx previous "$out/prior"
-sed '/^\/\/ HOSTED-BEGIN/,/^\/\/ HOSTED-END/d' src/main.and > "$out/bare.and"
+sed '/^\/\/ HOSTED-BEGIN/,/^\/\/ HOSTED-END/d; s/^fn boot()/fn main()/' src/main.and > "$out/bare.and"
 emit_dos_c "$out/bare.and" "$out/dos125.c"
 emit_dos_c src/main.and "$out/hosted.c"
 for program in command asm edlin hex2bin trans; do

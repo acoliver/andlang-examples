@@ -28,7 +28,7 @@ grep -E '^(CS |DS |SS |EIP=)' monitor.log
 for nr in 00 20 21 22 23 24; do
     read -r off seg < <(od -An -tx2 -j $((16#$nr * 4)) -N4 vectors.bin)
     echo "INT $nr $seg:$off"
-    [[ $seg == 1000 && $off != 0000 ]]
+    [[ $seg == 0060 && $off != 0000 ]]
     if [[ $nr == 00 ]]; then abort=$off; fi
     if [[ $nr == 20 ]]; then [[ $off != "$abort" ]]; fi
 done

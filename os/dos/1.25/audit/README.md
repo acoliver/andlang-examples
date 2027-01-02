@@ -1,3 +1,13 @@
+## Kernel load address and memory (#100)
+
+The boot sector moves its engine to C000h before reading the kernel at
+0060:0000. [The staging test](../tools/test-boot-limit.sh) boots a kernel
+padded to 46 clusters and checks that a loop in its FAT chain stops in the
+engine before cluster 47 can overwrite it. [The track-end test](../tools/test-boot-track.sh)
+keeps its INT 13h hook at 0500h, between the BIOS data area and the kernel.
+[The memory comparison](../PARITY.md#command-memory) separates the resident
+allocation from the largest executable the loader accepted.
+
 ## AH=28h CON DMA-boundary comparison
 
 The focused NUL/CON/AUX/PRN host fixture now covers CON output at the segment boundary. Pinned `MSDOS.ASM` sends AH=28h through `BLKWRT`/`STORE`/`FINBLK` and `SETUP`/`PARTSEG` (`1425-1590`); `WRTCON` calls `OUT`, and `TAB` expands through the next eight-column stop (`2011-2045,3017-3110`). With `RECSIZ=4`, RR 127 and PFLAG enabled, `FFFDh`/CX=2 returns AL/CX 2/0 without changing display, printer or column; `FFFCh` transfers exactly `ABCD`, returning 2/1 at RR 128. The returned FCB retries one record at `7000h`; a leading TAB from column 9 emits seven spaces followed by `ZCD`, and both display and printer captures are exact. The fixture checks cursor/status/extent, DMA guards including offset zero, and no unrelated disk/FAT/directory/AUX I/O. This is extracted host evidence with BIOS and segmented-memory adapters, not guest execution or runtime stack-fit evidence. #80 guest verification still needs to connect runtime stack fit; C01 remains open.

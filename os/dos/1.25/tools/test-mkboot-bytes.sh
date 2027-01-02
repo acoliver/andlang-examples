@@ -43,7 +43,9 @@ for extra in [[], ['c'], ['c','t','TOOL']]:
     assert files[b'DOS125  COM'] == (p/'k').read_bytes()
     assert files[b'COMMAND COM'] == ((p/'c').read_bytes() if extra else b'')
     if len(extra)>1: assert files[b'TOOL    COM'] == (p/'t').read_bytes()
-(p/'large').write_bytes(bytes(65537))
+(p/'largest').write_bytes(bytes(46*1024))
+run(['./mkboot','largest','b','largest.img'],cwd=p,check=True)
+(p/'large').write_bytes(bytes(46*1024+1))
 bad = run(['./mkboot','large','b','bad.img'],cwd=p,capture_output=True)
 assert bad.returncode != 0 and not (p/'bad.img').exists()
 PY

@@ -70,8 +70,9 @@ def write_bytes(buf, offset, data):
 def build(kernel_path, out_path):
     with open(kernel_path, "rb") as f:
         kernel = f.read()
-    if len(kernel) > 65536:
-        raise SystemExit("kernel COM program exceeds 64 KB")
+    # The boot engine reads whole clusters from linear 600h and runs at C000h.
+    if len(kernel) > 46 * 1024:
+        raise SystemExit("kernel exceeds 46 clusters")
 
     # --- FATs ---
     # Start with all clusters free; per-file chains are written below.

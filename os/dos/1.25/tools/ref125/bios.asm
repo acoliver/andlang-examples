@@ -106,7 +106,15 @@ init:   cli
         sti
         mov ds,ax
         mov si,inittab
+%ifdef BIOS_MEMORY
+        ; Use the same INT 12h conventional-memory limit as the port.
+        int 12h
+        mov cl,6
+        shl ax,cl
+        mov dx,ax
+%else
         mov dx,0x9000
+%endif
         call 0x100:0
         ; DS = program segment prepared by SETMEM
         mov ax,ds

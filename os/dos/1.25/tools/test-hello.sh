@@ -122,7 +122,7 @@ awk '/^A:frag a.txt b.sys$/ {args=1}
 # directly above the resident part, RES_SIZE bytes from that
 # shell segment (resident.asm).
 read -r ip cs < <(od -An -tu2 -j136 -N4 conventional.bin)
-(( cs > 0x1000 && ip >= 0x100 && ip < RES_SIZE ))
+(( cs > 0x60 && ip >= 0x100 && ip < RES_SIZE ))
 child=$(( cs * 16 + RES_SIZE ))
 cmp -n 3071 /tmp/FRAG.COM frag.bin 0 "$((child + 256))"
 cmp -n 12 frag.bin conventional.bin "$((child + 10))" 136
