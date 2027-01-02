@@ -9,14 +9,15 @@ start:  cli
         mov ss, ax
         mov sp, 7C00h
         mov ds, ax
-        mov ax, 800h
+        ; Keep the INT 13h hook between the BIOS data and the kernel.
+        mov ax, 50h
         mov es, ax
         mov si, 7C00h
         xor di, di
-        mov cx, 256
+        mov cx, 128
         cld
         rep movsw
-        jmp 800h:moved
+        jmp 50h:moved
 moved:  mov ax, [13h*4]
         mov [cs:old13], ax
         mov ax, [13h*4+2]
@@ -49,5 +50,6 @@ disk:   cmp ah, 2
         stc
         retf 2
 old13:  dd 0
-        times 510-($-$$) db 0
+        times 256-($-$$) db 0
+        times 254 db 0
         dw 0AA55h

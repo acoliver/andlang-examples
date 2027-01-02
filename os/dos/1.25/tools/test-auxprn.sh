@@ -118,7 +118,7 @@ echo '--- vectors ---'
 for nr in 00 20 21 22 23 24; do
     read -r off seg < <(od -An -tx2 -j $((16#$nr * 4)) -N4 vectors.bin)
     echo "INT $nr $seg:$off"
-    [[ $seg == 1000 && $off != 0000 ]]
+    [[ $seg == 0060 && $off != 0000 ]]
 done
 
 grep -Fq 'DOS 1.25 kernel (bare-metal)' screen.txt || { echo 'Missing kernel banner' >&2; exit 1; }

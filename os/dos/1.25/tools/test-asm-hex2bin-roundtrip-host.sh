@@ -20,17 +20,18 @@ if [[ ! -s $work/asm-bytes ]]; then
     exit 1
 fi
 
-# Keep the guest parser and conversion loop verbatim. Only the FCB read and the
-# write to the output segment are replaced by this host shim.
+# Keep the guest parser and conversion loop verbatim. Only the DOS call that
+# reads the file and the write to the output segment are replaced by this shim.
 awk '
-    /^const (BUFSIZ|RUNNING|FINISHED|BAD_HEX|BAD_ADDRESS):/ { print; next }
-    /^static mut (DTA|SRC_POS|ADJUSTMENT|SEG_SIZE|LENGTH|STOP):/ { print; next }
-    /^@unchecked$/ { if (!in_fn) annotation = $0; next }
-    /^fn (hexchk|getch|getbyt|convert)\(/ {
-        in_fn=1; print annotation; print; annotation=""; next
+    /^const (BUFSIZ|FCB):/ { print; next }
+    /^(enum Stop|struct Input|struct Output) / { print; next }
+    /^static mut BUFFER:/ { print; next }
+    /^@unchecked$/ { if (!in_item) annotation = $0; next }
+    /^(fn (hex_digit|convert_record)\(|impl Input )/ {
+        in_item=1; if (annotation != "") print annotation; print; annotation=""; next
     }
     /^fn [[:alnum:]_]+\(/ { annotation=""; next }
-    in_fn { print; if ($0 == "}") in_fn=0; next }
+    in_item { print; if ($0 == "}") in_item=0; next }
 ' "$script_dir/../hex2bin/src/main.and" >"$work/harness.and"
 
 stream=$(cat "$work/asm-bytes")
@@ -41,7 +42,7 @@ static mut ASM_STREAM: [u8; 108] = [$stream, 58,48,49,48,49,48,48,48,48,48,70,69
 static mut STREAM_POS: u16 = 0
 static mut CAPTURE: [u8; 32768] = [0; 32768]
 @unchecked
-fn fcb_call(_ah: u16, _fcb: *mut u8) -> u8 {
+fn dos(_ah: u8, _cx: u16, _dx: u16) -> u8 {
     unsafe {
         if STREAM_POS >= 108 { return 1 }
         var i: u16 = 0
@@ -51,36 +52,37 @@ fn fcb_call(_ah: u16, _fcb: *mut u8) -> u8 {
                 b = ASM_STREAM[STREAM_POS as usize]
                 STREAM_POS = STREAM_POS + 1
             }
-            std.ptr.write(DTA.as_mut_ptr().offset(i as! isize), b)
+            std.ptr.write(BUFFER.as_mut_ptr().offset(i as! isize), b)
             i = i + 1
         }
         0
     }
 }
-@unchecked
-fn put_byte(position: u16, value: u8) {
+fn put_byte(_segment: u16, position: u16, value: u8) {
     unsafe { std.ptr.write(CAPTURE.as_mut_ptr().offset(position as! isize), value) }
 }
-@unchecked
-fn run(adjustment: u16, size: u16) {
-    unsafe {
-        var i: u16 = 0
-        while i < 32768 { std.ptr.write(CAPTURE.as_mut_ptr().offset(i as! isize), 0); i = i + 1 }
-        STREAM_POS = 0
-        SRC_POS = 1024
-        ADJUSTMENT = adjustment
-        SEG_SIZE = size
-        LENGTH = 0
-        STOP = 0
-        convert()
+fn same(a: Stop, b: Stop) -> bool {
+    match a {
+        .BadHex => b is .BadHex,
+        .BadAddress => b is .BadAddress,
+        .End => b is .End,
     }
 }
-// Zeros before "start", then as much of A to Z and Z as fits in LENGTH.
+// Zeros before "start", then as much of A to Z and Z as fits in the length.
 @unchecked
-fn check(stop: u8, length: u16, start: u16, code: i32) {
+fn check(adjustment: u16, size: u16, stop: Stop, length: u16, start: u16, code: i32) {
     unsafe {
-        if STOP != stop || LENGTH != length { std.process.exit(code) }
         var i: u16 = 0
+        while i < 32768 {
+            std.ptr.write(CAPTURE.as_mut_ptr().offset(i as! isize), 0)
+            i = i + 1
+        }
+        STREAM_POS = 0
+        var input = Input { next: 0, stop: Stop.BadHex }
+        var output = Output { segment: 0, size: size, length: 0 }
+        while convert_record(mut input, mut output, adjustment) {}
+        if !same(input.stop, stop) || output.length != length { std.process.exit(code) }
+        i = 0
         while i < length {
             var want: u8 = 0
             if i >= start { want = (if i - start == 26 { 90 } else { 65 + i - start }) as! u8 }
@@ -93,23 +95,18 @@ fn check(stop: u8, length: u16, start: u16, code: i32) {
 
 fn main() {
     unsafe {
-        run(0xFF00, 32767)
-        check(FINISHED, 27, 0, 10)
+        check(0xFF00, 32767, Stop.End, 27, 0, 10)
         // +0010h loads at 0110h and leaves zeros before it.
-        run(16, 32767)
-        check(FINISHED, 299, 272, 20)
+        check(16, 32767, Stop.End, 299, 272, 20)
         // The segment size ends the output. What fitted stays.
-        run(0xFF00, 10)
-        check(BAD_ADDRESS, 10, 0, 30)
+        check(0xFF00, 10, Stop.BadAddress, 10, 0, 30)
         // A zero count ends the input even with type 02 and more data after it.
         std.ptr.write(ASM_STREAM.as_mut_ptr().offset(88), 50)
         std.ptr.write(ASM_STREAM.as_mut_ptr().offset(93), 58)
-        run(0xFF00, 32767)
-        check(FINISHED, 27, 0, 40)
+        check(0xFF00, 32767, Stop.End, 27, 0, 40)
         // G is not a hexadecimal digit.
         std.ptr.write(ASM_STREAM.as_mut_ptr().offset(9), 71)
-        run(0xFF00, 32767)
-        check(BAD_HEX, 0, 0, 50)
+        check(0xFF00, 32767, Stop.BadHex, 0, 0, 50)
     }
     println("PASS: generated 26+1 ASM HEX records and zero-count EOF round-trip through guest HEX2BIN parser; exact payload, +0010h offset, segment limit, type-02/after-EOF and malformed-digit controls")
 }

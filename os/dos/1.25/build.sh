@@ -26,14 +26,14 @@ dos_project=$PWD
 . "$dos_project/tools/compiler.sh"
 OW=${OW:-$root/dos-port}
 # Keep the hosted DOS probes out of the production 64 KiB code segment.
-sed "/^\/\/ HOSTED-BEGIN/,/^\/\/ HOSTED-END/d" src/main.and > build/bare.and
+sed "/^\/\/ HOSTED-BEGIN/,/^\/\/ HOSTED-END/d; s/^fn boot()/fn main()/" src/main.and > build/bare.and
 emit_dos_c build/bare.and build/dos125.c
 
-# Bare-metal link: wcc -0 -ms -s -zl, startup first, entry=start,
+# Bare-metal link: wcc -0 -ox -os -ms -s -zl, startup first, entry=start,
 # only the runtime helpers clibs provides (int86x, segread, division).
 if command -v wcc >/dev/null 2>&1 && command -v wlink >/dev/null 2>&1 && command -v wasm >/dev/null 2>&1; then
     (cd build &&
-        wcc -0 -ms -s -zl -i="${WATCOM:-$OW}/h" -fo=dos125.obj -zq dos125.c &&
+        wcc -0 -ox -os -ms -s -zl -i="${WATCOM:-$OW}/h" -fo=dos125.obj -zq dos125.c &&
         cp ../src/kernel_startup.asm kernel_startup.asm &&
         wasm -0 -zcm=masm -fo=kernel_startup.obj kernel_startup.asm &&
         wlink sys dos name dos125.com file kernel_startup.obj,dos125.obj libpath "${WATCOM:-$OW}/lib286/dos" lib clibs option start=start,map=dos125_bm.map,quiet)
@@ -42,7 +42,7 @@ else
         -v "$PWD/src/kernel_startup.asm:/src/kernel_startup.asm:ro" \
         -w /build ubuntu:22.04 bash -ec '
         export WATCOM=/owt PATH=/owt/binl:$PATH
-        wcc -0 -ms -s -zl -i=/owt/h -fo=dos125.obj -zq dos125.c
+        wcc -0 -ox -os -ms -s -zl -i=/owt/h -fo=dos125.obj -zq dos125.c
         cp /src/kernel_startup.asm kernel_startup.asm
         wasm -0 -zcm=masm -fo=kernel_startup.obj kernel_startup.asm
         wlink sys dos name dos125.com file kernel_startup.obj,dos125.obj libpath /owt/lib286/dos lib clibs option start=start,map=dos125_bm.map,quiet'

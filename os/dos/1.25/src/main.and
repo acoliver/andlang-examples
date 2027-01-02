@@ -4,10 +4,10 @@
 // management, the sector buffer manager, the date/time machinery, and the
 // console line editor all follow the original's structure.
 //
-// Bare-metal: the boot sector loads the image at 0x1000:0 and main installs
+// Bare-metal: the boot sector loads the image at 0x60:0 and main installs
 // INT 20h/21h/22h/23h/24h directly, talking to the BIOS through INT
 // 10h/13h/14h/16h/17h/1Ah. Hosted probes run the same file functions
-// through a host DOS when the BM flag is absent.
+// through a host DOS with a separate entry point.
 //
 // andlang constraints this port respects (see the project memory):
 //   - mutable locals use `var`, never `mut`
@@ -189,6 +189,9 @@ static mut FCBDATA: [u8; 3002] = [0; 3002]
 static mut FATIMG: [u8; 4608] = [0; 4608]
 // Drive whose FAT image is currently resident in FATIMG (0xFF = none).
 static mut FATDRV: u8 = 0xFF
+// Where boot/boot.asm loads the kernel, which is the segment its code runs in.
+const KERNEL_SEG: u16 = 0x60
+
 // Segment of the saved FATs, FATPARAS paragraphs for each drive.
 static mut FATSAVE: u16 = 0
 const FATPARAS: u16 = 0x120
@@ -342,7 +345,7 @@ static mut USER_DX: u16 = 0
 // CRIT24_DRIVE/CRIT24_CLASS record the last critical error the kernel
 // dispatched: drive (0 = A:) and error class, matching the AH/AL pair
 // FATAL passes to INT 24h. CRIT24_HANDLER is the far vector installed
-// through INT 21h AH=25h AL=24h, or 0x1000 (the kernel handler's own
+// through INT 21h AH=25h AL=24h, or KERNEL_SEG (the kernel handler's own
 // segment) when the kernel default is still installed; CRIT24_INSTALLED
 // distinguishes a program-installed handler (1) from the kernel
 // default (0). CRIT24_RESULT records the AL the last handler returned
@@ -1459,8 +1462,6 @@ fn write_file(name: *mut u8, buf: *mut u8, buflen: u16) -> u16 {
 @unchecked
 fn checkpoint(code: u8) {
     unsafe {
-        // Trace files require the host DOS, never our own INT 21h.
-        if BM_STAGE[0] == 0x424D { return }
         if TRACE_BUSY != 0 || TRACEPOS > 252 { return }
         TRACE_BUSY = 1
         var d: u8 = code >> 4
@@ -3019,8 +3020,6 @@ fn fcb_store_rr(fcb: *mut u8, rr: u32, recsize: u32) {
 // here, up to 2048 bytes at a time. It is static because a stack local of
 // this size overflows the kernel stack.
 static mut DTASTAGE: [u8; 2048] = [0; 2048]
-// Bare-metal flag staging buffer (DGROUP static, read by far_copy_from_seg).
-static mut BM_STAGE: [u16; 1] = [0]
 
 // SETUP's segment-fit rule: the number of whole records of `recsize` bytes that
 // fit from `dta_off` to the end of the segment. SETUP computes the room
@@ -4251,7 +4250,7 @@ fn int21_handler(r: Intpack) -> u16 {
         }
         std.x86.sti()
         USER_RESULT = dispatch21()
-        if USER_CS == 0x1000 && USER_AX >= 0xFE00 { USER_AX = USER_RESULT } else { USER_AX = (USER_AX & 0xFF00) | (USER_RESULT & 255) }
+        if USER_CS == KERNEL_SEG && USER_AX >= 0xFE00 { USER_AX = USER_RESULT } else { USER_AX = (USER_AX & 0xFF00) | (USER_RESULT & 255) }
         std.x86.far_copy_to_seg(USER_SS, USER_BP + 22, std.ptr.addr_of_mut(mut USER_AX) as *mut u8, 2)
         LEAVE21 = std.x86.read_vector(0x2D)
         std.x86.push_word(USER_SS)
@@ -4302,7 +4301,7 @@ fn dispatch21() -> u16 {
         const r = Intpack { gs: 0, fs: 0, es: USER_ES, ds: USER_DS, di: USER_DI, si: USER_SI, bp: 0, sp: 0, bx: USER_BX, dx: USER_DX, cx: USER_CX, ax: USER_AX, ip: 0, cs: USER_CS, flags: 0 }
         var fn_num = ((r.ax >> 8) & 0xFF) as! u8
         // Private selectors from the boot-linked INT 25h/26h stubs only.
-        if r.cs == 0x1000 && fn_num >= 0xFE { return abs_disk_work(r, fn_num == 0xFF) }
+        if r.cs == KERNEL_SEG && fn_num >= 0xFE { return abs_disk_work(r, fn_num == 0xFF) }
         if fn_num == 0x0C {
             while bios_stat() != 0 { const _ = bios_in() }
             fn_num = r.ax as! u8
@@ -6431,113 +6430,103 @@ fn run_fcb_probe() {
 }
 
 // HOSTED-END
+// build.sh selects this entry for the boot image. The hosted EXE never
+// probes low memory or installs vectors to decide which path to take.
+@unchecked
+fn boot() {
+    unsafe {
+        // Bare-metal: no DOS. Install interrupt vectors, initialize the
+        // disk, and print a banner through the BIOS teletype.
+        video_set_mode3()
+        // kernel_startup.asm owns INT 21h and reaches the handler through INT 2Ch.
+        std.x86.set_vector(0x2C, int21_handler)
+        std.x86.set_vector(0x20, int20_handler)
+        // Divide overflow (INT 00h): DIVOV prints the message and
+        // dispatches INT 23h, then aborts through abort_to_shell.
+        std.x86.set_vector(0x00, divov_handler)
+        std.x86.set_vector(0x22, int22_handler)
+        std.x86.set_vector(0x23, int23_handler)
+        std.x86.set_vector(0x24, int24_handler)
+        // INT 27h: stay-resident. The kernel default is the
+        // ABORT-equivalent release: free the memory above the
+        // caller and return control (see int27_handler).
+        std.x86.set_vector(0x27, int27_handler)
+        // Record the kernel default INT 24h vector so a program's
+        // AH=25h install can be told apart from the default.
+        CRIT24_HANDLER = std.x86.read_vector(0x24)
+        CRIT24_INSTALLED = 0
+        // Seed the EXIT table (INTBASE+8) with the three exit
+        // handlers, offset/segment for INT 22h/23h/24h, read back
+        // from the IVT entries set_vector just wrote. setmem copies
+        // these six words into each PSP's [10..21] exit vectors.
+        // The resident shell stack grows down from DS:6000h. The saved
+        // FATs start at DS+600h, the same address, and the transient
+        // area follows them.
+        FATSAVE = std.x86.get_ds() + 0x600
+        TPA_TOP = FATSAVE + drive_count() as! u16 * FATPARAS
+        // PC BIOS reports conventional memory in KiB, excluding the EBDA.
+        var memory: Regs = Regs { ax: 0, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        const _ = std.x86.interrupt(0x12, std.ptr.addr_of_mut(mut memory))
+        ENDMEM = memory.ax << 6
+
+        const dpb0_ptr = std.ptr.addr_of_mut(mut DPB0)
+        const st = init_drive(dpb0_ptr, 0)
+        if st != 0 {
+            // Drive init failed: print 'E' and halt.
+            con_out(0x45)
+            loop {}
+        }
+        // Seed the EXIT table after init_drive: its read_vector calls
+        // shift the layout enough to wrap the stack top in this build.
+        seed_exit_table()
+
+        // Print the banner one character at a time through INT 10h.
+        // Walk a pointer over the DGROUP static rather than indexing it:
+        // the indexed form emits a disp16 against DGROUP that wlink
+        // resolves one byte off once load_com's body is linked in, so
+        // the loop printed garbage. A pointer walk takes the address
+        // once and increments it, which is layout-independent.
+        var bp = BANNER.as_ptr()
+        var bi = 0 as! usize
+        while bi < 28 {
+            con_out(std.ptr.read(bp))
+            bp = bp.offset(1)
+            bi = bi + 1
+        }
+        con_out(0x0D)
+        con_out(0x0A)
+
+        // Phase 3: save the shell's stack once, before the first
+        // shell entry, so repeated COM loads and aborts always
+        // restore the same frame. Then enter the resident shell.
+        // SS==DS at this point (boot handoff + flatten), so
+        // SHELL_SS records the segment the kernel's own stack
+        // lives in. INT 21h handlers switch to SHELL_SS:SHELL_SP
+        // for work that needs the kernel stack, and ABORT
+        // restores it. get_ds() is used here (not a separate SS
+        // read) because the two are equal by construction; the
+        // handler's USER_SS captures the interrupted program's
+        // real SS separately.
+        SHELL_SP = 0x6000
+        CONSOLE_SP = (CONSOLE_STACK.as_mut_ptr() as usize) as! u16 + 2048
+        SHELL_SS = std.x86.get_ds()
+        // Automatically load COMMAND.COM as the shell. load_com
+        // far-returns into PSP:100h on success and never returns;
+        // on failure (missing, empty, or oversized COMMAND.COM)
+        // it returns non-zero before touching SS:SP, so the
+        // resident shell below remains the fallback for the
+        // empty COMMAND.COM fixture.
+        var command_name: [u8; 11] = [0x43, 0x4F, 0x4D, 0x4D, 0x41, 0x4E, 0x44, 0x20, 0x43, 0x4F, 0x4D]
+        const _ = load_com(command_name.as_mut_ptr())
+        shell_return()
+        loop {}
+    }
+}
+
+// HOSTED-BEGIN
 @unchecked
 fn main() {
     unsafe {
-        // Bare-metal detection: the boot sector sets a "BM" flag at 0x0F00:0
-        // before jumping to the kernel. Under DOS this location holds
-        // whatever the COM image left there (above its BSS, below the stack)
-        // and the value 0x424D never occurs naturally, so the check is safe
-        // for the hosted probe paths.
-        var bm_flag: u16 = 0
-        // Read the flag from the fixed segment 0x0F00:0 (phys 0xF000) via
-        // far_copy_from_seg, which sets DS for the copy and restores it. A
-        // plain near read would resolve against DGROUP, which the Watcom
-        // startup repoints before main runs, and miss the flag entirely.
-        // The destination MUST be a DGROUP static, not a stack local: the
-        // runtime helper writes the near dest through ES=DS, so a stack
-        // address (which resolves against SS) would land in the wrong place.
-        std.x86.far_copy_from_seg(0x0F00, 0, BM_STAGE.as_mut_ptr(), 2)
-        bm_flag = std.ptr.read(BM_STAGE.as_mut_ptr() as *mut u16)
-        if bm_flag == 0x424D {
-            // Bare-metal: no DOS. Install interrupt vectors, initialize the
-            // disk, and print a banner through the BIOS teletype.
-            video_set_mode3()
-            // kernel_startup.asm owns INT 21h and reaches the handler through INT 2Ch.
-            std.x86.set_vector(0x2C, int21_handler)
-            std.x86.set_vector(0x20, int20_handler)
-            // Divide overflow (INT 00h): DIVOV prints the message and
-            // dispatches INT 23h, then aborts through abort_to_shell.
-            std.x86.set_vector(0x00, divov_handler)
-            std.x86.set_vector(0x22, int22_handler)
-            std.x86.set_vector(0x23, int23_handler)
-            std.x86.set_vector(0x24, int24_handler)
-            // INT 27h: stay-resident. The kernel default is the
-            // ABORT-equivalent release: free the memory above the
-            // caller and return control (see int27_handler).
-            std.x86.set_vector(0x27, int27_handler)
-            // Record the kernel default INT 24h vector so a program's
-            // AH=25h install can be told apart from the default.
-            CRIT24_HANDLER = std.x86.read_vector(0x24)
-            CRIT24_INSTALLED = 0
-            // Seed the EXIT table (INTBASE+8) with the three exit
-            // handlers, offset/segment for INT 22h/23h/24h, read back
-            // from the IVT entries set_vector just wrote. setmem copies
-            // these six words into each PSP's [10..21] exit vectors.
-            // The resident shell stack grows down from DS:6000h. The saved
-            // FATs start at DS+600h, the same address, and the transient
-            // area follows them.
-            FATSAVE = std.x86.get_ds() + 0x600
-            TPA_TOP = FATSAVE + drive_count() as! u16 * FATPARAS
-            // PC BIOS reports conventional memory in KiB, excluding the EBDA.
-            var memory: Regs = Regs { ax: 0, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
-            const _ = std.x86.interrupt(0x12, std.ptr.addr_of_mut(mut memory))
-            ENDMEM = memory.ax << 6
-
-            const dpb0_ptr = std.ptr.addr_of_mut(mut DPB0)
-            const st = init_drive(dpb0_ptr, 0)
-            if st != 0 {
-                // Drive init failed: print 'E' and halt.
-                con_out(0x45)
-                loop {}
-            }
-            // Seed the EXIT table after init_drive: its read_vector calls
-            // shift the layout enough to wrap the stack top in this build.
-            seed_exit_table()
-
-            // Print the banner one character at a time through INT 10h.
-            // Walk a pointer over the DGROUP static rather than indexing it:
-            // the indexed form emits a disp16 against DGROUP that wlink
-            // resolves one byte off once load_com's body is linked in, so
-            // the loop printed garbage. A pointer walk takes the address
-            // once and increments it, which is layout-independent.
-            var bp = BANNER.as_ptr()
-            var bi = 0 as! usize
-            while bi < 28 {
-                con_out(std.ptr.read(bp))
-                bp = bp.offset(1)
-                bi = bi + 1
-            }
-            con_out(0x0D)
-            con_out(0x0A)
-
-            // Phase 3: save the shell's stack once, before the first
-            // shell entry, so repeated COM loads and aborts always
-            // restore the same frame. Then enter the resident shell.
-            // SS==DS at this point (boot handoff + flatten), so
-            // SHELL_SS records the segment the kernel's own stack
-            // lives in. INT 21h handlers switch to SHELL_SS:SHELL_SP
-            // for work that needs the kernel stack, and ABORT
-            // restores it. get_ds() is used here (not a separate SS
-            // read) because the two are equal by construction; the
-            // handler's USER_SS captures the interrupted program's
-            // real SS separately.
-            SHELL_SP = 0x6000
-            CONSOLE_SP = (CONSOLE_STACK.as_mut_ptr() as usize) as! u16 + 2048
-            SHELL_SS = std.x86.get_ds()
-            // Automatically load COMMAND.COM as the shell. load_com
-            // far-returns into PSP:100h on success and never returns;
-            // on failure (missing, empty, or oversized COMMAND.COM)
-            // it returns non-zero before touching SS:SP, so the
-            // resident shell below remains the fallback for the
-            // empty COMMAND.COM fixture.
-            var command_name: [u8; 11] = [0x43, 0x4F, 0x4D, 0x4D, 0x41, 0x4E, 0x44, 0x20, 0x43, 0x4F, 0x4D]
-            const _ = load_com(command_name.as_mut_ptr())
-            shell_return()
-            loop {}
-        }
-
-// HOSTED-BEGIN
         if fcb_mode_requested() {
             run_fcb_probe()
             return
@@ -6712,10 +6701,8 @@ fn main() {
         const fn_p = std.ptr.addr_of_mut(mut K125NAME) as *mut u8
         const out_p = std.ptr.addr_of_mut(mut PROBEOUT) as *mut u8
         const _ = write_file(fn_p, out_p, PPOS)
-// HOSTED-END
     }
 }
-// HOSTED-BEGIN
 
 // Probe labels (each 4 bytes, used by `puts`).
 static mut P13LBL: [u8; 4] = [0x50, 0x31, 0x33, 0x3A]

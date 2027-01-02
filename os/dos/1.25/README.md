@@ -30,18 +30,21 @@ The disk boots, runs `AUTOEXEC.BAT` (`REM AndLang DOS 1.25`, then `DIR`)
 and stops at the `A:` prompt. `DIR` lists these files:
 
 ```text
-DOS125.COM 42208
+DOS125.COM 37188
 COMMAND.COM 17792
 AUTOEXEC.BAT 27
 EDLIN.COM 9196
 TRANS.COM 8266
 ASM.COM 27936
-HEX2BIN.COM 2706
+HEX2BIN.COM 2976
 7 File(s)
 ```
 
-The sizes come from the 2027-01-01 build. They change when the source or
-toolchain changes.
+The sizes come from the 2027-01-02 build. They change when the source or
+toolchain changes. For the linked sizes, source counts and program space
+on both kernels, run `bash tools/size-report.sh` after building. It needs the
+reference sources described below. See [the memory comparison](PARITY.md#command-memory)
+for the BIOS settings and what the probe measures.
 
 Keep `session.img` for your own files. To reopen it, quit QEMU at the DOS
 prompt and repeat only the `qemu-system-i386` command. Copying `work.img`

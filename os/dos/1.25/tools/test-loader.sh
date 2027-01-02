@@ -22,7 +22,7 @@
 #     returns the shell prompt.
 #   - DIR lists FRAG.COM 3071, proving the directory entry and size
 #     were written on the existing geometry.
-#   - INT 21h vector still points at the kernel (1000:nonzero).
+#   - INT 21h vector still points at the kernel (0060:nonzero).
 set -eu
 
 mkdir -p build/loader-test
@@ -58,7 +58,7 @@ cat screen.txt
 echo '--- vector check ---'
 read -r off seg < <(od -An -tx2 -j $((0x21 * 4)) -N4 vectors.bin)
 echo "INT 21 $seg:$off"
-[[ $seg == 1000 && $off != 0000 ]]
+[[ $seg == 0060 && $off != 0000 ]]
 
 grep -Fq 'DOS 1.25 kernel (bare-metal)' screen.txt || { echo 'Missing kernel banner' >&2; exit 1; }
 

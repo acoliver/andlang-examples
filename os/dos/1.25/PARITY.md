@@ -1437,8 +1437,33 @@ counts and destination bytes on disposable copies of the generated image.
 
 ### COMMAND memory
 
+`bash tools/size-report.sh` runs the same COM probe under both kernels.
+It prints CS and PSP:2. Both BIOS paths now use INT 12h for this test.
+With QEMU `-m 4`, SeaBIOS reported 639 KiB of conventional memory
+(segment 9FC0h). These figures do not establish a 640 KiB 8088 boot.
+
+| Bytes | Reference | AndLang |
+| --- | ---: | ---: |
+| Below kernel | 4,096 | 1,536 |
+| Kernel, stack, buffers and FATs | 9,360 | 66,064 |
+| Resident COMMAND | 1,120 | 4,688 |
+| Available to a program, including PSP | 639,760 | 582,048 |
+
+The reference test BIOS uses small disks and sizes its FAT buffers accordingly.
+It starts the probe directly at 0349h. The script subtracts the paragraph-rounded
+CODERES and DATARES sizes from that space to account for original COMMAND.
+The port starts the probe through COMMAND at 11A6h. It leaves 69,024 more
+bytes than the 513,024 measured at 3036fce. Moving the load address from
+1000h to 0060h accounts for 64,000 of those bytes. The rest comes from the
+smaller linked kernel and paragraph alignment.
+
+On this image `tools/test-largest-program.sh` loaded a 65,278-byte COM and
+a 562,688-byte EXE load module. The EXE loader reserves the transient part
+of COMMAND and counts full 512-byte pages. The reference probe measures
+memory only; it does not exercise the original EXE loader.
+
 `COMMAND.COM` has a resident part and a transient part. The resident part is
-4,640 bytes, including its PSP and two 512-byte stacks. It holds the Ctrl-C,
+4,688 bytes in the 2027-01-02 build, including its PSP and two 512-byte stacks. It holds the Ctrl-C,
 INT 24h and INT 27h handlers, the batch state and the reload code. The
 transient part holds the commands and program loader at the end of memory,
 where a program may overwrite it. When a program ends, the resident part sums

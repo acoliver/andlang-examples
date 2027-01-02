@@ -1,10 +1,9 @@
 ; DOS 1.25 bare-metal boot sector (FAT12 floppy, 1.44 MB image).
 cpu 8086
 ;
-; The kernel is a Watcom memory image loaded HIGH at 0x1000:0 (linear
-; 0x10000). Loading straight onto 0:0 would overwrite the IVT while
-; SeaBIOS's floppy path still needs IRQ6 to complete. The engine walks
-; the FAT chain into 0x1000:0 and .load_done runs the image in place.
+; The kernel is a Watcom memory image loaded at 0x60:0 (linear
+; 0x600), just above the IVT and the BIOS data area. The engine walks
+; the FAT chain into 0x60:0 and .load_done runs the image in place.
 ;
 ; The kernel image overwrites this sector at 7C00h, so the boot sector
 ; copies a self-contained load engine to 0:C000h, above the image,
@@ -19,13 +18,14 @@ cpu 8086
 ;     D(x) = (x - engine): the block-relative offset. [DS:D(var)] then hits
 ;     0xC000 + off, the copied variable. Using a bare [var] would add 0x7C00.
 ;   * rep movsb copies [DS:SI] -> [ES:DI]; repe cmpsb compares [DS:SI] vs
-;     [ES:DI]. Buffer reads (root @0xA800, FAT @0xB000) and int 13h use
+;     [ES:DI]. Buffer reads (root @0xD000, FAT @0xD200) and int 13h use
 ;     ES=0, so they need an explicit es: override on the memory operand.
 ;
 ; Assembled with: nasm -f bin -o boot.bin boot.asm   (must be exactly 512 B)
 org 7C00h
 bits 16
 %define D(x) (x - engine)
+%define KERNEL 0060h        ; KERNEL_SEG in src/main.and
 
     db 0xEB, 0x3C, 0x90
     times 59 db 0            ; BPB (offsets 3-61), filled by mkboot.py
@@ -36,12 +36,10 @@ start:
     mov ds, ax
     mov es, ax
     mov ss, ax
-    mov sp, 0BFFFh         ; stack in the gap below the engine; the image
-                           ; loads at linear 0x10000, above the boot stack
+    mov sp, 0F000h         ; above the engine and its buffers
     cld
 
     ; Copy the load engine to 0:C000 and jump there. DS stays 0 (see header).
-    xor di, di
     mov di, 0C000h
     mov si, engine
     mov cx, engine_len
@@ -66,7 +64,7 @@ engine:
     mov ax, [D(secnum_buf)]
     add ax, 19                ; firrec
     mov [D(lba_buf)], ax
-    mov word [D(bufoff_buf)], 0A800h
+    mov word [D(bufoff_buf)], 0D000h
     mov byte [D(sectcnt_buf)], 1
     call read_sector
 
@@ -76,7 +74,7 @@ engine:
 .rs_entry:
     push cx
     mov di, bx
-    add di, 0A800h             ; [ES:DI] = root entry
+    add di, 0D000h             ; [ES:DI] = root entry
     mov si, D(target_name)    ; [DS:SI] = target
     mov cx, 8
     repe cmpsb
@@ -98,7 +96,7 @@ engine:
     jmp disk_error
 
 ; --- FAT-walk load loop (next-cluster inlined; even/odd FAT12). ---
-; Data lands at 0x1000:0 (linear 0x10000); FAT scratch at 0:B000.
+; Data lands at 0x60:0 (linear 0x600); FAT scratch at 0:D200.
 .load_loop:
     mov ax, [D(curclus_buf)]
     cmp ax, 0FF8h
@@ -108,22 +106,24 @@ engine:
     add ax, 33                ; + firstdata
     mov [D(lba_buf)], ax
     mov bx, [D(loadoff_buf)]
+    ; A 47th cluster would overwrite this engine at C000h.
+    cmp bx, 46 * 1024
+    jae disk_error
     mov [D(bufoff_buf)], bx
     mov byte [D(sectcnt_buf)], 2
-    mov ax, 1000h
+    mov ax, KERNEL
     mov es, ax
     call read_sector
     xor ax, ax
     mov es, ax
     add word [D(loadoff_buf)], 1024
 
-    ; next cluster: off = clus*3/2 ; read its FAT sector to 0x0B00.
+    ; next cluster: off = clus*3/2 ; read its FAT sector to 0xD200.
     ; FAT12: the 12-bit value is the little-endian word at off =
     ; clus*3//2; even cluster takes the low 12 bits (word & 0xFFF),
     ; odd cluster the high 12 bits (word >> 4). Parity is the
     ; CLUSTER's, not the byte offset's.
     mov bx, [D(curclus_buf)]
-    mov dl, bl                ; save low byte (parity + low value bits)
     mov al, 3                 ; ah=0 (xor ax,ax above; read_sector keeps it)
     mul bx                    ; ax = clus*3 (use the FULL cluster, not parity)
     shr ax, 1                 ; ax = off = clus*3//2
@@ -133,11 +133,11 @@ engine:
     shr ax, cl                ; ax = off >> 9
     inc ax                    ; + reserved(1) -> FAT sector LBA
     mov [D(lba_buf)], ax
-    mov word [D(bufoff_buf)], 0B000h
+    mov word [D(bufoff_buf)], 0D200h
     mov byte [D(sectcnt_buf)], 1
     call read_sector
     and si, 01FFh
-    add si, 0B000h
+    add si, 0D200h
     ; FAT[off] = [es:si] (low byte), FAT[off+1] = [es:si+1] (high byte).
     ; value = word & 0xFFF (even) or (word >> 4) & 0xFFF (odd), where
     ; word = low | high<<8. Build ax = low | high<<8, then shift/mask.
@@ -153,30 +153,24 @@ engine:
     jmp .load_loop
 
 .load_done:
-    ; Chain complete; the EXE is staged at 0x1000:0 (linear 0x10000)
+    ; Chain complete; the EXE is staged at 0x60:0 (linear 0x600)
     ; and runs in place, leaving the IVT at 0:000-0:3FF intact.
     ; The staged bytes still carry the MZ header at the start of
     ; the chain: the header's load-module length (0x1c, little-endian)
     ; and header size in paragraphs (0x0a) tell where the load module
     ; begins, and the relocation table (offset 0x18, count 0x06)
-    ; lists the segment words to adjust by the 0x1000 load base.
+    ; lists the segment words to adjust by the load segment.
     ; Apply the relocations in place, then compact the load module
-    ; down over the header so the entry point sits at 0x1000:0.
+    ; down over the header so the entry point sits at 0x60:0.
     ; The kernel startup (src/kernel_startup.asm) establishes
     ; DS=ES=SS=DGROUP and SP itself from the relocated segment
     ; words, so no segment constants are stamped here.
-    ;
-    ; BM flag at linear 0xF000 (ES=0x0F00, off 0), below the image, so
-    ; it survives. The kernel reads it via far_copy_from_seg(0xF00,0).
     cli
     ; Set text mode 3 (80x25 colour) so the kernel's int 10h teletype has a
     ; valid text screen.
     mov ax, 0003h
     int 10h
-    mov ax, 0F00h
-    mov es, ax
-    mov word [es:0], 0424Dh   ; BM flag at linear 0xF000
-    mov ax, 1000h
+    mov ax, KERNEL
     mov es, ax                ; ES:0 = staged EXE
     mov bx, [es:0x08]         ; header size in paragraphs
     mov [D(hdr_paras_buf)], bx
@@ -194,22 +188,25 @@ engine:
     times 4 shl bx, 1
     add ax, bx
     mov di, ax
-    add word [es:di], 1000h   ; += load base
+    add word [es:di], KERNEL   ; += load base
     add si, 4
     loop .reloc_loop
     .reloc_done:
     mov dx, [D(filesz_buf)]
+    cmp dx, [D(loadoff_buf)]
+    ja disk_error
     mov si, [D(hdr_paras_buf)]
     mov cl, 4
     shl si, cl                ; SI = header bytes (source)
     sub dx, si                ; DX = load-module length
+    jbe disk_error
     mov cx, dx
-    mov ax, 1000h
+    mov ax, KERNEL
     mov ds, ax
     mov es, ax
     xor di, di                ; destination = 0
     rep movsb
-    jmp 1000h:0000            ; CS=0x1000, IP=0 -> kernel startup
+    jmp KERNEL:0000            ; CS=0x60, IP=0 -> kernel startup
 
 
 disk_error:
