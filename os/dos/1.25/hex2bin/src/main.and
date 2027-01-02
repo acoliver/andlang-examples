@@ -32,230 +32,186 @@ struct Regs {
     sp: u16
 }
 
+// Why the conversion stopped.
+enum Stop { BadHex, BadAddress, End }
+
 // Size of the input buffer, which is one record.
 const BUFSIZ: u16 = 1024
-
-// Values of STOP.
-const RUNNING: u8 = 0
-const FINISHED: u8 = 1
-const BAD_HEX: u8 = 2
-const BAD_ADDRESS: u8 = 3
 
 // Offset of the far routine in startup.asm that sets the disk transfer address
 // to the start of the output segment.
 const OUT_DTA: u16 = 0x103
 
-static mut DTA: [u8; 1024] = [0; 1024]
-static mut SRC_POS: u16 = 1024
-static mut ADJUSTMENT: u16 = 0xFF00
-static mut OUT_SEG: u16 = 0
-static mut SEG_SIZE: u16 = 0
-// Highest output position written, plus one.
-static mut LENGTH: u16 = 0
-static mut STOP: u8 = 0
+// The first default FCB, and the fields used here.
+const FCB: u16 = 0x5C
+const FCB_EXT: usize = 0x65
+const FCB_RECORD_SIZE: usize = 0x6A
+const FCB_RECORD: usize = 0x7C
+const FCB_RANDOM: usize = 0x7D
+// The name in the second default FCB.
+const ADJUSTMENT: usize = 0x6D
+// startup.asm leaves the number of the output segment here.
+const OUTPUT_SEGMENT: usize = 0x4A
 
-static mut MSG_ERR: [u8; 43] = [69,114,114,111,114,32,105,110,32,72,69,88,32,102,105,108,101,45,45,99,111,110,118,101,114,115,105,111,110,32,97,98,111,114,116,101,100,36,0,0,0,0,0] // "Error in HEX file--conversion aborted$"
-static mut MSG_ADDR: [u8; 41] = [65,100,100,114,101,115,115,32,111,117,116,32,111,102,32,114,97,110,103,101,45,45,99,111,110,118,101,114,115,105,111,110,32,97,98,111,114,116,101,100,36] // "Address out of range--conversion aborted$"
-static mut MSG_NOFILE: [u8; 17] = [70,105,108,101,32,110,111,116,32,102,111,117,110,100,36,0,0] // "File not found$"
-static mut MSG_DIRFUL: [u8; 21] = [68,105,115,107,32,100,105,114,101,99,116,111,114,121,32,102,117,108,108,36,0] // "Disk directory full$"
+// The buffer is read from the file when `next` is zero.
+struct Input { next: u16, stop: Stop }
 
-// One INT 21h call with DS:DX pointing at `p`. Returns AL.
-@unchecked
-fn dos(ah: u16, cx: u16, p: *mut u8) -> u8 {
-    unsafe {
-        var r: Regs = Regs { ax: ah << 8, bx: 0, cx: cx, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
-        const rp = std.ptr.addr_of_mut(mut r)
-        (*rp).dx = p as usize as! u16
-        const _ = std.x86.interrupt(0x21, rp)
-        (r.ax & 0xFF) as! u8
-    }
-}
+// `length` is the highest position written, plus one.
+struct Output { segment: u16, size: u16, length: u16 }
 
-@unchecked
-fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
-    dos(ah, 0, fcb)
+static mut BUFFER: [u8; 1024] = [0; 1024]
+
+// One INT 21h call. Returns AL.
+fn dos(ah: u8, cx: u16, dx: u16) -> u8 {
+    var r = Regs { ax: (ah as u16) << 8, bx: 0, cx: cx, dx: dx, si: 0, di: 0, bp: 0, sp: 0 }
+    unsafe { const _ = std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r)) }
+    (r.ax & 0xFF) as! u8
 }
 
 // The messages end without a new line, as in HEX2BIN.ASM.
-@unchecked
-fn print_str(p: *mut u8) {
-    const _ = dos(0x09, 0, p)
+fn print(s: str) {
+    unsafe { const _ = dos(0x09, 0, s.as_ptr() as usize as! u16) }
 }
 
-// The reference's HEXCHK: subtract '0'; if the result is below
-// 10 it is a digit. Otherwise subtract ('A' - '0' - 10) = 7;
-// if the result is below 16 it is a hex letter. Returns the
-// digit value, or -1 when the conversion fails. Lowercase
-// letters are not hex digits in the reference.
-@unchecked
-fn hexchk(c: u8) -> i16 {
-    var v = (c as! i16) - 48
-    if v < 0 { return -1 }
-    if v < 10 { return v }
-    v -= 7
-    if v < 0 { return -1 }
-    if v < 16 { return v }
-    -1
+fn put_byte(segment: u16, position: u16, value: u8) {
+    unsafe { std.x86.far_copy_to_seg(segment, position, std.ptr.addr_of(value), 1) }
 }
 
-// GETCH: the next input byte. A Ctrl-Z ends the conversion. Status 1 means no
-// data was left, which is an error because the input has to end with a zero
-// count or a Ctrl-Z. After the conversion has stopped this returns 0.
+// HEXCHK. As in HEX2BIN.ASM, the characters from : to @ count as 3 to 9, and
+// lower-case letters are not digits.
 @unchecked
-fn getch() -> u8 {
-    unsafe {
-        if STOP != RUNNING { return 0 }
-        if SRC_POS == BUFSIZ {
-            if fcb_call(0x14, (0x5C as usize) as *mut u8) == 1 {
-                STOP = BAD_HEX
-                return 0
-            }
-            SRC_POS = 0
-        }
-        const c = std.ptr.read(DTA.as_mut_ptr().offset(SRC_POS as! isize))
-        SRC_POS = SRC_POS + 1
+fn hex_digit(c: u8) -> u8? {
+    match c {
+        b'0'..=b'9' => Some(c - b'0'),
+        b':'..=b'F' => Some(c - b'A' + 10),
+        _ => None,
+    }
+}
+
+// Reads return None when the conversion has to stop, with the reason in `stop`.
+impl Input {
+    // The end of the file is an error, because the input has to end with a
+    // zero count or a Ctrl-Z.
+    @unchecked
+    fn byte(mut self) -> u8? {
+        if self.next == 0 && dos(0x14, 0, FCB) == 1 { return None }
+        const c = unsafe { BUFFER[self.next as usize] }
+        self.next = (self.next + 1) & (BUFSIZ - 1)
         if c == 0x1A {
-            STOP = FINISHED
-            return 0
+            self.stop = Stop.End
+            return None
         }
-        c
+        Some(c)
+    }
+
+    fn digit(mut self) -> u8? {
+        if self.byte() is Some(c) { return hex_digit(c) }
+        None
+    }
+
+    @unchecked
+    fn hex_byte(mut self) -> u8? {
+        if self.digit() is Some(high) {
+            if self.digit() is Some(low) { return Some(high << 4 | low) }
+        }
+        None
     }
 }
 
-// GETBYT: two hexadecimal digits.
+// READHEX and READLN: convert one record. False when the conversion has to
+// stop.
 @unchecked
-fn getbyt() -> u8 {
-    unsafe {
-        const hi = hexchk(getch())
-        if STOP == RUNNING && hi < 0 { STOP = BAD_HEX }
-        const lo = hexchk(getch())
-        if STOP == RUNNING && lo < 0 { STOP = BAD_HEX }
-        if STOP != RUNNING { return 0 }
-        ((hi << 4) | lo) as! u8
+fn convert_record(mut input: Input, mut output: Output, adjustment: u16) -> bool {
+    loop {
+        if input.byte() is Some(c) { if c == b':' { break } } else { return false }
     }
+    // The count, the address and the type, which is ignored.
+    var head: [u8; 4] = [0; 4]
+    for i in 0..4 as usize {
+        if input.hex_byte() is Some(b) { head[i] = b } else { return false }
+        if head[0] == 0 {
+            input.stop = Stop.End
+            return false
+        }
+    }
+    var position = (head[1] as u16 << 8 | head[2] as u16) + adjustment
+    for _ in 0..head[0] {
+        if position >= output.size {
+            input.stop = Stop.BadAddress
+            return false
+        }
+        if input.hex_byte() is Some(b) { put_byte(output.segment, position, b) } else { return false }
+        position += 1
+        if position > output.length { output.length = position }
+    }
+    true
 }
 
-// Read the adjustment at the start of the second FCB's name. The digits can run
-// on into its extension.
+// The digits can run on into the extension of the second FCB.
 @unchecked
-fn read_adjustment() {
+fn read_adjustment() -> u16 {
     unsafe {
-        var p = (0x6D as usize) as *mut u8
-        const first = std.ptr.read(p)
-        if first == 43 || first == 45 { p = p.offset(1) }
-        var digit = hexchk(std.ptr.read(p))
-        if digit < 0 { return }
-        var value: u32 = 0
-        while digit >= 0 {
-            value = ((value << 4) | (digit as! u32)) & 0xFFFF
+        var p = ADJUSTMENT as *mut u8
+        const sign = std.ptr.read(p)
+        if sign == b'+' || sign == b'-' { p = p.offset(1) }
+        if hex_digit(std.ptr.read(p)) is None { return 0xFF00 }
+        var value: u16 = 0
+        while hex_digit(std.ptr.read(p)) is Some(d) {
+            value = value << 4 | d as u16
             p = p.offset(1)
-            digit = hexchk(std.ptr.read(p))
         }
-        if first == 45 { value = (0x10000 - value) & 0xFFFF }
-        ADJUSTMENT = value as! u16
+        if sign == b'-' { 0 - value } else { value }
     }
 }
 
 // Prepare the output segment and fill it with zeros.
 @unchecked
-fn prepare_output() {
+fn new_output(zeros: [u8]) -> Output {
     unsafe {
-        OUT_SEG = std.ptr.read((0x4A as usize) as *mut u16)
-        const _ = dos(0x26, 0, (OUT_SEG as usize) as *mut u8)
-        var size: [u8; 2] = [0; 2]
-        std.x86.far_copy_from_seg(OUT_SEG, 6, size.as_mut_ptr(), 2)
-        SEG_SIZE = (size[0] as! u16) | ((size[1] as! u16) << 8)
+        const segment = std.ptr.read(OUTPUT_SEGMENT as *mut u16)
+        const _ = dos(0x26, 0, segment)
+        var size: u16 = 0
+        std.x86.far_copy_from_seg(segment, 6, std.ptr.addr_of_mut(mut size) as *mut u8, 2)
         var done: u16 = 0
-        while done < SEG_SIZE {
-            const part: u16 = if SEG_SIZE - done > BUFSIZ { BUFSIZ } else { SEG_SIZE - done }
-            std.x86.far_copy_to_seg(OUT_SEG, done, DTA.as_ptr(), part)
-            done = done + part
+        while done < size {
+            const part = if size - done > BUFSIZ { BUFSIZ } else { size - done }
+            std.x86.far_copy_to_seg(segment, done, zeros.as_ptr(), part)
+            done += part
         }
+        Output { segment: segment, size: size, length: 0 }
     }
 }
 
-@unchecked
-fn put_byte(position: u16, value: u8) {
-    unsafe {
-        var b: [u8; 1] = [0; 1]
-        b[0] = value
-        std.x86.far_copy_to_seg(OUT_SEG, position, b.as_ptr(), 1)
-    }
-}
-
-// READHEX and READLN: convert records until STOP is set.
-@unchecked
-fn convert() {
-    unsafe {
-        while STOP == RUNNING {
-            if getch() != 58 { continue }
-            var count = getbyt()
-            if STOP != RUNNING { return }
-            if count == 0 {
-                STOP = FINISHED
-                return
-            }
-            const hi = getbyt() as! u32
-            const lo = getbyt() as! u32
-            var position = ((((hi << 8) | lo) + (ADJUSTMENT as! u32)) & 0xFFFF) as! u16
-            const _ = getbyt()
-            while count != 0 && STOP == RUNNING {
-                if position >= SEG_SIZE {
-                    STOP = BAD_ADDRESS
-                    return
-                }
-                const value = getbyt()
-                if STOP != RUNNING { return }
-                put_byte(position, value)
-                position = position + 1
-                if position > LENGTH { LENGTH = position }
-                count = count - 1
-            }
-        }
-    }
-}
-
-@unchecked
-fn set_extension(fcb: *mut u8, a: u8, b: u8, c: u8) {
-    unsafe {
-        std.ptr.write(fcb.offset(9), a)
-        std.ptr.write(fcb.offset(10), b)
-        std.ptr.write(fcb.offset(11), c)
-    }
-}
-
-@unchecked
 fn main() {
     unsafe {
-        const fcb = (0x5C as usize) as *mut u8
-        const recsiz = (0x6A as usize) as *mut u16
-        if std.ptr.read(fcb.offset(9)) == 32 { set_extension(fcb, 72, 69, 88) }
-        read_adjustment()
-        prepare_output()
-        if fcb_call(0x0F, fcb) != 0 {
-            print_str(MSG_NOFILE.as_mut_ptr())
+        const ext = FCB_EXT as *mut [u8; 3]
+        if std.ptr.read(FCB_EXT as *mut u8) == b' ' { std.ptr.write(ext, [b'H', b'E', b'X']) }
+        const adjustment = read_adjustment()
+        var output = new_output(BUFFER[..])
+        if dos(0x0F, 0, FCB) != 0 {
+            print("File not found$")
             return
         }
-        std.ptr.write(fcb.offset(32), 0)
-        std.ptr.write(recsiz, BUFSIZ)
-        const _ = dos(0x1A, 0, DTA.as_mut_ptr())
-        convert()
-        if STOP == BAD_HEX { print_str(MSG_ERR.as_mut_ptr()) }
-        if STOP == BAD_ADDRESS { print_str(MSG_ADDR.as_mut_ptr()) }
-        set_extension(fcb, 67, 79, 77)
-        if fcb_call(0x16, fcb) != 0 {
-            print_str(MSG_DIRFUL.as_mut_ptr())
+        std.ptr.write(FCB_RECORD as *mut u8, 0)
+        std.ptr.write(FCB_RECORD_SIZE as *mut u16, BUFSIZ)
+        const _ = dos(0x1A, 0, BUFFER.as_ptr() as usize as! u16)
+        var input = Input { next: 0, stop: Stop.BadHex }
+        while convert_record(mut input, mut output, adjustment) {}
+        match input.stop {
+            .BadHex => print("Error in HEX file--conversion aborted$"),
+            .BadAddress => print("Address out of range--conversion aborted$"),
+            _ => {}
+        }
+        std.ptr.write(ext, [b'C', b'O', b'M'])
+        if dos(0x16, 0, FCB) != 0 {
+            print("Disk directory full$")
             return
         }
-        var i: u8 = 33
-        while i < 37 {
-            std.ptr.write(fcb.offset(i as! isize), 0)
-            i = i + 1
-        }
-        std.ptr.write(recsiz, 1)
+        std.ptr.write(FCB_RANDOM as *mut [u8; 4], [0; 4])
+        std.ptr.write(FCB_RECORD_SIZE as *mut u16, 1)
         std.x86.far_call(std.x86.get_ds(), OUT_DTA)
         // One call for the whole output. A count of zero leaves an empty file.
-        const _ = dos(0x28, LENGTH, fcb)
-        const _ = fcb_call(0x10, fcb)
+        const _ = dos(0x28, output.length, FCB)
+        const _ = dos(0x10, 0, FCB)
     }
 }

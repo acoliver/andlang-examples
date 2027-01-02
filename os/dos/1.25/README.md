@@ -36,11 +36,11 @@ AUTOEXEC.BAT 27
 EDLIN.COM 9196
 TRANS.COM 8266
 ASM.COM 27936
-HEX2BIN.COM 2706
+HEX2BIN.COM 2976
 7 File(s)
 ```
 
-The sizes come from the 2027-01-01 build. They change when the source or
+The sizes come from the 2027-01-02 build. They change when the source or
 toolchain changes.
 
 Keep `session.img` for your own files. To reopen it, quit QEMU at the DOS
