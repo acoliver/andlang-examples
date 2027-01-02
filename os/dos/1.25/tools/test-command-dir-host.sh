@@ -323,7 +323,7 @@ sed -i '' 's/var r: Regs = Regs { ax: 0x0C08, bx: 0, cx: 0, dx: 0, si: 0, di: 0,
 awk '/^static mut PARSE29_DS:/ { copy=1 } copy { print } /^static mut PARSE29_FCB:/ { exit }' "$kernel_source" >>"$work/production.and"
 extract_functions "$kernel_source" device_id fcb_drive fcb_search fcb_search1112 parse29 parse29_field is_parse_skip_delim is_parse_delim is_parse_ctrl upper_parse \
     | sed -e 's/^fn parse29(/fn kernel_parse29(/' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/SEARCH1112_DTA.as_ptr()/SEARCH1112_DTA.as_mut_ptr()/g' >>"$work/production.and"
-sed -n '155,159p' "$kernel_source" >>"$work/production.and"
+sed -n '/^const DEV_[A-Z]*: u8 = /p' "$kernel_source" >>"$work/production.and"
 cat >>"$work/production.and" <<'EOF'
 @unchecked
 fn fcb_stage_in(_regs: Intpack) -> *mut u8 { HARNESS_FCB.as_mut_ptr() }

@@ -44,6 +44,7 @@ screen() {
         if grep -Eq '^FAIL|^AFTER-ABORT-OK$' screen.txt; then break; fi
     done
     sleep 1
+    echo 'pmemsave 0 131072 low.bin'
     echo quit
 } | timeout 90 qemu-system-i386 -m 4 -nic none -boot a -no-reboot -display none \
     -drive file=a.img,if=floppy,index=0,format=raw \
@@ -60,3 +61,4 @@ perl $t/fatdisk.pl file b.img FILEB.BIN 0x20 4
 perl $t/fatdisk.pl file b.img NEWB.BIN 0x30 4
 EOF
 echo 'PASS: FAT mirror recovery, INT 24h Retry/Ignore/Abort on total FAT failure, and persisted files with matching FATs'
+perl tools/kernel-stack.pl build/dos125_bm.map "$run/low.bin"

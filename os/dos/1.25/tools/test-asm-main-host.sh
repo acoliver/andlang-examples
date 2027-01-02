@@ -135,6 +135,7 @@ static mut FAT_WRITE_SECTORS: [u16; 64] = [0; 64]
 static mut FAT_WRITE_COUNT: u16 = 0
 static mut LAST_RECORD: u8 = 0
 static mut FATIMG: [u8; 512] = [0; 512]
+fn fat_image(_drv: u8) -> *mut u8 { unsafe { FATIMG.as_mut_ptr() } }
 static mut FATMEDIA: [u8; 1024] = [0; 1024]
 static mut FCBDATA: [u8; 3002] = [0; 3002]
 static mut MEMORY: [u8; 65536] = [0; 65536]
@@ -227,9 +228,12 @@ const ERR_RETRY: u8 = 1
 fn fatal_error(_drv: u8, _class: u8, _lba: u16, _code: u16) -> u8 { 0xFF }
 @unchecked
 fn search_dpb(drv: u8) -> *mut Dpb { get_dpb(drv) }
-@unchecked
-fn park_fat() { unsafe { FATDRV = 0xFF } }
-fn fetch_fat(_drv: u8) {}
+// The synthetic volumes have one FAT sector each.
+fn copy_fat(dst: *mut u8, src: *mut u8) {
+    unsafe {
+        for i in 0..512 { std.ptr.write(dst.offset(i as isize), std.ptr.read(src.offset(i as isize))) }
+    }
+}
 @unchecked
 fn get_dpb(drv: u8) -> *mut Dpb {
     unsafe {

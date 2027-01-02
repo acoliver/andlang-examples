@@ -62,7 +62,12 @@ for f in tools/test-*.sh; do
     run "qemu ${t%.sh}" bash "$f"
 done
 for f in tools/ref125/compare*.sh; do run "ref $(basename "$f" .sh)" bash "$f"; done
+if [[ -n ${VIRTUALXT_ROOT:-} ]]; then
+    run "xt memory" bash tools/size-report.sh
+else
+    echo 'SKIP: xt memory (VIRTUALXT_ROOT unset)' | tee -a "$sum"
+fi
 state end
-failed=$(awk '$NF != 0' "$sum")
-echo "$(grep -c ' 0$' "$sum") of $(wc -l <"$sum" | tr -d ' ') steps passed"
+failed=$(awk '$1 != "SKIP:" && $NF != 0' "$sum")
+echo "$(grep -c ' 0$' "$sum") of $(grep -vc '^SKIP:' "$sum") steps passed"
 [[ -z $failed ]] || { printf 'FAILED:\n%s\n' "$failed" >&2; exit 1; }

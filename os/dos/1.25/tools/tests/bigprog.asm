@@ -20,6 +20,11 @@ start:
         call hex
         mov bx, [2]
         call hex
+%ifdef CEILING
+        int 12h
+        mov bx, ax
+        call hex
+%endif
         int 20h
 hex:
         mov cx, 4

@@ -1438,29 +1438,57 @@ counts and destination bytes on disposable copies of the generated image.
 ### COMMAND memory
 
 [The size report](tools/size-report.sh) runs the same COM probe under both kernels.
-It prints CS and PSP:2. Both BIOS paths now use INT 12h for this test.
-With QEMU `-m 4`, SeaBIOS reported 639 KiB of conventional memory
-(segment 9FC0h). These figures do not establish a 640 KiB 8088 boot.
+It prints CS, PSP:2 and the INT 12h result. With `VIRTUALXT_ROOT` set as in
+[the build instructions](README.md), the report boots both disks on the
+[VirtualXT 8088](https://github.com/eduautomatiza/virtual-xt/tree/11635c6d5fa1b3797768d4ee392ae805511fa399).
+Both programs reported A000h and 0280h (640 KiB). The [runner](tools/tests/virtualxt.c)
+checks the port's COMMAND banner and AUTOEXEC command in CGA memory and reads
+the reference console on port E9h. [Track padding](tools/virtualxt.sh) keeps
+the reference's eight sectors at their original CHS addresses on an 18-sector
+track. The port boots its ordinary 1.44 MB image with the probe and batch file.
 
-| Bytes | Reference | AndLang |
+| Bytes at 640 KiB | Reference | AndLang |
 | --- | ---: | ---: |
 | Below kernel | 4,096 | 1,536 |
-| Kernel, stack, buffers and FATs | 9,360 | 65,840 |
+| Kernel, stack, buffers and FATs | 9,360 | 59,792 |
 | Resident COMMAND | 1,120 | 4,416 |
-| Available to a program, including PSP | 639,760 | 582,544 |
+| Available to a program, including PSP | 640,784 | 589,616 |
+| After the PSP | 640,528 | 589,360 |
 
 The reference test BIOS uses small disks and sizes its FAT buffers accordingly.
 It starts the probe directly at 0349h. The script subtracts the paragraph-rounded
-CODERES and DATARES sizes from that space to account for original COMMAND.
-The port starts the probe through COMMAND at 1187h. It leaves 69,520 more
-bytes than the 513,024 measured at 3036fce. Moving the load address from
-1000h to 0060h accounts for 64,000 of those bytes. The rest comes from the
-smaller linked kernel, the resident shell and paragraph alignment.
+CODERES and DATARES sizes to estimate original COMMAND residency. The port
+runs the probe through COMMAND at 100Dh. At QEMU's 639 KiB ceiling (9FC0h),
+the same comparison gives 639,760 and 588,592 bytes including the PSP.
+The port gained 75,568 bytes since `3036fce`, including 64,000 from loading
+at 0060h. [The QEMU loader test](tools/test-largest-program.sh) ran a
+65,278-byte COM and a 569,344-byte EXE module. The report's 570,368-byte
+EXE limit at 640 KiB is calculated. The reference EXE loader is untested.
 
-On this image `tools/test-largest-program.sh` loaded a 65,278-byte COM and
-a 563,200-byte EXE load module. The EXE loader reserves the transient part
-of COMMAND and counts full 512-byte pages. The reference probe measures
-memory only; it does not exercise the original EXE loader.
+The one-drive kernel reservation fell from 65,840 to 59,792 bytes. The
+[linker map check](tools/kernel-stack.pl) enforces a 60,000-byte budget.
+The kernel stages 44 bytes for extended FCBs. Only hosted probes need the
+3,002-byte payload array. Each drive has one live 4,608-byte FAT above the
+stack. FAT refreshes borrow the transfer buffer until the read succeeds or
+the caller chooses Ignore. Abort preserves the previous FAT. BSS fell from
+14,498 to 9,490 bytes. The linked image grew from 36,874 to 36,976 bytes.
+
+[Startup](src/kernel_startup.asm) marks DS:2800h through 47FFh before its
+first push. DGROUP ends at offset 25A2h. The [two-drive recovery test](tools/test-fat-recovery.sh)
+touched 2,616 of 8,192 marked bytes through boot and INT 24h recovery.
+That sample does not bound all interrupt paths or measure the separate
+console and entry stacks. An experimental SP of 4000h failed the two-drive
+Abort test, so this build uses 4800h.
+
+The 125 remaining kernel `@unchecked` annotations keep the one-drive build
+within the resident budget. Removing the annotation lines in `src/main.and`
+in a scratch checkout and running `sh build.sh --core` links 42,852 bytes.
+DGROUP starts at paragraph 0A68h relative to the kernel, giving 65,664
+resident bytes and failing the budget. Restoring checks just in the 22
+functions whose only arithmetic is a constant shift, including `bcd_digits_ok`,
+raised residency to 60,688 bytes. The other 103 annotations cover word and
+segment arithmetic, bounded buffer offsets, disk geometry and record counts.
+These are group measurements. The 46-cluster boot limit is unchanged.
 
 `COMMAND.COM` has a resident part and a transient part. The resident part is
 4,416 bytes in the 2027-01-02 build, including its PSP and two 512-byte stacks. It holds the Ctrl-C,

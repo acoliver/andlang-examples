@@ -44,6 +44,7 @@ static mut MEMORY: [u8; 65536] = [0; 65536]
 static mut DTASTAGE: [u8; 2048] = [0; 2048]
 static mut SECTBUF: [u8; 512] = [0; 512]
 static mut FATIMG: [u8; 256] = [0; 256]
+fn fat_image(_drv: u8) -> *mut u8 { unsafe { FATIMG.as_mut_ptr() } }
 static mut DIRSECT: [u8; 512] = [0; 512]
 static mut FATDRV: u8 = 0xFF
 static mut BUFDIRTY: u8 = 0
