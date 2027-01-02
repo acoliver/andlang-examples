@@ -9,7 +9,7 @@
 // 10h/13h/14h/16h/17h/1Ah. Hosted probes run the same file functions
 // through a host DOS with a separate entry point.
 //
-// Kernel arithmetic budget: see PARITY.md, COMMAND memory. The remaining
+// Kernel arithmetic budget: see KERNEL-CHECKS.md for each site. The remaining
 // @unchecked functions keep the one-drive kernel below 60,000 resident
 // bytes. DOS segment and register arithmetic wraps at 16 bits. FAT12 uses
 // up to nine 512-byte sectors per drive; a transfer stages at most four.
@@ -401,8 +401,6 @@ static mut BLOCK28_CX: u16 = 0
 static mut BLOCK28_SP: u16 = 0
 static mut BLOCK28_STATUS: u8 = 0
 static mut BLOCK28_ACTUAL: u16 = 0
-static mut DEVICE_BLOCK_WRITE: bool = false
-static mut DEVICE_BLOCK_STOPPED: bool = false
 
 // INT 21h AH=0Fh (FCB open) bridging statics. Same rationale as
 // BLOCK27_*: DS:DX and the interrupted program's SP are staged here
@@ -529,55 +527,24 @@ fn mem_probe(seg: u16, off: u16) -> bool {
 // 22h, then 23h, then 24h. setmem copies these words into each PSP's
 // [10..21] exit vectors. The write goes through the far-copy bridge so
 // the kernel DS is untouched.
-@unchecked
 fn seed_exit_table() {
+    // On the 8086 each little-endian vector already has the PSP layout:
+    // offset, then segment. Preserve INT 22h through 24h in that order.
     unsafe {
-        // A local 12-byte buffer for the six words, in this out-of-line
-        // function's frame (no BSS growth).
-        var exv: [u8; 12] = [0; 12]
-        // INT 22h handler address from the IVT.
-        const v22 = std.x86.read_vector(0x22)
-        exv[0] = (v22 & 0xFF) as! u8
-        exv[1] = ((v22 >> 8) & 0xFF) as! u8
-        exv[2] = ((v22 >> 16) & 0xFF) as! u8
-        exv[3] = ((v22 >> 24) & 0xFF) as! u8
-        // INT 23h handler address from the IVT.
-        const v23 = std.x86.read_vector(0x23)
-        exv[4] = (v23 & 0xFF) as! u8
-        exv[5] = ((v23 >> 8) & 0xFF) as! u8
-        exv[6] = ((v23 >> 16) & 0xFF) as! u8
-        exv[7] = ((v23 >> 24) & 0xFF) as! u8
-        // INT 24h handler address from the IVT.
-        const v24 = std.x86.read_vector(0x24)
-        exv[8] = (v24 & 0xFF) as! u8
-        exv[9] = ((v24 >> 8) & 0xFF) as! u8
-        exv[10] = ((v24 >> 16) & 0xFF) as! u8
-        exv[11] = ((v24 >> 24) & 0xFF) as! u8
-        var ev: u16 = EXITVEC
-        std.x86.far_copy_to_seg(0, ev, exv.as_ptr(), 12)
-        // ABORT ignores SHELL_RET_*; it restores the once-saved shell
-        // stack and calls shell_return directly.
-        // The kernel's own abort/stay-resident entry, at INTBASE
-        // (MSDOS.ASM INIT writes the abort address there, offset
-        // first, then segment). abort_to_shell reads it through the
-        // terminating child's PSP[10..13] snapshot, so the INT 27h
-        // handler can release memory by advancing TPA_TOP and then
-        // fall through to the same exit path; the shell re-enters
-        // through its own INT 22h handler instead.
-        var base: [u8; 4] = [0; 4]
-        const v = std.x86.read_vector(0x20)
-        base[0] = (v & 0xFF) as! u8
-        base[1] = ((v >> 8) & 0xFF) as! u8
-        base[2] = ((v >> 16) & 0xFF) as! u8
-        base[3] = ((v >> 24) & 0xFF) as! u8
-        std.x86.far_copy_to_seg(0, INTBASE, base.as_ptr(), 4)
+        var vectors: [u32; 3] = [0; 3]
+        vectors[0] = std.x86.read_vector(0x22)
+        vectors[1] = std.x86.read_vector(0x23)
+        vectors[2] = std.x86.read_vector(0x24)
+        std.x86.far_copy_to_seg(0, EXITVEC, vectors.as_mut_ptr() as *mut u8, 12)
+        // INT 27h returns to the abort entry after advancing TPA_TOP.
+        var abort = std.x86.read_vector(0x20)
+        std.x86.far_copy_to_seg(0, INTBASE, std.ptr.addr_of_mut(mut abort) as *mut u8, 4)
     }
 }
 
 // Scan conventional memory upward from `start_seg` and record the highest
 // usable paragraph in ENDMEM (the original's MEMSCAN). Segments are tested at
 // offset 0; the original simply takes the last segment whose byte toggled.
-@unchecked
 fn memscan(start_seg: u16, end_seg: u16) {
     unsafe {
         var seg = start_seg
@@ -594,10 +561,9 @@ fn memscan(start_seg: u16, end_seg: u16) {
 }
 
 // Console output: BIOS int 10h, ah=0Eh (teletype), al = character.
-@unchecked
 fn bios_out(c: u8) {
     unsafe {
-        var r: Regs = Regs { ax: (0x0E << 8) | c as! u16, bx: 0x0007, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        var r: Regs = Regs { ax: 0x0E00 | c as! u16, bx: 0x0007, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
         const rp = std.ptr.addr_of_mut(mut r)
         const _ = std.x86.interrupt(0x10, rp)
     }
@@ -636,7 +602,6 @@ fn bios_peek() -> u8 {
     }
 }
 
-@unchecked
 fn raw_console(dl: u8) -> u16 {
     unsafe {
         if dl != 0xFF {
@@ -646,10 +611,10 @@ fn raw_console(dl: u8) -> u16 {
         // IRET restores FLAGS from the word after the saved IP and CS.
         var flags: u8 = 0
         const p = std.ptr.addr_of_mut(mut flags)
-        std.x86.far_copy_from_seg(USER_SS, USER_BP + 28, p, 1)
+        std.x86.far_copy_from_seg(USER_SS, USER_BP.wrapping_add(28), p, 1)
         const ready = bios_stat() != 0
         flags = if ready { flags & 0xBF } else { flags | 0x40 }
-        std.x86.far_copy_to_seg(USER_SS, USER_BP + 28, p, 1)
+        std.x86.far_copy_to_seg(USER_SS, USER_BP.wrapping_add(28), p, 1)
         if ready { return bios_in() as! u16 }
         0
     }
@@ -665,10 +630,9 @@ fn bios_print(c: u8) {
 }
 
 // Auxiliary output: BIOS int 14h, ah=1 (write), al = character, dx = port.
-@unchecked
 fn aux_out(c: u8) {
     unsafe {
-        var r: Regs = Regs { ax: (0x01 << 8) | c as! u16, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
+        var r: Regs = Regs { ax: 0x0100 | c as! u16, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
         const rp = std.ptr.addr_of_mut(mut r)
         const _ = std.x86.interrupt(0x14, rp)
     }
@@ -711,7 +675,6 @@ fn statchk() -> u8 {
     }
 }
 
-@unchecked
 fn con_out(c: u8) {
     unsafe {
         if c == 13 {
@@ -726,12 +689,12 @@ fn con_out(c: u8) {
                 const _ = statchk()
                 bios_out(0x20)
                 if PFLAG != 0 { bios_print(0x20) }
-                CARPOS = CARPOS + 1
+                CARPOS = CARPOS.wrapping_add(1)
                 i = i + 1
             }
             return
         } else if c >= 0x20 && c != 0x7F {
-            CARPOS = CARPOS + 1
+            CARPOS = CARPOS.wrapping_add(1)
         }
         const _ = statchk()
         bios_out(c)
@@ -838,14 +801,11 @@ fn copy_each(ib: *mut u8, seg: u16, template_off: u16, dh: u16, bh: u16, bl: u16
     }
 }
 
-@unchecked
 fn nl_pad(startpos: u8) {
-    unsafe {
-        con_out(13)
-        con_out(10)
-        var pad: u16 = 0
-        while pad < startpos as! u16 { con_out(32); pad = pad + 1 }
-    }
+    con_out(13)
+    con_out(10)
+    var pad: u16 = 0
+    while pad < startpos as! u16 { con_out(32); pad = pad + 1 }
 }
 
 @unchecked
@@ -995,7 +955,6 @@ fn buffered_input(seg: u16, off: u16) {
 }
 
 // PRTBUF must keep the kernel DS active while con_out uses its BIOS buffers.
-@unchecked
 fn str_out(ds: u16, dx: u16) {
     unsafe {
         var pos = dx
@@ -1007,28 +966,6 @@ fn str_out(ds: u16, dx: u16) {
             if pos == 0xFFFF { break }
             pos = pos + 1
         }
-    }
-}
-
-// OUTMES: output a message string. The string is at DS:SI and is terminated
-// by a '$' character. This is used by the kernel to print error messages.
-// As with str_out the caller's segment is restored afterwards.
-@unchecked
-fn outmes(ds: u16, si: u16) {
-    unsafe {
-        const saved = std.x86.get_ds()
-        std.x86.set_ds(ds)
-        const p = (si as usize) as *mut u8
-        var pos: u16 = 0
-        loop {
-            const c = std.ptr.read(p.offset(pos as! isize))
-            if c == 0x24 {  // '$'
-                break
-            }
-            bios_out(c)
-            pos = pos + 1
-        }
-        std.x86.set_ds(saved)
     }
 }
 
@@ -1056,9 +993,8 @@ fn bcd_to_bin(v: u8) -> u8 {
 }
 
 // True when both nibbles of a packed BCD byte are decimal digits.
-@unchecked
 fn bcd_digits_ok(v: u8) -> bool {
-    (v >> 4) <= 9 && (v & 0x0F) <= 9
+    v < 0xA0 && (v & 0x0F) <= 9
 }
 
 // Pack one binary byte value 0-99 into a packed BCD byte. Callers
@@ -1124,18 +1060,11 @@ fn compute_weekday(year: u8, month: u8, day: u8) -> u8 {
     ((days + 2) % 7) as! u8
 }
 
-// Read the BIOS tick counter (32-bit, 18.2065 Hz, ticks since
-// midnight) from 0x40:0x6C. A local 4-byte buffer is staged through
-// far_copy_from_seg; the copy may straddle a tick increment, so
-// callers that need a coherent snapshot re-read until the value is
-// stable. Returns the tick count as a u32.
-@unchecked
+// The BIOS stores ticks since midnight as a little-endian DWORD.
 fn read_ticks() -> u32 {
-    unsafe {
-        var buf: [u8; 4] = [0; 4]
-        std.x86.far_copy_from_seg(0x40, 0x6C, buf.as_mut_ptr(), 4)
-        (buf[0] as! u32) | ((buf[1] as! u32) << 8) | ((buf[2] as! u32) << 16) | ((buf[3] as! u32) << 24)
-    }
+    var ticks: u32 = 0
+    unsafe { std.x86.far_copy_from_seg(0x40, 0x6C, std.ptr.addr_of_mut(mut ticks) as *mut u8, 4) }
+    ticks
 }
 
 // Anchor the sub-second clock after a SETTIME. The RTC second is
@@ -1152,7 +1081,6 @@ fn anchor_ticks(hundredths: u8) {
 
 // 0x1800B0 ticks per BIOS day. Reduce 8640000/1573040 and
 // split before multiplying so the full day fits in u32 arithmetic.
-@unchecked
 fn ticks_to_hundredths(ticks: u32) -> u32 {
     (ticks / 19663) * 108000 + ((ticks % 19663) * 108000) / 19663
 }
@@ -1206,7 +1134,6 @@ fn readtime() -> u32 {
 // calendar here is not needed: the next read_rtc_date() re-reads
 // the RTC, exactly as the original relies on BIOSGETTIME after
 // BIOSSETDATE.
-@unchecked
 fn set_rtc_date(year: u16, month: u8, day: u8) {
     unsafe {
         var r: Regs = Regs {
@@ -1435,7 +1362,6 @@ fn write_file(name: *mut u8, buf: *mut u8, buflen: u16) -> u16 {
     }
 }
 
-@unchecked
 fn checkpoint(code: u8) {
     unsafe {
         if TRACE_BUSY != 0 || TRACEPOS > 252 { return }
@@ -1459,10 +1385,9 @@ fn checkpoint(code: u8) {
 // through int 13h ah=2. Returns the int 13h status (AH; 0 = success).
 // ISA floppy DMA cannot span a physical 64 KiB page. Split only those
 // requests, using the half of the scratch buffer that fits on one page.
-@unchecked
 fn crosses_dma(buf: *mut u8, count: u8) -> bool {
     unsafe {
-        const low = (std.x86.get_ds() << 4) + off(buf)
+        const low = (std.x86.get_ds() << 4).wrapping_add(off(buf))
         (low as! u32) + ((count as! u32) << 9) > 65536
     }
 }
@@ -1727,7 +1652,6 @@ fn try_read_lba(drv: u8, lba: u16, count: u8, buf: *mut u8) -> (u8, u16) {
 // ERROR: write back what is still dirty, then resume at the current INT 22h
 // address. Only ABORT restores the vectors from a PSP.
 // A failed write is not repeated, because its dirty flag was cleared first.
-@unchecked
 fn disk_abort() {
     unsafe {
         const target = std.x86.read_vector(0x22)
@@ -1746,20 +1670,41 @@ fn disk_abort() {
 }
 
 // The original BIOS's error codes (IO.ASM ERRTAB), from an INT 13h status:
-// 0 write protect, 2 not ready, 4 data, 6 seek, 8 sector not found,
-// 10 write fault, 12 any other disk error.
-fn dos_error(status: u8) -> u8 {
+enum DosError {
+    WriteProtect,
+    NotReady,
+    Data,
+    Seek,
+    SectorNotFound,
+    WriteFault,
+    General,
+}
+
+fn dos_error(status: u8) -> DosError {
     match status {
-        0x03 => 0,
-        0x31 => 2,
-        0x80 => 2,
-        0xAA => 2,
-        0x10 => 4,
-        0x11 => 4,
-        0x40 => 6,
-        0x02 => 8,
-        0x04 => 8,
-        0xCC => 10,
+        0x03 => DosError.WriteProtect,
+        0x31 => DosError.NotReady,
+        0x80 => DosError.NotReady,
+        0xAA => DosError.NotReady,
+        0x10 => DosError.Data,
+        0x11 => DosError.Data,
+        0x40 => DosError.Seek,
+        0x02 => DosError.SectorNotFound,
+        0x04 => DosError.SectorNotFound,
+        0xCC => DosError.WriteFault,
+        _ => DosError.General,
+    }
+}
+
+// INT 24h takes the DOS code in DI. INT 25h/26h put it in AL.
+fn error_code(error: DosError) -> u16 {
+    match error {
+        DosError.WriteProtect => 0,
+        DosError.NotReady => 2,
+        DosError.Data => 4,
+        DosError.Seek => 6,
+        DosError.SectorNotFound => 8,
+        DosError.WriteFault => 10,
         _ => 12,
     }
 }
@@ -1830,7 +1775,7 @@ fn critical_error(drv: u8, lba: u16, writing: bool, status: u8) -> u8 {
             }
         }
         if writing { class = (class << 1) | 1 } else { class = class << 1 }
-        fatal_error(drv, class, lba, dos_error(status) as! u16)
+        fatal_error(drv, class, lba, error_code(dos_error(status)))
     }
 }
 
@@ -1939,7 +1884,6 @@ fn phydrv(drv: u8) -> u8 {
 // Cached in NUMDRV once queried (SELDSK compares against NUMDRV, not
 // the live BIOS value, so a count change mid-run cannot select a new
 // drive after the table was built).
-@unchecked
 fn drive_count() -> u8 {
     unsafe {
         if NUMDRV != 0 {
@@ -1973,7 +1917,6 @@ fn read_boot(drv: u8, buf: *mut u8) -> u8 {
 // record the medium's layout (the original's GETDPB reads a DPBLOCK already
 // built from the BPB; here the BPB fields are read directly because the disk
 // layer works in logical sectors). Returns 0 on success.
-@unchecked
 fn init_drive(dpb: *mut Dpb, drv: u8) -> u8 {
     unsafe {
         const st = bios_layout(dpb, drv)
@@ -2205,7 +2148,6 @@ fn read_fat(dpb: *mut Dpb, drv: u8) -> u8 {
 
 // Load the FAT for drive `drv` into its own slot. Returns 0 on success.
 // A dirty resident image for a different drive is flushed first.
-@unchecked
 fn load_fat(drv: u8) -> u8 {
     unsafe {
         const dpb = get_dpb(drv)
@@ -2693,7 +2635,6 @@ fn fcb_rename(drv: u8, source: *mut u8, destination: *mut u8, search_attr: u8) -
 
 // Find the first free directory entry (0xE5 marker). Returns entry index or
 // 0xFFFF if none found.
-@unchecked
 fn find_free_ent(drv: u8) -> u16 {
     unsafe {
         const dpb = get_dpb(drv)
@@ -2998,22 +2939,18 @@ fn fcb_store_rr(fcb: *mut u8, rr: u32, recsize: u32) {
 // fits returns `requested` unchanged; a request that does not fit
 // returns only the whole records that fit, including zero. DSKERR is a
 // separate question, answered by fcb_fit_trims.
-@unchecked
 fn fcb_fit_count(dta_off: u16, recsize: u16, requested: u16) -> u16 {
-    unsafe {
-        if recsize == 0 || requested == 0 { return 0 }
-        const room = if dta_off == 0 { 65535u32 } else { 65536u32 - dta_off as u32 }
-        const fit = room / recsize as u32
-        if fit > requested as u32 { requested } else { fit as! u16 }
-    }
+    if recsize == 0 || requested == 0 { return 0 }
+    const room = if dta_off == 0 { 65535u32 } else { 65536u32 - dta_off as u32 }
+    const fit = room / recsize as u32
+    if fit > requested as u32 { requested } else { fit as! u16 }
 }
 
 // SETUP trims (and sets DSKERR=2) whenever the 16-bit add of the DTA
 // offset and the transfer length carries, so a transfer ending exactly at
 // the segment end is flagged even though every record still moves.
-@unchecked
 fn fcb_fit_trims(dta_off: u16, recsize: u16, requested: u16) -> bool {
-    unsafe { dta_off as u32 + requested as u32 * recsize as u32 > 0xFFFF }
+    dta_off as u32 + requested as u32 * recsize as u32 > 0xFFFF
 }
 
 // Copy `size` bytes from the start of DTASTAGE to the DTA.
@@ -3031,7 +2968,6 @@ fn fcb_piece_in(dta_seg: u16, dta_off: u16, size: u16) {
 }
 
 // GETREC: the record the extent and NR fields select.
-@unchecked
 fn fcb_sequential_position(fcb: *mut u8) -> u32 {
     unsafe {
         const extent = (std.ptr.read(fcb.offset(12)) as! u32) | ((std.ptr.read(fcb.offset(13)) as! u32) << 8)
@@ -3040,7 +2976,6 @@ fn fcb_sequential_position(fcb: *mut u8) -> u32 {
 }
 
 // SETNREX: the inverse of fcb_sequential_position.
-@unchecked
 fn fcb_set_sequential(fcb: *mut u8, record: u32) {
     unsafe {
         std.ptr.write(fcb.offset(12), (record >> 7) as! u8)
@@ -3254,7 +3189,6 @@ fn next_sector(t: *mut Transfer) -> bool {
 
 // BUFSEC: make SECTBUF hold the current sector, writing back what it held.
 // Without `preread` the old contents stay, as the caller overwrites them.
-@unchecked
 fn buffer_sector(t: *mut Transfer, preread: bool) -> u8 {
     unsafe {
         const drv = (*(*t).dpb).devnum
@@ -3277,13 +3211,12 @@ fn buffer_sector(t: *mut Transfer, preread: bool) -> u8 {
 }
 
 // BUFWRT: put `count` bytes at `offset` in the current sector.
-@unchecked
 fn write_partial(t: *mut Transfer, offset: u16, count: u16, preread: bool) -> u8 {
     unsafe {
         const st = buffer_sector(t, preread)
         if st != 0 { return st }
         std.x86.far_copy_from_seg((*t).seg, (*t).next, SECTBUF.as_mut_ptr().offset(offset as! isize), count)
-        (*t).next = (*t).next + count
+        (*t).next = (*t).next.wrapping_add(count)
         BUFDIRTY = 1
         0
     }
@@ -3332,21 +3265,16 @@ fn disk_write_far(drv: u8, lba: u16, count: u16, seg: u16, offset: u16) -> u8 {
     }
 }
 
-// WRTDEV: every byte up to a Ctrl-Z goes to the device.
-@unchecked
+// WRTDEV: Ctrl-Z ends the whole request, even at a chunk boundary.
 fn store_device(id: u8, seg: u16, offset: u16, count: u16) {
-    unsafe {
-        DEVICE_BLOCK_WRITE = true
-        DEVICE_BLOCK_STOPPED = false
-        var done: u16 = 0
-        while done < count && !DEVICE_BLOCK_STOPPED {
-            const part = if count - done > 2048 { 2048 } else { count - done }
-            fcb_piece_in(seg, offset + done, part)
-            const _ = write_device(id, DTASTAGE.as_mut_ptr(), part)
-            done = done + part
-        }
-        DEVICE_BLOCK_WRITE = false
-        DEVICE_BLOCK_STOPPED = false
+    var done: u16 = 0
+    while done < count {
+        const left = count - done
+        const part = if left > 2048 { 2048 } else { left }
+        fcb_piece_in(seg, offset.wrapping_add(done), part)
+        const stopped = unsafe { write_device(id, DTASTAGE[..part as usize]) }
+        if stopped { break }
+        done += part
     }
 }
 
@@ -3444,7 +3372,6 @@ fn fcb_setup(drv: u8, fcb: *mut u8, offset: u16, wanted: u32, count: u16, r: *mu
 
 // BREAKDOWN: the offset in the first sector and the bytes to move there, none
 // when the transfer starts on a sector boundary.
-@unchecked
 fn first_piece(bytepos: u32, length: u16) -> (u16, u16) {
     const in_sector = (bytepos & 511) as! u16
     if in_sector == 0 { return (0, 0) }
@@ -3453,7 +3380,6 @@ fn first_piece(bytepos: u32, length: u16) -> (u16, u16) {
 }
 
 // SETCLUS: remember the last cluster accessed and its position.
-@unchecked
 fn fcb_set_cluster(fcb: *mut u8, clus: u16, pos: u16) {
     unsafe {
         std.ptr.write(fcb.offset(27), clus as! u8)
@@ -3577,13 +3503,12 @@ fn fcb_store(drv: u8, fcb: *mut u8, seg: u16, offset: u16, wanted: u32, count: u
 }
 
 // BUFRD: copy `count` bytes at `offset` of the current sector to the caller.
-@unchecked
 fn read_partial(t: *mut Transfer, offset: u16, count: u16) -> u8 {
     unsafe {
         const st = buffer_sector(t, true)
         if st != 0 { return st }
         std.x86.far_copy_to_seg((*t).seg, (*t).next, SECTBUF.as_mut_ptr().offset(offset as! isize), count)
-        (*t).next = (*t).next + count
+        (*t).next = (*t).next.wrapping_add(count)
         0
     }
 }
@@ -3816,26 +3741,40 @@ fn open_device(fcb: *mut u8, id: u8) {
     }
 }
 
-// READDEV's input: returns the bytes read and whether a Ctrl-Z ended them.
-@unchecked
+// Keep the original byte in the FCB. PRN and LST share the printer,
+// including the old printer fallback for unknown output IDs.
+enum Device {
+    Console,
+    Auxiliary,
+    Null,
+    Printer,
+}
+
+fn device(id: u8) -> Device {
+    if id == DEV_CON { return Device.Console }
+    if id == DEV_AUX { return Device.Auxiliary }
+    if id == DEV_NUL { return Device.Null }
+    Device.Printer
+}
+
+// READDEV returns the number of bytes read and whether Ctrl-Z ended input.
 fn read_device(id: u8, buf: *mut u8, count: u16) -> (u16, bool) {
-    unsafe {
-        if id == DEV_AUX {
+    match device(id) {
+        Device.Auxiliary => {
             var i: u16 = 0
             while i < count {
                 const c = aux_in()
-                std.ptr.write(buf.offset(i as! isize), c)
-                i = i + 1
+                unsafe { std.ptr.write(buf.offset(i as! isize), c) }
+                i += 1
                 if c == 0x1A { return (i, true) }
             }
-            return (i, false)
-        }
-        if id == DEV_CON {
+            (i, false)
+        },
+        Device.Console => {
             const got = read_con_record(buf, count)
-            return (got, CON_CTRLZ)
-        }
-        // PRN, LST and NUL have no input.
-        (0, false)
+            (got, unsafe { CON_CTRLZ })
+        },
+        _ => (0, false),
     }
 }
 
@@ -3887,43 +3826,20 @@ fn read_con_record(buf: *mut u8, count: u16) -> u16 {
 }
 
 // Write `count` bytes from `buf` to a device, following WRTDEV.
-// CON and PRN/LST stop before Ctrl-Z; AUX sends it then stops. During
-// AH=28h, the stop applies to the rest of the full request. NUL discards
-// everything. Returns 0 because ENDWRDEV restores the full RECCNT.
-@unchecked
-fn write_device(id: u8, buf: *mut u8, count: u16) -> u8 {
-    unsafe {
-        if id == DEV_NUL {
-            return 0
+// AUX sends Ctrl-Z. CON and the printer stop just before it. ENDWRDEV
+// reports the full record count regardless of where output stopped.
+fn write_device(id: u8, buf: [u8]) -> bool {
+    const target = device(id)
+    for c in buf {
+        match target {
+            Device.Null => return false,
+            Device.Auxiliary => aux_out(c),
+            Device.Console => { if c != 0x1A { con_out(c) } },
+            _ => { if c != 0x1A { bios_print(c) } },
         }
-        if DEVICE_BLOCK_WRITE && DEVICE_BLOCK_STOPPED { return 0 }
-        var i: u16 = 0
-        while i < count {
-            const c = std.ptr.read(buf.offset(i as! isize))
-            if id == DEV_CON {
-                if c == 0x1A {
-                    if DEVICE_BLOCK_WRITE { DEVICE_BLOCK_STOPPED = true }
-                    return 0
-                }
-                con_out(c)
-            } else if id == DEV_AUX {
-                aux_out(c)
-                if c == 0x1A {
-                    if DEVICE_BLOCK_WRITE { DEVICE_BLOCK_STOPPED = true }
-                    return 0
-                }
-            } else {
-                // PRN and LST both go to the printer.
-                if c == 0x1A {
-                    if DEVICE_BLOCK_WRITE { DEVICE_BLOCK_STOPPED = true }
-                    return 0
-                }
-                bios_print(c)
-            }
-            i = i + 1
-        }
-        0
+        if c == 0x1A { return true }
     }
+    false
 }
 
 // CON line state for read_con_record. CON_LINE_LEN counts BUFIN text,
@@ -3940,7 +3856,6 @@ static mut CONBUF: [u8; 131] = [0; 131]
 // numbers 0-35 are in the base table; 40+ are extended functions. We build a
 // simple dispatch with a switch statement. Unhandled functions chain to OLD21.
 
-@unchecked
 fn mutate_fcb() {
     unsafe {
         const base = FCBDATA.as_mut_ptr()
@@ -3986,7 +3901,6 @@ fn fcb_normalize(staged: *mut u8) -> *mut u8 {
 // fail before any disk work. The low nibble is never consulted: a
 // value such as 0x11 is invalid, not drive A. The same decode is
 // used by every INT 21h FCB workhorse that starts from a staged FCB.
-@unchecked
 fn fcb_drive(staged: *mut u8) -> (bool, u8) {
     unsafe {
         const byte = std.ptr.read(staged)
@@ -4181,11 +4095,10 @@ static mut DPBIMG: [u8; 20] = [0; 20]
 // on its own stack. A nested call reuses the entry stack, so nothing stored
 // there is read after dispatch21, and int21_leave makes the return.
 @interrupt
-@unchecked
 fn int21_handler(r: Intpack) -> u16 {
     unsafe {
         USER_SS = r.es
-        USER_BP = r.bp - 6
+        USER_BP = r.bp.wrapping_sub(6)
         USER_AX = r.ax
         USER_BX = r.bx
         USER_DS = r.ds
@@ -4193,11 +4106,11 @@ fn int21_handler(r: Intpack) -> u16 {
         USER_DI = r.di
         USER_CX = r.cx
         USER_DX = r.dx
-        std.x86.far_copy_from_seg(USER_SS, USER_BP + 14, std.ptr.addr_of_mut(mut USER_ES) as *mut u8, 2)
-        std.x86.far_copy_from_seg(USER_SS, USER_BP + 26, std.ptr.addr_of_mut(mut USER_CS) as *mut u8, 2)
+        std.x86.far_copy_from_seg(USER_SS, USER_BP.wrapping_add(14), std.ptr.addr_of_mut(mut USER_ES) as *mut u8, 2)
+        std.x86.far_copy_from_seg(USER_SS, USER_BP.wrapping_add(26), std.ptr.addr_of_mut(mut USER_CS) as *mut u8, 2)
         if COM_PSP == 0 {
             // The resident shell is the caller. Stay below its frame.
-            std.x86.set_ss_sp(USER_SS, USER_BP + 6)
+            std.x86.set_ss_sp(USER_SS, USER_BP.wrapping_add(6))
         } else if USER_AX >= 0x0100 && USER_AX < 0x0D00 {
             std.x86.set_ss_sp(SHELL_SS, CONSOLE_SP)
         } else {
@@ -4206,10 +4119,10 @@ fn int21_handler(r: Intpack) -> u16 {
         std.x86.sti()
         USER_RESULT = dispatch21()
         if USER_CS == KERNEL_SEG && USER_AX >= 0xFE00 { USER_AX = USER_RESULT } else { USER_AX = (USER_AX & 0xFF00) | (USER_RESULT & 255) }
-        std.x86.far_copy_to_seg(USER_SS, USER_BP + 22, std.ptr.addr_of_mut(mut USER_AX) as *mut u8, 2)
+        std.x86.far_copy_to_seg(USER_SS, USER_BP.wrapping_add(22), std.ptr.addr_of_mut(mut USER_AX) as *mut u8, 2)
         LEAVE21 = std.x86.read_vector(0x2D)
         std.x86.push_word(USER_SS)
-        std.x86.push_word(USER_BP + 6)
+        std.x86.push_word(USER_BP.wrapping_add(6))
         std.x86.push_word((LEAVE21 >> 16) as! u16)
         std.x86.push_word(LEAVE21 as! u16)
         std.x86.far_ret()
@@ -5011,10 +4924,9 @@ fn is_parse_ctrl(c: u8) -> bool {
 
 // Upper-case a byte the way GETLET does: mask off bit 7, then fold
 // 'a'..'z' to upper case.
-@unchecked
 fn upper_parse(c: u8) -> u8 {
     var v = c & 0x7F
-    if v >= 0x61 && v <= 0x7A { v = v - 0x20 }
+    if v >= b'a' && v <= b'z' { v = v & 0xDF }
     v
 }
 
@@ -5039,17 +4951,10 @@ fn divov_handler(r: Intpack) -> u16 {
     }
 }
 
-static mut DIVMSG: [u8; 15] = [68, 105, 118, 105, 100, 101, 32, 111, 118, 101, 114, 102, 108, 111, 119]
-
-@unchecked
 fn divide_overflow() -> u16 {
+    nl_pad(0)
+    for c in "Divide overflow".bytes() { con_out(c) }
     unsafe {
-        nl_pad(0)
-        var i: u8 = 0
-        while i < 15 {
-            con_out(DIVMSG[i as usize])
-            i = i + 1
-        }
         con_out(13)
         con_out(10)
         var r23: Regs = Regs { ax: 0, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
@@ -5065,7 +4970,7 @@ fn divide_overflow() -> u16 {
 // original points these vectors at the BIOS, so errors do not raise INT 24h:
 // AL returns the DOS code and AH the BIOS status, which is never zero.
 fn abs_error(status: u8) -> u16 {
-    ((status as! u16) << 8) | dos_error(status) as! u16
+    ((status as! u16) << 8) | error_code(dos_error(status))
 }
 
 @unchecked
@@ -5131,7 +5036,6 @@ fn int23_handler(r: Intpack) -> u16 {
 
 // Default until COMMAND installs its own critical error prompt.
 @interrupt
-@unchecked
 fn int24_handler(r: Intpack) -> u16 {
     unsafe {
         CRIT24_CLASS = ((r.ax >> 8) & 0xFF) as! u8
@@ -5241,18 +5145,6 @@ fn int27_handler(r: Intpack) -> u16 {
 // Phase 3 resident shell helpers. All use con_out/bios_in only; DIR reads
 // the root directory through read_dir_sector into DIRSECT and uses the first DPB.
 
-@unchecked
-fn shell_str(s: *mut u8, n: u16) {
-    unsafe {
-        var i: u16 = 0
-        while i < n {
-            con_out(std.ptr.read(s.offset(i as! isize)))
-            i = i + 1
-        }
-    }
-}
-
-@unchecked
 fn shell_dec(v: u16) {
     unsafe {
         if v == 0 {
@@ -5331,92 +5223,61 @@ fn shell_dir() {
     }
 }
 
-@unchecked
-fn shell_read_line(buf: *mut u8) -> u16 {
-    unsafe {
-        var linebuf: [u8; 34] = [0; 34]
-        std.ptr.write(linebuf.as_mut_ptr(), 32)
-        std.ptr.write(linebuf.as_mut_ptr().offset(1), 0)
-        buffered_input(std.x86.get_ds(), (linebuf.as_ptr() as usize) as! u16)
-        // BUFIN echoes CR. The resident caller supplies LF, as COMMAND does.
+// The first two bytes of the DOS line buffer hold capacity and length.
+// BUFIN echoes CR and reserves a byte for it. The shell supplies LF.
+fn shell_read_line() {
+    var line: [u8; 34] = [0; 34]
+    line[0] = 32
+    unsafe { buffered_input(std.x86.get_ds(), (line.as_ptr() as usize) as! u16) }
+    con_out(10)
+    const end = 2 + line[1] as usize
+    for i in 2..end {
+        const ch = line[i]
+        if ch >= b'a' && ch <= b'z' { line[i] = ch & 0xDF }
+    }
+    shell_dispatch(line[2..end])
+}
+
+// DIR lists the directory. Other first words name a COM program.
+fn shell_dispatch(line: [u8]) {
+    var name: [u8; 11] = [32, 32, 32, 32, 32, 32, 32, 32, b'C', b'O', b'M']
+    var base: usize = 0
+    var ext: usize = 0
+    var word: usize = 0
+    for c in line {
+        if c == b' ' { break }
+        word += 1
+        if c == b'.' {
+            ext = 8
+        } else if ext != 0 {
+            if ext < 11 { name[ext] = c; ext += 1 }
+        } else if base < 8 {
+            name[base] = c
+            base += 1
+        }
+    }
+    if base == 0 { return }
+    if word == 3 && name[0] == b'D' && name[1] == b'I' && name[2] == b'R' {
+        shell_dir()
+        return
+    }
+    if load_com(name.as_mut_ptr()) != 0 {
+        for c in "Bad command or file name not found".bytes() { con_out(c) }
+        con_out(13)
         con_out(10)
-        var len = std.ptr.read(linebuf.as_mut_ptr().offset(1)) as! u16
-        var i: u16 = 0
-        while i < len {
-            var ch = std.ptr.read(linebuf.as_mut_ptr().offset((i + 2) as! isize))
-            if ch >= 0x61 && ch <= 0x7A { ch = ch - 0x20 }
-            std.ptr.write(buf.offset(i as! isize), ch)
-            i = i + 1
-        }
-        len
     }
 }
-
-// Dispatch one line: DIR lists the directory; any other first word is
-// loaded as a COM program (name[.ext], extension defaults to COM).
-@unchecked
-fn shell_dispatch(line: *mut u8, len: u16) {
-    unsafe {
-        if len == 0 {
-            return
-        }
-        var tlen: u16 = 0
-        while tlen < len && std.ptr.read(line.offset(tlen as! isize)) != 0x20 {
-            tlen = tlen + 1
-        }
-        if tlen == 3 && std.ptr.read(line) == 0x44 && std.ptr.read(line.offset(1)) == 0x49 && std.ptr.read(line.offset(2)) == 0x52 {
-            shell_dir()
-            return
-        }
-        var name: [u8; 11] = [0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x43, 0x4F, 0x4D]
-        var bi: u8 = 0
-        var ei: u8 = 8
-        var in_ext: bool = false
-        var i: u16 = 0
-        while i < tlen {
-            const c = std.ptr.read(line.offset(i as! isize))
-            if c == 0x2E {
-                in_ext = true
-                ei = 8
-                i = i + 1
-                continue
-            }
-            if !in_ext && bi < 8 {
-                name[bi as usize] = c
-                bi = bi + 1
-            } else if in_ext && ei < 11 {
-                name[ei as usize] = c
-                ei = ei + 1
-            }
-            i = i + 1
-        }
-        if bi == 0 {
-            return
-        }
-        if load_com(name.as_mut_ptr()) != 0 {
-            shell_str(std.ptr.addr_of_mut(mut SHELL_BAD) as *mut u8, 34)
-            con_out(0x0D)
-            con_out(0x0A)
-        }
-    }
-}
-
-static mut SHELL_BAD: [u8; 34] = [0x42, 0x61, 0x64, 0x20, 0x63, 0x6F, 0x6D, 0x6D, 0x61, 0x6E, 0x64, 0x20, 0x6F, 0x72, 0x20, 0x66, 0x69, 0x6C, 0x65, 0x20, 0x6E, 0x61, 0x6D, 0x65, 0x20, 0x6E, 0x6F, 0x74, 0x20, 0x66, 0x6F, 0x75, 0x6E, 0x64]
 
 // The resident shell. Entered from main on first boot and from
 // abort_to_shell after a program terminates, always on the shell stack
 // saved once in main. Prints A>, reads a line with BIOS input, and
 // dispatches DIR or a COM program, then loops.
 fn shell_return() -> u16 {
-    unsafe {
-        var line: [u8; 32] = [0; 32]
-        loop {
-            con_out(0x41)  // 'A'
-            con_out(0x3E)  // '>'
-            con_out(0x20)
-            const len = shell_read_line(line.as_mut_ptr())
-            shell_dispatch(line.as_mut_ptr(), len)
-        }
+    loop {
+        con_out(b'A')
+        con_out(b'>')
+        con_out(b' ')
+        shell_read_line()
     }
 }
 
@@ -5424,7 +5285,6 @@ fn shell_return() -> u16 {
 // Allocate one cluster for a file whose last cluster is `last` (0 for an
 // empty file). ALLOCATE searches outward from it, trying the next cluster
 // above and then the next below. Returns the cluster, or 0 if none is free.
-@unchecked
 fn alloc_cluster(drv: u8, last: u16) -> u16 {
     unsafe {
         const dpb = get_dpb(drv)
@@ -5457,7 +5317,6 @@ fn alloc_cluster(drv: u8, last: u16) -> u16 {
 }
 
 // The probes' bounded form of fcb_read_block_far.
-@unchecked
 fn fcb_read_random_block(drv: u8, fcb: *mut u8, dta: *mut u8, capacity: u32, requested: u16, actual: *mut u16) -> u8 {
     unsafe {
         std.ptr.write(actual, 0)
@@ -5470,7 +5329,6 @@ fn fcb_read_random_block(drv: u8, fcb: *mut u8, dta: *mut u8, capacity: u32, req
     }
 }
 
-@unchecked
 fn fcb_write_random_block(drv: u8, fcb: *mut u8, dta: *mut u8, capacity: u32, requested: u16, actual: *mut u16) -> u8 {
     unsafe {
         const size = (std.ptr.read(fcb.offset(14)) as! u32) | ((std.ptr.read(fcb.offset(15)) as! u32) << 8)
@@ -5515,7 +5373,6 @@ static mut SCRATCHFAT: [u8; 8] = [0xA5, 0x5A, 0xC3, 0x3C, 0x96, 0x69, 0, 0]
 // The probe result buffer, written to K125.TXT.
 
 // Emit one uppercase hex digit.
-@unchecked
 fn puthex1(n: u8) {
     unsafe {
         if PPOS >= 3072 {
@@ -5529,7 +5386,6 @@ fn puthex1(n: u8) {
 }
 
 // Append a u16 as four hex digits plus a space.
-@unchecked
 fn puthex(v: u16) {
     unsafe {
         var i: u8 = 0
@@ -5549,7 +5405,6 @@ fn puthex(v: u16) {
 }
 
 // Append a literal (no trailing space).
-@unchecked
 fn puts(s: *mut u8, n: u8) {
     unsafe {
         var i: u8 = 0
@@ -5566,7 +5421,6 @@ fn puts(s: *mut u8, n: u8) {
 }
 
 // Append one byte.
-@unchecked
 fn putb(c: u8) {
     unsafe {
         if PPOS >= 3072 {
@@ -5580,7 +5434,6 @@ fn putb(c: u8) {
 
 // The write cursor into PROBEOUT.
 // Direct, media-free guest cases for sequential-to-random FCB conversion.
-@unchecked
 fn run_setrndrec_probe() {
     unsafe {
         PPOS = 0
@@ -5647,7 +5500,6 @@ fn fcb_mode_requested() -> bool {
     }
 }
 
-@unchecked
 fn run_fcb_probe() {
     unsafe {
         const mode = FCBMODE
@@ -6493,7 +6345,6 @@ fn boot() {
 }
 
 // HOSTED-BEGIN
-@unchecked
 fn main() {
     unsafe {
         if fcb_mode_requested() {
@@ -6694,7 +6545,6 @@ static mut P09LBL: [u8; 4] = [0x50, 0x30, 0x39, 0x3A]
 static mut P10LBL: [u8; 4] = [0x50, 0x31, 0x30, 0x3A]
 // HOSTED-END
 
-@unchecked
 fn dispatch_fcb_mutation(r: Intpack) -> u16 {
     unsafe {
         const _ = fcb_stage_in(r)

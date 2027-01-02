@@ -49,8 +49,6 @@ static mut DIRSECT: [u8; 512] = [0; 512]
 static mut FATDRV: u8 = 0xFF
 static mut BUFDIRTY: u8 = 0
 static mut BUFSECDRV: u8 = 0
-static mut DEVICE_BLOCK_WRITE: bool = false
-static mut DEVICE_BLOCK_STOPPED: bool = false
 static mut BUFSECNUM: u16 = 0
 static mut LOAD_COUNT: u8 = 0
 static mut WRITE_COUNT: u16 = 0
@@ -66,8 +64,7 @@ fn read_dir_sector(_drv: u8, sec: u16) -> u8 { if sec == 4 { 0 } else { 1 } }
 fn load_fat(drv: u8) -> u8 { unsafe { LOAD_COUNT = LOAD_COUNT + 1; FATDRV = drv }; 0 }
 @unchecked
 fn date16() -> u32 { 0x12345678 }
-@unchecked
-fn write_device(_id: u8, _buf: *mut u8, _count: u16) -> u8 { 1 }
+fn write_device(_id: u8, _buf: [u8]) -> bool { false }
 @unchecked
 fn disk_read_lba(drv: u8, lba: u16, count: u8, dst: *mut u8) -> u8 {
     unsafe {
