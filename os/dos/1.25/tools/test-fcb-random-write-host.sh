@@ -38,7 +38,7 @@ extract_functions() {
 cat >"$work/harness.and" <<'EOF'
 const DEV_CON: u8 = 0xFF
 struct Intpack { gs: u16, fs: u16, es: u16, ds: u16, di: u16, si: u16, bp: u16, sp: u16, bx: u16, dx: u16, cx: u16, ax: u16, ip: u16, cs: u16, flags: u32 }
-struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
+copy struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
 static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 10, fatcnt: 1, maxent: 64, firrec: 20, maxclus: 40, fatsiz: 1, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 128 }
 static mut FATIMG: [u8; 256] = [0; 256]
 static mut SECTBUF: [u8; 512] = [0; 512]
@@ -51,10 +51,6 @@ static mut FATDRV: u8 = 0xFF
 static mut BUFDIRTY: u8 = 0
 static mut BUFSECDRV: u8 = 0
 static mut BUFSECNUM: u16 = 0
-static mut FATDIRTY0: u8 = 0
-static mut FATDIRTY1: u8 = 0
-static mut FATDIRTY2: u8 = 0
-static mut FATDIRTY3: u8 = 0
 static mut RND_DS: u16 = 0
 static mut RND_DX: u16 = 0
 static mut RND_FN: u8 = 0
@@ -286,7 +282,7 @@ fn main() {
         check(MEMORY[0x4000 + 25] == 0 && MEMORY[0x4000 + 26] == 0, 85)
         check(get32(MEMORY.as_mut_ptr().offset(0x4000), 33) == 0, 86)
         check(MEMORY[0x4000 + 12] == 0 && MEMORY[0x4000 + 13] == 0 && MEMORY[0x4000 + 32] == 0, 87)
-        check(fat_get(FATIMG.as_mut_ptr(), 2) == 0 && FATDIRTY0 == 1, 88)
+        check(fat_get(FATIMG.as_mut_ptr(), 2) == 0 && drive_dirty(0) == 1, 88)
         // A successful three-record AH=28h call uses the production block
         // helper, allocates a three-cluster chain, flushes all bytes, and
         // advances RR and the FCB cursor by the completed record count.
@@ -448,6 +444,7 @@ fn main() {
     }
 }
 EOF
+sed -n -f "$script_dir/tests/drives.sed" "$kernel_source" >>"$work/harness.and"
 
 { transfer_disk_runs write; transfer_functions store; } >>"$work/harness.and"
 extract_functions "$kernel_source" fcb_write_random_block28 fcb_stage_in fcb_stage_out fcb_normalize fcb_drive rnd_work fat_get fat_set cluster_sector | \

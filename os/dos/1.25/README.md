@@ -30,7 +30,7 @@ The disk boots, runs `AUTOEXEC.BAT` (`REM AndLang DOS 1.25`, then `DIR`)
 and stops at the `A:` prompt. `DIR` lists these files:
 
 ```text
-DOS125.COM 37188
+DOS125.COM 36874
 COMMAND.COM 17792
 AUTOEXEC.BAT 27
 EDLIN.COM 9196

@@ -36,7 +36,7 @@ extract_functions() {
 . "$script_dir/host-transfer.sh"
 
 cat >"$work/harness.and" <<'EOF'
-struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
+copy struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
 static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 0, fatcnt: 1, maxent: 16, firrec: 20, maxclus: 5, fatsiz: 1, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 8 }
 static mut DISK: [u8; 4096] = [0; 4096]
 static mut DTA: [u8; 16] = [0; 16]
@@ -51,10 +51,6 @@ static mut BUFSECDRV: u8 = 0
 static mut DEVICE_BLOCK_WRITE: bool = false
 static mut DEVICE_BLOCK_STOPPED: bool = false
 static mut BUFSECNUM: u16 = 0
-static mut FATDIRTY0: u8 = 0
-static mut FATDIRTY1: u8 = 0
-static mut FATDIRTY2: u8 = 0
-static mut FATDIRTY3: u8 = 0
 static mut LOAD_COUNT: u8 = 0
 static mut WRITE_COUNT: u16 = 0
 
@@ -236,6 +232,7 @@ fn main() {
     }
 }
 EOF
+sed -n -f "$script_dir/tests/drives.sed" "$kernel_source" >>"$work/harness.and"
 
 { transfer_disk_runs write; transfer_functions store; } >>"$work/harness.and"
 extract_functions "$kernel_source" fat_get fat_set cluster_sector | sed -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' >>"$work/harness.and"

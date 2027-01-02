@@ -96,7 +96,7 @@ static mut DEVICE_BLOCK_STOPPED: bool = false
 static mut DMA_SEG: u16 = 0
 static mut DMA_OFF: u16 = 0
 static mut FCBDATA: [u8; 44] = [0; 44]
-struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
+copy struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
 static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 16, firrec: 4, maxclus: 40, fatsiz: 1, firdir: 2, fat: 0, spt: 0, heads: 0, sectors: 40 }
 fn fatal_error(_drv: u8, _class: u8, _lba: u16, _code: u16) -> u8 { 0xFF }
 @unchecked
@@ -222,15 +222,12 @@ static mut FATDRV: u8 = 0
 static mut BUFDIRTY: u8 = 0
 static mut BUFSECDRV: u8 = 0
 static mut BUFSECNUM: u16 = 0
-static mut FATDIRTY0: u8 = 0
-static mut FATDIRTY1: u8 = 0
-static mut FATDIRTY2: u8 = 0
-static mut FATDIRTY3: u8 = 0
 static mut DIRSECT: [u8; 512] = [0; 512]
 fn check(value: bool, code: u16) { if !value { print("NUL sequential failure {code}"); std.process.exit(1) } }
 fn check_block(value: bool, code: u16, status: u8, cx: u16) { if !value { print("NUL block failure {code} status {status} CX {cx}"); std.process.exit(1) } }
 
 EOF
+sed -n -f "$script_dir/tests/drives.sed" "$kernel_source" >>"$work/harness.and"
 
 { transfer_disk_runs read write; transfer_functions both; } >>"$work/harness.and"
 extract_functions "$kernel_source" statchk con_out device_id open_device aux_in read_device read_con_record write_device fcb_open fcb_open_matching fcb_close_matching fcb_close fcb_read_random_block27 fcb_write_random_block28 fcb_stage_in fcb_stage_out fcb_normalize fcb_drive rnd_work | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' -e 's/std.x86.get_ds()/0/g' -e 's/std.x86.interrupt(0x14, rp)/bios_aux_interrupt(rp)/g' >>"$work/harness.and"

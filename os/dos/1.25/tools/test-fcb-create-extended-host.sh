@@ -35,7 +35,7 @@ extract_functions() {
 
 cat >"$work/harness.and" <<'EOF'
 struct Intpack { gs: u16, fs: u16, es: u16, ds: u16, di: u16, si: u16, bp: u16, sp: u16, bx: u16, dx: u16, cx: u16, ax: u16, ip: u16, cs: u16, flags: u32 }
-struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
+copy struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
 static mut BUFSECDRV: u8 = 0
 static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 10, fatcnt: 2, maxent: 16, firrec: 20, maxclus: 20, fatsiz: 1, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 0 }
 static mut FCBDATA: [u8; 44] = [0; 44]
@@ -51,10 +51,6 @@ static mut FCBSEQ_DS: u16 = 0
 static mut FCBSEQ_DX: u16 = 0
 static mut FCBSEQ_FN: u16 = 0
 static mut FCBSEQ_STATUS: u8 = 0
-static mut FATDIRTY0: u8 = 0
-static mut FATDIRTY1: u8 = 0
-static mut FATDIRTY2: u8 = 0
-static mut FATDIRTY3: u8 = 0
 static mut FAT_WRITES: u16 = 0
 static mut DIR_WRITES: u16 = 0
 static mut DIR_READS: u16 = 0
@@ -344,6 +340,7 @@ fn main() {
     print("PASS: AH=16h CREATE and AH=10h CLOSE, normal/extended NUL.TXT device collision, NUL1.TXT disk replacement, caller fields, directory/FAT/payload preservation")
 }
 EOF
+sed -n -f "$script_dir/tests/drives.sed" "$kernel_source" >>"$work/harness.and"
 
 extract_functions "$kernel_source" fcb_drive fcb_normalize fcb_seq_work release_chain fcb_create fcb_close_matching device_id open_device fat_get fat_set >>"$work/harness.and"
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
