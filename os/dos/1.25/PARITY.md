@@ -1701,8 +1701,9 @@ Its `--linked` mode checks the actual file against the 28,672-byte on-disk
 cap and parses a supplied WLINK map for PSP origin, DGROUP segment bounds,
 BSS placement and static distance to SP=FFFEh. The historical local pair
 (ASM.COM 19,844 bytes and ASM.map dated 2026-12-24) is not a fresh link and
-is not evidence for the current source. Fresh linking and DOS guest execution
-remain open. The map check does not measure dynamic stack use. The repeatable
+is not evidence for the current source. See [the fresh link](#arithmetic-checks-and-utility-size) below and
+[the guest comparison](tools/ref125/compare-asm.sh). The map check does
+not measure dynamic stack use. The repeatable
 host regression covers the exact file cap, overflow, malformed and truncated
 maps, overlap, wrong origin and BSS crossing the stack start. C01 remains
 open in the [source audit](audit/gaps.md); it concerns COMMAND's transient
@@ -1744,6 +1745,20 @@ matching `^[[:space:]]*@unchecked$` from `trans/src/main.and` and
 This leaves explicit wrapping operations in place. The remaining annotations
 save space in bounded calculations. They do not disable array bounds checks.
 Neither utility stays resident after exit.
+
+[ASM](asm/src/main.and) went from 27,936 bytes to 27,920. Removing all 72
+remaining `@unchecked` lines in a scratch checkout and running
+`bash asm/build.sh` produces a 31,262-byte COM. The [footprint check](tools/check-asm-footprint.sh)
+rejects it at the existing 28,672-byte cap. The annotations retain compact
+arithmetic in expression parsing, instruction encoding, record output and
+fixed-buffer scans. Explicit wrapping covers multiplication, location counters
+and relative displacements. [Branch tests](tools/test-asm-branches-host.sh)
+and the [driver](tools/test-asm-driver-host.sh) exercise rollover at FFFFh.
+
+The parser constructs an operand locally and copies it into shared snapshots.
+Passing the record by value at memory-encoding call sites grew the image to
+28,682 bytes. The shipped layout leaves 23,798 bytes between BSS and the
+initial stack pointer. This is a static gap, not a stack high-water measurement.
 
 ### Utilities that are not ported
 

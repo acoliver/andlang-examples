@@ -17,6 +17,7 @@ printf 'Guest ASM source-line host evidence: %s\n' "$work"
 source="${ASM_SOURCE:-$script_dir/../asm/src/main.and}"
 
 awk '
+    /^copy struct Operand \{/ , /^}/ { print; next }
     in_table { print; if ($0 == "]") in_table = 0; next }
     /^static mut .*= \[$/ { in_table = 1 }
     /^static mut / { if (!in_fn && $3 != "ORIG_LEN:" && $3 != "LISTING_REPLAY:" && $3 != "Y_DATA_LINE:") print; next }
@@ -664,7 +665,32 @@ fn check_late_y_error(source: *mut u8, expected_console: *mut u8, expected_conso
     }
 }
 
+// Exercise the production record writer and both location counters at wrap.
+fn check_rollover() {
+    unsafe {
+        PASS = 2
+        LC = 0xFFFD
+        OUT_LC = LC
+        emit_byte(0xE9)
+        emit_rel16(0, 0)
+        if LC != 0 || OUT_LC != 0 || REC_LEN != 3 || REC_ADDR != 0xFFFD { fail(221) }
+        if REC[0] != 0xE9 || REC[1] != 0 || REC[2] != 0 { fail(222) }
+        LC = 0xFFFF
+        OUT_LC = LC
+        P = 0
+        LINE_LEN = 1
+        wr(LINEBUF.as_mut_ptr(), 0, b'2')
+        wr(LINEBUF.as_mut_ptr(), 1, 0)
+        do_ds()
+        if LC != 1 || OUT_LC != 1 { fail(223) }
+        REC_LEN = 0
+        LINE_BYTES_LEN = 0
+        LINE_BYTES_TOTAL = 0
+    }
+}
+
 fn main() {
+    check_rollover()
     unsafe {
         var default_fcb: [u8; 37] = [0; 37]
         var selected_tail: [u8; 6] = [65, 32, 47, 115, 32, 0]
