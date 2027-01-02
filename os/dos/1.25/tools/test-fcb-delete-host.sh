@@ -41,6 +41,7 @@ static mut DIRSECNUM: u16 = 0
 static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 0, fatcnt: 2, maxent: 16, firrec: 20, maxclus: 20, fatsiz: 1, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 0 }
 static mut DIRSECT: [u8; 512] = [0; 512]
 static mut FATIMG: [u8; 64] = [0; 64]
+fn fat_image(_drv: u8) -> *mut u8 { unsafe { FATIMG.as_mut_ptr() } }
 static mut FATMIRROR: [u8; 64] = [0; 64]
 static mut LASTENT: u16 = 0
 static mut FAT_WRITES: u16 = 0

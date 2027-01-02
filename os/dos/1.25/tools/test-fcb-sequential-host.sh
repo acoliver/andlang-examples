@@ -48,6 +48,7 @@ static mut DTASTAGE: [u8; 2048] = [0; 2048]
 static mut CON_CTRLZ: bool = false
 static mut SECTBUF: [u8; 512] = [0; 512]
 static mut FATIMG: [u8; 256] = [0; 256]
+fn fat_image(_drv: u8) -> *mut u8 { unsafe { FATIMG.as_mut_ptr() } }
 static mut FATDRV: u8 = 0
 static mut BUFDIRTY: u8 = 0
 static mut BUFSECDRV: u8 = 0

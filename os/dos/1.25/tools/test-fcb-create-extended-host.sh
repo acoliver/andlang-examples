@@ -46,6 +46,7 @@ static mut DIR_BEFORE: [u8; 512] = [0; 512]
 static mut MEDIA_PAYLOAD: [u8; 5] = [78,85,76,33,10]
 static mut PAYLOAD_BEFORE: [u8; 5] = [0; 5]
 static mut FATIMG: [u8; 64] = [0; 64]
+fn fat_image(_drv: u8) -> *mut u8 { unsafe { FATIMG.as_mut_ptr() } }
 static mut FAT_COPY: [u8; 64] = [0; 64]
 static mut FCBSEQ_DS: u16 = 0
 static mut FCBSEQ_DX: u16 = 0

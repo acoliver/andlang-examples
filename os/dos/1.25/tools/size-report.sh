@@ -33,7 +33,7 @@ t=/tools/tests
 for p in ASM HEX2BIN TRANS; do nasm -f bin -w-all -o $p.ref $p.nasm; done
 nasm -f bin -o boot.bin /tools/ref125/boot.asm
 nasm -f bin -DBIOS_MEMORY -o bios.bin /tools/ref125/bios.asm
-nasm -f bin -DPROBE -o PROBE.COM $t/bigprog.asm
+nasm -f bin -DPROBE -DCEILING -o PROBE.COM $t/bigprog.asm
 printf 'PROBE\r\n' >AUTOEXEC.BAT
 perl $t/fatorder.pl system ref.img boot.bin bios.bin /ref/MSDOS.SYS PROBE.COM
 perl $t/fatdisk.pl add port.img PROBE.COM PROBE.COM
@@ -66,7 +66,8 @@ my @want = (
     ['lines', qr/^.*\S.*$/m], ['fn', qr/\bfn \w+/], ['@unchecked', qr/\@unchecked\b/],
     ['unsafe', qr/\bunsafe\b/], ['ptr r/w', qr/\bstd\.ptr\.(?:read|write)\b/],
     ['static mut', qr/\bstatic mut\b/], ['struct', qr/^\s*(?:pub )?(?:copy )?struct \w/m],
-    ['enum', qr/^\s*(?:pub )?(?:copy )?enum \w/m], ['impl', qr/^\s*impl\b/m], ['match', qr/\bmatch\b/]);
+    ['enum', qr/^\s*(?:pub )?(?:copy )?enum \w/m], ['impl', qr/^\s*impl\b/m], ['match', qr/\bmatch\b/],
+    ['[u8] lines', qr/^.*\[u8\].*$/m]);
 printf '%-9s' . '%11s' x @want . "\n", 'program', map { $_->[0] } @want;
 for (@ARGV) {
     my ($name, $file) = split /=/;
@@ -98,25 +99,35 @@ row EDLIN 'no source' "$(bytes build/edlin/EDLIN.COM)"
 printf '\nKernel segments in the port\n'
 for s in _TEXT _DATA _BSS; do read -r _ size < <(seg build/dos125_bm.map $s); printf '%-12s%20d\n' $s "$size"; done
 
-read -r ref_prog ref_end <"$out/ref.mem"
-read -r port_prog port_end <"$out/port.mem"
-printf '\nProbe PSP and memory limit (segments): original %s %s, port %s %s\n' "$ref_prog" "$ref_end" "$port_prog" "$port_end"
-[[ $ref_end == "$port_end" ]] || { echo "BIOS memory limits differ" >&2; exit 1; }
-end=$port_end
-ref_prog=$((16#$ref_prog * 16)) port_prog=$((16#$port_prog * 16)) end=$((16#$end * 16))
-# tools/ref125/boot.asm and boot/boot.asm load the kernels here.
-ref_load=$((0x1000)) port_load=$((0x600))
-port_kernel=$((port_prog - RES_SIZE - port_load))
-ref_free=$((end - ref_prog - ref_res)) port_free=$((end - port_prog))
-printf '\nMemory in bytes, for a machine whose memory ends at %d\n%-28s%10s%10s\n' $end '' original port
-row() { printf '%-28s%10s%10s\n' "$@"; }
-row 'below the kernel' $ref_load $port_load
-row 'kernel, buffers and FATs' $((ref_prog - ref_load)) $port_kernel
-row 'resident COMMAND' $ref_res "$RES_SIZE"
-row 'left for a program' $ref_free $port_free
-row 'after PSP' $((ref_free - 256)) $((port_free - 256))
-# EXELOAD needs the transient loader and counts whole 512-byte pages.
-row 'EXE load module limit' 'untested' $(((port_free - 256 - TRANS_SIZE) / 512 * 512))
-echo "The port leaves $((ref_free - port_free)) bytes less for a program."
-echo 'Original COMMAND residency is calculated from CODERES and DATARES; the test BIOS loads the probe directly.'
-echo 'The reference BIOS sizes FAT buffers for small test disks. Program space includes the 256-byte PSP.'
+memory_report() {
+    read -r ref_prog ref_end <"$out/${1}ref.mem"
+    read -r port_prog port_end <"$out/${1}port.mem"
+    printf '\nProbe PSP and memory limit (segments): original %s %s, port %s %s\n' "$ref_prog" "$ref_end" "$port_prog" "$port_end"
+    [[ $ref_end == "$port_end" ]] || { echo "BIOS memory limits differ" >&2; exit 1; }
+    end=$port_end
+    ref_prog=$((16#$ref_prog * 16)) port_prog=$((16#$port_prog * 16)) end=$((16#$end * 16))
+    # tools/ref125/boot.asm and boot/boot.asm load the kernels here.
+    ref_load=$((0x1000)) port_load=$((0x600))
+    port_kernel=$((port_prog - RES_SIZE - port_load))
+    ref_free=$((end - ref_prog - ref_res)) port_free=$((end - port_prog))
+    printf '\nMemory in bytes, for a machine whose memory ends at %d\n%-28s%10s%10s\n' $end '' original port
+    row() { printf '%-28s%10s%10s\n' "$@"; }
+    row 'below the kernel' $ref_load $port_load
+    row 'kernel, buffers and FATs' $((ref_prog - ref_load)) $port_kernel
+    row 'resident COMMAND' $ref_res "$RES_SIZE"
+    row 'left for a program' $ref_free $port_free
+    row 'after PSP' $((ref_free - 256)) $((port_free - 256))
+    # EXELOAD needs the transient loader and counts whole 512-byte pages.
+    row 'EXE load module limit' 'untested' $(((port_free - 256 - TRANS_SIZE) / 512 * 512))
+    echo "The port leaves $((ref_free - port_free)) bytes less for a program."
+    echo 'Original COMMAND residency is calculated from CODERES and DATARES; the test BIOS loads the probe directly.'
+    echo 'The reference BIOS sizes FAT buffers for small test disks. Program space includes the 256-byte PSP.'
+}
+
+echo 'QEMU (SeaBIOS)'
+memory_report ''
+if [[ -n ${VIRTUALXT_ROOT:-} ]]; then
+    bash tools/virtualxt.sh "$out"
+    echo 'VirtualXT (8088, 640 KiB)'
+    memory_report xt-
+fi

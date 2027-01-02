@@ -47,6 +47,7 @@ else
         wasm -0 -zcm=masm -fo=kernel_startup.obj kernel_startup.asm
         wlink sys dos name dos125.com file kernel_startup.obj,dos125.obj libpath /owt/lib286/dos lib clibs option start=start,map=dos125_bm.map,quiet'
 fi
+perl tools/kernel-stack.pl build/dos125_bm.map
 # Hosted probes use a separate compilation unit and CRT startup.
 emit_dos_c src/main.and build/hosted.c
 if command -v wcc >/dev/null 2>&1; then

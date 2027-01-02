@@ -217,6 +217,7 @@ fn bios_print(c: u8) {
 @unchecked
 fn ctrlc() {}
 static mut FATIMG: [u8; 64] = [0; 64]
+fn fat_image(_drv: u8) -> *mut u8 { unsafe { FATIMG.as_mut_ptr() } }
 static mut SECTBUF: [u8; 512] = [0; 512]
 static mut FATDRV: u8 = 0
 static mut BUFDIRTY: u8 = 0

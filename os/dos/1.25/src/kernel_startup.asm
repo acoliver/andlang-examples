@@ -1,5 +1,5 @@
 ; MZ loader relocates DGROUP. Keep the kernel stack above the complete BSS and
-; below the saved FATs and COMMAND, which main loads while on this stack.
+; below the per-drive FATs and COMMAND, which main loads while on this stack.
         .8086
 _TEXT   segment byte public 'CODE'
         assume cs:_TEXT, ds:DGROUP
@@ -13,14 +13,20 @@ start:
         mov ds, ax
         mov es, ax
         mov ss, ax
-        mov sp, 6000h
+        mov sp, 4800h
         cld
         mov di, offset DGROUP:bss_begin
-        ; Clear the saved FATs above the stack too.
+        ; Clear the per-drive FATs above the stack too.
         mov cx, 0C000h
         sub cx, di
         xor ax, ax
         rep stosb
+        ; Mark the stack before the first push for the guest watermark test.
+        mov di, 2800h
+        mov cx, 1000h
+        mov ax, 0a55ah
+        rep stosw
+        xor ax, ax
         ; PSP:5 far call targets physical C0h on the 8086.
         mov es, ax
         mov byte ptr es:[0c0h], 0eah

@@ -30,7 +30,7 @@ The disk boots, runs `AUTOEXEC.BAT` (`REM AndLang DOS 1.25`, then `DIR`)
 and stops at the `A:` prompt. `DIR` lists these files:
 
 ```text
-DOS125.COM 36874
+DOS125.COM 36976
 COMMAND.COM 17536
 AUTOEXEC.BAT 27
 EDLIN.COM 9180
@@ -45,6 +45,19 @@ toolchain changes. For the linked sizes, source counts and program space
 on both kernels, run `bash tools/size-report.sh` after building. It needs the
 reference sources described below. See [the memory comparison](PARITY.md#command-memory)
 for the BIOS settings and what the probe measures.
+
+To include the 640 KiB 8088 boot, point `VIRTUALXT_ROOT` at a local clone
+of [VirtualXT](https://github.com/eduautomatiza/virtual-xt). The report
+uses a pinned revision and its bundled BIOS. It needs Git and a C99 compiler.
+
+```sh
+git clone https://github.com/eduautomatiza/virtual-xt.git /path/to/virtual-xt
+export VIRTUALXT_ROOT=/path/to/virtual-xt
+bash tools/size-report.sh
+```
+
+With that variable set, `bash tools/full-suite.sh` includes the paired
+VirtualXT boot as its final step.
 
 Keep `session.img` for your own files. To reopen it, quit QEMU at the DOS
 prompt and repeat only the `qemu-system-i386` command. Copying `work.img`
