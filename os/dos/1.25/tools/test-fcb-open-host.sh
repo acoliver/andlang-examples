@@ -39,7 +39,7 @@ cat >"$work/harness.and" <<'EOF'
 struct Intpack { gs: u16, fs: u16, es: u16, ds: u16, di: u16, si: u16, bp: u16, sp: u16, bx: u16, dx: u16, cx: u16, ax: u16, ip: u16, cs: u16, flags: u32 }
 static mut BUFSECDRV: u8 = 0
 static mut FCBDATA: [u8; 3002] = [0; 3002]
-struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
+copy struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
 static mut DPB: Dpb = Dpb { devnum: 0, drvnum: 0, secsize: 512, clumask: 0, clushft: 0, firfat: 0, fatcnt: 0, maxent: 16, firrec: 0, maxclus: 0, fatsiz: 0, firdir: 4, fat: 0, spt: 0, heads: 0, sectors: 0 }
 static mut DIRSECT: [u8; 512] = [0; 512]
 static mut LASTENT: u16 = 0
@@ -47,10 +47,6 @@ static mut OPENED: u16 = 0xFFFF
 static mut FAT_LOADS: u16 = 0
 static mut DIR_READS: u16 = 0
 static mut DIR_WRITES: u16 = 0
-static mut FATDIRTY0: u8 = 0
-static mut FATDIRTY1: u8 = 0
-static mut FATDIRTY2: u8 = 0
-static mut FATDIRTY3: u8 = 0
 static mut TESTCASE: u8 = 0
 static mut SKIPPED_BEFORE: [u8; 64] = [0; 64]
 @unchecked
@@ -470,6 +466,7 @@ fn main() {
     }
 }
 EOF
+sed -n -f "$script_dir/tests/drives.sed" "$kernel_source" >>"$work/harness.and"
 
 # Extract the actual kernel parser and directory-open routines.
 awk '/^fn parse29\(/ { copy=1 } copy { print } copy && /^}$/ { exit }' "$kernel_source" | sed 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' >>"$work/harness.and"

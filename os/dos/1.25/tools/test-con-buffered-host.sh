@@ -1257,144 +1257,15 @@ struct Intpack {
     dx: u16
     ax: u16
 }
-@unchecked
-fn production_raw_output(r: Intpack, fn_num: u8) -> u16 {
+fn console_result(r: Intpack, fn_num: u8) -> u16 {
+    unsafe {
 EOF
-awk '
-    /^fn dispatch21/ { in_dispatch = 1 }
-    in_dispatch && index($0, "} else if fn_num == 6 {") {
-        print "if fn_num == 6 {"
-        getline
-        print
-        print "}"
-        exit
+awk -v arms="0x01 0x02 0x03 0x04 0x05 0x06 0x07 0x08 0x09 0x0B" -f "$script_dir/tests/dispatch.awk" "$kernel_source" >>"$work/harness.and"
+cat >>"$work/harness.and" <<'EOF'
     }
-' "$kernel_source" >>"$work/harness.and"
-printf '    0
 }
-' >>"$work/harness.and"
-cat >>"$work/harness.and" <<'EOF'
-@unchecked
-fn production_con_output(r: Intpack) -> u16 {
-EOF
-awk '
-    index($0, "} else if fn_num == 2 {") { active = 1; next }
-    active && index($0, "} else if fn_num == 3 {") { print "}"; exit }
-    active { print }
-' "$kernel_source" >>"$work/harness.and"
-cat >>"$work/harness.and" <<'EOF'
-@unchecked
-fn production_string_dispatch(r: Intpack, fn_num: u8) -> u16 {
-EOF
-awk '
-    /^fn dispatch21\(/ { in_dispatch = 1 }
-    in_dispatch && index($0, "} else if fn_num == 9 || fn_num == 10 {") {
-        print "if fn_num == 9 || fn_num == 10 {"
-        active = 1
-        next
-    }
-    active && index($0, "} else if fn_num == 0x0F {") { print "}"; exit }
-    active { print }
-' "$kernel_source" >>"$work/harness.and"
-printf '    0\n}\n' >>"$work/harness.and"
-cat >>"$work/harness.and" <<'EOF'
-@unchecked
-fn production_console_status(fn_num: u8) -> u16 {
-EOF
-awk '
-    /^fn dispatch21\(/ { in_dispatch = 1 }
-    in_dispatch && index($0, "} else if fn_num == 0x0B {") {
-        print "if fn_num == 0x0B {"
-        active = 1
-        next
-    }
-    active && index($0, "} else if fn_num == 7 || fn_num == 8 {") { print "}"; exit }
-    active { print }
-' "$kernel_source" >>"$work/harness.and"
-printf '    0\n}\n' >>"$work/harness.and"
-cat >>"$work/harness.and" <<'EOF'
-@unchecked
-fn production_conin(fn_num: u8) -> u16 {
-EOF
-awk '
-    /^fn dispatch21\(/ { in_dispatch = 1 }
-    in_dispatch && index($0, "} else if fn_num == 1 {") {
-        print "if fn_num == 1 {"
-        active = 1
-        next
-    }
-    active && index($0, "} else if fn_num == 6 {") { print "}"; exit }
-    active { print }
-' "$kernel_source" >>"$work/harness.and"
-printf '    0\n}\n' >>"$work/harness.and"
-cat >>"$work/harness.and" <<'EOF'
-@unchecked
-fn production_direct_input(fn_num: u8) -> u16 {
-EOF
-awk '
-    /^fn dispatch21\(/ { in_dispatch = 1 }
-    in_dispatch && index($0, "} else if fn_num == 7 || fn_num == 8 {") {
-        print "if fn_num == 7 || fn_num == 8 {"
-        active = 1
-        next
-    }
-    active && index($0, "} else if fn_num == 0x0D {") { print "}"; exit }
-    active { print }
-' "$kernel_source" >>"$work/harness.and"
-printf '    0\n}\n' >>"$work/harness.and"
-cat >>"$work/harness.and" <<'EOF'
-@unchecked
-fn production_list_output(r: Intpack) -> u16 {
-    const fn_num: u8 = 5
-EOF
-awk '
-    /^fn dispatch21\(/ { in_dispatch = 1 }
-    in_dispatch && index($0, "} else if fn_num == 5 {") {
-        print "if fn_num == 5 {"
-        active = 1
-        next
-    }
-    active && index($0, "} else if fn_num == 0x2E {") { print "}"; exit }
-    active { print }
-' "$kernel_source" >>"$work/harness.and"
-printf '    0\n}\n' >>"$work/harness.and"
-cat >>"$work/harness.and" <<'EOF'
-@unchecked
-fn production_aux_input(r: Intpack) -> u16 {
-    const fn_num: u8 = 3
-EOF
-awk '
-    /^fn dispatch21\(/ { in_dispatch = 1 }
-    in_dispatch && index($0, "} else if fn_num == 3 {") {
-        print "if fn_num == 3 {"
-        active = 1
-        next
-    }
-    active && index($0, "} else if fn_num == 4 {") { print "}"; exit }
-    active { print }
-' "$kernel_source" >>"$work/harness.and"
-printf '    0\n}\n' >>"$work/harness.and"
-cat >>"$work/harness.and" <<'EOF'
-@unchecked
-fn production_punch_output(r: Intpack) -> u16 {
-    const fn_num: u8 = 4
-EOF
-awk '
-    /^fn dispatch21\(/ { in_dispatch = 1 }
-    in_dispatch && index($0, "} else if fn_num == 4 {") {
-        print "if fn_num == 4 {"
-        active = 1
-        next
-    }
-    active && index($0, "} else if fn_num == 5 {") { print "}"; exit }
-    active { print }
-' "$kernel_source" >>"$work/harness.and"
-printf '    0\n}\n' >>"$work/harness.and"
-cat >>"$work/harness.and" <<'EOF'
-@unchecked
 fn dispatch_buffered(r: Intpack) -> u16 {
-
-    var fn_num = ((r.ax >> 8) & 0xFF) as! u8
+    var fn_num = (r.ax >> 8) as! u8
 EOF
 awk '
     /^fn dispatch21\(/ { in_dispatch = 1 }
@@ -1407,26 +1278,8 @@ awk '
     }
 ' "$kernel_source" >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
-    if fn_num == 1 {
-        return (r.ax & 0xFF00) | (production_conin(fn_num) & 0xFF)
-    } else if fn_num == 2 {
-        return (r.ax & 0xFF00) | production_con_output(r)
-    } else if fn_num == 3 {
-        return (r.ax & 0xFF00) | production_aux_input(r)
-    } else if fn_num == 4 {
-        return (r.ax & 0xFF00) | production_punch_output(r)
-    } else if fn_num == 5 {
-        return (r.ax & 0xFF00) | production_list_output(r)
-    } else if fn_num == 6 {
-        return (r.ax & 0xFF00) | production_raw_output(r, fn_num)
-    } else if fn_num == 0x0B {
-        return (r.ax & 0xFF00) | production_console_status(fn_num)
-    } else if fn_num == 7 || fn_num == 8 {
-        return (r.ax & 0xFF00) | (production_direct_input(fn_num) & 0xFF)
-    } else if fn_num == 9 || fn_num == 10 {
-        return production_string_dispatch(r, fn_num)
-    }
-    0
+    // INT 21h restores AH from the interrupted call, even after AH=0Ch.
+    (r.ax & 0xFF00) | (console_result(r, fn_num) & 0xFF)
 }
 EOF
 cat >>"$work/harness.and" <<'EOF'

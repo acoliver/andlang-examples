@@ -65,8 +65,8 @@ perl - kernel=build/bare.and command=command/src/main.and resident=command/src/r
 my @want = (
     ['lines', qr/^.*\S.*$/m], ['fn', qr/\bfn \w+/], ['@unchecked', qr/\@unchecked\b/],
     ['unsafe', qr/\bunsafe\b/], ['ptr r/w', qr/\bstd\.ptr\.(?:read|write)\b/],
-    ['static mut', qr/\bstatic mut\b/], ['struct', qr/^\s*(?:pub )?struct \w/m],
-    ['enum', qr/^\s*(?:pub )?enum \w/m], ['impl', qr/^\s*impl\b/m], ['match', qr/\bmatch\b/]);
+    ['static mut', qr/\bstatic mut\b/], ['struct', qr/^\s*(?:pub )?(?:copy )?struct \w/m],
+    ['enum', qr/^\s*(?:pub )?(?:copy )?enum \w/m], ['impl', qr/^\s*impl\b/m], ['match', qr/\bmatch\b/]);
 printf '%-9s' . '%11s' x @want . "\n", 'program', map { $_->[0] } @want;
 for (@ARGV) {
     my ($name, $file) = split /=/;

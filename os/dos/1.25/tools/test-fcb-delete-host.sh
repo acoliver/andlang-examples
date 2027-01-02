@@ -34,7 +34,7 @@ extract_functions() {
 }
 
 cat >"$work/harness.and" <<'EOF'
-struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
+copy struct Dpb { devnum: u8, drvnum: u8, secsize: u16, clumask: u8, clushft: u8, firfat: u16, fatcnt: u8, maxent: u16, firrec: u16, maxclus: u16, fatsiz: u8, firdir: u16, fat: u16, spt: u8, heads: u8, sectors: u16 }
 static mut DIRDIRTY: u8 = 0
 static mut DIRDRV: u8 = 0
 static mut DIRSECNUM: u16 = 0
@@ -43,10 +43,6 @@ static mut DIRSECT: [u8; 512] = [0; 512]
 static mut FATIMG: [u8; 64] = [0; 64]
 static mut FATMIRROR: [u8; 64] = [0; 64]
 static mut LASTENT: u16 = 0
-static mut FATDIRTY0: u8 = 0
-static mut FATDIRTY1: u8 = 0
-static mut FATDIRTY2: u8 = 0
-static mut FATDIRTY3: u8 = 0
 static mut FAT_WRITES: u16 = 0
 static mut DIR_WRITES: u16 = 0
 static mut LOADS: u16 = 0
@@ -308,6 +304,7 @@ fn main() {
     }
 }
 EOF
+sed -n -f "$script_dir/tests/drives.sed" "$kernel_source" >>"$work/harness.and"
 
 extract_functions "$kernel_source" device_id fcb_search release_chain flush_dir fcb_delete fat_get fat_set mutate_fcb dispatch_fcb_mutation | sed 's/const fat = FATIMG.as_mut_ptr()/const fat = FATIMG.as_mut_ptr()/g' >>"$work/harness.and"
 "$ANDLANG" build "$work/harness.and" -o "$work/check"

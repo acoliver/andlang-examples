@@ -312,9 +312,8 @@ fn dispatch21_23(r: Intpack) -> u16 {
     unsafe {
         const fn_num = ((r.ax >> 8) & 0xFF) as! u8
 EOF
-awk '/^            if fn_num == 0x23 \{ return fcb_file_size\(r\) as! u16 \}/ { print; exit }' "$kernel_source" >>"$work/harness.and"
+awk -v arms="0x23" -f "$script_dir/tests/dispatch.awk" "$kernel_source" >>"$work/harness.and"
 cat >>"$work/harness.and" <<'EOF'
-        0xFFFF
     }
 }
 EOF
