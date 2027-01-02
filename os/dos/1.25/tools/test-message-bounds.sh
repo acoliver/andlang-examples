@@ -49,11 +49,13 @@ diff "$tmp/expected" "$tmp/text"
 python3 - <<'PY'
 import pathlib, re
 s = pathlib.Path("edlin/src/main.and").read_text()
-names = set(re.findall(r"(?:print_msg|prompt_yn)\(((?:HELP|MSG)_\w+)\.as_ptr\(\)\)",s))
-assert len(names) >= 20
-for name in names:
-    m = re.search(r"static "+name+r": \[u8; (\d+)\] = \[([^\]]+)\]",s)
-    assert m, name
-    data = bytes(map(int,m[2].split(",")))
-    assert len(data)==int(m[1]) and b"$" in data, name
+# Account for every call, including the banner. A new argument form must
+# not silently drop out of this check.
+calls = re.findall(r'(?<!fn )\b(?:print_msg|prompt_yn)\s*\(', s)
+messages = re.findall(r'\b(?:print_msg|prompt_yn)\("([^"\n]*)"\.as_ptr\(\)\)', s)
+assert len(messages) == len(calls), (len(messages), len(calls))
+assert len(set(messages)) >= 20
+for message in messages:
+    assert message.endswith('$') and message.count('$') == 1, message
+print(f'PASS: {len(messages)} EDLIN message calls end at a single DOS sentinel')
 PY

@@ -129,6 +129,12 @@ wait_reply() {
     type_keys e d l i n spc s e e d dot t x t ret
     wait_for 'EDLIN  version 1.02' 60 || exit 1
     wait_for 'End of input file' 60 || exit 1
+    # A reversed delete must leave the text and line offsets alone.
+    type_keys 4 minus 2 d ret
+    wait_reply '*4-2d' 'End of file' || exit 1
+    # Decimal arguments wrap as words. 65538 selects line 2.
+    type_keys 6 5 5 3 8 ret
+    wait_reply '*65538' '2:beta two' || exit 1
     type_keys l ret
     wait_for '^\*l$' 60 || exit 1
     wait_for '5:omega five' 60 || exit 1

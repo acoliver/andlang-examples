@@ -92,10 +92,15 @@ fn main() {
     check("\tENDIF\r\n", "\tENDIF\r\n", 5)
     check("\tBOGUS A\r\n", "BOGUS\tAL,\r\n*** Opcode Error \r\n", 6)
     check("\tQ\r\n", "Q\t,\r\n*** Opcode Error \r\n", 7)
+    // A prefix or a suffix of an opcode is not a match. The high-bit
+    // marker from RET also terminates the next bad-character diagnostic.
+    check("\tENDI\r\n", "\tENDI\t,\r\n*** Opcode Error \r\n", 8)
+    check("\tLDX\r\n", "\tLDX\t,\r\n*** Opcode Error \r\n", 9)
+    check("\tRET\r\n\t?\r\n", "\tRET\r\nRET\t,\r\n*** Opcode Error ?\r\n", 10)
     std.process.exit(0)
 }
 EOF
 
 "$ANDLANG" build "$work/harness.and" -o "$work/check"
 "$work/check"
-printf 'TRANS DM exact-output host test passed\n'
+printf 'TRANS directives and opcode exact-output host test passed\n'
