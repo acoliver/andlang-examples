@@ -5,6 +5,10 @@
 // (resident.and, resident.asm) stays below them, owns INT 22h, 23h, 24h and
 // 27h and the batch state, and reloads this part when its checksum differs.
 //
+// Retain @unchecked only for transient size: checking all 23 paths adds
+// 1,280 bytes to COMMAND.COM and 1,360 to the transient reservation (see
+// PARITY.md, COMMAND memory). Each site notes the arithmetic it relies on.
+//
 // Everything the shell needs comes from INT 21h:
 //   AH=02  write one character to the console (DL)
 //   AH=09  write a '$'-terminated string
@@ -106,66 +110,40 @@ struct Parse29Result {
     si: u16
 }
 
-// One INT 21h drive call (AH=19h get, AH=0Eh select) returning AL.
-@unchecked
-fn drive_interrupt(ah: u16, dl: u8) -> u8 {
-    unsafe {
-        var r: Regs = Regs { ax: ah << 8, bx: 0, cx: 0, dx: dl as! u16, si: 0, di: 0, bp: 0, sp: 0 }
-        const rp = std.ptr.addr_of_mut(mut r)
-        const _ = std.x86.interrupt(0x21, rp)
-        (r.ax & 0xFF) as! u8
-    }
+// INT 21h services with AX and DX input and an optional AL result.
+fn dos(ax: u16, dx: u16) -> u8 {
+    var r = Regs { ax: ax, bx: 0, cx: 0, dx: dx, si: 0, di: 0, bp: 0, sp: 0 }
+    unsafe { const _ = std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r)) }
+    r.ax as! u8
 }
 
 // The current drive, 0 = A:, from INT 21h AH=19h (AL).
-@unchecked
 fn current_drive() -> u8 {
-    drive_interrupt(0x19, 0)
+    dos(0x1900, 0)
 }
 
 // Select the current drive (INT 21h AH=0Eh, DL = 0-based drive).
 // SELDSK returns the drive count whether the selection succeeded or not.
-@unchecked
 fn select_drive(d: u8) -> bool {
-    d < drive_interrupt(0x0E, d)
+    d < dos(0x0E00, d as u16)
 }
 
 // Write one byte to the console (INT 21h AH=02h, DL).
-@unchecked
 fn con_out(c: u8) {
-    unsafe {
-        var r: Regs = Regs { ax: 0x0200, bx: 0, cx: 0, dx: c as! u16, si: 0, di: 0, bp: 0, sp: 0 }
-        const rp = std.ptr.addr_of_mut(mut r)
-        const _ = std.x86.interrupt(0x21, rp)
-    }
+    const _ = dos(0x0200, c as u16)
 }
 
 // Read one character with flush (INT 21h AH=0Ch, AL=1). Returns AL.
-@unchecked
 fn read_flush() -> u8 {
-    unsafe {
-        var r: Regs = Regs { ax: 0x0C01, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
-        const _ = std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r))
-        (r.ax & 0xFF) as! u8
-    }
+    dos(0x0C01, 0)
 }
-
-// Install an INT vector through INT 21h AH=25h. (No wrapper is
-// needed: std.x86.set_vector takes the handler directly.)
 
 // Write a '$'-terminated string (INT 21h AH=09h). The string is in the
 // program's own data segment, so DS:DX is the pointer directly.
-@unchecked
 fn print_str(p: *mut u8) {
-    unsafe {
-        var r: Regs = Regs { ax: 0x0900, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
-        const rp = std.ptr.addr_of_mut(mut r)
-        (*rp).dx = p as usize as! u16
-        const _ = std.x86.interrupt(0x21, rp)
-    }
+    const _ = dos(0x0900, unsafe { p as usize as! u16 })
 }
 
-@unchecked
 fn print_crlf() {
     con_out(0x0D)
     con_out(0x0A)
@@ -173,7 +151,6 @@ fn print_crlf() {
 
 // Print a '$'-terminated message followed by CR/LF. Most call sites
 // pair print_str with print_crlf; one helper keeps each site short.
-@unchecked
 fn print_msg(p: *mut u8) {
     print_str(p)
     print_crlf()
@@ -186,6 +163,7 @@ fn print_2digit(v: u8) {
 }
 
 // Print a decimal number, most significant digit first.
+// A u32 needs at most ten decimal digits; the reverse loop stops at zero.
 @unchecked
 fn print_u32(v: u32) {
     unsafe {
@@ -211,6 +189,7 @@ fn print_u32(v: u32) {
 // DISP32BITS keeps eight packed-decimal positions in BX:BP. Its ninth
 // position adds the carry bit from each conversion iteration to AL rather
 // than doubling AL, so that digit is the popcount of the quotient by 10^8.
+// The field has nine columns; each decimal remainder is below ten.
 @unchecked
 fn print_dir_size(v: u32) {
     unsafe {
@@ -241,14 +220,8 @@ fn print_dir_size(v: u32) {
 }
 
 // Set the disk transfer address (INT 21h AH=1Ah, DS:DX).
-@unchecked
 fn set_dta(p: *mut u8) {
-    unsafe {
-        var r: Regs = Regs { ax: 0x1A00, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
-        const rp = std.ptr.addr_of_mut(mut r)
-        (*rp).dx = p as usize as! u16
-        const _ = std.x86.interrupt(0x21, rp)
-    }
+    const _ = dos(0x1A00, unsafe { p as usize as! u16 })
 }
 
 
@@ -256,7 +229,6 @@ fn set_dta(p: *mut u8) {
 // AL is 0 on success and 0xFF when no more entries match. fcb_call
 // below is the same call shape for the other FCB functions; only
 // the AL interpretation differs.
-@unchecked
 fn find_call(ah: u16, fcb: *mut u8) -> u8 {
     fcb_call(ah, fcb)
 }
@@ -269,7 +241,6 @@ fn find_call(ah: u16, fcb: *mut u8) -> u8 {
 // MAKEFCB flags: bit 0 skips one leading delimiter before the name,
 // bits 1/2/3 default the drive, name and extension from the FCB's
 // current contents. Returns the AL code and the updated SI.
-@unchecked
 fn parse29_al(input: *mut u8, fcb: *mut u8, al: u16) -> Parse29Result {
     unsafe {
         std.x86.set_es(std.x86.get_ds())
@@ -283,7 +254,6 @@ fn parse29_al(input: *mut u8, fcb: *mut u8, al: u16) -> Parse29Result {
 }
 
 // TYPE's parse: AL=1, skip one leading delimiter, no defaulting.
-@unchecked
 fn parse29(input: *mut u8, fcb: *mut u8) -> Parse29Result {
     parse29_al(input, fcb, 1)
 }
@@ -294,7 +264,6 @@ fn parse29(input: *mut u8, fcb: *mut u8) -> Parse29Result {
 // and no name/extension byte is a wildcard. Single-file COPY
 // rejects wildcards: the original expands them through a directory
 // search, which this form does not implement.
-@unchecked
 fn parse_has_name(fcb: *mut u8) -> bool {
     unsafe {
         if std.ptr.read(fcb.offset(1)) == 0x20 { return false }
@@ -311,7 +280,6 @@ fn parse_has_name(fcb: *mut u8) -> bool {
 // True when a parse produced a name at all (the first name byte is
 // not a space). Wildcard bytes are allowed here: the wildcard COPY
 // path accepts them, the single-file path does not.
-@unchecked
 fn parse_any_name(fcb: *mut u8) -> bool {
     unsafe { std.ptr.read(fcb.offset(1)) != 0x20 }
 }
@@ -324,7 +292,6 @@ fn parse_any_name(fcb: *mut u8) -> bool {
 // SETDRV: AH=0Eh with DL = letter - 'A'. Delimiters before the
 // letter are skipped, as SCANOFF does; a letter not followed by
 // ':' (e.g. "A") is not a drive selection.
-@unchecked
 fn parse_drive_only(input: *mut u8) -> i16 {
     unsafe {
         var p = input
@@ -341,7 +308,6 @@ fn parse_drive_only(input: *mut u8) -> i16 {
 
 // True when any of the eleven name/extension bytes of a parsed FCB
 // is a wildcard ('?' or '*').
-@unchecked
 fn parse_has_wildcard(fcb: *mut u8) -> bool {
     unsafe {
         var i: u8 = 1
@@ -356,14 +322,12 @@ fn parse_has_wildcard(fcb: *mut u8) -> bool {
 
 // DIR's parse: AL=0Dh, skip one leading delimiter and default the
 // drive, name and extension from the seeded '?' FCB.
-@unchecked
 fn parse29_dir(input: *mut u8, fcb: *mut u8) -> Parse29Result {
     parse29_al(input, fcb, 0x0D)
 }
 
 // INT 21h AH=0Fh: open the file named by the 37-byte FCB at DS:DX.
 // AL is 0 on success and non-zero when the file does not exist.
-@unchecked
 fn fcb_open(fcb: *mut u8) -> u8 {
     fcb_call(0x0F, fcb)
 }
@@ -373,12 +337,10 @@ fn fcb_open(fcb: *mut u8) -> u8 {
 // (0 = full block, 1 = EOF reached, 0xFF = error) and the actual
 // record count in CX; the caller must use the returned count, which
 // may be less than requested at EOF.
-@unchecked
 fn fcb_read_block(fcb: *mut u8, count: u16) -> (u8, u16) {
     fcb_block(0x27, fcb, count)
 }
 
-@unchecked
 fn fcb_block(ah: u16, fcb: *mut u8, count: u16) -> (u8, u16) {
     unsafe {
         var r: Regs = Regs { ax: ah << 8, bx: 0, cx: count, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
@@ -393,15 +355,8 @@ fn fcb_block(ah: u16, fcb: *mut u8, count: u16) -> (u8, u16) {
 // 14h sequential read, 16h create. Returns AL: 0 on success; for 14h,
 // 3 marks a partial final record (zero-padded) and 1 marks EOF. The 14h
 // transfer buffer is the current DTA.
-@unchecked
 fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
-    unsafe {
-        var r: Regs = Regs { ax: ah << 8, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
-        const rp = std.ptr.addr_of_mut(mut r)
-        (*rp).dx = fcb as usize as! u16
-        const _ = std.x86.interrupt(0x21, rp)
-        (r.ax & 0xFF) as! u8
-    }
+    dos(ah << 8, unsafe { fcb as usize as! u16 })
 }
 
 // DATE/TIME working buffer (the original's COMBUF): a 132-byte
@@ -436,22 +391,28 @@ static mut COPY_FIND: [u8; 37] = [0; 37]
 static mut COPY_FILE: [u8; 37] = [0; 37]
 static mut DST_PATTERN: [u8; 12] = [0; 12]
 static mut COPY_SOURCES: usize = 0
-// State of the destination being built (see join).
-static mut JOIN_WILD: bool = false
-static mut JOIN_IMPLIED: bool = false
-static mut JOIN_WRITE: bool = false
-static mut JOIN_FOUND: bool = false
-static mut JOIN_EXISTED: bool = false
-static mut JOIN_APPEND: bool = false
-static mut JOIN_OPEN: bool = false
-static mut JOIN_EXACT: bool = false
-static mut JOIN_BASE: u32 = 0
-static mut JOIN_POS: u32 = 0
-// True when a source is the keyboard, whose length is not known in advance.
-static mut JOIN_CONSOLE: bool = false
-// End of the data waiting in the COPY buffer, which fills the free TPA (the
-// original's NXTADD).
-static mut BUF_END: u16 = 0
+// Both COPY passes share the destination and the end of its TPA buffer.
+struct Destination {
+    wild: bool
+    implied: bool
+    writing: bool
+    found: bool
+    existed: bool
+    append: bool
+    opened: bool
+    exact: bool
+    console: bool
+    base: u32
+    position: u32
+    buffered: u16
+}
+
+static mut DEST: Destination = Destination {
+    wild: false, implied: false, writing: false, found: false,
+    existed: false, append: false, opened: false, exact: false,
+    console: false, base: 0, position: 0, buffered: 0,
+}
+
 static mut CON_NAME: [u8; 11] = [67,79,78,32,32,32,32,32,32,32,32]
 // Mode flags for the next copy, set by the switch scan in
 // do_copy: COPY_ASCII is set by /A (or implied by a '+'),
@@ -510,21 +471,12 @@ static mut EXE_BAD: [u8; 19] = [69,114,114,111,114,32,105,110,32,69,88,69,32,102
 static mut TOOBIG_MSG: [u8; 37] = [80,114,111,103,114,97,109,32,116,111,111,32,98,105,103,32,116,111,32,102,105,116,32,105,110,32,109,101,109,111,114,121,36,0,0,0,0] // "Program too big to fit in memory$"
 
 // NEWBASE copies the command tail and default FCBs from the current PSP.
-@unchecked
 fn setbase26(seg: u16) {
-    unsafe {
-        var r: Regs = Regs { ax: 0x2600, bx: 0, cx: 0, dx: seg, si: 0, di: 0, bp: 0, sp: 0 }
-        const rp = std.ptr.addr_of_mut(mut r)
-        const _ = std.x86.interrupt(0x21, rp)
-    }
+    const _ = dos(0x2600, seg)
 }
 
-@unchecked
 fn psp_word(off: u16) -> u16 {
-    unsafe {
-        const p = (0 as usize) as *mut u8
-        (std.ptr.read(p.offset(off as! isize)) as! u16) | ((std.ptr.read(p.offset((off + 1) as! isize)) as! u16) << 8)
-    }
+    unsafe { std.ptr.read((off as usize) as *mut u16) }
 }
 
 // Messages, '$'-terminated for AH=09h.
@@ -542,6 +494,7 @@ static mut DIR_PAUSE: u8 = 0
 
 // Print the DTA entry's 8.3 name (DTA+1), trimming trailing spaces, then
 // ".EXT" with a dot only when the extension is not all spaces.
+// The DTA holds an eight-byte name and three-byte extension. Trim only nonempty fields.
 @unchecked
 fn print_dta_name() {
     unsafe {
@@ -572,7 +525,6 @@ fn print_dta_name() {
 
 // Print a month or 12-hour clock field with OUT2's leading-space
 // substitution. Day, year and minute use zero-padded output.
-@unchecked
 fn print_dir_num(v: u8) {
     if v < 10 {
         con_out(0x20)
@@ -586,6 +538,7 @@ fn print_dir_num(v: u8) {
 // (trailing spaces kept), one space, then the three extension bytes.
 // SHONAME prints the raw fields, not the trimmed dotted form used by
 // the detailed listing, so /W columns stay aligned.
+// The two loops visit the fixed 8.3 name fields in the DTA.
 @unchecked
 fn print_dta_name_wide() {
     unsafe {
@@ -658,7 +611,6 @@ fn print_dta_name_wide() {
 // of re-scanning switch text: AH=29h's AL=0Dh skip consumes only
 // one leading delimiter, so a "/W" text fed to the parse would be
 // read as a name and filter out every entry.
-@unchecked
 fn scan_dir_switches(arg: *mut u8) -> *mut u8 {
     unsafe {
         DIR_WIDE = 0
@@ -698,6 +650,7 @@ fn scan_dir_switches(arg: *mut u8) -> *mut u8 {
     }
 }
 
+// The name and date fields are fixed-width; preserve DOS byte arithmetic on raw dates.
 @unchecked
 fn do_dir(arg: *mut u8) {
     unsafe {
@@ -814,7 +767,6 @@ fn do_dir(arg: *mut u8) {
 // the TPA, which it takes from 4Ah in the parameter area.
 const TPA_DTA: u16 = 0x106
 
-@unchecked
 fn set_tpa_dta(offset: u16) {
     unsafe {
         std.ptr.write((0x4A as usize) as *mut u16, offset)
@@ -824,6 +776,7 @@ fn set_tpa_dta(offset: u16) {
 
 // TYPEFIL: read blocks of BYTCNT one-byte records into the TPA and print them
 // until a Ctrl-Z or an empty read.
+// Each chunk fits the 64-byte DTA and is capped by the bytes still unread.
 @unchecked
 fn do_type(arg: *mut u8) {
     unsafe {
@@ -859,9 +812,6 @@ fn do_type(arg: *mut u8) {
     }
 }
 
-static mut DIR_NAME: [u8; 3] = [68,73,82]
-static mut TYPE_NAME: [u8; 4] = [84,89,80,69]
-
 // BATCOM owns its cursor and arguments across calls to NEWBASE. A second
 // batch file replaces this state, as in the single-job DOS 1.x shell.
 static mut BAT_FCB: [u8; 37] = [0; 37]
@@ -876,7 +826,6 @@ const RES_BATFCB: u16 = 0x114
 const RES_BATARGS: u16 = 0x139
 static mut FIRST: u8 = 0
 
-@unchecked
 fn save_batch() {
     unsafe {
         std.x86.far_copy_to_seg(RES_SEG, RES_BATCH, std.ptr.addr_of_mut(mut BATCH), 1)
@@ -885,11 +834,11 @@ fn save_batch() {
     }
 }
 
-@unchecked
 fn delim(c: u8) -> bool {
     c == 32 || c == 9 || c == 44 || c == 61
 }
 
+// The tail is at most 127 bytes and the FCB is 37 bytes.
 @unchecked
 fn start_batch(line: *mut u8, len: u8) {
     unsafe {
@@ -915,7 +864,6 @@ fn start_batch(line: *mut u8, len: u8) {
     }
 }
 
-@unchecked
 fn batch_byte() -> u8 {
     unsafe {
         const (status, actual) = fcb_read_block(BAT_FCB.as_mut_ptr(), 1)
@@ -930,7 +878,6 @@ fn batch_byte() -> u8 {
 
 static mut BATCH_INSERT_MSG: [u8; 63] = [13,10,73,110,115,101,114,116,32,100,105,115,107,32,119,105,116,104,32,98,97,116,99,104,32,102,105,108,101,13,10,97,110,100,32,115,116,114,105,107,101,32,97,110,121,32,107,101,121,32,119,104,101,110,32,114,101,97,100,121,13,10,36] // NEEDBAT and PROMPT
 
-@unchecked
 fn reopen_batch() -> bool {
     unsafe {
         const f = BAT_FCB.as_mut_ptr()
@@ -949,6 +896,7 @@ fn reopen_batch() -> bool {
     }
 }
 
+// The output stops at 126 bytes and parameter indices scan one 127-byte tail.
 @unchecked
 fn batch_line() -> u8 {
     unsafe {
@@ -1001,6 +949,7 @@ fn batch_line() -> u8 {
 }
 
 
+// Callers read aligned fields through byte 25 of the MZ header.
 @unchecked
 fn mz_word(i: usize) -> u16 {
     unsafe { (EXE_HDR[i] as! u16) | ((EXE_HDR[i+1] as! u16) << 8) }
@@ -1012,6 +961,7 @@ fn mz_word(i: usize) -> u16 {
 // prints TOOBIG_MSG instead of EXE_BAD.
 static mut EXE_TOO_BIG: u8 = 0
 
+// Page counts widen before scaling; segment and stack offsets follow 16-bit EXELOAD.
 @unchecked
 fn load_mz(fcb: *mut u8) -> bool {
     unsafe {
@@ -1031,8 +981,8 @@ fn load_mz(fcb: *mut u8) -> bool {
         const stack = ((((EXE_SP as! u32) + 15) & 0xFFFF) >> 4) + (mz_word(14) as! u32) + low
         if low + paras > top || (stack & 0xFFFF) > top { EXE_TOO_BIG = 1; return false }
         const load = if mz_word(12) == 0xFFFF { low } else { top - paras }
-        EXE_SS = ((load + (mz_word(14) as! u32)) & 0xFFFF) as! u16
-        EXE_CS = ((load + (mz_word(22) as! u32)) & 0xFFFF) as! u16
+        EXE_SS = mz_word(14).wrapping_add(load as! u16)
+        EXE_CS = mz_word(22).wrapping_add(load as! u16)
         reset_source(fcb, 512)
         std.ptr.write(fcb.offset(33), header as! u8)
         std.ptr.write(fcb.offset(34), (header >> 8) as! u8)
@@ -1059,7 +1009,7 @@ fn load_mz(fcb: *mut u8) -> bool {
             const at = (((DTA[2] as! u32) | ((DTA[3] as! u32) << 8)) + load) & 0xFFFF
             var word: u16 = 0
             std.x86.far_copy_from_seg(at as! u16, off, std.ptr.addr_of_mut(mut word), 2)
-            word = (((word as! u32) + load) & 0xFFFF) as! u16
+            word = word.wrapping_add(load as! u16)
             std.x86.far_copy_to_seg(at as! u16, off, std.ptr.addr_of_mut(mut word), 2)
             count = count - 1
         }
@@ -1071,7 +1021,6 @@ fn load_mz(fcb: *mut u8) -> bool {
 const LAUNCH: u16 = 0x103
 
 // Give control to the loaded program. Does not return.
-@unchecked
 fn launch(ss: u16, sp: u16, cs: u16, ip: u16) {
     unsafe {
         const frame = (0x40 as usize) as *mut u16
@@ -1085,7 +1034,23 @@ fn launch(ss: u16, sp: u16, cs: u16, ip: u16) {
     }
 }
 
-@unchecked
+// SETUP: the COM and EXE paths pass the same default FCBs and tail to NEWBASE.
+fn setup_child(line: *mut u8, len: u8, first_si: u16) {
+    unsafe {
+        const tail = (first_si as usize) as *mut u8
+        const n = len - (first_si - (line as usize as! u16)) as! u8
+        const base = (0 as usize) as *mut u8
+        const first = parse29(tail, base.offset(0x5C))
+        const second = parse29((first.si as usize) as *mut u8, base.offset(0x6C))
+        CHILD_AX = (first.code as! u16) | ((second.code as! u16) << 8)
+        std.ptr.write(base.offset(0x80), n)
+        for j in 0..=n {
+            std.ptr.write(base.offset(0x81 + (j as! isize)), std.ptr.read(tail.offset(j as! isize)))
+        }
+        setbase26(TPA_SEG)
+    }
+}
+
 fn do_exe(line: *mut u8, len: u8, first_si: u16) {
     unsafe {
         const fcb = CHILD_FCB.as_mut_ptr()
@@ -1097,36 +1062,17 @@ fn do_exe(line: *mut u8, len: u8, first_si: u16) {
             print_str(if status == 0 && EXE_TOO_BIG != 0 { TOOBIG_MSG.as_mut_ptr() } else { EXE_BAD.as_mut_ptr() })
             return
         }
-        // SETUP: copy the command tail and default FCBs from the
-        // parent PSP to the child PSP, the same tail the COM path
-        // builds, then NEWBASE the child PSP.
-        const tail = (first_si as usize) as *mut u8
-        const n = len - (first_si - (line as usize as! u16)) as! u8
-        const base = (0 as usize) as *mut u8
-        const first = parse29(tail, base.offset(0x5C))
-        const second = parse29((first.si as usize) as *mut u8, base.offset(0x6C))
-        CHILD_AX = (first.code as! u16) | ((second.code as! u16) << 8)
-        std.ptr.write(base.offset(0x80), n)
-        var j: u8 = 0
-        while j <= n {
-            std.ptr.write(base.offset(0x81 + (j as! isize)), std.ptr.read(tail.offset(j as! isize)))
-            j = j + 1
-        }
-        setbase26(TPA_SEG)
+        setup_child(line, len, first_si)
         launch(EXE_SS, EXE_SP, EXE_CS, EXE_IP)
     }
 }
 
 // Stage the file before NEWBASE so failed reads leave the parent active.
+// The size check reserves the PSP and return word before any load offset is added.
 @unchecked
 fn do_launch(line: *mut u8, len: u8) {
     unsafe {
-        // Zero the child FCB and parse the first word.
-        var i: u8 = 0
-        while i < 37 {
-            std.ptr.write(CHILD_FCB.as_mut_ptr().offset(i as! isize), 0)
-            i = i + 1
-        }
+        zero_fcb(CHILD_FCB.as_mut_ptr())
         const res = parse29(line, CHILD_FCB.as_mut_ptr())
         if res.code != 0 {
             print_str(if res.code == 0xFF { BADDRV.as_mut_ptr() } else { BAD_CMD.as_mut_ptr() })
@@ -1134,79 +1080,34 @@ fn do_launch(line: *mut u8, len: u8) {
         }
         const fcb = CHILD_FCB.as_mut_ptr()
         const ext = fcb.offset(9)
-        // EXTERNAL overwrites the parsed extension with COM,
-        // then EXE, then BAT, regardless of the typed
-        // extension (even a typed .COM/.EXE/.BAT is rewritten
-        // and re-opened in that fixed order). The first open
-        // that succeeds is executed; EXECUTE rejects a
-        // zero-length file as a bad command, and COMLOAD
-        // reports TOOBIG when the file does not fit the TPA.
-        // An explicit extension does not change the order, so
-        // e.g. HELLO.BAT still runs HELLO.COM when both exist.
-        var tried_com = false
-        var tried_exe = false
-        var tried_bat = false
-        loop {
-            if !tried_com {
-                tried_com = true
-                std.ptr.write(ext, 67)
-                std.ptr.write(ext.offset(1), 79)
-                std.ptr.write(ext.offset(2), 77)
-                if fcb_open(fcb) == 0 {
-                    const fsize = (std.ptr.read(fcb.offset(16)) as! u32)
-                        | ((std.ptr.read(fcb.offset(17)) as! u32) << 8)
-                        | ((std.ptr.read(fcb.offset(18)) as! u32) << 16)
-                        | ((std.ptr.read(fcb.offset(19)) as! u32) << 24)
-                    if fsize == 0 {
-                        print_str(BAD_CMD.as_mut_ptr())
-                        return
-                    }
-                    if BYTCNT < 0x1100 || fsize >= ((BYTCNT - 0x100) as! u32) {
-                        print_str(TOOBIG_MSG.as_mut_ptr())
-                        return
-                    }
-                    // Reset RR (bytes 33..36) to zero and
-                    // RECLEN (bytes 14..15) to one, the
-                    // COMLOAD values.
-                    std.ptr.write(fcb.offset(33), 0)
-                    std.ptr.write(fcb.offset(34), 0)
-                    std.ptr.write(fcb.offset(35), 0)
-                    std.ptr.write(fcb.offset(36), 0)
-                    std.ptr.write(fcb.offset(14), 1)
-                    std.ptr.write(fcb.offset(15), 0)
-                    break
-                }
-                continue
+        // EXTERNAL always tries COM first, even for an explicit .BAT name.
+        std.ptr.write(ext, b'C')
+        std.ptr.write(ext.offset(1), b'O')
+        std.ptr.write(ext.offset(2), b'M')
+        if fcb_open(fcb) != 0 {
+            std.ptr.write(ext, b'E')
+            std.ptr.write(ext.offset(1), b'X')
+            std.ptr.write(ext.offset(2), b'E')
+            if fcb_open(fcb) == 0 {
+                do_exe(line, len, res.si)
+                return
             }
-            if !tried_exe {
-                tried_exe = true
-                std.ptr.write(ext, 69)
-                std.ptr.write(ext.offset(1), 88)
-                std.ptr.write(ext.offset(2), 69)
-                if fcb_open(fcb) == 0 {
-                    do_exe(line, len, res.si)
-                    return
-                }
-                continue
-            }
-            if !tried_bat {
-                tried_bat = true
-                std.ptr.write(ext, 66)
-                std.ptr.write(ext.offset(1), 65)
-                std.ptr.write(ext.offset(2), 84)
-                if fcb_open(fcb) == 0 {
-                    start_batch(line, len)
-                    return
-                }
-            }
+            std.ptr.write(ext, b'B')
+            std.ptr.write(ext.offset(1), b'A')
+            std.ptr.write(ext.offset(2), b'T')
+            if fcb_open(fcb) == 0 { start_batch(line, len) } else { print_str(BAD_CMD.as_mut_ptr()) }
+            return
+        }
+        const fsize = file_size(fcb)
+        if fsize == 0 {
             print_str(BAD_CMD.as_mut_ptr())
             return
         }
-        // File size from the opened FCB: FILSIZ (bytes 16..19).
-        const fsize = (std.ptr.read(fcb.offset(16)) as! u32)
-            | ((std.ptr.read(fcb.offset(17)) as! u32) << 8)
-            | ((std.ptr.read(fcb.offset(18)) as! u32) << 16)
-            | ((std.ptr.read(fcb.offset(19)) as! u32) << 24)
+        if BYTCNT < 0x1100 || fsize >= ((BYTCNT - 0x100) as! u32) {
+            print_str(TOOBIG_MSG.as_mut_ptr())
+            return
+        }
+        for i in 33..37 { std.ptr.write(fcb.offset(i as! isize), 0) }
         // Read whole clusters, truncating only the zero-padded last record.
         set_dta(LOAD_BUF.as_mut_ptr())
         std.ptr.write(fcb.offset(14), 0)
@@ -1223,19 +1124,7 @@ fn do_launch(line: *mut u8, len: u8) {
             std.x86.far_copy_to_seg(TPA_SEG, 0x100 + loaded, LOAD_BUF.as_ptr(), actual)
             loaded = loaded + actual
         }
-        const tail = (res.si as usize) as *mut u8
-        const n = len - (res.si - (line as usize as! u16)) as! u8
-        const base = (0 as usize) as *mut u8
-        const first = parse29(tail, base.offset(0x5C))
-        const second = parse29((first.si as usize) as *mut u8, base.offset(0x6C))
-        CHILD_AX = (first.code as! u16) | ((second.code as! u16) << 8)
-        std.ptr.write(base.offset(0x80), n)
-        i = 0
-        while i <= n {
-            std.ptr.write(base.offset(0x81 + (i as! isize)), std.ptr.read(tail.offset(i as! isize)))
-            i = i + 1
-        }
-        setbase26(TPA_SEG)
+        setup_child(line, len, res.si)
         // COMLOAD leaves a zero word on the stack, so RET reaches PSP:0.
         var zero: u16 = 0
         std.x86.far_copy_to_seg(TPA_SEG, BYTCNT - 2, std.ptr.addr_of_mut(mut zero) as *mut u8, 2)
@@ -1243,14 +1132,10 @@ fn do_launch(line: *mut u8, len: u8) {
     }
 }
 
-static mut REN_NAME: [u8; 6] = [82,69,78,65,77,69]
-static mut DEL_NAME: [u8; 3] = [68,69,76]
-static mut ERASE_NAME: [u8; 5] = [69,82,65,83,69]
 static mut MISSING: [u8; 18] = [77,105,115,115,105,110,103,32,102,105,108,101,32,110,97,109,101,36]
 static mut DUPLICATE: [u8; 24] = [68,117,112,108,105,99,97,116,101,32,102,105,108,101,32,110,97,109,101,32,111,114,32,36]
 static mut SURE: [u8; 21] = [65,114,101,32,121,111,117,32,115,117,114,101,32,40,89,47,78,41,63,32,36]
 
-@unchecked
 fn do_file_op(arg: *mut u8, op: u16) {
     unsafe {
         const f = DIR_FCB.as_mut_ptr()
@@ -1293,7 +1178,6 @@ fn do_file_op(arg: *mut u8, op: u16) {
     }
 }
 
-@unchecked
 fn zero_fcb(f: *mut u8) {
     unsafe {
         var i: u8 = 0
@@ -1306,7 +1190,6 @@ fn zero_fcb(f: *mut u8) {
 
 // A fresh FCB holding the drive and name of `name` (12 bytes, the
 // layout of an FCB prefix and of a search result).
-@unchecked
 fn load_name(f: *mut u8, name: *mut u8) {
     unsafe {
         zero_fcb(f)
@@ -1320,7 +1203,6 @@ fn load_name(f: *mut u8, name: *mut u8) {
 
 // Replace each '?' of the name in `f` with the byte of `from` at
 // the same position (BUILDNAME).
-@unchecked
 fn substitute(f: *mut u8, from: *mut u8) {
     unsafe {
         var i: u8 = 1
@@ -1333,6 +1215,7 @@ fn substitute(f: *mut u8, from: *mut u8) {
     }
 }
 
+// Four FCB bytes widen to u32 before shifts of 8, 16 and 24.
 @unchecked
 fn file_size(f: *mut u8) -> u32 {
     unsafe {
@@ -1345,7 +1228,6 @@ fn file_size(f: *mut u8) -> u32 {
 
 // Reset a source FCB's sequential cursor (extent/NR/RR) and
 // set its record length.
-@unchecked
 fn reset_source(sf: *mut u8, reclen: u16) {
     unsafe {
         std.ptr.write(sf.offset(33), 0)
@@ -1360,23 +1242,22 @@ fn reset_source(sf: *mut u8, reclen: u16) {
     }
 }
 
-// Write TPA[offset..offset+n] at byte JOIN_POS of the destination, creating
+// Write TPA[offset..offset+n] at byte DEST.position of the destination, creating
 // the file first if this is its first write. Returns 0, or 2 after reporting
 // the failure.
-@unchecked
 fn write_block(offset: u16, n: u16) -> u8 {
     unsafe {
         const df = COPY_DST.as_mut_ptr()
         // A zero-count block write would set the file size instead.
         if n == 0 { return 0 }
-        if !JOIN_OPEN {
+        if !DEST.opened {
             if fcb_call(0x16, df) != 0 {
                 print_msg(CREATE_MSG.as_mut_ptr())
                 return 2
             }
-            JOIN_OPEN = true
+            DEST.opened = true
         }
-        set_record(df, JOIN_POS)
+        set_record(df, DEST.position)
         set_tpa_dta(offset)
         const (status, _) = fcb_block(0x28, df, n)
         if status != 0 {
@@ -1384,23 +1265,23 @@ fn write_block(offset: u16, n: u16) -> u8 {
             print_msg(if status == 1 { NOSPACE_MSG.as_mut_ptr() } else { CREATE_MSG.as_mut_ptr() })
             return 2
         }
-        JOIN_POS = JOIN_POS + (n as! u32)
+        DEST.position = DEST.position.wrapping_add(n as u32)
         0
     }
 }
 
 // FLSHFIL: write out whatever the buffer holds.
-@unchecked
 fn flush_buffer() -> u8 {
     unsafe {
-        const n = BUF_END
-        BUF_END = 0
+        const n = DEST.buffered
+        DEST.buffered = 0
         write_block(0, n)
     }
 }
 
 // Length of the `n` bytes at TPA:offset up to the first Ctrl-Z, and whether
 // there was one.
+// Each chunk stays inside the supplied TPA range and the 64-byte DTA.
 @unchecked
 fn ascii_block(offset: u16, n: u16) -> (u16, bool) {
     unsafe {
@@ -1418,6 +1299,7 @@ fn ascii_block(offset: u16, n: u16) -> (u16, bool) {
 
 // Length of the available bytes up to the first Ctrl-Z, or
 // `available` when the record has no Ctrl-Z.
+// The scan stops at the byte count returned for one DTA chunk.
 @unchecked
 fn ascii_len(available: u16) -> (u16, bool) {
     unsafe {
@@ -1432,6 +1314,7 @@ fn ascii_len(available: u16) -> (u16, bool) {
 
 // Position of the first Ctrl-Z in an open file of `size` bytes, or
 // `size` when it has none: where an ASCII source or append ends.
+// Each read is capped by the remaining file size and the DTA length.
 @unchecked
 fn logical_eof(f: *mut u8, size: u32) -> u32 {
     unsafe {
@@ -1453,13 +1336,13 @@ fn logical_eof(f: *mut u8, size: u32) -> u32 {
 // Cut or extend the destination to `size`: a zero-count block write
 // (AH=28h with CX=0). When the disk cannot hold the new size it
 // fails without changing the file.
-@unchecked
 fn set_size(df: *mut u8, size: u32) -> bool {
     set_record(df, size)
     fcb_call(0x28, df) == 0
 }
 
 // Point an FCB's random record at byte `pos`, with one-byte records.
+// The random record is a DWORD split at fixed byte boundaries.
 @unchecked
 fn set_record(f: *mut u8, pos: u32) {
     unsafe {
@@ -1472,7 +1355,6 @@ fn set_record(f: *mut u8, pos: u32) {
     }
 }
 
-@unchecked
 fn is_console(f: *mut u8) -> bool {
     unsafe {
         var i: u8 = 0
@@ -1486,28 +1368,27 @@ fn is_console(f: *mut u8) -> bool {
 
 // The measuring pass over one source, the file named by COPY_FILE.
 // Nothing on disk changes. For a physical append the final length
-// accumulates in JOIN_POS, except for console input, which is read only
+// accumulates in DEST.position, except for console input, which is read only
 // by the writing pass. Returns 1 for a source that does not open, which is
 // skipped.
-@unchecked
 fn measure_source(ascii: bool, first: bool, same: bool) -> u8 {
     unsafe {
         const sf = COPY_FILE.as_mut_ptr()
-        if first { JOIN_APPEND = same }
+        if first { DEST.append = same }
         if is_console(sf) {
-            JOIN_CONSOLE = true
+            DEST.console = true
             return 0
         }
         if fcb_open(sf) != 0 { return 1 }
-        if JOIN_APPEND {
+        if DEST.append {
             if first {
                 const df = COPY_DST.as_mut_ptr()
                 const size = file_size(df)
-                JOIN_BASE = if ascii { logical_eof(df, size) } else { size }
-                JOIN_POS = JOIN_BASE
-            } else if !(same && JOIN_WILD) {
+                DEST.base = if ascii { logical_eof(df, size) } else { size }
+                DEST.position = DEST.base
+            } else if !(same && DEST.wild) {
                 const size = file_size(sf)
-                JOIN_POS = JOIN_POS + (if same { JOIN_BASE } else if ascii { logical_eof(sf, size) } else { size })
+                DEST.position = DEST.position.wrapping_add(if same { DEST.base } else if ascii { logical_eof(sf, size) } else { size })
             }
         }
         const _ = fcb_call(0x10, sf)
@@ -1521,17 +1402,18 @@ fn measure_source(ascii: bool, first: bool, same: bool) -> u8 {
 // otherwise was lost when the destination was created (CHECKREAD).
 // Data collects in the TPA and is written when the buffer is full, so a
 // read error or Ctrl-C before that leaves the destination alone (READIN).
+// Each read is limited by both the remaining source and free TPA space.
 @unchecked
 fn write_source(ascii: bool, first: bool, same: bool) -> u8 {
     unsafe {
         const sf = COPY_FILE.as_mut_ptr()
-        if ascii { JOIN_EXACT = false }
+        if ascii { DEST.exact = false }
         if same {
-            if !JOIN_APPEND {
-                if JOIN_EXISTED { print_msg(LOST_MSG.as_mut_ptr()) }
+            if !DEST.append {
+                if DEST.existed { print_msg(LOST_MSG.as_mut_ptr()) }
                 return 0
             }
-            if first || JOIN_WILD { return 0 }
+            if first || DEST.wild { return 0 }
         }
         var i: u8 = 0
         if fcb_open(sf) != 0 { return 1 }
@@ -1542,23 +1424,23 @@ fn write_source(ascii: bool, first: bool, same: bool) -> u8 {
         }
         // Reading only the pre-append bytes of the destination
         // keeps the reads behind the writes.
-        var left: u32 = if console { 0xFFFFFFFF } else if same { JOIN_BASE } else { file_size(sf) }
+        var left: u32 = if console { 0xFFFFFFFF } else if same { DEST.base } else { file_size(sf) }
         reset_source(sf, 1)
         while left > 0 {
-            const room = BYTCNT - BUF_END
+            const room = BYTCNT - DEST.buffered
             const n: u16 = if left < room as u32 { left as! u16 } else { room }
-            set_tpa_dta(BUF_END)
+            set_tpa_dta(DEST.buffered)
             const (_, got) = fcb_read_block(sf, n)
             if got == 0 { break }
             left = left - got as u32
             var used = got
             if ascii {
-                const (m, _) = ascii_block(BUF_END, got)
+                const (m, _) = ascii_block(DEST.buffered, got)
                 used = m
             }
-            BUF_END = BUF_END + used
+            DEST.buffered = DEST.buffered + used
             // Room left over means the source or its text has ended.
-            if BUF_END < BYTCNT { break }
+            if DEST.buffered < BYTCNT { break }
             if flush_buffer() != 0 { return 2 }
         }
         const _ = fcb_call(0x10, sf)
@@ -1567,13 +1449,12 @@ fn write_source(ascii: bool, first: bool, same: bool) -> u8 {
 }
 
 // Only the first operand can make the copy a physical append (FIRSTSRC).
-@unchecked
 fn visit_source(ascii: bool, first_operand: bool) -> u8 {
     unsafe {
-        const first = first_operand && !JOIN_FOUND
+        const first = first_operand && !DEST.found
         const same = match_names(COPY_DST.as_mut_ptr(), COPY_FILE.as_mut_ptr())
-        const result = if JOIN_WRITE { write_source(ascii, first, same) } else { measure_source(ascii, first, same) }
-        if result == 0 { JOIN_FOUND = true }
+        const result = if DEST.writing { write_source(ascii, first, same) } else { measure_source(ascii, first, same) }
+        if result == 0 { DEST.found = true }
         result
     }
 }
@@ -1583,12 +1464,13 @@ fn visit_source(ascii: bool, first_operand: bool) -> u8 {
 // filled from it (MULTAPP). Wildcards are searched live, so there
 // is no limit on the number of files joined. A name that is not
 // found is skipped (NEXTSNG).
+// Source offsets scan the CR-terminated command tail in this segment.
 @unchecked
 fn each_source(matched: *mut u8) -> u8 {
     unsafe {
         var pos = COPY_SOURCES
         var first_operand = true
-        JOIN_FOUND = false
+        DEST.found = false
         const sf = COPY_SRC.as_mut_ptr()
         loop {
             pos = next_operand(pos)
@@ -1596,7 +1478,7 @@ fn each_source(matched: *mut u8) -> u8 {
             if !matched.is_null() {
                 if first_operand { load_name(sf, matched) } else { substitute(sf, matched) }
             }
-            const ascii = JOIN_IMPLIED || COPY_ASCII != 0
+            const ascii = DEST.implied || COPY_ASCII != 0
             if parse_has_wildcard(sf) {
                 set_dta(DTA.as_mut_ptr())
                 var status = find_call(0x11, sf)
@@ -1625,22 +1507,23 @@ fn each_source(matched: *mut u8) -> u8 {
 // extends the file to its final size, so a full disk is reported
 // with the original bytes and directory entry untouched. With console
 // input that size is unknown, so a failed append is cut back instead.
+// The marker follows a flush when the TPA is full. The timestamp has four bytes.
 @unchecked
 fn join(matched: *mut u8) -> u8 {
     unsafe {
         const df = COPY_DST.as_mut_ptr()
-        JOIN_EXISTED = fcb_open(df) == 0
-        JOIN_APPEND = false
-        JOIN_BASE = 0
-        JOIN_POS = 0
-        JOIN_CONSOLE = false
-        JOIN_WRITE = false
+        DEST.existed = fcb_open(df) == 0
+        DEST.append = false
+        DEST.base = 0
+        DEST.position = 0
+        DEST.console = false
+        DEST.writing = false
         var result = each_source(matched)
         if result != 0 { return result }
-        if !JOIN_FOUND { return 1 }
+        if !DEST.found { return 1 }
         const mark = COPY_DST_ASCII != 0
-        if JOIN_APPEND && !JOIN_CONSOLE {
-            const total = if mark { JOIN_POS + 1 } else { JOIN_POS }
+        if DEST.append && !DEST.console {
+            const total = if mark { DEST.position.wrapping_add(1) } else { DEST.position }
             if total > file_size(df) && !set_size(df, total) {
                 // The search result's attribute tells read-only
                 // from full.
@@ -1650,24 +1533,24 @@ fn join(matched: *mut u8) -> u8 {
                 return 2
             }
         }
-        JOIN_OPEN = JOIN_APPEND
-        JOIN_POS = JOIN_BASE
-        JOIN_EXACT = !mark
-        BUF_END = 0
-        JOIN_WRITE = true
+        DEST.opened = DEST.append
+        DEST.position = DEST.base
+        DEST.exact = !mark
+        DEST.buffered = 0
+        DEST.writing = true
         result = each_source(matched)
         // CLOSEFIL neither creates nor counts when nothing was read.
-        if result == 0 && !JOIN_OPEN && BUF_END == 0 { return 1 }
+        if result == 0 && !DEST.opened && DEST.buffered == 0 { return 1 }
         if result == 0 && mark {
             // A full buffer was flushed, so there is room for the mark.
             std.ptr.write(DTA.as_mut_ptr(), 0x1A)
-            std.x86.far_copy_to_seg(TPA_SEG, BUF_END, DTA.as_ptr(), 1)
-            BUF_END = BUF_END + 1
+            std.x86.far_copy_to_seg(TPA_SEG, DEST.buffered, DTA.as_ptr(), 1)
+            DEST.buffered = DEST.buffered + 1
         }
         if result == 0 { result = flush_buffer() }
         if result == 0 {
             // An ASCII append may end before the old file did.
-            if JOIN_APPEND && !set_size(df, JOIN_POS) {
+            if DEST.append && !set_size(df, DEST.position) {
                 print_msg(CREATE_MSG.as_mut_ptr())
                 result = 2
             }
@@ -1675,7 +1558,7 @@ fn join(matched: *mut u8) -> u8 {
         if result == 0 {
             // CLOSEFIL: only an exact copy takes the last
             // source's date and time.
-            if JOIN_EXACT && (COPY_STAMP[0] != 0 || COPY_STAMP[1] != 0 || COPY_STAMP[2] != 0 || COPY_STAMP[3] != 0) {
+            if DEST.exact && (COPY_STAMP[0] != 0 || COPY_STAMP[1] != 0 || COPY_STAMP[2] != 0 || COPY_STAMP[3] != 0) {
                 var i: u8 = 0
                 while i < 4 {
                     std.ptr.write(df.offset((20 + i) as! isize), std.ptr.read(COPY_STAMP.as_mut_ptr().offset(i as! isize)))
@@ -1686,14 +1569,14 @@ fn join(matched: *mut u8) -> u8 {
             print_msg(CREATE_MSG.as_mut_ptr())
             result = 2
         }
-        if JOIN_APPEND && JOIN_CONSOLE {
+        if DEST.append && DEST.console {
             // Without a completed write the directory entry still stands.
-            if JOIN_POS == JOIN_BASE { return result }
-            const _ = set_size(df, JOIN_BASE)
+            if DEST.position == DEST.base { return result }
+            const _ = set_size(df, DEST.base)
         }
-        if JOIN_OPEN {
+        if DEST.opened {
             const _ = fcb_call(0x10, df)
-            if !JOIN_APPEND { const _ = fcb_call(0x13, df) }
+            if !DEST.append { const _ = fcb_call(0x13, df) }
         }
         result
     }
@@ -1702,6 +1585,7 @@ fn join(matched: *mut u8) -> u8 {
 // True when the 16-byte source `src16` names the 16-byte
 // destination `dest16` (zero drives match). Used both for the
 // fixed destination pattern and for resolved destinations.
+// Drive indices are zero-based and the FCB name has eleven bytes.
 @unchecked
 fn match_names(dest16: *mut u8, src16: *mut u8) -> bool {
     unsafe {
@@ -1733,7 +1617,6 @@ fn match_names(dest16: *mut u8, src16: *mut u8) -> bool {
 // COPY_VERIFY. Unknown letters are ignored, as SWITCH
 // records the error but COPY proceeds. /Y is not in the
 // original's SWLIST ("BAVPW") and is likewise ignored here.
-@unchecked
 fn copy_scan_switch(p: *mut u8) -> u16 {
     unsafe {
         const c = std.ptr.read(p)
@@ -1747,7 +1630,6 @@ fn copy_scan_switch(p: *mut u8) -> u16 {
 // SETASC for one SWITCH run: exactly one of /A or /B in the
 // run sets or clears COPY_ASCII; both or neither leaves it
 // unchanged. The run flags are then cleared for the next run.
-@unchecked
 fn copy_run_setasc() {
     unsafe {
         if COPY_SW_A != 0 && COPY_SW_B == 0 { COPY_ASCII = 1 }
@@ -1766,15 +1648,12 @@ fn copy_run_setasc() {
 // the prompt loop), so a /V COPY must not leak verification
 // into the next command or child. do_copy resets after every
 // COPY path that enabled it, including error returns.
-@unchecked
 fn set_verify() {
     set_verify_level(1)
 }
-@unchecked
 fn set_verify_reset() {
     set_verify_level(0)
 }
-@unchecked
 fn set_verify_level(level: u16) {
     unsafe {
         var r: Regs = Regs { ax: 0x2E00 | level, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
@@ -1788,6 +1667,7 @@ fn set_verify_level(level: u16) {
 // as in the original's per-name SWITCH call. The run's SETASC
 // result is applied (copy_run_setasc) before returning, so the
 // caller snapshots COPY_ASCII after the call for the operand.
+// Switch offsets stay in the CR-terminated command buffer.
 @unchecked
 fn copy_skip(p: *mut u8) -> u16 {
     unsafe {
@@ -1824,7 +1704,6 @@ fn copy_skip(p: *mut u8) -> u16 {
 // The command line is re-parsed for every pass over the sources,
 // as the original's SRCPT/PARSESRC does, so the number of operands
 // is bounded only by the line.
-@unchecked
 fn next_operand(pos: usize) -> usize {
     unsafe {
         COPY_ASCII = COPY_CMD_ASCII
@@ -1838,7 +1717,6 @@ fn next_operand(pos: usize) -> usize {
     }
 }
 
-@unchecked
 fn report_copied(n: u32) {
     unsafe {
         print_dir_size(n)
@@ -1850,6 +1728,7 @@ fn report_copied(n: u32) {
 // The search continues after each destination is written, so it also finds
 // files this command created, as SEARCHNEXT does.
 // A disk-full or create error ends the whole command (COPERR).
+// The pattern has twelve bytes; the file count is bounded by directory entries.
 @unchecked
 fn copy_matches(count: u8) {
     unsafe {
@@ -1896,6 +1775,7 @@ fn copy_matches(count: u8) {
 // ASCII mode unless /A or /B appears. Switches before the first
 // name apply to every operand, later ones to the operand they
 // follow, and the destination's decide the trailing Ctrl-Z.
+// There are at most 127 input bytes and each FCB prefix is twelve bytes.
 @unchecked
 fn do_copy(arg: *mut u8) {
     unsafe {
@@ -1907,7 +1787,7 @@ fn do_copy(arg: *mut u8) {
         COPY_CMD_ASCII = COPY_ASCII
         var pos = COPY_SOURCES
         var count: u8 = 0
-        JOIN_WILD = false
+        DEST.wild = false
         loop {
             pos = next_operand(pos)
             if pos == 0 {
@@ -1924,7 +1804,7 @@ fn do_copy(arg: *mut u8) {
                 count = count + 1
                 break
             }
-            if parse_has_wildcard(COPY_SRC.as_mut_ptr()) { JOIN_WILD = true }
+            if parse_has_wildcard(COPY_SRC.as_mut_ptr()) { DEST.wild = true }
             count = count + 1
             if std.ptr.read(pos as *mut u8) != 0x2B { break }
             pos = pos + 1
@@ -1956,12 +1836,12 @@ fn do_copy(arg: *mut u8) {
         const _ = next_operand(COPY_SOURCES)
         substitute(df, COPY_SRC.as_mut_ptr())
         const ambiguous = parse_has_wildcard(df)
-        JOIN_IMPLIED = COPY_AB_SEEN == 0 && (count > 1 || (JOIN_WILD && !ambiguous))
-        if JOIN_IMPLIED { COPY_DST_ASCII = 1 }
+        DEST.implied = COPY_AB_SEEN == 0 && (count > 1 || (DEST.wild && !ambiguous))
+        if DEST.implied { COPY_DST_ASCII = 1 }
         if COPY_VERIFY != 0 { set_verify() }
         if ambiguous {
             copy_matches(count)
-        } else if count == 1 && !JOIN_WILD && match_names(df, COPY_SRC.as_mut_ptr()) {
+        } else if count == 1 && !DEST.wild && match_names(df, COPY_SRC.as_mut_ptr()) {
             print_msg(SELF_MSG.as_mut_ptr())
             report_copied(0)
         } else {
@@ -1977,9 +1857,6 @@ fn do_copy(arg: *mut u8) {
 }
 
 static mut PAUSE_MSG: [u8; 31] = [83,116,114,105,107,101,32,97,32,107,101,121,32,119,104,101,110,32,114,101,97,100,121,32,46,32,46,32,46,32,36]
-static mut PAUSE_NAME: [u8; 5] = [80,65,85,83,69]
-static mut REM_NAME: [u8; 3] = [82,69,77]
-static mut COPY_NAME: [u8; 4] = [67,79,80,89]
 static mut COPIED_MSG: [u8; 17] = [32,70,105,108,101,40,115,41,32,99,111,112,105,101,100,36,0] // " File(s) copied$"
 static mut SELF_MSG: [u8; 39] = [70,105,108,101,32,99,97,110,110,111,116,32,98,101,32,99,111,112,105,101,100,32,111,110,116,111,32,105,116,115,101,108,102,36,0,0,0,0,0] // "File cannot be copied onto itself$"
 static mut LOST_MSG: [u8; 40] = [67,111,110,116,101,110,116,32,111,102,32,100,101,115,116,105,110,97,116,105,111,110,32,108,111,115,116,32,98,101,102,111,114,101,32,99,111,112,121,36] // "Content of destination lost before copy$"
@@ -1987,21 +1864,48 @@ static mut NOSPACE_MSG: [u8; 24] = [73,110,115,117,102,102,105,99,105,101,110,11
 static mut CREATE_MSG: [u8; 20] = [70,105,108,101,32,99,114,101,97,116,105,111,110,32,101,114,114,111,114,36] // "File creation error$"
 static mut BADDRV: [u8; 29] = [73,110,118,97,108,105,100,32,100,114,105,118,101,32,115,112,101,99,105,102,105,99,97,116,105,111,110,36,0] // "Invalid drive specification$"
 
-@unchecked
-fn matches_word(line: *mut u8, len: u8, name: *mut u8, size: u8) -> bool {
-    unsafe {
-        if len < size { return false }
-        var i: u8 = 0
-        while i < size {
-            const c = std.ptr.read(line.offset(i as! isize))
-            if (c & 0xDF) != std.ptr.read(name.offset(i as! isize)) { return false }
-            i = i + 1
-        }
-        len == size || delim(std.ptr.read(line.offset(size as! isize)))
-    }
+// COMTAB. Recognize only whole words, using the same delimiters as batch.
+// REN and RENAME have distinct lengths because the argument starts there.
+enum Command {
+    External,
+    Rem,
+    Pause,
+    Date,
+    Time,
+    Copy,
+    Ren,
+    Rename,
+    Del,
+    Erase,
+    Dir,
+    Type,
 }
 
-@unchecked
+fn matches_word(line: [u8], name: str) -> bool {
+    if line.len() < name.len() { return false }
+    var i: usize = 0
+    for byte in name.bytes() {
+        if (line[i] & 0xDF) != byte { return false }
+        i += 1
+    }
+    i == line.len() || delim(line[i])
+}
+
+fn command(line: [u8]) -> Command {
+    if matches_word(line, "REM") { return Command.Rem }
+    if matches_word(line, "PAUSE") { return Command.Pause }
+    if matches_word(line, "DATE") { return Command.Date }
+    if matches_word(line, "TIME") { return Command.Time }
+    if matches_word(line, "COPY") { return Command.Copy }
+    if matches_word(line, "REN") { return Command.Ren }
+    if matches_word(line, "RENAME") { return Command.Rename }
+    if matches_word(line, "DEL") { return Command.Del }
+    if matches_word(line, "ERASE") { return Command.Erase }
+    if matches_word(line, "DIR") { return Command.Dir }
+    if matches_word(line, "TYPE") { return Command.Type }
+    Command.External
+}
+
 fn do_pause() {
     unsafe {
         print_str(PAUSE_MSG.as_mut_ptr())
@@ -2009,7 +1913,6 @@ fn do_pause() {
     }
 }
 
-@unchecked
 fn prompt_loop() {
     unsafe {
         // A null command goes back to GETCOM, past the verify reset and CR/LF.
@@ -2040,10 +1943,7 @@ fn prompt_loop() {
             } else {
                 std.ptr.write(LINE.as_mut_ptr(), 127)
                 std.ptr.write(LINE.as_mut_ptr().offset(1), 0)
-                var r: Regs = Regs { ax: 0x0A00, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
-                const rp = std.ptr.addr_of_mut(mut r)
-                (*rp).dx = LINE.as_mut_ptr() as usize as! u16
-                const _ = std.x86.interrupt(0x21, rp)
+                const _ = dos(0x0A00, LINE.as_mut_ptr() as usize as! u16)
                 len = std.ptr.read(LINE.as_mut_ptr().offset(1))
             }
             con_out(0x0A)
@@ -2067,56 +1967,38 @@ fn prompt_loop() {
                 }
                 continue
             }
-            // COMTAB: every built-in but DATE and TIME has its drives checked.
-            const remark = matches_word(line, len, REM_NAME.as_mut_ptr(), 3)
-            const checked = remark
-                || matches_word(line, len, PAUSE_NAME.as_mut_ptr(), 5)
-                || matches_word(line, len, COPY_NAME.as_mut_ptr(), 4)
-                || matches_word(line, len, REN_NAME.as_mut_ptr(), 3)
-                || matches_word(line, len, REN_NAME.as_mut_ptr(), 6)
-                || matches_word(line, len, DEL_NAME.as_mut_ptr(), 3)
-                || matches_word(line, len, ERASE_NAME.as_mut_ptr(), 5)
-                || matches_word(line, len, DIR_NAME.as_mut_ptr(), 3)
-                || matches_word(line, len, TYPE_NAME.as_mut_ptr(), 4)
-            if checked && bad_operand_drive(line) {
-                print_str(BADDRV.as_mut_ptr())
-                continue
-            }
-            if remark { continue }
-            if matches_word(line, len, PAUSE_NAME.as_mut_ptr(), 5) {
-                do_pause()
-            } else if matches_word(line, len, DATE_NAME.as_mut_ptr(), 4) {
-                do_clock(line.offset(4), true)
-            } else if matches_word(line, len, TIME_NAME.as_mut_ptr(), 4) {
-                do_clock(line.offset(4), false)
-            } else if matches_word(line, len, COPY_NAME.as_mut_ptr(), 4) {
-                do_copy(line.offset(4))
-            } else if matches_word(line, len, REN_NAME.as_mut_ptr(), 3) {
-                do_file_op(line.offset(3), 0x17)
-            } else if matches_word(line, len, REN_NAME.as_mut_ptr(), 6) {
-                do_file_op(line.offset(6), 0x17)
-            } else if matches_word(line, len, DEL_NAME.as_mut_ptr(), 3) {
-                do_file_op(line.offset(3), 0x13)
-            } else if matches_word(line, len, ERASE_NAME.as_mut_ptr(), 5) {
-                do_file_op(line.offset(5), 0x13)
-            } else if matches_word(line, len, DIR_NAME.as_mut_ptr(), 3) {
-                do_dir(LINE.as_mut_ptr().offset(5))
-            } else if matches_word(line, len, TYPE_NAME.as_mut_ptr(), 4) {
-                do_type(line.offset(4))
-            } else {
-                do_launch(LINE.as_mut_ptr().offset(2), len)
+            const action = command(LINE[2..2 + len as usize])
+            match action {
+                Command.External => do_launch(line, len),
+                Command.Date => do_clock(line.offset(4), true),
+                Command.Time => do_clock(line.offset(4), false),
+                _ => {
+                    // COMTAB checks both operand drives even for REM and PAUSE.
+                    if bad_operand_drive(line) {
+                        print_str(BADDRV.as_mut_ptr())
+                        continue
+                    }
+                    match action {
+                        Command.Pause => do_pause(),
+                        Command.Copy => do_copy(line.offset(4)),
+                        Command.Ren => do_file_op(line.offset(3), 0x17),
+                        Command.Rename => do_file_op(line.offset(6), 0x17),
+                        Command.Del => do_file_op(line.offset(3), 0x13),
+                        Command.Erase => do_file_op(line.offset(5), 0x13),
+                        Command.Dir => do_dir(line.offset(3)),
+                        Command.Type => do_type(line.offset(4)),
+                        _ => continue, // REM
+                    }
+                },
             }
         }
     }
 }
 
-// Probe only the batch file, never a program named AUTOEXEC.COM.
 // DATE and TIME messages, '$'-terminated for AH=09h. The leading CR/LF
 // on the prompts and errors matches the original's BADDAT/NEWDAT
 // layout: the current-value line ends without a newline, and the
 // prompt starts a fresh line.
-static mut DATE_NAME: [u8; 4] = [68,65,84,69]
-static mut TIME_NAME: [u8; 4] = [84,73,77,69]
 static mut WEEKTAB: [u8; 21] = [83,117,110,77,111,110,84,117,101,87,101,100,84,104,117,70,114,105,83,97,116] // "SunMonTueWedThuFriSat"
 static mut CURDAT: [u8; 17] = [67,117,114,114,101,110,116,32,100,97,116,101,32,105,115,32,36] // "Current date is $"
 static mut NEWDAT: [u8; 19] = [13,10,69,110,116,101,114,32,110,101,119,32,100,97,116,101,58,32,36] // CR/LF "Enter new date: $"
@@ -2126,28 +2008,7 @@ static mut NEWTIM: [u8; 19] = [13,10,69,110,116,101,114,32,110,101,119,32,116,10
 static mut BADTIM: [u8; 16] = [13,10,73,110,118,97,108,105,100,32,116,105,109,101,36,0] // CR/LF "Invalid time$"
 static mut SPACE_MSG: [u8; 2] = [32, 36] // " $"
 
-// DATE/TIME working values, staged in statics before each INT 21h
-// call so the result does not depend on the caller frame.
-static mut DT_YEAR: u16 = 0
-static mut DT_MONTH: u8 = 0
-static mut DT_DAY: u8 = 0
-static mut DT_WEEKDAY: u8 = 0
-// DT_F1..DT_F4 hold the parsed clock fields in order (hour,
-// minute, second, hundredths for TIME).
-static mut DT_F1: u8 = 0
-static mut DT_F2: u8 = 0
-static mut DT_F3: u8 = 0
-static mut DT_F4: u8 = 0
-static mut DT_STATUS: u16 = 0
-// DT_AX/DT_CX/DT_DX stage the last INT 21h date/time result
-// (see dt_call); DT_NEXT stages the parse position.
-static mut DT_AX: u16 = 0
-static mut DT_CX: u16 = 0
-static mut DT_DX: u16 = 0
-static mut DT_NEXT: u16 = 0
-
 // SWITCH: step over delimiters and any '/' switches.
-@unchecked
 fn skip_switches(p: *mut u8) -> *mut u8 {
     unsafe {
         var q = p
@@ -2163,7 +2024,6 @@ fn skip_switches(p: *mut u8) -> *mut u8 {
 }
 
 // The PARM1/PARM2 check made before a built-in command runs.
-@unchecked
 fn bad_operand_drive(line: *mut u8) -> bool {
     unsafe {
         const f = CHILD_FCB.as_mut_ptr()
@@ -2179,7 +2039,6 @@ fn bad_operand_drive(line: *mut u8) -> bool {
 // already points at one), as the original's SCANOFF. A CR
 // terminates the scan: the returned offset points at the CR,
 // which the caller treats as "no value".
-@unchecked
 fn skip_delims(p: *mut u8) -> u8 {
     unsafe {
         var n: u8 = 0
@@ -2191,239 +2050,127 @@ fn skip_delims(p: *mut u8) -> u8 {
     }
 }
 
-// Read one or two decimal digits at p, the original's GETNUM:
-// the first digit is required, a second digit is taken when
-// present. The value lands in DT_STATUS and the position after
-// the last digit in DT_NEXT. Returns false when no digit is
-// present; a third digit is left for the separator check, which
-// rejects the entry. `max` selects the year parse (four digits).
-@unchecked
-fn read_number(p: *mut u8, max: u8) -> bool {
-    unsafe {
-        var v: u16 = 0
-        var q = p
-        var c = std.ptr.read(q)
-        if c < 48 || c > 57 { return false }
-        v = (c - 48) as! u16
-        q = q.offset(1)
-        c = std.ptr.read(q)
-        if c >= 48 && c <= 57 {
-            v = v * 10 + (c - 48) as! u16
-            q = q.offset(1)
-            if max == 4 {
-                c = std.ptr.read(q)
-                if c >= 48 && c <= 57 {
-                    v = v * 10 + (c - 48) as! u16
-                    q = q.offset(1)
-                    c = std.ptr.read(q)
-                    if c >= 48 && c <= 57 {
-                        v = v * 10 + (c - 48) as! u16
-                        q = q.offset(1)
-                    }
-                }
+// DOS terminates both the inline argument and the AH=0Ah input with CR.
+// Keep the cursor local, including when a clock prompt is retried.
+struct ClockInput {
+    next: *mut u8
+}
+
+impl ClockInput {
+    fn peek(self) -> u8 {
+        unsafe { std.ptr.read(self.next) }
+    }
+
+    fn advance(mut self) {
+        self.next = unsafe { self.next.offset(1) }
+    }
+
+    // GETNUM leaves any excess digit for the separator check to reject.
+    fn number(mut self, limit: u8) -> u16? {
+        var value: u16 = 0
+        for i in 0..limit {
+            const c = self.peek()
+            if c < b'0' || c > b'9' {
+                if i == 0 { return None }
+                break
             }
+            value = value * 10 + (c & 15) as u16
+            self.advance()
         }
-        DT_NEXT = q as usize as! u16
-        DT_STATUS = v
+        Some(value)
+    }
+
+    fn separator(mut self) -> bool {
+        const c = self.peek()
+        if c != b'/' && c != b'-' { return false }
+        self.advance()
         true
     }
-}
 
-// After a number, the next byte must be a separator (one of `seps`,
-// a two-byte set) or CR; on a separator, DT_NEXT moves past it.
-// Returns true when the separator check passed. Returns -1 when the
-// byte was CR (no separator consumed), 0 on a separator, 1 on a bad
-// byte; the caller distinguishes the no-year case by checking the
-// byte itself, so the three-way result keeps the date parser free
-// of a second read.
-@unchecked
-fn expect_sep(seps: *mut u8) -> u8 {
-    unsafe {
-        const q = (DT_NEXT as usize) as *mut u8
-        const c = std.ptr.read(q)
-        if c == 13 { return 1 }
-        if c == std.ptr.read(seps) || c == std.ptr.read(seps.offset(1)) {
-            DT_NEXT = (q as usize + 1) as! u16
-            return 0
+    // SETDATE decides whether the date is valid, including the 1900 default.
+    fn date(mut self) -> bool {
+        const month = match self.number(2) { Some(v) => v, _ => return false, }
+        if !self.separator() { return false }
+        const day = match self.number(2) { Some(v) => v, _ => return false, }
+        var year: u16 = 1900
+        if self.peek() != 13 {
+            if !self.separator() { return false }
+            const y = match self.number(4) { Some(v) => v, _ => return false, }
+            if self.peek() != 13 { return false }
+            year = if y < 100 { 1900 + y } else { y }
         }
-        2
+        clock(0x2B00, year, pack(month, day)).ax as! u8 == 0
     }
-}
 
-// One INT 21h date/time call (AH=2Ah..2Dh). The result lands in
-// DT_AX/DT_CX/DT_DX. GETDATE and GETTIME read them back through
-// these statics; SETDATE and SETTIME check DT_AX's low byte.
-@unchecked
-fn dt_call(ah: u16, cx: u16, dx: u16) {
-    unsafe {
-        var r: Regs = Regs { ax: ah << 8, bx: 0, cx: cx, dx: dx, si: 0, di: 0, bp: 0, sp: 0 }
-        const _ = std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r))
-        DT_AX = r.ax
-        DT_CX = r.cx
-        DT_DX = r.dx
-    }
-}
-
-// INT 21h AH=2Ah GETDATE: CX = year, DX = month<<8 | day, AL = weekday
-// (0 = Sunday). The kernel stages CX/DX through the saved-frame
-// slots and returns the weekday in AX's low byte. The result lands
-// in DT_YEAR/DT_MONTH/DT_DAY/DT_WEEKDAY via dt_call's statics.
-// INT 21h AH=2Ch GETTIME: CX = hours<<8 | minutes, DX = secs<<8 | hund,
-// decoded into DT_F1..DT_F4 by print_current_time.
-
-// INT 21h AH=2Bh SETDATE (CX = year, DX = month<<8 | day). AL is 0 on
-// success, 0xFF on error. Returns true on success.
-@unchecked
-fn set_date(year: u16, month: u8, day: u8) -> bool {
-    dt_call(0x2B, year, ((month as! u16) << 8) | (day as! u16))
-    (unsafe { DT_AX } & 0xFF) == 0
-}
-
-// INT 21h AH=2Dh SETTIME (CX = hours<<8 | minutes, DX = secs<<8 | hund).
-@unchecked
-fn set_time(h: u8, m: u8, s: u8, hund: u8) -> bool {
-    dt_call(0x2D, ((h as! u16) << 8) | (m as! u16), ((s as! u16) << 8) | (hund as! u16))
-    (unsafe { DT_AX } & 0xFF) == 0
-}
-
-// Print the current date as the original does: the three-letter
-// weekday name, a space, then M-DD-YYYY ("Thu 2-29-2024"). The
-// month and day print as two digits, matching the original's
-// fixed-width SHOW; the year prints as four digits.
-@unchecked
-fn print_current_date() {
-    unsafe {
-        dt_call(0x2A, 0, 0)
-        DT_YEAR = DT_CX
-        DT_MONTH = (DT_DX >> 8) as! u8
-        DT_DAY = (DT_DX & 0xFF) as! u8
-        DT_WEEKDAY = (DT_AX & 0xFF) as! u8
-        const w = if DT_WEEKDAY < 7 { DT_WEEKDAY } else { 0 }
-        var i: u8 = 0
-        while i < 3 {
-            con_out(std.ptr.read(WEEKTAB.as_mut_ptr().offset(((w as usize * 3) + i as usize) as! isize)))
-            i = i + 1
-        }
-        print_str(SPACE_MSG.as_mut_ptr())
-        print_dir_num(DT_MONTH)
-        con_out(45)
-        print_2digit(DT_DAY)
-        con_out(45)
-        print_u32(DT_YEAR as! u32)
-    }
-}
-
-// Print the current time as "H:MM:SS.hh" (hour not zero-padded,
-// matching SHOW's leading-zero suppression on CH). Hundredths are
-// printed from DL, which the kernel derives from the BIOS tick
-// counter.
-@unchecked
-fn print_current_time() {
-    unsafe {
-        dt_call(0x2C, 0, 0)
-        print_dir_num((DT_CX >> 8) as! u8)
-        con_out(58)
-        print_2digit((DT_CX & 0xFF) as! u8)
-        con_out(58)
-        print_2digit((DT_DX >> 8) as! u8)
-        con_out(46)
-        print_2digit((DT_DX & 0xFF) as! u8)
-    }
-}
-
-// Parse a date value at p into DT_YEAR/DT_MONTH/DT_DAY. The accepted
-// forms are exactly the original's COMDAT: month, then either a
-// separator and a day (with an optional separator and a 2- or
-// 4-digit year), or a bare day. Separators are '/' or '-'. The
-// two-digit year is biased by +1900 unless a separator follows the
-// day and a four-digit year is given. Returns true on a syntactic
-// parse; range validation is left to SETDATE (AH=2Bh), as in the
-// original.
-@unchecked
-fn parse_date_value(p: *mut u8) -> bool {
-    unsafe {
-        const seps = DT_DATE_SEPS.as_mut_ptr()
-        if !read_number(p, 2) { return false }
-        DT_MONTH = DT_STATUS as! u8
-        // 1 = CR (bare month, reject), 2 = bad byte, 0 = separator.
-        if expect_sep(seps) != 0 { return false }
-        if !read_number((DT_NEXT as usize) as *mut u8, 2) { return false }
-        DT_DAY = DT_STATUS as! u8
-        const sep = expect_sep(seps)
-        if sep == 1 {
-            // "M-DD" with no year: the original defaults the year
-            // to 1900+0 via BIAS, which SETDATE rejects; keep the
-            // same shape here and let the kernel decide.
-            DT_YEAR = 1900
-            return true
-        }
-        if sep != 0 { return false }
-        if !read_number((DT_NEXT as usize) as *mut u8, 4) { return false }
-        const y = DT_STATUS as! u16
-        if y < 100 {
-            DT_YEAR = 1900 + y
-        } else {
-            DT_YEAR = y
-        }
-        std.ptr.read((DT_NEXT as usize) as *mut u8) == 13
-    }
-}
-
-static mut DT_DATE_SEPS: [u8; 2] = [47, 45] // "/-"
-
-// Parse a time value at p into DT_F1/DT_F2/DT_F3/DT_F4. The
-// accepted forms are the original's COMTIM: an hour, then optionally
-// ':' and a minute, then optionally '.' and seconds, then optionally
-// '.' and hundredths. A bare hour sets minutes, seconds and
-// hundredths to zero (COMTIM's initialisation). Returns true on a
-// syntactic parse; range validation is left to SETTIME (AH=2Dh).
-@unchecked
-fn parse_time_value(p: *mut u8) -> bool {
-    unsafe {
-        if !read_number(p, 2) { return false }
-        DT_F1 = DT_STATUS as! u8
-        DT_F2 = 0
-        DT_F3 = 0
-        DT_F4 = 0
-        // stage 0: after hour, ':' or CR; 1: after minute, '.' or
-        // CR; 2: after seconds, '.' or CR; 3: after hundredths,
-        // CR only. Any other byte rejects the entry. The field
-        // separator for stages 0/1/2 is ':' then '.' then '.'.
-        var stage: u8 = 0
-        loop {
-            const q = (DT_NEXT as usize) as *mut u8
-            const c = std.ptr.read(q)
-            if c == 13 { return true }
-            if stage == 3 { return false }
-            const want = if stage < 2 { 58 } else { 46 }
-            if c != want { return false }
-            if !read_number(q.offset(1), 2) { return false }
-            if stage == 0 {
-                DT_F2 = DT_STATUS as! u8
-            } else if stage == 1 {
-                DT_F3 = DT_STATUS as! u8
-            } else {
-                DT_F4 = DT_STATUS as! u8
+    // Accept H, H:M, H:M:S or H:M:S.hh. Omitted fields stay zero.
+    fn time(mut self) -> bool {
+        var field: [u16; 4] = [0; 4]
+        for i in 0..4 {
+            if i != 0 {
+                if self.peek() == 13 { break }
+                const sep = if i == 3 { b'.' } else { b':' }
+                if self.peek() != sep { return false }
+                self.advance()
             }
-            stage = stage + 1
+            const value = match self.number(2) { Some(v) => v, _ => return false, }
+            field[i as usize] = value
         }
+        if self.peek() != 13 { return false }
+        clock(0x2D00, pack(field[0], field[1]), pack(field[2], field[3])).ax as! u8 == 0
     }
+}
+
+fn apply_clock(p: *mut u8, is_date: bool) -> bool {
+    var input = ClockInput { next: p }
+    if is_date { input.date() } else { input.time() }
+}
+
+fn clock(ax: u16, cx: u16, dx: u16) -> Regs {
+    var r = Regs { ax: ax, bx: 0, cx: cx, dx: dx, si: 0, di: 0, bp: 0, sp: 0 }
+    unsafe { const _ = std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r)) }
+    r
+}
+
+fn pack(high: u16, low: u16) -> u16 {
+    (high << 8) | low
+}
+
+fn print_current_date() {
+    const r = clock(0x2A00, 0, 0)
+    const weekday = r.ax as! u8
+    const start = if weekday < 7 { weekday as usize * 3 } else { 0 }
+    unsafe {
+        for c in WEEKTAB[start..start + 3] { con_out(c) }
+        print_str(SPACE_MSG.as_mut_ptr())
+    }
+    print_dir_num((r.dx >> 8) as! u8)
+    con_out(b'-')
+    print_2digit(r.dx as! u8)
+    con_out(b'-')
+    print_u32(r.cx as u32)
+}
+
+fn print_current_time() {
+    const r = clock(0x2C00, 0, 0)
+    print_dir_num((r.cx >> 8) as! u8)
+    con_out(b':')
+    print_2digit(r.cx as! u8)
+    con_out(b':')
+    print_2digit((r.dx >> 8) as! u8)
+    con_out(b'.')
+    print_2digit(r.dx as! u8)
 }
 
 // One interactive prompt round: print `prompt`, read a line into
 // DTBUF with AH=0A, and return 1 for an empty line (leave the
 // clock unchanged), 0 for a line to parse. The prompt's leading
 // CR/LF is part of the string, as in the original's NEWDAT/NEWTIM.
-@unchecked
 fn dt_read_line(prompt: *mut u8) -> u8 {
     unsafe {
         print_str(prompt)
         std.ptr.write(DTBUF.as_mut_ptr(), 127)
         std.ptr.write(DTBUF.as_mut_ptr().offset(1), 0)
-        var r: Regs = Regs { ax: 0x0A00, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
-        const rp = std.ptr.addr_of_mut(mut r)
-        (*rp).dx = DTBUF.as_mut_ptr() as usize as! u16
-        const _ = std.x86.interrupt(0x21, rp)
+        const _ = dos(0x0A00, DTBUF.as_mut_ptr() as usize as! u16)
         // The kernel's AH=0Ah echoes CR itself (buffered_input
         // ends with con_out(13)); GETBUF then prints CR/LF.
         print_crlf()
@@ -2435,18 +2182,12 @@ fn dt_read_line(prompt: *mut u8) -> u8 {
 // original's GETDAT loop. An empty line leaves the date unchanged.
 // `is_date` selects the date parser and setter; the time path
 // reuses the same loop.
-@unchecked
 fn prompt_clock(is_date: bool) {
     unsafe {
         loop {
             const prompt = if is_date { NEWDAT.as_mut_ptr() } else { NEWTIM.as_mut_ptr() }
             if dt_read_line(prompt) == 1 { return }
-            const ok = if is_date {
-                parse_date_value(DTBUF.as_mut_ptr().offset(2)) && set_date(DT_YEAR, DT_MONTH, DT_DAY)
-            } else {
-                parse_time_value(DTBUF.as_mut_ptr().offset(2)) && set_time(DT_F1, DT_F2, DT_F3, DT_F4)
-            }
-            if ok { return }
+            if apply_clock(DTBUF.as_mut_ptr().offset(2), is_date) { return }
             print_str(if is_date { BADDAT.as_mut_ptr() } else { BADTIM.as_mut_ptr() })
         }
     }
@@ -2455,7 +2196,6 @@ fn prompt_clock(is_date: bool) {
 // Print the current value and run the prompt loop, the
 // fall-through shared by a bare command and a bad inline
 // argument. `is_date` selects the date or time path.
-@unchecked
 fn prompt_current(is_date: bool) {
     unsafe {
         if is_date {
@@ -2475,18 +2215,12 @@ fn prompt_current(is_date: bool) {
 // bad one falls through to the current-value print and prompt,
 // exactly as DATE's COMDAT/JC DATERR flow. With no argument the
 // current value prints and the prompt loop runs.
-@unchecked
 fn do_clock(arg: *mut u8, is_date: bool) {
     unsafe {
         const n = skip_delims(arg)
         const p = arg.offset(n as! isize)
         if std.ptr.read(p) != 13 {
-            const ok = if is_date {
-                parse_date_value(p) && set_date(DT_YEAR, DT_MONTH, DT_DAY)
-            } else {
-                parse_time_value(p) && set_time(DT_F1, DT_F2, DT_F3, DT_F4)
-            }
-            if ok { return }
+            if apply_clock(p, is_date) { return }
             print_str(if is_date { BADDAT.as_mut_ptr() } else { BADTIM.as_mut_ptr() })
             prompt_clock(is_date)
             return
@@ -2498,7 +2232,6 @@ fn do_clock(arg: *mut u8, is_date: bool) {
 static mut AUTOEXEC: [u8; 13] = [65,85,84,79,69,88,69,67,46,66,65,84,13]
 
 // Entered from the resident part at startup and after every program.
-@unchecked
 fn main() {
     unsafe {
         TPA_SEG = psp_word(4)

@@ -1446,16 +1446,16 @@ With QEMU `-m 4`, SeaBIOS reported 639 KiB of conventional memory
 | --- | ---: | ---: |
 | Below kernel | 4,096 | 1,536 |
 | Kernel, stack, buffers and FATs | 9,360 | 65,840 |
-| Resident COMMAND | 1,120 | 4,688 |
-| Available to a program, including PSP | 639,760 | 582,272 |
+| Resident COMMAND | 1,120 | 4,416 |
+| Available to a program, including PSP | 639,760 | 582,544 |
 
 The reference test BIOS uses small disks and sizes its FAT buffers accordingly.
 It starts the probe directly at 0349h. The script subtracts the paragraph-rounded
 CODERES and DATARES sizes from that space to account for original COMMAND.
-The port starts the probe through COMMAND at 1198h. It leaves 69,248 more
+The port starts the probe through COMMAND at 1187h. It leaves 69,520 more
 bytes than the 513,024 measured at 3036fce. Moving the load address from
 1000h to 0060h accounts for 64,000 of those bytes. The rest comes from the
-smaller linked kernel and paragraph alignment.
+smaller linked kernel, the resident shell and paragraph alignment.
 
 On this image `tools/test-largest-program.sh` loaded a 65,278-byte COM and
 a 563,200-byte EXE load module. The EXE loader reserves the transient part
@@ -1463,13 +1463,23 @@ of COMMAND and counts full 512-byte pages. The reference probe measures
 memory only; it does not exercise the original EXE loader.
 
 `COMMAND.COM` has a resident part and a transient part. The resident part is
-4,688 bytes in the 2027-01-02 build, including its PSP and two 512-byte stacks. It holds the Ctrl-C,
+4,416 bytes in the 2027-01-02 build, including its PSP and two 512-byte stacks. It holds the Ctrl-C,
 INT 24h and INT 27h handlers, the batch state and the reload code. The
 transient part holds the commands and program loader at the end of memory,
 where a program may overwrite it. When a program ends, the resident part sums
 the transient part and reads it again from `COMMAND.COM` if the sum changed.
 If the file cannot be read, it asks for the DOS disk.
 [build-command.sh](tools/build-command.sh) checks the size limit of 5,120 bytes.
+
+The [transient shell](command/src/main.and) reserves 18,608 bytes. The
+[resident shell](command/src/resident.and) uses checked arithmetic except
+for the explicit segment wrap in INT 27h. The transient retains 23
+`@unchecked` functions for size. To reproduce the aggregate cost in a
+scratch checkout, remove the `@unchecked` lines from `command/src/main.and`
+and run `bash tools/build-command.sh`. With the pinned toolchain, the file
+grows from 17,536 to 18,816 bytes and the transient reservation from 18,608
+to 19,968. The resident size stays at 4,416 bytes. The file includes padding
+to the 128-byte records used for reload.
 
 [largest-program](tools/test-largest-program.sh) runs the largest COM and EXE
 that fit from a batch file and has each check its own bytes. It confirms that

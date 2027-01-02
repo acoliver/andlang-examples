@@ -109,10 +109,12 @@ fn parse_command29(input: *mut u8, fcb: *mut u8) -> Parse29Result {
 }
 EOF
 
-# Extract the actual first/second parse statements from COMMAND's COM loader.
+# COM and EXE both use setup_child for the two default FCBs.
 awk '
-    index($0, "const first = parse29(tail, base.offset(0x5C))") { occurrence++; if (occurrence == 2) { print; found=1 }; next }
-    found && index($0, "const second = parse29((first.si as usize) as *mut u8, base.offset(0x6C))") { print; exit }
+    /^fn setup_child\(/ { setup=1 }
+    /^}/ { setup=0 }
+    setup && index($0, "const first = parse29(tail, base.offset(0x5C))") { print; found=1; next }
+    setup && found && index($0, "const second = parse29((first.si as usize) as *mut u8, base.offset(0x6C))") { print; exit }
 ' "$command_source" | sed 's/parse29(/parse_command29(/g' >"$work/command-parse.statements"
 if [[ $(grep -c 'const first = parse_command29' "$work/command-parse.statements") != 1 || $(grep -c 'const second = parse_command29' "$work/command-parse.statements") != 1 ]]; then
     echo 'error: failed to extract COMMAND COM first/second parse statements' >&2
