@@ -1,6 +1,10 @@
 // TRANS.COM for MS-DOS 1.25: the Z80 to 8086 source translator, ported from
 // msdos-ref/v1.25/source/TRANS.ASM. Names in capitals below are its labels.
 //
+// Size budget: 8,266 bytes (before restructuring). Checking every function
+// links 8,864 bytes. Each remaining @unchecked keeps the COM within budget;
+// its local comment gives the bounds. See PARITY.md for the build comparison.
+//
 // Like the reference it reads and writes 128-byte records, so file size is
 // limited only by the disk. The zeros DOS adds to a short last record are
 // copied to the output, and at least one Ctrl-Z ends it.
@@ -33,106 +37,115 @@ struct Regs {
 }
 
 // One INT 21h call through std.x86.interrupt, returning AX.
-@unchecked
-fn interrupt21(ax: u16, bx: u16, cx: u16, dx: u16, si: u16, di: u16) -> u16 {
+fn interrupt21(ax: u16, dx: u16) -> u16 {
     unsafe {
-        var r: Regs = Regs { ax: ax, bx: bx, cx: cx, dx: dx, si: si, di: di, bp: 0, sp: 0 }
+        var r: Regs = Regs { ax: ax, bx: 0, cx: 0, dx: dx, si: 0, di: 0, bp: 0, sp: 0 }
         const _ = std.x86.interrupt(0x21, std.ptr.addr_of_mut(mut r))
         r.ax
     }
 }
 
 // Set the disk transfer address (INT 21h AH=1Ah, DS:DX).
-@unchecked
 fn set_dta(p: *mut u8) {
-    unsafe { const _ = interrupt21(0x1A00, 0, 0, p as usize as! u16, 0, 0) }
+    unsafe { const _ = interrupt21(0x1A00, p as usize as! u16) }
 }
 
 // One FCB call with DS:DX pointing at the 37-byte FCB: AH=10h
 // close, 14h sequential read, 15h sequential write, 16h create.
 // Returns AL: 0 on success; for 14h, 1 marks EOF.
-@unchecked
-fn fcb_call(ah: u16, fcb: *mut u8) -> u8 {
-    unsafe {
-        var r: Regs = Regs { ax: ah << 8, bx: 0, cx: 0, dx: 0, si: 0, di: 0, bp: 0, sp: 0 }
-        const rp = std.ptr.addr_of_mut(mut r)
-        (*rp).dx = fcb as usize as! u16
-        const _ = std.x86.interrupt(0x21, rp)
-        (r.ax & 0xFF) as! u8
-    }
+fn fcb_call(ax: u16, fcb: *mut u8) -> u8 {
+    const dx = unsafe { fcb as usize as! u16 }
+    interrupt21(ax, dx) as! u8
 }
 
-static mut OUT_FCB: [u8; 37] = [0; 37]
-static mut GETBUF: [u8; 128] = [0; 128]
-static mut PUTBUF: [u8; 128] = [0; 128]
-static mut GET_POS: u16 = 128
-static mut PUT_POS: u16 = 0
-// The last character read (CHAR).
+struct TransferState {
+    output_fcb: [u8; 37]
+    input_record: [u8; 128]
+    output_record: [u8; 128]
+    input_pos: u16
+    output_pos: u16
+}
+
+static mut TRANSFER: TransferState = TransferState {
+    output_fcb: [0; 37],
+    input_record: [0; 128],
+    output_record: [0; 128],
+    input_pos: 0,
+    output_pos: 0,
+}
+
+// Keep CHAR separate: the host fixture supplies it along with get and put.
 static mut LAST: u8 = 0
 
 // Print a '$'-terminated message (INT 21h AH=09h).
-@unchecked
 fn print_str(p: *u8) {
     const address = unsafe { p as usize }
-    const _ = interrupt21(0x0900, 0, 0, address as! u16, 0, 0)
+    const _ = interrupt21(0x0900, address as! u16)
 }
 
 // Print a message and end the program without closing the output (ABORT).
-@unchecked
 fn fail(message: *u8) {
     print_str(message)
-    const _ = interrupt21(0, 0, 0, 0, 0, 0)
+    const _ = interrupt21(0, 0)
 }
 
 // Write one character, a record at a time (PUTCH).
-@unchecked
 fn put(c: u8) {
     unsafe {
-        std.ptr.write(PUTBUF.as_mut_ptr().offset(PUT_POS as! isize), c & 0x7F)
-        PUT_POS = PUT_POS + 1
-        if PUT_POS == 128 {
-            PUT_POS = 0
-            set_dta(PUTBUF.as_mut_ptr())
-            if fcb_call(0x15, OUT_FCB.as_mut_ptr()) != 0 { fail("\r\nOut of disk space\r\n$".as_ptr()) }
+        std.ptr.write(TRANSFER.output_record.as_mut_ptr().offset(TRANSFER.output_pos as! isize), c & 0x7F)
+        TRANSFER.output_pos = TRANSFER.output_pos + 1
+        if TRANSFER.output_pos == 128 {
+            TRANSFER.output_pos = 0
+            set_dta(TRANSFER.output_record.as_mut_ptr())
+            if fcb_call(0x1500, TRANSFER.output_fcb.as_mut_ptr()) != 0 { fail("\r\nOut of disk space\r\n$".as_ptr()) }
         }
     }
 }
 
 // True when the input FCB's position is before the end of the file.
+// A 16-bit block and 8-bit record fit in u32 after the fixed 14/7 shifts.
 @unchecked
 fn input_remains() -> bool {
     unsafe {
         const fcb = 0x5C as usize as *mut u8
         const block = std.ptr.read(fcb.offset(12) as *mut u16) as u32
         const record = std.ptr.read(fcb.offset(32)) as u32
-        (block * 128 + record) * 128 < std.ptr.read(fcb.offset(16) as *mut u32)
+        (block << 14) + (record << 7) < std.ptr.read(fcb.offset(16) as *mut u32)
     }
 }
 
 // Read one character (GETCH). Status 3 is a short record filled with zeros;
 // any other failure reads as Ctrl-Z. DOS also returns status 1 when the
 // cluster chain ends before the file does, so that case is checked here.
-@unchecked
 fn get() -> u8 {
     unsafe {
-        if GET_POS == 128 {
-            set_dta(GETBUF.as_mut_ptr())
-            const status = fcb_call(0x14, 0x5C as usize as *mut u8)
+        if TRANSFER.input_pos == 128 {
+            set_dta(TRANSFER.input_record.as_mut_ptr())
+            const status = fcb_call(0x1400, 0x5C as usize as *mut u8)
             if status != 0 && status != 3 {
                 if input_remains() {
                     // Close first, so that DELETE can free the clusters.
-                    const _ = fcb_call(0x10, OUT_FCB.as_mut_ptr())
-                    const _ = fcb_call(0x13, OUT_FCB.as_mut_ptr())
+                    const _ = fcb_call(0x1000, TRANSFER.output_fcb.as_mut_ptr())
+                    const _ = fcb_call(0x1300, TRANSFER.output_fcb.as_mut_ptr())
                     fail("\r\nFile read error\r\n$".as_ptr())
                 }
                 LAST = 0x1A
                 return LAST
             }
-            GET_POS = 0
+            TRANSFER.input_pos = 0
         }
-        LAST = std.ptr.read(GETBUF.as_mut_ptr().offset(GET_POS as! isize))
-        GET_POS = GET_POS + 1
+        LAST = std.ptr.read(TRANSFER.input_record.as_mut_ptr().offset(TRANSFER.input_pos as! isize))
+        TRANSFER.input_pos = TRANSFER.input_pos + 1
         LAST
+    }
+}
+
+// Both FCBs have the same three-byte extension field at offset 9.
+fn set_extension(fcb: *mut u8, a: u8, b: u8, c: u8) {
+    unsafe {
+        std.ptr.write(fcb.offset(9), a)
+        std.ptr.write(fcb.offset(10), b)
+        std.ptr.write(fcb.offset(11), c)
     }
 }
 
@@ -140,19 +153,18 @@ fn get() -> u8 {
 
 // The opcode and operand buffers end with a zero. In operands, values below
 // 20h are the register and condition numbers listed in token().
-static mut OPCODE: [u8; 512] = [0; 512]
-static mut OP1: [u8; 512] = [0; 512]
-static mut OP2: [u8; 512] = [0; 512]
-// The opcode again, ending with '$' for emit and is_op.
-static mut NAME: [u8; 6] = [0; 6]
-static mut LABEL: [u8; 6] = [76, 48, 48, 48, 48, 0] // "L0000"
+struct TranslationState {
+    opcode: [u8; 512]
+    operand1: [u8; 512]
+    operand2: [u8; 512]
+    name: [u8; 6]
+    label: [u8; 6]
+}
 
-@unchecked
 fn at(p: *mut u8, i: u16) -> u8 {
     unsafe { std.ptr.read(p.offset(i as! isize)) }
 }
 
-@unchecked
 fn store(p: *mut u8, i: u16, c: u8) {
     if i > 511 || (i == 511 && c != 0) { fail("\r\nLine too long\r\n$".as_ptr()) }
     unsafe { std.ptr.write(p.offset(i as! isize), c) }
@@ -160,12 +172,11 @@ fn store(p: *mut u8, i: u16, c: u8) {
 
 // Write a '$'-terminated string. "\n" starts a new indented line and "\r" a
 // new line without the tab.
-@unchecked
 fn emit(s: *u8) {
     unsafe {
-        var i: u16 = 0
+        var cursor = s
         loop {
-            const c = std.ptr.read(s.offset(i as! isize))
+            const c = std.ptr.read(cursor)
             if c == 36 { return }
             if c == 10 || c == 13 {
                 put(13)
@@ -174,7 +185,7 @@ fn emit(s: *u8) {
             } else {
                 put(c)
             }
-            i = i + 1
+            cursor = cursor.offset(1)
         }
     }
 }
@@ -182,6 +193,7 @@ fn emit(s: *u8) {
 // Write a character, or the name of a register or condition (TRNTOK).
 // From 1: SI DI PE PO S NS NZ Z NC C AX SP BX DX CX BL BH DL DH CL CH AL IX
 // IY. The rest only matches what the reference reads past its table.
+// For c < 32 the two indices are at most 62 and 63.
 @unchecked
 fn token(c: u8) {
     if c >= 32 {
@@ -198,47 +210,42 @@ fn token(c: u8) {
 }
 
 // Write a leading character, then an operand (PTRANS).
-@unchecked
 fn operand(lead: u8, p: *mut u8) {
     put(lead)
     write_operand(p)
 }
 
-@unchecked
 fn write_operand(p: *mut u8) {
-    var i: u16 = 0
-    while at(p, i) != 0 {
-        token(at(p, i))
-        i = i + 1
+    var cursor = p
+    while at(cursor, 0) != 0 {
+        token(at(cursor, 0))
+        cursor = unsafe { cursor.offset(1) }
     }
 }
 
 // DELCHK: these end a line,
-@unchecked
 fn ends_line(c: u8) -> bool {
     c == 13 || c == 0x1A || c == 59
 }
 
 // and these separate its parts.
-@unchecked
 fn is_delim(c: u8) -> bool {
     c == 32 || c == 58 || c == 44 || c == 9
 }
 
 // IDCHK: fold to upper case, then test for a letter or digit. The reference
 // keeps the folded character even when the test fails.
-@unchecked
 fn fold(c: u8) -> u8 {
     if c >= 0x40 { c & 0x5F } else { c }
 }
 
-@unchecked
 fn is_id(c: u8) -> bool {
     (c >= 48 && c <= 57) || (c >= 65 && c <= 90)
 }
 
 // The number of a one- or two-letter reserved word, or 0 (RWCHK). `second`
 // is '.' for one letter.
+// The table has 22 entries. i < 22 bounds both the increment and 22 - i.
 @unchecked
 fn reserved(first: u8, second: u8) -> u8 {
     unsafe {
@@ -255,54 +262,14 @@ fn reserved(first: u8, second: u8) -> u8 {
     }
 }
 
-// Copy a label to the output and read the opcode (LOAD). Returns 0 when
-// operands follow, 1 at the end of the line and 2 for a bad opcode character.
-@unchecked
-fn load() -> u8 {
-    unsafe {
-        const op = OPCODE.as_mut_ptr()
-        var c = get()
-        var label = false
-        while !ends_line(c) && !is_delim(c) {
-            label = true
-            put(c)
-            c = get()
-        }
-        if ends_line(c) {
-            store(op, 0, 0)
-            return 1
-        }
-        loop {
-            if label { put(58) }
-            c = get()
-            while is_delim(c) { c = get() }
-            if ends_line(c) {
-                store(op, 0, 0)
-                return 1
-            }
-            var n: u16 = 0
-            while !ends_line(c) && !is_delim(c) {
-                c = fold(c)
-                if !is_id(c) { return 2 }
-                store(op, n, c)
-                n = n + 1
-                c = get()
-            }
-            store(op, n, 0)
-            if ends_line(c) { return 1 }
-            if c != 58 { return 0 }
-            // It was an indented label.
-            write_operand(op)
-            label = true
-        }
-    }
-}
-
 // Read one operand (GETOP). Parentheses become brackets and reserved words
 // become their numbers. Returns true at the end of the line.
+// store enforces the 511-byte limit; token expansion adds at most three.
+// Only depth needs to wrap, independently of the buffer offsets.
 @unchecked
 fn get_operand(p: *mut u8) -> bool {
     var n: u16 = 0
+    // GETOP uses an eight-bit nesting counter, including unmatched closes.
     var depth: u8 = 0
     var c = get()
     while is_delim(c) { c = get() }
@@ -358,10 +325,10 @@ fn get_operand(p: *mut u8) -> bool {
             }
         } else {
             if c == 40 {
-                depth = depth + 1
+                depth = depth.wrapping_add(1)
                 c = 91
             } else if c == 41 {
-                depth = depth - 1
+                depth = depth.wrapping_sub(1)
                 c = 93
             }
             store(p, n, c)
@@ -371,120 +338,19 @@ fn get_operand(p: *mut u8) -> bool {
     }
 }
 
-// Write a leading tab, and "B," when the first operand is a byte in memory
-// (BYTCHK), then the first operand.
-@unchecked
-fn byte_operand1() {
-    unsafe {
-        const p = OP1.as_mut_ptr()
-        if at(p, 0) == 91 && at(p, 1) != 23 && at(p, 1) != 24 {
-            emit("\tB$".as_ptr())
-            operand(44, p)
-        } else {
-            operand(9, p)
-        }
-    }
-}
-
-@unchecked
-fn one_op(s: *u8) {
-    emit(s)
-    byte_operand1()
-}
-
-@unchecked
-fn two_ops() {
-    unsafe {
-        operand(9, OP1.as_mut_ptr())
-        operand(44, OP2.as_mut_ptr())
-    }
-}
-
-// DB, DW and DM: one or two operands. finish_line copies any others.
-@unchecked
-fn pseudo(s: *u8) {
-    unsafe {
-        one_op(s)
-        if at(OP2.as_mut_ptr(), 0) != 0 { operand(44, OP2.as_mut_ptr()) }
-    }
-}
-
-@unchecked
-fn arith(s: *u8) {
-    unsafe {
-        emit(s)
-        if at(OP2.as_mut_ptr(), 0) != 0 {
-            two_ops()
-        } else {
-            emit("\tAL$".as_ptr())
-            operand(44, OP1.as_mut_ptr())
-        }
-    }
-}
-
-@unchecked
 fn accum(s: *u8) {
     emit(s)
     emit("\tAL$".as_ptr())
 }
 
 // LCHECK: A in one operand and (BC) or (DE) in the other.
-@unchecked
 fn is_indirect(accumulator: *mut u8, pair: *mut u8) -> bool {
     at(accumulator, 0) == 22 && (at(pair, 1) == 15 || at(pair, 1) == 14)
 }
 
-@unchecked
-fn ld() {
-    unsafe {
-        const a = OP1.as_mut_ptr()
-        const b = OP2.as_mut_ptr()
-        emit("MOV$".as_ptr())
-        if is_indirect(a, b) {
-            emit("\tSI,$".as_ptr())
-            token(at(b, 1))
-            emit("\nLODB$".as_ptr())
-        } else if is_indirect(b, a) {
-            emit("\tDI,$".as_ptr())
-            token(at(a, 1))
-            emit("\nSTOB$".as_ptr())
-        } else {
-            // Only an immediate needs the size of the memory operand.
-            if at(b, 0) < 32 { operand(9, a) } else { byte_operand1() }
-            operand(44, b)
-        }
-    }
-}
-
-@unchecked
-fn add() {
-    unsafe {
-        if at(OP1.as_mut_ptr(), 0) != 13 {
-            arith(NAME.as_ptr())
-            return
-        }
-        emit("LAHF\nADD$".as_ptr())
-        two_ops()
-        emit("\nRCR\tSI\nSAHF\nRCL\tSI$".as_ptr())
-    }
-}
-
-// INC and DEC of a register pair keep the flags.
-@unchecked
-fn inc_dec() {
-    unsafe {
-        if at(OP1.as_mut_ptr(), 0) >= 16 {
-            one_op(NAME.as_ptr())
-            return
-        }
-        emit("LAHF\n$".as_ptr())
-        one_op(NAME.as_ptr())
-        emit("\nSAHF$".as_ptr())
-    }
-}
-
 // Write an IN or OUT through the port in `p` (GETPORT). Returns true for
 // port (C), which changes the flags.
+// The scan starts after the opening bracket in a terminated 512-byte operand.
 @unchecked
 fn port(p: *mut u8, s: *u8) -> bool {
     unsafe {
@@ -507,47 +373,7 @@ fn port(p: *mut u8, s: *u8) -> bool {
     }
 }
 
-@unchecked
-fn port_in() {
-    unsafe {
-        if at(OP1.as_mut_ptr(), 0) == 22 {
-            const _ = port(OP2.as_mut_ptr(), "INB\t$".as_ptr())
-            return
-        }
-        emit("XCHG\tAX,SI\n$".as_ptr())
-        const _ = port(OP2.as_mut_ptr(), "INB\t$".as_ptr())
-        one_op("\nMOV$".as_ptr())
-        emit(",AL\nXCHG\tAX,SI$".as_ptr())
-    }
-}
-
-@unchecked
-fn port_out() {
-    unsafe {
-        const from_a = at(OP2.as_mut_ptr(), 0) == 22
-        if !from_a {
-            emit("XCHG\tAX,SI\nMOV\tAL$".as_ptr())
-            operand(44, OP2.as_mut_ptr())
-            emit("\n$".as_ptr())
-        }
-        if port(OP1.as_mut_ptr(), "OUTB\t$".as_ptr()) {
-            emit("\r; *** WARNING: Flags not same as Z80.$".as_ptr())
-        }
-        if !from_a { emit("\nXCHG\tAX,SI$".as_ptr()) }
-    }
-}
-
-// The condition in the first operand. C was read as the register (FIXCON).
-@unchecked
-fn condition() -> u8 {
-    unsafe {
-        const c = at(OP1.as_mut_ptr(), 0)
-        if c == 20 { 10 } else { c }
-    }
-}
-
 // Write a conditional jump (OUTCON).
-@unchecked
 fn jump_if(c: u8, target: *mut u8) {
     put(74)
     token(c)
@@ -555,488 +381,418 @@ fn jump_if(c: u8, target: *mut u8) {
     if c == 3 || c == 4 { emit("\r; *** WARNING: Parity flag not always same as Z80.$".as_ptr()) }
 }
 
+// OPTAB uses one space per word, including the last. Only a whole name
+// ending in '$' can match. ENDIF is the only five-letter entry.
+// The fixed table has 59 entries of at most five bytes; name has six slots.
 @unchecked
-fn jump(s: *u8) {
-    unsafe {
-        const p = OP1.as_mut_ptr()
+fn lookup(name: [u8]) -> u8 {
+    const words = "LD ADD EX CALL RET IN OUT INC DEC ADC AND SUB OR XOR CP SBC JP JR DJNZ PUSH POP BIT SET RES CPL RLA RRA RLCA RRCA NEG RL RR RLC RRC SLA SRA SRL RST DS EQU IF ORG DB DM DW DAA DI EI CCF SCF HALT RETI RETN LDIR LDDR CPIR CPDR EXX ENDIF "
+    var index: u8 = 0
+    var pos: usize = 0
+    var same = true
+    for c in words.bytes() {
+        if c == b' ' {
+            if same && name[pos] == b'$' { return index }
+            index += 1
+            pos = 0
+            same = true
+        } else {
+            if c != name[pos] { same = false }
+            pos += 1
+        }
+    }
+    0xFF
+}
+
+impl TranslationState {
+    // Inspect the leading token without copying the operand buffers.
+    fn first(mut self) -> u8 { self.operand1[0] }
+    fn second(mut self) -> u8 { self.operand2[0] }
+
+    // Copy a label to the output and read the opcode (LOAD). Returns 0 when
+    // operands follow, 1 at the end of the line and 2 for a bad opcode character.
+    // store rejects nonzero byte 512 before the opcode index can advance.
+    @unchecked
+    fn load(mut self) -> u8 {
+        const op = self.opcode.as_mut_ptr()
+        var c = get()
+        var label = false
+        while !ends_line(c) && !is_delim(c) {
+            label = true
+            put(c)
+            c = get()
+        }
+        if ends_line(c) {
+            store(op, 0, 0)
+            return 1
+        }
+        loop {
+            if label { put(58) }
+            c = get()
+            while is_delim(c) { c = get() }
+            if ends_line(c) {
+                store(op, 0, 0)
+                return 1
+            }
+            var n: u16 = 0
+            while !ends_line(c) && !is_delim(c) {
+                c = fold(c)
+                if !is_id(c) { return 2 }
+                store(op, n, c)
+                n = n + 1
+                c = get()
+            }
+            store(op, n, 0)
+            if ends_line(c) { return 1 }
+            if c != 58 { return 0 }
+            // It was an indented label.
+            write_operand(op)
+            label = true
+        }
+    }
+
+    // Write a leading tab, and "B," when the first operand is a byte in memory
+    // (BYTCHK), then the first operand.
+    fn byte_operand1(mut self) {
+        const p = self.operand1.as_mut_ptr()
+        if at(p, 0) == 91 && at(p, 1) != 23 && at(p, 1) != 24 {
+            emit("\tB$".as_ptr())
+            operand(44, p)
+        } else {
+            operand(9, p)
+        }
+    }
+
+    fn one_op(mut self, s: *u8) {
+        emit(s)
+        self.byte_operand1()
+    }
+
+    fn two_ops(mut self) {
+        operand(9, self.operand1.as_mut_ptr())
+        operand(44, self.operand2.as_mut_ptr())
+    }
+
+    // DB, DW and DM: one or two operands. translate copies any others.
+    fn pseudo(mut self, s: *u8) {
+        self.one_op(s)
+        if self.second() != 0 { operand(44, self.operand2.as_mut_ptr()) }
+    }
+
+    fn arith(mut self, s: *u8) {
+        emit(s)
+        if self.second() != 0 {
+            self.two_ops()
+        } else {
+            emit("\tAL$".as_ptr())
+            operand(44, self.operand1.as_mut_ptr())
+        }
+    }
+
+    fn ld(mut self) {
+        const a = self.operand1.as_mut_ptr()
+        const b = self.operand2.as_mut_ptr()
+        emit("MOV$".as_ptr())
+        if is_indirect(a, b) {
+            emit("\tSI,$".as_ptr())
+            token(at(b, 1))
+            emit("\nLODB$".as_ptr())
+        } else if is_indirect(b, a) {
+            emit("\tDI,$".as_ptr())
+            token(at(a, 1))
+            emit("\nSTOB$".as_ptr())
+        } else {
+            // Only an immediate needs the size of the memory operand.
+            if at(b, 0) < 32 { operand(9, a) } else { self.byte_operand1() }
+            operand(44, b)
+        }
+    }
+
+    fn add(mut self) {
+        if self.first() != 13 {
+            self.arith(self.name.as_ptr())
+            return
+        }
+        emit("LAHF\nADD$".as_ptr())
+        self.two_ops()
+        emit("\nRCR\tSI\nSAHF\nRCL\tSI$".as_ptr())
+    }
+
+    // INC and DEC of a register pair keep the flags.
+    fn inc_dec(mut self) {
+        const pair = self.first() < 16
+        if pair { emit("LAHF\n$".as_ptr()) }
+        self.one_op(self.name.as_ptr())
+        if pair { emit("\nSAHF$".as_ptr()) }
+    }
+
+    fn port_in(mut self) {
+        const to_a = self.first() == 22
+        if !to_a { emit("XCHG\tAX,SI\n$".as_ptr()) }
+        const _ = port(self.operand2.as_mut_ptr(), "INB\t$".as_ptr())
+        if to_a { return }
+        self.one_op("\nMOV$".as_ptr())
+        emit(",AL\nXCHG\tAX,SI$".as_ptr())
+    }
+
+    fn port_out(mut self) {
+        const from_a = self.second() == 22
+        if !from_a {
+            emit("XCHG\tAX,SI\nMOV\tAL$".as_ptr())
+            operand(44, self.operand2.as_mut_ptr())
+            emit("\n$".as_ptr())
+        }
+        if port(self.operand1.as_mut_ptr(), "OUTB\t$".as_ptr()) {
+            emit("\r; *** WARNING: Flags not same as Z80.$".as_ptr())
+        }
+        if !from_a { emit("\nXCHG\tAX,SI$".as_ptr()) }
+    }
+
+    // The condition in the first operand. C was read as the register (FIXCON).
+    fn condition(mut self) -> u8 {
+        match self.first() {
+            20 => 10,
+            c => c,
+        }
+    }
+
+    fn jump(mut self, s: *u8) {
+        const p = self.operand1.as_mut_ptr()
         if at(p, 0) == 91 {
             store(p, 0, at(p, 1))
             store(p, 1, 0)
         }
-        if at(OP2.as_mut_ptr(), 0) == 0 { one_op(s) } else { jump_if(condition(), OP2.as_mut_ptr()) }
+        if self.second() == 0 { self.one_op(s) } else { jump_if(self.condition(), self.operand2.as_mut_ptr()) }
     }
-}
 
-// A conditional return jumps to the nearest RET, which ASM finds.
-@unchecked
-fn ret() {
-    unsafe {
-        if at(OP1.as_mut_ptr(), 0) == 0 {
-            emit(NAME.as_ptr())
+    // A conditional return jumps to the nearest RET, which ASM finds.
+    fn ret(mut self) {
+        if self.first() == 0 {
+            emit(self.name.as_ptr())
             return
         }
-        const p = OP2.as_mut_ptr()
-        store(p, 0, 82)
-        store(p, 1, 69)
-        store(p, 2, 84)
-        store(p, 3, 0)
-        jump_if(condition(), p)
+        var target: [u8; 4] = [b'R', b'E', b'T', 0]
+        jump_if(self.condition(), target.as_mut_ptr())
     }
-}
 
-// A conditional call jumps around the call on the opposite condition.
-@unchecked
-fn call() {
-    unsafe {
-        if at(OP2.as_mut_ptr(), 0) == 0 {
-            one_op(NAME.as_ptr())
+    // A conditional call jumps around the call on the opposite condition.
+    fn call(mut self) {
+        if self.second() == 0 {
+            self.one_op(self.name.as_ptr())
             return
         }
-        const label = LABEL.as_mut_ptr()
-        jump_if(((condition() - 1) ^ 1) + 1, label)
+        const label = self.label.as_mut_ptr()
+        // COND pairs are one-based. Even malformed condition bytes wrap.
+        jump_if((self.condition().wrapping_sub(1) ^ 1).wrapping_add(1), label)
         emit("\nCALL$".as_ptr())
-        operand(9, OP2.as_mut_ptr())
+        operand(9, self.operand2.as_mut_ptr())
         emit("\r$".as_ptr())
         write_operand(label)
         emit(":\t$".as_ptr())
+        // Carry runs right to left through L0000, including the prefix.
         var i: u16 = 4
         loop {
-            store(label, i, at(label, i) + 1)
-            if at(label, i) != 58 { break }
-            store(label, i, 48)
-            i = i - 1
+            const next = at(label, i).wrapping_add(1)
+            if next != 58 {
+                store(label, i, next)
+                break
+            }
+            store(label, i, b'0')
+            i -= 1
         }
     }
-}
 
-@unchecked
-fn ex() {
-    unsafe {
-        if at(OP1.as_mut_ptr(), 0) == 11 {
+    fn ex(mut self) {
+        if self.first() == 11 {
             emit("LAHF\nXCHG\tAX,BP\nSAHF$".as_ptr())
-        } else if at(OP1.as_mut_ptr(), 1) == 12 {
+        } else if self.operand1[1] == 12 {
             emit("POP\tSI\nXCHG\tSI$".as_ptr())
-            operand(44, OP2.as_mut_ptr())
+            operand(44, self.operand2.as_mut_ptr())
             emit("\nPUSH\tSI$".as_ptr())
         } else {
             emit("XCHG$".as_ptr())
-            two_ops()
+            self.two_ops()
         }
     }
-}
 
-@unchecked
-fn hex_digit(v: u8) {
-    if v < 10 { put(v + 48) } else { put(v + 55) }
-}
-
-// BIT, SET and RES: `before`, the operand, a mask and `after`.
-@unchecked
-fn bit_op(before: *u8, invert: u8, after: *u8) {
-    unsafe {
+    // BIT, SET and RES: `before`, the operand, a mask and `after`.
+    fn bit_op(mut self, before: *u8, invert: bool, after: *u8) {
         emit(before)
-        if at(OP2.as_mut_ptr(), 0) == 91 {
+        if self.second() == 91 {
             emit("\tB$".as_ptr())
-            operand(44, OP2.as_mut_ptr())
+            operand(44, self.operand2.as_mut_ptr())
         } else {
-            operand(9, OP2.as_mut_ptr())
+            operand(9, self.operand2.as_mut_ptr())
         }
         put(44)
-        const digit = at(OP1.as_mut_ptr(), 0)
+        const digit = self.first()
         var error = true
-        if at(OP1.as_mut_ptr(), 1) == 0 && digit >= 48 && digit < 56 {
-            var mask: u8 = 1
-            var i = digit
-            while i > 48 {
-                mask = mask << 1
-                i = i - 1
-            }
-            mask = mask ^ invert
-            put(48)
-            hex_digit(mask >> 4)
-            hex_digit(mask & 15)
-            put(72)
-            // The reference tests the carry left by its hex conversion, so it
-            // also reports an error for a valid mask that ends in 0 to 9.
-            error = (mask & 15) < 10
+        if self.operand1[1] == 0 && digit >= 48 && digit < 56 {
+            // Each row holds the high then low hex digits, in bit order.
+            // RES uses the complemented masks. The reference tests carry
+            // from hex conversion, so a numeric last digit means error.
+            const masks = if invert { "FFFFEDB7EDB7FFFF" } else { "0000124812480000" }
+            const bit = (digit & 7) as isize
+            const last = unsafe { std.ptr.read(masks.as_ptr().offset(bit | 8)) }
+            put(b'0')
+            put(unsafe { std.ptr.read(masks.as_ptr().offset(bit)) })
+            put(last)
+            put(b'H')
+            error = last <= b'9'
         }
         if error { emit("\r *** ERROR: Cannot determine bit number.$".as_ptr()) }
         emit(after)
     }
-}
 
-@unchecked
-fn is_op(s: *u8) -> bool {
-    unsafe {
-        var i: u16 = 0
-        loop {
-            const c = std.ptr.read(s.offset(i as! isize))
-            if c != at(NAME.as_mut_ptr(), i) { return false }
-            if c == 36 { return true }
-            i = i + 1
+    // Write the opcode, the operands and the error (OPERR). After a bad opcode
+    // character the buffer can still hold the previous line's opcode, whose last
+    // letter has the high bit set.
+    fn opcode_error(mut self) {
+        for c in self.opcode[..] {
+            if c == 0 { break }
+            put(c)
+            if c >= 128 { break }
         }
-    }
-}
-
-// Write the opcode, the operands and the error (OPERR). After a bad opcode
-// character the buffer can still hold the previous line's opcode, whose last
-// letter has the high bit set.
-@unchecked
-fn opcode_error() {
-    unsafe {
-        const op = OPCODE.as_mut_ptr()
-        var i: u16 = 0
-        while at(op, i) != 0 {
-            put(at(op, i))
-            if at(op, i) >= 128 { break }
-            i = i + 1
-        }
-        two_ops()
+        self.two_ops()
         emit("\r*** Opcode Error $".as_ptr())
     }
-}
 
-// Translate the opcode in the buffer (FINDOP and OPTAB).
-@unchecked
-fn find_op() {
-    unsafe {
-        const op = OPCODE.as_mut_ptr()
+    // Translate the opcode in the buffer (FINDOP and OPTAB).
+    // The scan stops at six, and the length check precedes both n - 1 accesses.
+    @unchecked
+    fn find_op(mut self) {
+        const op = self.opcode.as_mut_ptr()
         var n: u16 = 0
-        while at(op, n) != 0 { n = n + 1 }
+        while n < 6 && at(op, n) != 0 {
+            self.name[n as usize] = at(op, n)
+            n += 1
+        }
         if n == 0 { return }
         if n == 1 || n > 5 {
-            opcode_error()
+            self.opcode_error()
             return
         }
-        var i: u16 = 0
-        while i < n {
-            store(NAME.as_mut_ptr(), i, at(op, i))
-            i = i + 1
-        }
-        store(NAME.as_mut_ptr(), n, 36)
-        if n == 5 {
-            if is_op("ENDIF$".as_ptr()) {
-                put(9)
-                emit(NAME.as_ptr())
-            } else {
-                opcode_error()
-            }
-            return
-        }
-        store(op, n - 1, at(op, n - 1) | 128)
-        if at(op, 0) < 65 {
-            opcode_error()
+        self.name[n as usize] = b'$'
+        const action = lookup(self.name[..])
+        // FINDOP leaves five-letter names unmarked. Unknown ones get no tab.
+        if n < 5 { store(op, n - 1, at(op, n - 1) | 128) }
+        if at(op, 0) < b'A' || (n == 5 && action == 0xFF) {
+            self.opcode_error()
             return
         }
         put(9)
-        const s = NAME.as_ptr()
-        if is_op("LD$".as_ptr()) {
-            ld()
-            return
+        const s = self.name.as_ptr()
+        match action {
+            0 => self.ld(), // LD
+            1 => self.add(), // ADD
+            2 => self.ex(), // EX
+            3 => self.call(), // CALL
+            4 => self.ret(), // RET
+            5 => self.port_in(), // IN
+            6 => self.port_out(), // OUT
+            7..=8 => self.inc_dec(), // INC DEC
+            9..=13 => self.arith(s), // ADC AND SUB OR XOR
+            14 => self.arith("CMP$".as_ptr()), // CP
+            15 => self.arith("SBB$".as_ptr()), // SBC
+            16 => self.jump("JMP$".as_ptr()), // JP
+            17 => self.jump("JMPS$".as_ptr()), // JR
+            18 => self.one_op("DEC\tCH\r; *** WARNING: DJNZ does not affect flags - DEC does.\nJNZ$".as_ptr()), // DJNZ
+            19 => if self.first() == 11 { emit("LAHF\nXCHG\tAH,AL\nPUSH\tAX\nXCHG\tAH,AL$".as_ptr()) } else { self.one_op(s) }, // PUSH
+            20 => if self.first() == 11 { emit("POP\tAX\nXCHG\tAH,AL\nSAHF$".as_ptr()) } else { self.one_op(s) }, // POP
+            21 => self.bit_op("RCR\tAH\nTEST$".as_ptr(), false, "\nRCL\tAH$".as_ptr()), // BIT
+            22 => self.bit_op("LAHF\nOR$".as_ptr(), false, "\nSAHF$".as_ptr()), // SET
+            23 => self.bit_op("LAHF\nAND$".as_ptr(), true, "\nSAHF$".as_ptr()), // RES
+            24 => accum("NOT$".as_ptr()), // CPL
+            25 => accum("RCL$".as_ptr()), // RLA
+            26 => accum("RCR$".as_ptr()), // RRA
+            27 => accum("ROL$".as_ptr()), // RLCA
+            28 => accum("ROR$".as_ptr()), // RRCA
+            29 => accum(s), // NEG
+            30 => self.one_op("RCL$".as_ptr()), // RL
+            31 => self.one_op("RCR$".as_ptr()), // RR
+            32 => self.one_op("ROL$".as_ptr()), // RLC
+            33 => self.one_op("ROR$".as_ptr()), // RRC
+            34 => self.one_op("SAL$".as_ptr()), // SLA
+            35 => self.one_op("SAR$".as_ptr()), // SRA
+            36 => self.one_op("SHR$".as_ptr()), // SRL
+            37 => self.one_op("CALL$".as_ptr()), // RST
+            38..=41 => self.one_op(s), // DS EQU IF ORG
+            42..=44 => self.pseudo(s), // DB DM DW
+            45..=47 | 58 => emit(s), // DAA DI EI ENDIF
+            48 => emit("CMC$".as_ptr()), // CCF
+            49 => emit("STC$".as_ptr()), // SCF
+            50 => emit("HLT$".as_ptr()), // HALT
+            51 | 52 => emit("IRET$".as_ptr()), // RETI RETN
+            53..=56 => { // LDIR LDDR CPIR CPDR
+                if action == 53 || action == 55 { emit("UP$".as_ptr()) } else { emit("DOWN$".as_ptr()) }
+                if action < 55 {
+                    emit("\nMOV\tSI,BX\nMOV\tDI,DX\nREP\nMOVB\nMOV\tDX,DI\nMOV\tBX,SI$".as_ptr())
+                } else {
+                    emit("\nMOV\tDI,BX\nREPNZ\nSCAB\nMOV\tBX,DI$".as_ptr())
+                }
+            },
+            57 => emit("XCHG\tBX,[HL]\nXCHG\tDX,[DE]\nXCHG\tCX,[BC]$".as_ptr()), // EXX
+            _ => self.opcode_error(),
         }
-        if is_op("ADD$".as_ptr()) {
-            add()
-            return
-        }
-        if is_op("EX$".as_ptr()) {
-            ex()
-            return
-        }
-        if is_op("CALL$".as_ptr()) {
-            call()
-            return
-        }
-        if is_op("RET$".as_ptr()) {
-            ret()
-            return
-        }
-        if is_op("IN$".as_ptr()) {
-            port_in()
-            return
-        }
-        if is_op("OUT$".as_ptr()) {
-            port_out()
-            return
-        }
-        if is_op("INC$".as_ptr()) {
-            inc_dec()
-            return
-        }
-        if is_op("DEC$".as_ptr()) {
-            inc_dec()
-            return
-        }
-        if is_op("ADC$".as_ptr()) {
-            arith(s)
-            return
-        }
-        if is_op("AND$".as_ptr()) {
-            arith(s)
-            return
-        }
-        if is_op("SUB$".as_ptr()) {
-            arith(s)
-            return
-        }
-        if is_op("OR$".as_ptr()) {
-            arith(s)
-            return
-        }
-        if is_op("XOR$".as_ptr()) {
-            arith(s)
-            return
-        }
-        if is_op("CP$".as_ptr()) {
-            arith("CMP$".as_ptr())
-            return
-        }
-        if is_op("SBC$".as_ptr()) {
-            arith("SBB$".as_ptr())
-            return
-        }
-        if is_op("JP$".as_ptr()) {
-            jump("JMP$".as_ptr())
-            return
-        }
-        if is_op("JR$".as_ptr()) {
-            jump("JMPS$".as_ptr())
-            return
-        }
-        if is_op("DJNZ$".as_ptr()) {
-            one_op("DEC\tCH\r; *** WARNING: DJNZ does not affect flags - DEC does.\nJNZ$".as_ptr())
-            return
-        }
-        if is_op("PUSH$".as_ptr()) {
-            if at(OP1.as_mut_ptr(), 0) == 11 { emit("LAHF\nXCHG\tAH,AL\nPUSH\tAX\nXCHG\tAH,AL$".as_ptr()) } else { one_op(s) }
-            return
-        }
-        if is_op("POP$".as_ptr()) {
-            if at(OP1.as_mut_ptr(), 0) == 11 { emit("POP\tAX\nXCHG\tAH,AL\nSAHF$".as_ptr()) } else { one_op(s) }
-            return
-        }
-        if is_op("BIT$".as_ptr()) {
-            bit_op("RCR\tAH\nTEST$".as_ptr(), 0, "\nRCL\tAH$".as_ptr())
-            return
-        }
-        if is_op("SET$".as_ptr()) {
-            bit_op("LAHF\nOR$".as_ptr(), 0, "\nSAHF$".as_ptr())
-            return
-        }
-        if is_op("RES$".as_ptr()) {
-            bit_op("LAHF\nAND$".as_ptr(), 0xFF, "\nSAHF$".as_ptr())
-            return
-        }
-        if is_op("CPL$".as_ptr()) {
-            accum("NOT$".as_ptr())
-            return
-        }
-        if is_op("RLA$".as_ptr()) {
-            accum("RCL$".as_ptr())
-            return
-        }
-        if is_op("RRA$".as_ptr()) {
-            accum("RCR$".as_ptr())
-            return
-        }
-        if is_op("RLCA$".as_ptr()) {
-            accum("ROL$".as_ptr())
-            return
-        }
-        if is_op("RRCA$".as_ptr()) {
-            accum("ROR$".as_ptr())
-            return
-        }
-        if is_op("NEG$".as_ptr()) {
-            accum(s)
-            return
-        }
-        if is_op("RL$".as_ptr()) {
-            one_op("RCL$".as_ptr())
-            return
-        }
-        if is_op("RR$".as_ptr()) {
-            one_op("RCR$".as_ptr())
-            return
-        }
-        if is_op("RLC$".as_ptr()) {
-            one_op("ROL$".as_ptr())
-            return
-        }
-        if is_op("RRC$".as_ptr()) {
-            one_op("ROR$".as_ptr())
-            return
-        }
-        if is_op("SLA$".as_ptr()) {
-            one_op("SAL$".as_ptr())
-            return
-        }
-        if is_op("SRA$".as_ptr()) {
-            one_op("SAR$".as_ptr())
-            return
-        }
-        if is_op("SRL$".as_ptr()) {
-            one_op("SHR$".as_ptr())
-            return
-        }
-        if is_op("RST$".as_ptr()) {
-            one_op("CALL$".as_ptr())
-            return
-        }
-        if is_op("DS$".as_ptr()) {
-            one_op(s)
-            return
-        }
-        if is_op("EQU$".as_ptr()) {
-            one_op(s)
-            return
-        }
-        if is_op("IF$".as_ptr()) {
-            one_op(s)
-            return
-        }
-        if is_op("ORG$".as_ptr()) {
-            one_op(s)
-            return
-        }
-        if is_op("DB$".as_ptr()) {
-            pseudo(s)
-            return
-        }
-        if is_op("DM$".as_ptr()) {
-            pseudo(s)
-            return
-        }
-        if is_op("DW$".as_ptr()) {
-            pseudo(s)
-            return
-        }
-        if is_op("DAA$".as_ptr()) {
-            emit(s)
-            return
-        }
-        if is_op("DI$".as_ptr()) {
-            emit(s)
-            return
-        }
-        if is_op("EI$".as_ptr()) {
-            emit(s)
-            return
-        }
-        if is_op("CCF$".as_ptr()) {
-            emit("CMC$".as_ptr())
-            return
-        }
-        if is_op("SCF$".as_ptr()) {
-            emit("STC$".as_ptr())
-            return
-        }
-        if is_op("HALT$".as_ptr()) {
-            emit("HLT$".as_ptr())
-            return
-        }
-        if is_op("RETI$".as_ptr()) {
-            emit("IRET$".as_ptr())
-            return
-        }
-        if is_op("RETN$".as_ptr()) {
-            emit("IRET$".as_ptr())
-            return
-        }
-        if is_op("LDIR$".as_ptr()) {
-            emit("UP\nMOV\tSI,BX\nMOV\tDI,DX\nREP\nMOVB\nMOV\tDX,DI\nMOV\tBX,SI$".as_ptr())
-            return
-        }
-        if is_op("LDDR$".as_ptr()) {
-            emit("DOWN\nMOV\tSI,BX\nMOV\tDI,DX\nREP\nMOVB\nMOV\tDX,DI\nMOV\tBX,SI$".as_ptr())
-            return
-        }
-        if is_op("CPIR$".as_ptr()) {
-            emit("UP\nMOV\tDI,BX\nREPNZ\nSCAB\nMOV\tBX,DI$".as_ptr())
-            return
-        }
-        if is_op("CPDR$".as_ptr()) {
-            emit("DOWN\nMOV\tDI,BX\nREPNZ\nSCAB\nMOV\tBX,DI$".as_ptr())
-            return
-        }
-        if is_op("EXX$".as_ptr()) {
-            emit("XCHG\tBX,[HL]\nXCHG\tDX,[DE]\nXCHG\tCX,[BC]$".as_ptr())
-            return
-        }
-        opcode_error()
     }
 }
 
 // Translate the whole input (TRANLN to FILL).
-@unchecked
 fn translate() {
-    unsafe {
-        loop {
-            store(OP1.as_mut_ptr(), 0, 0)
-            store(OP2.as_mut_ptr(), 0, 0)
-            const state = load()
-            if state == 0 && !get_operand(OP1.as_mut_ptr()) {
-                const _ = get_operand(OP2.as_mut_ptr())
-            }
-            if state == 2 { opcode_error() } else { find_op() }
-            // Copy the rest of the line, from the character that ended it.
-            var c = LAST
-            if c == 59 { put(9) }
-            put(c)
-            while c != 0x1A {
-                c = get()
-                put(c)
-                if c == 10 { break }
-            }
-            if c == 0x1A { break }
-        }
-        // Fill the last record. A partial one that remains is all Ctrl-Z.
-        var i: u8 = 0
-        while i < 127 {
-            put(0x1A)
-            i = i + 1
-        }
+    var line = TranslationState {
+        opcode: [0; 512], operand1: [0; 512], operand2: [0; 512],
+        name: [0; 6], label: [b'L', b'0', b'0', b'0', b'0', 0],
     }
+    loop {
+        store(line.operand1.as_mut_ptr(), 0, 0)
+        store(line.operand2.as_mut_ptr(), 0, 0)
+        const state = line.load()
+        if state == 0 && !get_operand(line.operand1.as_mut_ptr()) {
+            const _ = get_operand(line.operand2.as_mut_ptr())
+        }
+        if state == 2 { line.opcode_error() } else { line.find_op() }
+        // Copy the rest of the line, from the character that ended it.
+        var c = unsafe { LAST }
+        if c == 59 { put(9) }
+        put(c)
+        while c != 0x1A {
+            c = get()
+            put(c)
+            if c == 10 { break }
+        }
+        if c == 0x1A { break }
+    }
+    // Fill the last record. A partial one that remains is all Ctrl-Z.
+    for _ in 0..127 { put(0x1A) }
 }
 
 // COMMAND has parsed the file name into the FCB at 5Ch.
-@unchecked
 fn main() {
     unsafe {
         print_str("\r\nZ80 to 8086 Translator  version 2.21\r\n$".as_ptr())
         const input = 0x5C as usize as *mut u8
-        const output = OUT_FCB.as_mut_ptr()
-        var i: u16 = 12
-        while i < 16 {
-            store(input, i, 0)
-            i = i + 1
-        }
+        const output = TRANSFER.output_fcb.as_mut_ptr()
+        for i in 12..16 { store(input, i as! u16, 0) }
         store(input, 32, 0)
-        var status = fcb_call(0x0F, input)
+        var status = fcb_call(0x0F00, input)
         if status != 0 && at(input, 9) == 32 {
-            store(input, 9, 90)
-            store(input, 10, 56)
-            store(input, 11, 48)
-            status = fcb_call(0x0F, input)
+            set_extension(input, b'Z', b'8', b'0')
+            status = fcb_call(0x0F00, input)
         }
         if status != 0 {
             print_str("\r\nFile not found\r\n$".as_ptr())
             return
         }
-        i = 0
-        while i < 9 {
-            store(output, i, at(input, i))
-            i = i + 1
-        }
-        store(output, 9, 65)
-        store(output, 10, 83)
-        store(output, 11, 77)
+        for i in 0..9 { store(output, i as! u16, at(input, i as! u16)) }
+        set_extension(output, b'A', b'S', b'M')
         const same = at(input, 9) == 65 && at(input, 10) == 83 && at(input, 11) == 77
-        if same || fcb_call(0x16, output) != 0 {
+        if same || fcb_call(0x1600, output) != 0 {
             print_str("\r\nFile creation error\r\n$".as_ptr())
             return
         }
+        TRANSFER.input_pos = 128
         translate()
-        const _ = fcb_call(0x10, output)
+        const _ = fcb_call(0x1000, output)
         print_str("\r\nTranslation complete\r\n$".as_ptr())
     }
 }

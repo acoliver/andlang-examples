@@ -1698,12 +1698,42 @@ maps, overlap, wrong origin and BSS crossing the stack start. C01 remains
 open in the [source audit](audit/gaps.md); it concerns COMMAND's transient
 region, not ASM, and this host harness does not exercise that guest path.
 
+[The TRANS host test](tools/test-trans-directives-host.sh) runs the guest
+translation loop with in-memory input and output. It checks quoted delimiters,
+`ENDIF`, partial opcode matches and diagnostics after a bad opcode character.
+The translation buffers now live in a local struct. The linker map therefore
+shows less BSS, but the buffers still take space on the COM stack.
+
 `EDLIN` is an additional AndLang editor. [test-editor.sh](tools/test-editor.sh)
 checks edits and backups, a 254-character insert, exact-limit loads, and
 rejection of oversized files and a short cluster chain. A failed `T` keeps
 the previous text and save target. Successful transfers replace unsaved
 edits without confirmation. Test existing `.BAK` collisions and replacements
 that fill the buffer before relying on them.
+
+[The range parser test](tools/test-editor-range-host.sh) checks command
+offsets, malformed ranges and 16-bit decimal wrap. In the guest, `65538`
+selects line 2. A reversed delete such as `4-2D` now reports `End of file`
+before subtracting the endpoints. The previous subtraction could wrap and
+corrupt the line table.
+
+#### Arithmetic checks and utility size
+
+[The size report](tools/size-report.sh) measures COM file bytes. For this
+change the budgets are the sizes at `5090443`. EDLIN must also fit the
+[existing nine-cluster fixture](tools/tests/inject-edlin.sh) of 9,216 bytes.
+
+| Program | Before | With all arithmetic checks enabled | Shipped |
+| --- | ---: | ---: | ---: |
+| TRANS | 8,266 | 8,864 | 8,262 |
+| EDLIN | 9,196 | 10,656 | 9,180 |
+
+To reproduce the middle column, in a disposable checkout remove the lines
+matching `^[[:space:]]*@unchecked$` from `trans/src/main.and` and
+`edlin/src/main.and` and run `bash trans/build.sh` and `bash edlin/build.sh`.
+This leaves explicit wrapping operations in place. The remaining annotations
+save space in bounded calculations. They do not disable array bounds checks.
+Neither utility stays resident after exit.
 
 ### Utilities that are not ported
 
