@@ -122,8 +122,6 @@ static mut USER_SS: u16 = 0
 static mut USER_BP: u16 = 0
 static mut BLOCK28_STATUS: u8 = 0
 static mut BLOCK28_ACTUAL: u16 = 0
-static mut DEVICE_BLOCK_WRITE: bool = false
-static mut DEVICE_BLOCK_STOPPED: bool = false
 static mut SECTBUF: [u8; 512] = [0; 512]
 static mut DIRMEDIA: [u8; 512] = [0; 512]
 static mut READ_SECTORS: [u16; 256] = [0; 256]
@@ -453,8 +451,7 @@ fn try_read_lba(drv: u8, lba: u16, count: u8, buf: *mut u8) -> (u8, u16) {
 }
 @unchecked
 fn date16() -> u32 { 0 }
-@unchecked
-fn write_device(_id: u8, _buf: *mut u8, _count: u16) -> u8 { 0 }
+fn write_device(_id: u8, _buf: [u8]) -> bool { false }
 fn drop_changed_disk(_drv: u8) {}
 @unchecked
 fn flush_dirty() -> u8 {

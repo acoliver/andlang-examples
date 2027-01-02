@@ -1450,45 +1450,41 @@ track. The port boots its ordinary 1.44 MB image with the probe and batch file.
 | Bytes at 640 KiB | Reference | AndLang |
 | --- | ---: | ---: |
 | Below kernel | 4,096 | 1,536 |
-| Kernel, stack, buffers and FATs | 9,360 | 59,792 |
+| Kernel, stack, buffers and FATs | 9,360 | 59,680 |
 | Resident COMMAND | 1,120 | 4,416 |
-| Available to a program, including PSP | 640,784 | 589,616 |
-| After the PSP | 640,528 | 589,360 |
+| Available to a program, including PSP | 640,784 | 589,728 |
+| After the PSP | 640,528 | 589,472 |
 
 The reference test BIOS uses small disks and sizes its FAT buffers accordingly.
 It starts the probe directly at 0349h. The script subtracts the paragraph-rounded
 CODERES and DATARES sizes to estimate original COMMAND residency. The port
-runs the probe through COMMAND at 100Dh. At QEMU's 639 KiB ceiling (9FC0h),
-the same comparison gives 639,760 and 588,592 bytes including the PSP.
-The port gained 75,568 bytes since `3036fce`, including 64,000 from loading
+runs the probe through COMMAND at 1006h. At QEMU's 639 KiB ceiling (9FC0h),
+the same comparison gives 639,760 and 588,704 bytes including the PSP.
+The port gained 75,680 bytes since `3036fce`, including 64,000 from loading
 at 0060h. [The QEMU loader test](tools/test-largest-program.sh) ran a
 65,278-byte COM and a 569,344-byte EXE module. The report's 570,368-byte
 EXE limit at 640 KiB is calculated. The reference EXE loader is untested.
 
-The one-drive kernel reservation fell from 65,840 to 59,792 bytes. The
+The one-drive kernel reservation fell from 65,840 to 59,680 bytes. The
 [linker map check](tools/kernel-stack.pl) enforces a 60,000-byte budget.
 The kernel stages 44 bytes for extended FCBs. Only hosted probes need the
 3,002-byte payload array. Each drive has one live 4,608-byte FAT above the
 stack. FAT refreshes borrow the transfer buffer until the read succeeds or
 the caller chooses Ignore. Abort preserves the previous FAT. BSS fell from
-14,498 to 9,490 bytes. The linked image grew from 36,874 to 36,976 bytes.
+14,498 to 9,488 bytes. The linked kernel fell from 36,976 bytes at `d4bc85ce`
+to 36,876 bytes. The one-drive reservation fell by 112 bytes in that step.
 
 [Startup](src/kernel_startup.asm) marks DS:2800h through 47FFh before its
-first push. DGROUP ends at offset 25A2h. The [two-drive recovery test](tools/test-fat-recovery.sh)
+first push. DGROUP ends at offset 25ACh. The [two-drive recovery test](tools/test-fat-recovery.sh)
 touched 2,616 of 8,192 marked bytes through boot and INT 24h recovery.
 That sample does not bound all interrupt paths or measure the separate
 console and entry stacks. An experimental SP of 4000h failed the two-drive
 Abort test, so this build uses 4800h.
 
-The 125 remaining kernel `@unchecked` annotations keep the one-drive build
-within the resident budget. Removing the annotation lines in `src/main.and`
-in a scratch checkout and running `sh build.sh --core` links 42,852 bytes.
-DGROUP starts at paragraph 0A68h relative to the kernel, giving 65,664
-resident bytes and failing the budget. Restoring checks just in the 22
-functions whose only arithmetic is a constant shift, including `bcd_digits_ok`,
-raised residency to 60,688 bytes. The other 103 annotations cover word and
-segment arithmetic, bounded buffer offsets, disk geometry and record counts.
-These are group measurements. The 46-cluster boot limit is unchanged.
+The [kernel arithmetic table](KERNEL-CHECKS.md) gives the reason and linked
+cost for each of the 83 remaining `@unchecked` functions. Checking all 83
+at once links 41,922 bytes and reserves 64,720 bytes. This exceeds the
+resident budget by 4,720 bytes. The 46-cluster boot limit is unchanged.
 
 `COMMAND.COM` has a resident part and a transient part. The resident part is
 4,416 bytes in the 2027-01-02 build, including its PSP and two 512-byte stacks. It holds the Ctrl-C,

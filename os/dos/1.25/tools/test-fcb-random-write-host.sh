@@ -65,8 +65,6 @@ static mut BLOCK28_DX: u16 = 0
 static mut BLOCK28_CX: u16 = 0
 static mut BLOCK28_STATUS: u8 = 0
 static mut BLOCK28_ACTUAL: u16 = 0
-static mut DEVICE_BLOCK_WRITE: bool = false
-static mut DEVICE_BLOCK_STOPPED: bool = false
 
 fn fatal_error(_drv: u8, _class: u8, _lba: u16, _code: u16) -> u8 { 0xFF }
 @unchecked
@@ -79,8 +77,7 @@ fn read_dir_sector(_drv: u8, sec: u16) -> u8 { if sec == 4 { 0 } else { 1 } }
 fn load_fat(drv: u8) -> u8 { unsafe { FATDRV = drv }; 0 }
 @unchecked
 fn date16() -> u32 { 0x12345678 }
-@unchecked
-fn write_device(_id: u8, _buf: *mut u8, _count: u16) -> u8 { 1 }
+fn write_device(_id: u8, _buf: [u8]) -> bool { false }
 @unchecked
 fn get_current_drive() -> u8 { 0 }
 @unchecked

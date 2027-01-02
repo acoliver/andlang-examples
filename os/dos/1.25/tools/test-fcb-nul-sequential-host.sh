@@ -48,9 +48,9 @@ static mut DISK_WRITES: u16 = 0
 static mut FAT_LOADS: u16 = 0
 static mut DIR_READS: u16 = 0
 static mut CONSOLE_WRITES: u16 = 0
-static mut PRN_OUTBUF: [u8; 512] = [0; 512]
+static mut PRN_OUTBUF: [u8; 2050] = [0; 2050]
 static mut PRN_OUT_LEN: u16 = 0
-static mut CON_OUTBUF: [u8; 512] = [0; 512]
+static mut CON_OUTBUF: [u8; 2050] = [0; 2050]
 static mut CON_OUT_LEN: u16 = 0
 static mut CARPOS: u8 = 0
 static mut PFLAG: u8 = 0
@@ -70,7 +70,7 @@ static mut AUX_RESPONSE_POS: u16 = 0
 static mut AUX_REQUESTS: u16 = 0
 static mut AUX_LAST_AH: u8 = 0
 static mut AUX_LAST_PORT: u16 = 0xFFFF
-static mut AUX_OUTBUF: [u8; 64] = [0; 64]
+static mut AUX_OUTBUF: [u8; 2050] = [0; 2050]
 static mut AUX_OUT_LEN: u16 = 0
 struct Regs { ax: u16, bx: u16, cx: u16, dx: u16, si: u16, di: u16, bp: u16, sp: u16 }
 @unchecked
@@ -91,8 +91,6 @@ static mut BLOCK28_DX: u16 = 0
 static mut BLOCK28_CX: u16 = 0
 static mut BLOCK28_STATUS: u8 = 0
 static mut BLOCK28_ACTUAL: u16 = 0
-static mut DEVICE_BLOCK_WRITE: bool = false
-static mut DEVICE_BLOCK_STOPPED: bool = false
 static mut DMA_SEG: u16 = 0
 static mut DMA_OFF: u16 = 0
 static mut FCBDATA: [u8; 44] = [0; 44]
@@ -231,9 +229,32 @@ EOF
 sed -n -f "$script_dir/tests/drives.sed" "$kernel_source" >>"$work/harness.and"
 
 { transfer_disk_runs read write; transfer_functions both; } >>"$work/harness.and"
-extract_functions "$kernel_source" statchk con_out device_id open_device aux_in read_device read_con_record write_device fcb_open fcb_open_matching fcb_close_matching fcb_close fcb_read_random_block27 fcb_write_random_block28 fcb_stage_in fcb_stage_out fcb_normalize fcb_drive rnd_work | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' -e 's/std.x86.get_ds()/0/g' -e 's/std.x86.interrupt(0x14, rp)/bios_aux_interrupt(rp)/g' >>"$work/harness.and"
+sed -n '/^enum Device {/,/^}/p' "$kernel_source" >>"$work/harness.and"
+extract_functions "$kernel_source" statchk con_out device device_id open_device aux_in read_device read_con_record write_device fcb_open fcb_open_matching fcb_close_matching fcb_close fcb_read_random_block27 fcb_write_random_block28 fcb_stage_in fcb_stage_out fcb_normalize fcb_drive rnd_work | sed -e 's/std.x86.far_copy_to_seg(/far_copy_to_seg(/g' -e 's/std.x86.far_copy_from_seg(/far_copy_from_seg(/g' -e 's/DTASTAGE.as_ptr()/DTASTAGE.as_mut_ptr()/g' -e 's/FCBDATA.as_ptr()/FCBDATA.as_mut_ptr()/g' -e 's/std.x86.get_ds()/0/g' -e 's/std.x86.interrupt(0x14, rp)/bios_aux_interrupt(rp)/g' >>"$work/harness.and"
 
 cat >>"$work/harness.and" <<'EOF'
+// Exercise both sides of a staging boundary with one-byte records.
+fn stop_at(id: u8, stop: u16) {
+    unsafe {
+        var fcb: [u8; 37] = [0; 37]
+        fcb[14] = 1
+        fcb[24] = id
+        BLOCK28_DS = 0; BLOCK28_DX = 0x6900; BLOCK28_CX = 2050
+        DMA_SEG = 0; DMA_OFF = 0x7000
+        far_copy_to_seg(0, BLOCK28_DX, fcb.as_mut_ptr(), 37)
+        var data: [u8; 2050] = [65; 2050]
+        data[stop as usize] = 0x1A
+        far_copy_to_seg(0, DMA_OFF, data.as_mut_ptr(), 2050)
+        CON_OUT_LEN = 0; AUX_OUT_LEN = 0; PRN_OUT_LEN = 0
+        fcb_write_random_block28()
+        check_block(BLOCK28_STATUS == 0 && BLOCK28_ACTUAL == 2050, 390, BLOCK28_STATUS, BLOCK28_ACTUAL)
+        check(CON_OUT_LEN == (if id == DEV_CON { stop } else { 0 }), 391)
+        check(PRN_OUT_LEN == (if id == DEV_PRN { stop } else { 0 }), 392)
+        check(AUX_OUT_LEN == (if id == DEV_AUX { stop + 1 } else { 0 }), 393)
+        if id == DEV_AUX { check(AUX_OUTBUF[stop as usize] == 0x1A, 394) }
+    }
+}
+
 fn main() {
     unsafe {
         var fcb: [u8; 37] = [0; 37]
@@ -1890,6 +1911,9 @@ fn main() {
         check(FAR_MEMORY[0x6FFF] == 0xA5 && FAR_MEMORY[0x7004] == 0x5A, 382)
         check(DISK_READS == con_disk_reads && DISK_WRITES == con_disk_writes && FAT_LOADS == con_fat_loads && DIR_READS == con_dir_reads && AUX_REQUESTS == con_aux_requests, 383)
         PFLAG = 0
+        stop_at(DEV_CON, 2047); stop_at(DEV_CON, 2048)
+        stop_at(DEV_PRN, 2047); stop_at(DEV_PRN, 2048)
+        stop_at(DEV_AUX, 2047); stop_at(DEV_AUX, 2048)
         print("PASS: NUL/AUX/CON/PRN FCB routing, DMA bounds, CON echo, counts, cursors and guards")
     }
 }
